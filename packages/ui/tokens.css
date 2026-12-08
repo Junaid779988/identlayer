@@ -84,7 +84,7 @@
   --leading-label: 1.4;
   --leading-arabic-extra: 0.1;
   --tracking-display: -0.02em;
-  --measure: 68ch;
+  --measure: 30em; /* about 68 characters in Readex Pro; ch would run to 87 */
 
   /* Space: use only these steps */
   --space-1: 4px;
