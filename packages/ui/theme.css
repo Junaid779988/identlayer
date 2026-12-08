@@ -1,0 +1,124 @@
+/*
+ * Tailwind v4 theme for identlayer. Import after "tailwindcss".
+ * Exposes the tokens in tokens.css as utilities and removes Tailwind's default
+ * palette, radii and shadows, so nothing outside the design system is reachable.
+ */
+@import "./tokens.css";
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+  --color-canvas: var(--canvas);
+  --color-mist: var(--mist);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-cobalt-50: var(--cobalt-50);
+  --color-cobalt-100: var(--cobalt-100);
+  --color-cobalt-500: var(--cobalt-500);
+  --color-cobalt-600: var(--cobalt-600);
+  --color-cobalt-700: var(--cobalt-700);
+  --color-lagoon-50: var(--lagoon-50);
+  --color-lagoon-100: var(--lagoon-100);
+  --color-lagoon-500: var(--lagoon-500);
+  --color-lagoon-700: var(--lagoon-700);
+  --color-saffron-50: var(--saffron-50);
+  --color-saffron-100: var(--saffron-100);
+  --color-saffron-500: var(--saffron-500);
+  --color-saffron-700: var(--saffron-700);
+  --color-iris-50: var(--iris-50);
+  --color-iris-100: var(--iris-100);
+  --color-iris-500: var(--iris-500);
+  --color-iris-700: var(--iris-700);
+  --color-rose-50: var(--rose-50);
+  --color-rose-100: var(--rose-100);
+  --color-rose-500: var(--rose-500);
+  --color-rose-700: var(--rose-700);
+  --color-cleared-50: var(--cleared-50);
+  --color-cleared-500: var(--cleared-500);
+  --color-cleared-700: var(--cleared-700);
+  --color-hold-50: var(--hold-50);
+  --color-hold-500: var(--hold-500);
+  --color-hold-700: var(--hold-700);
+  --color-declined-50: var(--declined-50);
+  --color-declined-500: var(--declined-500);
+  --color-declined-700: var(--declined-700);
+  --color-accent: var(--brand-accent);
+
+  --font-sans: "Readex Pro Variable", "Readex Pro", "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-display: 61px;
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 600;
+  --text-page: 39px;
+  --text-page--line-height: var(--leading-page);
+  --text-page--font-weight: 600;
+  --text-section: 25px;
+  --text-section--line-height: var(--leading-section);
+  --text-section--font-weight: 600;
+  --text-card: 20px;
+  --text-card--line-height: var(--leading-card);
+  --text-card--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: var(--leading-body);
+  --text-label: 14px;
+  --text-label--line-height: var(--leading-label);
+  --text-label--font-weight: 500;
+  --text-caption: 12px;
+  --text-caption--line-height: var(--leading-label);
+  --text-caption--font-weight: 500;
+  --text-figure: 49px;
+  --text-figure--line-height: 1.1;
+  --text-figure--font-weight: 600;
+
+  --spacing: 4px;
+
+  --radius-*: initial;
+  --radius-evidence: 12px;
+  --radius-row: 14px;
+  --radius-floating: 16px;
+  --radius-index: 20px;
+  --radius-summary: 24px;
+  --radius-tab: 10px;
+  --radius-control: 10px;
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-floating: 0 12px 32px rgba(21, 32, 58, 0.12);
+
+  --container-reading: 680px;
+  --container-content: 1280px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background: var(--mist);
+    font-size: 16px;
+    line-height: var(--leading-body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  p {
+    max-inline-size: var(--measure);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}

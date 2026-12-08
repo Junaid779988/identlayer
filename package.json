@@ -1,0 +1,14 @@
+{
+  "name": "identlayer",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter @identlayer/compliance dev",
+    "build": "pnpm check:contrast && pnpm check:map && pnpm --filter @identlayer/compliance build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "check:map": "node scripts/check-regulatory-map.mjs",
+    "check": "pnpm check:contrast && pnpm check:map && pnpm typecheck && pnpm test"
+  }
+}

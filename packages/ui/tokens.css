@@ -64,7 +64,7 @@
   --brand-accent: var(--cobalt-600); /* overridden per brokerage on the buyer flow */
 
   /* Type */
-  --font-sans: "Readex Pro", "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: "Readex Pro Variable", "Readex Pro", "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --text-display: 61px;
