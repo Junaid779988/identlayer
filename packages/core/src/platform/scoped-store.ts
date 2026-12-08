@@ -1,0 +1,214 @@
+/**
+ * A Store bound to one signed-in caller.
+ *
+ * A bare Store (./store.ts) reads and writes whichever organisation it is
+ * asked for. That is right for seeding, jobs and tests, and wrong for anything
+ * that serves a person: an agent of one brokerage could pass another
+ * brokerage's id and read its parties. In `supabase` mode row-level security
+ * stops that. This wrapper is the same rule for the `local` mode and a second
+ * line of defence in front of any Store.
+ *
+ * What it enforces on every call:
+ *
+ *  1. The caller is confirmed against the store's own membership rows: the
+ *     user must hold the claimed role in the claimed organisation. Otherwise
+ *     every read is empty and every write throws.
+ *  2. An organisation id is accepted only when it is the caller's own, or the
+ *     caller belongs to a managed service and has a managed assignment for it.
+ *     Reads of any other organisation return null or an empty array, exactly
+ *     as if nothing were there. Writes throw OrgAccessError.
+ *  3. Viewers cannot write.
+ *  4. Memberships, managed assignments, officer approvals and the organisation
+ *     row itself are written only by an owner or admin of that organisation.
+ *  5. A match decision is recorded only by an officer or deputy officer, and
+ *     `decidedBy` is set from the caller.
+ *  6. Reports, report filings, decisions and the event list use the bound
+ *     caller. A caller passed as an argument is ignored.
+ *  7. An issued file of another organisation can be read, and its access
+ *     logged, only when a share row names the caller's organisation. The
+ *     access log row always carries the caller as viewer.
+ *
+ * Decisions and reports keep their own stricter rules in the Store underneath.
+ */
+import { roleMayDecide, type Caller } from './roles'
+import type {
+  AccessLogRow,
+  AppendOnlyCollection,
+  IssuedFileRow,
+  MatchDecisionRow,
+  MutableCollection,
+  NewStoreRow,
+  ReadableCollection,
+  Store,
+} from './store'
+
+/** Thrown when a caller writes to an organisation, or a collection, they have no right to. Says nothing about what exists. */
+export class OrgAccessError extends Error {
+  constructor() {
+    super('Not permitted')
+    this.name = 'OrgAccessError'
+  }
+}
+
+type Access = 'none' | 'member' | 'assigned'
+type WriteRule = 'any' | 'admin' | 'officer'
+
+export function scopeStoreToCaller(store: Store, caller: Caller): Store {
+  async function confirmedMember(): Promise<boolean> {
+    const rows = await store.memberships.list(caller.orgId, { userId: caller.userId })
+    return rows.some((row) => row.role === caller.role)
+  }
+
+  async function access(orgId: string): Promise<Access> {
+    if (typeof orgId !== 'string' || orgId.length === 0) return 'none'
+    if (!(await confirmedMember())) return 'none'
+    if (orgId === caller.orgId) return 'member'
+    const ownOrg = await store.organisations.get(caller.orgId)
+    const orgType = ownOrg === null ? caller.orgType : ownOrg.type
+    if (orgType !== 'managed_service') return 'none'
+    const assigned = await store.managedAssignments.list(caller.orgId, { clientOrgId: orgId, userId: caller.userId })
+    return assigned.length > 0 ? 'assigned' : 'none'
+  }
+
+  async function mayRead(orgId: string): Promise<boolean> {
+    return (await access(orgId)) !== 'none'
+  }
+
+  async function assertWrite(orgId: string, rule: WriteRule): Promise<void> {
+    const level = await access(orgId)
+    if (level === 'none' || caller.role === 'viewer') throw new OrgAccessError()
+    if (rule === 'admin' && !(level === 'member' && (caller.role === 'owner' || caller.role === 'admin'))) throw new OrgAccessError()
+    if (rule === 'officer' && !roleMayDecide(caller.role)) throw new OrgAccessError()
+  }
+
+  function readable<T>(inner: ReadableCollection<T>): ReadableCollection<T> {
+    return {
+      get: async (orgId, id) => ((await mayRead(orgId)) ? inner.get(orgId, id) : null),
+      list: async (orgId, where) => ((await mayRead(orgId)) ? inner.list(orgId, where) : []),
+    }
+  }
+
+  function mutable<T>(inner: MutableCollection<T>, rule: WriteRule = 'any'): MutableCollection<T> {
+    return {
+      ...readable(inner),
+      async insert(orgId, row) {
+        await assertWrite(orgId, rule)
+        return inner.insert(orgId, row)
+      },
+      async update(orgId, id, patch) {
+        await assertWrite(orgId, rule)
+        return inner.update(orgId, id, patch)
+      },
+      async remove(orgId, id) {
+        await assertWrite(orgId, rule)
+        return inner.remove(orgId, id)
+      },
+    }
+  }
+
+  function appendOnly<T>(inner: AppendOnlyCollection<T>, rule: WriteRule = 'any'): AppendOnlyCollection<T> {
+    return {
+      ...readable(inner),
+      async append(orgId, row) {
+        await assertWrite(orgId, rule)
+        return inner.append(orgId, row)
+      },
+    }
+  }
+
+  /** True when a share row of `orgId` gives the file to the caller's organisation. */
+  async function sharedWithCaller(orgId: string, fileId: string): Promise<boolean> {
+    if (!(await confirmedMember())) return false
+    const shares = await store.shares.list(orgId, { fileId, toOrgId: caller.orgId })
+    return shares.length > 0
+  }
+
+  const files: AppendOnlyCollection<IssuedFileRow> = {
+    ...appendOnly(store.files),
+    async get(orgId, id) {
+      if ((await mayRead(orgId)) || (await sharedWithCaller(orgId, id))) return store.files.get(orgId, id)
+      return null
+    },
+  }
+
+  const accessLog: AppendOnlyCollection<AccessLogRow> = {
+    ...readable(store.accessLog),
+    async append(orgId, row) {
+      const own = (await access(orgId)) !== 'none'
+      if (!own && !(await sharedWithCaller(orgId, row.fileId))) throw new OrgAccessError()
+      return store.accessLog.append(orgId, { ...row, viewerUserId: caller.userId, viewerOrgId: caller.orgId })
+    },
+  }
+
+  const matchDecisions: AppendOnlyCollection<MatchDecisionRow> = {
+    ...readable(store.matchDecisions),
+    async append(orgId, row: NewStoreRow<MatchDecisionRow>) {
+      await assertWrite(orgId, 'officer')
+      return store.matchDecisions.append(orgId, { ...row, decidedBy: caller.userId })
+    },
+  }
+
+  return {
+    organisations: {
+      get: async (id) => ((await mayRead(id)) ? store.organisations.get(id) : null),
+      async list(where) {
+        const all = await store.organisations.list(where)
+        const visible = []
+        for (const org of all) if (await mayRead(org.id)) visible.push(org)
+        return visible
+      },
+      async insert() {
+        throw new OrgAccessError()
+      },
+      async update(id, patch) {
+        await assertWrite(id, 'admin')
+        return store.organisations.update(id, patch)
+      },
+    },
+    memberships: mutable(store.memberships, 'admin'),
+    managedAssignments: mutable(store.managedAssignments, 'admin'),
+    officerApprovals: appendOnly(store.officerApprovals, 'admin'),
+    parties: mutable(store.parties),
+    partyLinks: mutable(store.partyLinks),
+    deals: mutable(store.deals),
+    dealParties: mutable(store.dealParties),
+    payments: mutable(store.payments),
+    links: mutable(store.links),
+    verifications: mutable(store.verifications),
+    screenings: mutable(store.screenings),
+    matchDecisions,
+    sourceOfFunds: mutable(store.sourceOfFunds),
+    riskAssessments: appendOnly(store.riskAssessments),
+    enhancedChecks: mutable(store.enhancedChecks),
+    decisions: {
+      ...readable(store.decisions),
+      append: (_caller, orgId, row) => store.decisions.append(caller, orgId, row),
+    },
+    reports: {
+      get: (_caller, orgId, id) => store.reports.get(caller, orgId, id),
+      list: (_caller, orgId, where) => store.reports.list(caller, orgId, where),
+      insert: (_caller, orgId, row) => store.reports.insert(caller, orgId, row),
+      update: (_caller, orgId, id, patch) => store.reports.update(caller, orgId, id, patch),
+    },
+    reportFilings: {
+      list: (_caller, orgId, where) => store.reportFilings.list(caller, orgId, where),
+      append: (_caller, orgId, row) => store.reportFilings.append(caller, orgId, row),
+    },
+    events: {
+      async append(orgId, event) {
+        await assertWrite(orgId, 'any')
+        return store.events.append(orgId, event)
+      },
+      list: (_caller, orgId, where) => store.events.list(caller, orgId, where),
+      async verify(orgId) {
+        if (!(await mayRead(orgId))) throw new OrgAccessError()
+        return store.events.verify(orgId)
+      },
+    },
+    files,
+    shares: appendOnly(store.shares),
+    accessLog,
+    retentionEvents: mutable(store.retentionEvents),
+    legalHolds: mutable(store.legalHolds),
+  }
+}

@@ -1,0 +1,70 @@
+import type { ReactNode } from 'react'
+import { cx } from './cx'
+import { Link } from './Link'
+
+export type RiskLevel = 'low' | 'medium' | 'high'
+const levels: readonly RiskLevel[] = ['low', 'medium', 'high']
+
+const fill: Record<RiskLevel, string> = {
+  low: 'bg-cleared-500',
+  medium: 'bg-hold-500',
+  high: 'bg-declined-500',
+}
+const text: Record<RiskLevel, string> = {
+  low: 'text-cleared-700',
+  medium: 'text-hold-700',
+  high: 'text-declined-700',
+}
+
+export type RiskReason = {
+  id: string
+  /** The reason in plain words, for example "Partial match on the UN list". */
+  text: ReactNode
+  /** Where the evidence lives, usually an anchor on the file spine. */
+  href: string
+}
+
+export type RiskMeterProps = {
+  level: RiskLevel
+  /** Names for the three segments, in the reader's language. */
+  labels: Record<RiskLevel, string>
+  /** Names the meter for assistive technology, for example "Risk: medium". */
+  summary: string
+  /** Heading for the reasons, for example "Why". */
+  reasonsLabel?: ReactNode
+  /** Only the first three are shown. Each links to its evidence. */
+  reasons?: readonly RiskReason[]
+  className?: string
+}
+
+/** A recommendation only: the officer decides. */
+export function RiskMeter({ level, labels, summary, reasonsLabel, reasons = [], className }: RiskMeterProps) {
+  const top = reasons.slice(0, 3)
+  return (
+    <div className={cx('flex flex-col gap-3', className)}>
+      <div role="img" aria-label={summary} className="grid grid-cols-3 gap-1">
+        {levels.map((item) => {
+          const active = item === level
+          return (
+            <div key={item} className="flex flex-col gap-1">
+              <span className={cx('h-2 rounded-full', active ? fill[item] : 'bg-line')} />
+              <span className={cx('text-caption', active ? text[item] : 'font-normal text-ink-3')}>{labels[item]}</span>
+            </div>
+          )
+        })}
+      </div>
+      {top.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          {reasonsLabel !== undefined ? <div className="text-caption text-ink-2">{reasonsLabel}</div> : null}
+          <ol className="flex flex-col gap-1">
+            {top.map((reason) => (
+              <li key={reason.id} className="text-label font-normal">
+                <Link href={reason.href}>{reason.text}</Link>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </div>
+  )
+}

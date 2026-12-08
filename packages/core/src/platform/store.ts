@@ -1,0 +1,456 @@
+/**
+ * The Store interface the app uses in both data modes (`local` and
+ * `supabase`). Row shapes follow docs/SCHEMA_PROPOSAL.md with camelCase names.
+ *
+ * Three rules are part of the interface itself, so no implementation and no
+ * caller can skip them:
+ *
+ *  1. Append-only collections expose `append`, `get` and `list` only. There is
+ *     no update and no remove to call (brief, section 2 rule 2).
+ *  2. Reports, report filings and officer-only events are reachable only
+ *     through methods that take the caller. Agents, viewers, admins and anyone
+ *     in a developer or platform organisation get nothing back from reads, and
+ *     their inserts and updates throw (brief, section 2 rule 3).
+ *  3. A decision can only be appended by an officer or deputy officer of the
+ *     organisation, or a managed officer named for it. The store checks its
+ *     own membership data, not only the caller's claim (brief, section 2 rule 1).
+ *
+ * The other collections carry no access checks here: in `supabase` mode
+ * row-level security does that, and in `local` mode the data is synthetic.
+ * Every method is scoped to one organisation by its `orgId` argument, and
+ * that argument is not checked against anyone: a bare Store will read any
+ * organisation it is asked for. Code that serves a signed-in user must wrap
+ * the store with scopeStoreToCaller (./scoped-store.ts), which checks every
+ * `orgId` against the caller's memberships and assignments.
+ *
+ * A caller object is a claim built by the server. Implementations confirm it
+ * against their own membership rows before trusting its role.
+ */
+import type { ChainCheck, EventInput, EventRecord, RedactedEvent } from './events'
+import type { Manifest } from './manifest'
+import type { Caller, OrgType, Role } from './roles'
+import type { CandidateMatch, MatchDecisionKind } from './screening'
+
+/* Row basics */
+
+export interface StoreRow {
+  id: string
+  orgId: string
+  /** ISO 8601 UTC time. */
+  createdAt: string
+}
+
+/** What a caller passes to create a row. The store sets `orgId` and `createdAt`, and `id` unless given. */
+export type NewStoreRow<T> = Omit<T, 'id' | 'orgId' | 'createdAt'> & { id?: string }
+/** Fields that may change on a mutable row. */
+export type StorePatch<T> = Partial<Omit<T, 'id' | 'orgId' | 'createdAt'>>
+/** Rows whose listed fields all equal the given values. */
+export type StoreWhere<T> = Partial<T>
+
+/* Organisations and people */
+
+export interface OrganisationRow {
+  id: string
+  createdAt: string
+  type: OrgType
+  name: string
+  slug: string
+  tradeLicenceNumber: string | null
+  licensingAuthority: string | null
+  jurisdictionKind: 'mainland' | 'commercial_free_zone' | null
+  goamlOrgReference: string | null
+  branding: { logoPath?: string | null; accentColour?: string | null }
+  sectorPackIds: string[]
+  plan: string | null
+}
+
+export interface MembershipRow extends StoreRow {
+  userId: string
+  role: Role
+  mfaRequired: boolean
+}
+
+/** `orgId` is the managed service organisation. Scopes its officers to assigned clients. */
+export interface ManagedAssignmentRow extends StoreRow {
+  clientOrgId: string
+  userId: string
+  namedAsOfficer: boolean
+}
+
+export interface OfficerApprovalRow extends StoreRow {
+  userId: string
+  kind: 'officer' | 'deputy'
+  outsourced: boolean
+  moetApprovalReference: string | null
+  documentPath: string | null
+  approvedAt: string | null
+}
+
+/* Parties and deals */
+
+export interface PartyRow extends StoreRow {
+  kind: 'individual' | 'company' | 'legal_arrangement'
+  displayName: string
+  residenceCountry: string | null
+  nationalityCountry: string | null
+  sumsubApplicantId: string | null
+  riskRating: string | null
+  status: string
+}
+
+export interface PartyLinkRow extends StoreRow {
+  parentPartyId: string
+  childPartyId: string
+  role: 'owner' | 'director' | 'shareholder' | 'signatory' | 'representative'
+  ownershipPercent: number | null
+  controlBasis: 'shares' | 'voting_rights' | 'other_control' | 'senior_managing_official' | null
+  isNominee: boolean
+}
+
+export interface DealRow extends StoreRow {
+  sector: string
+  type: 'sale' | 'purchase'
+  emirate: string | null
+  community: string | null
+  unit: string | null
+  permitOrTitleReference: string | null
+  tenure: 'freehold' | 'leasehold' | 'other' | 'unknown'
+  priceAed: number | null
+  status: string
+  agentUserId: string | null
+}
+
+export interface DealPartyRow extends StoreRow {
+  dealId: string
+  partyId: string
+  side: 'buyer' | 'seller'
+}
+
+export interface PaymentRow extends StoreRow {
+  dealId: string
+  payerPartyId: string | null
+  method: 'bank_transfer' | 'cheque' | 'cash' | 'virtual_asset' | 'mortgage' | 'other'
+  amountAed: number
+  /** `YYYY-MM-DD`. */
+  paidOn: string | null
+  thirdPartyPayer: boolean
+  virtualAssetConversion: 'none' | 'from_virtual_asset' | 'to_virtual_asset'
+  anonymityEnhanced: boolean
+}
+
+/** A party link. The token itself is never stored, only its hash (./links.ts). */
+export interface LinkRow extends StoreRow {
+  partyId: string
+  dealId: string | null
+  purpose: string
+  tokenHash: string
+  expiresAt: string
+  usedAt: string | null
+}
+
+/* Checks */
+
+export interface VerificationRow extends StoreRow {
+  partyId: string
+  provider: string
+  providerReference: string | null
+  level: string | null
+  status: string
+  reviewAnswer: string | null
+  resultHash: string | null
+}
+
+export interface ScreeningRow extends StoreRow {
+  partyId: string
+  listId: string
+  listVersionHash: string
+  result: string
+  matches: CandidateMatch[]
+}
+
+export interface MatchDecisionRow extends StoreRow {
+  partyId: string
+  listEntryReference: string
+  screeningId: string | null
+  decision: MatchDecisionKind
+  reason: string
+  decidedBy: string
+  decidedAt: string
+  /** Hash of the list entry when the call was made (./screening.ts). */
+  listEntryHash: string | null
+}
+
+export interface SourceOfFundsRow extends StoreRow {
+  partyId: string
+  dealId: string | null
+  kind: 'funds' | 'wealth'
+  sourceType: string
+  description: string
+  documentPaths: string[]
+  verifiedBy: string | null
+  verifiedAt: string | null
+}
+
+export interface StoredRiskFactor {
+  weight: number
+  reason: string
+  evidenceEventId: string | null
+  [key: string]: unknown
+}
+
+export interface RiskAssessmentRow extends StoreRow {
+  subjectType: string
+  subjectId: string
+  score: number
+  rating: string
+  factors: StoredRiskFactor[]
+  engineVersion: string
+  packVersion: string
+}
+
+export interface EnhancedCheckRow extends StoreRow {
+  subjectType: string
+  subjectId: string
+  measure: string
+  finding: string
+  recordedBy: string
+}
+
+/* Decisions and reports */
+
+export type DecisionRowKind = 'proceed' | 'proceed_after_enhanced_checks' | 'decline' | 'exit_relationship'
+
+export interface DecisionRow extends StoreRow {
+  subjectType: 'deal' | 'party'
+  subjectId: string
+  decision: DecisionRowKind
+  reason: string
+  /** Set by the store from the caller. Never taken from input. */
+  officerUserId: string
+}
+
+export type ReportRowType = 'REAR' | 'STR' | 'SAR' | 'HRC' | 'HRCA' | 'CNMR' | 'PNMR' | 'AIF' | 'AIFT' | 'RFI'
+
+export interface ReportRow extends StoreRow {
+  type: ReportRowType
+  dealId: string | null
+  partyId: string | null
+  status: 'draft' | 'ready' | 'filed'
+  triggerRuleId: string | null
+  dueAt: string | null
+  holdUntil: string | null
+  goamlReference: string | null
+  filedBy: string | null
+  filedAt: string | null
+  payload: Record<string, unknown>
+}
+
+/** One "Mark as filed in goAML" action. `filedBy` is set by the store from the caller. */
+export interface ReportFilingRow extends StoreRow {
+  reportId: string
+  goamlReference: string | null
+  filedBy: string
+  filedAt: string
+}
+
+/* Record */
+
+export interface IssuedFileRow extends StoreRow {
+  kind: string
+  subjectId: string
+  manifest: Manifest
+  rootHash: string
+  storagePath: string
+  retainUntil: string | null
+}
+
+export interface ShareRow extends StoreRow {
+  fileId: string
+  toOrgId: string
+  consentEventId: string | null
+  sharedBy: string
+}
+
+export interface AccessLogRow extends StoreRow {
+  fileId: string
+  viewerUserId: string
+  viewerOrgId: string
+  at: string
+}
+
+export interface RetentionEventRow extends StoreRow {
+  subjectType: string
+  subjectId: string
+  kind: 'relationship_ended' | 'occasional_transaction_completed' | 'inspection_completed' | 'final_judgment' | 'entity_dissolved'
+  /** `YYYY-MM-DD`. */
+  occurredOn: string
+}
+
+export interface LegalHoldRow extends StoreRow {
+  subjectType: string
+  subjectId: string
+  reason: string
+  placedBy: string
+  releasedAt: string | null
+}
+
+/* Collections */
+
+export interface ReadableCollection<T> {
+  get(orgId: string, id: string): Promise<T | null>
+  list(orgId: string, where?: StoreWhere<T>): Promise<T[]>
+}
+
+export interface MutableCollection<T> extends ReadableCollection<T> {
+  insert(orgId: string, row: NewStoreRow<T>): Promise<T>
+  update(orgId: string, id: string, patch: StorePatch<T>): Promise<T>
+  remove(orgId: string, id: string): Promise<void>
+}
+
+/** No update and no remove: a correction is a new row. */
+export interface AppendOnlyCollection<T> extends ReadableCollection<T> {
+  append(orgId: string, row: NewStoreRow<T>): Promise<T>
+}
+
+export interface OrganisationsCollection {
+  get(id: string): Promise<OrganisationRow | null>
+  list(where?: StoreWhere<OrganisationRow>): Promise<OrganisationRow[]>
+  insert(row: Omit<OrganisationRow, 'id' | 'createdAt'> & { id?: string }): Promise<OrganisationRow>
+  update(id: string, patch: Partial<Omit<OrganisationRow, 'id' | 'createdAt'>>): Promise<OrganisationRow>
+}
+
+/**
+ * Decisions are append-only and need an officer.
+ * `append` throws DecisionRefusedError unless the caller's role is officer or
+ * deputy officer and the store's own data agrees: a membership of that role in
+ * the organisation, or a managed assignment with `namedAsOfficer` for it.
+ */
+export interface DecisionsCollection extends ReadableCollection<DecisionRow> {
+  append(caller: Caller, orgId: string, row: Omit<NewStoreRow<DecisionRow>, 'officerUserId'>): Promise<DecisionRow>
+}
+
+/**
+ * Reports. Every method takes the caller.
+ * For a caller who may not see officer-only content (./roles.ts
+ * callerSeesOfficerOnly): `list` returns an empty array, `get` returns null,
+ * and `insert` and `update` throw ReportAccessError. The error is the same
+ * whether or not a report exists, so it cannot be used to find out.
+ *
+ * `status: 'filed'`, `filedBy` and `filedAt` cannot be set through `insert` or
+ * `update`: they throw ReportFiledError. A report becomes filed only when an
+ * officer records a filing (ReportFilingsCollection.append), and a filed
+ * report can no longer be updated.
+ */
+export interface ReportsCollection {
+  get(caller: Caller, orgId: string, id: string): Promise<ReportRow | null>
+  list(caller: Caller, orgId: string, where?: StoreWhere<ReportRow>): Promise<ReportRow[]>
+  insert(caller: Caller, orgId: string, row: NewStoreRow<ReportRow>): Promise<ReportRow>
+  update(caller: Caller, orgId: string, id: string, patch: StorePatch<ReportRow>): Promise<ReportRow>
+}
+
+/**
+ * Append-only, with the same access rule as reports for reading.
+ * `append` also needs the caller to be an officer or deputy officer of the
+ * organisation, or a managed officer named for it: an owner can read reports
+ * but does not file them. It sets the report's `status` to `filed` and copies
+ * `filedBy`, `filedAt` and the goAML reference onto it.
+ */
+export interface ReportFilingsCollection {
+  list(caller: Caller, orgId: string, where?: StoreWhere<ReportFilingRow>): Promise<ReportFilingRow[]>
+  append(caller: Caller, orgId: string, row: Omit<NewStoreRow<ReportFilingRow>, 'filedBy'>): Promise<ReportFilingRow>
+}
+
+/** What a caller passes to record an event. `at` defaults to the store's clock. */
+export type NewEvent = Omit<EventInput, 'orgId' | 'at'> & { at?: string }
+
+/**
+ * Events: hash-chained per organisation, append-only.
+ * `list` takes the caller. Officers, deputy officers and owners get the full
+ * chain. Everyone else gets the events that are not officer-only, without
+ * `seq`, `prevHash` and `hash`, so a gap cannot hint at a hidden event.
+ * A caller from another organisation with no assignment gets an empty array.
+ */
+export interface EventsCollection {
+  append(orgId: string, event: NewEvent): Promise<EventRecord>
+  list(caller: Caller, orgId: string, where?: StoreWhere<EventInput>): Promise<Array<EventRecord | RedactedEvent>>
+  /** Recompute the organisation's whole chain. */
+  verify(orgId: string): Promise<ChainCheck>
+}
+
+export interface Store {
+  organisations: OrganisationsCollection
+  memberships: MutableCollection<MembershipRow>
+  managedAssignments: MutableCollection<ManagedAssignmentRow>
+  officerApprovals: AppendOnlyCollection<OfficerApprovalRow>
+  parties: MutableCollection<PartyRow>
+  partyLinks: MutableCollection<PartyLinkRow>
+  deals: MutableCollection<DealRow>
+  dealParties: MutableCollection<DealPartyRow>
+  payments: MutableCollection<PaymentRow>
+  links: MutableCollection<LinkRow>
+  verifications: MutableCollection<VerificationRow>
+  screenings: MutableCollection<ScreeningRow>
+  matchDecisions: AppendOnlyCollection<MatchDecisionRow>
+  sourceOfFunds: MutableCollection<SourceOfFundsRow>
+  riskAssessments: AppendOnlyCollection<RiskAssessmentRow>
+  enhancedChecks: MutableCollection<EnhancedCheckRow>
+  decisions: DecisionsCollection
+  reports: ReportsCollection
+  reportFilings: ReportFilingsCollection
+  events: EventsCollection
+  files: AppendOnlyCollection<IssuedFileRow>
+  shares: AppendOnlyCollection<ShareRow>
+  accessLog: AppendOnlyCollection<AccessLogRow>
+  retentionEvents: MutableCollection<RetentionEventRow>
+  legalHolds: MutableCollection<LegalHoldRow>
+}
+
+/** Names of the collections that never allow update or remove. */
+export const APPEND_ONLY_COLLECTIONS = [
+  'officerApprovals',
+  'matchDecisions',
+  'riskAssessments',
+  'decisions',
+  'reportFilings',
+  'events',
+  'files',
+  'shares',
+  'accessLog',
+] as const satisfies ReadonlyArray<keyof Store>
+
+/* Errors */
+
+/** Thrown when a caller who may not see reports tries to write one. Says nothing about what exists. */
+export class ReportAccessError extends Error {
+  constructor() {
+    super('Not permitted')
+    this.name = 'ReportAccessError'
+  }
+}
+
+/** Thrown when someone who is not an officer of the organisation tries to record a decision. */
+export class DecisionRefusedError extends Error {
+  constructor(message = 'Only an officer or deputy officer of this organisation can record a decision') {
+    super(message)
+    this.name = 'DecisionRefusedError'
+  }
+}
+
+/**
+ * Thrown to a caller who may see reports when a write would mark a report as
+ * filed without a filing, change a filed report, or record a filing without
+ * being an officer. Callers who may not see reports get ReportAccessError first.
+ */
+export class ReportFiledError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ReportFiledError'
+  }
+}
+
+export class RowNotFoundError extends Error {
+  constructor(collection: string) {
+    super(`No such row in ${collection}`)
+    this.name = 'RowNotFoundError'
+  }
+}

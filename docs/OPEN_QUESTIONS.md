@@ -2,7 +2,7 @@
 
 Nothing here is guessed. Each item says what we do not know, what it blocks, and what the build does until it is answered. Row ids refer to `docs/REGULATORY_MAP.md`.
 
-Last updated: 8 December 2026 (M0).
+Last updated: 8 December 2026 (M0; items 26 to 28 added by the engine review).
 
 ## Core rules
 
@@ -49,7 +49,7 @@ Last updated: 8 December 2026 (M0).
 | 19 | **Are there data residency rules?** None of the sources read states one. They require records to be available to authorities "without undue delay" and protected from unauthorised access. UAE data protection law has not been read. | Supabase region, `docs/DATA.md`. | Not decided. Needs legal advice. |
 | 20 | **Which Supabase regions exist, and is there one in the UAE or the wider region?** Not checked: it depends on 19. | Hosting. | Not decided. |
 | 21 | **What does the Sumsub contract allow?** Reusable KYC Share, processing inside the Middle East and Africa, company applicants, ongoing monitoring. | M3 and M10. | Reusable KYC Share stays behind a feature flag. Needs the contract. |
-| 22 | **Sumsub endpoints.** The Sumsub documentation has not yet been read against the existing client, because the client was not available. | M3. | To be done at M3, from `docs.sumsub.com` only. |
+| 22 | **Sumsub endpoints: read and confirmed on 8 December 2026, with three points the documentation leaves open.** Every path, method, header, the signing string and the webhook check in `packages/core/src/platform/sumsub.ts` were compared with `docs.sumsub.com` by the builder and again by an independent review, and all match. Still open: (a) the docs name no field that is unique per webhook delivery, so duplicates are dropped on the SHA-256 of the raw body; (b) the docs name no signed timestamp, so a captured webhook can be replayed once its key has left the seen-store; (c) the endpoints for reusable KYC Share, document download and ongoing monitoring set-up have not been read and are not implemented. Nothing in the client has been run against a live Sumsub account. | M3 and M10. | Webhooks are treated as a prompt to fetch the applicant's review status from the API, never as the result itself. Ask Sumsub whether a delivery id or signed timestamp exists. Read the remaining endpoints before building on them. |
 
 ## Design
 
@@ -58,3 +58,11 @@ Last updated: 8 December 2026 (M0).
 | 23 | **Three colours in the brief miss 3:1 contrast for icons and dots.** lagoon-500 on lagoon-50 (2.88), saffron-500 on white (2.27) and on saffron-50 (2.13), hold-500 on hold-50 (2.75). | The brief says to adjust shades rather than break contrast. | Darkened in `packages/ui/tokens.css`: lagoon-500 `#0E9D8A`, saffron-500 `#B48800`, hold-500 `#E96107`. The saffron change is visible. The alternative is to keep the brief's values for fills and use the 700 shade for every icon and dot. |
 | 24 | **ink-3 (`#8A93A8`) is 3.07:1 on white.** | It passes only as disabled or placeholder text, which WCAG exempts. | Never used for text a person needs to read. The contrast script does not test it as text. |
 | 25 | **Arabic copy needs a native reviewer.** | Section 17 of the brief. | Every string is logged in `docs/COPY_REVIEW.md` from M3. |
+
+## Engine readings (added by the independent review of the sector pack and engine)
+
+| # | Question | Why it matters | Until answered |
+|---|---|---|---|
+| 26 | **In the cash trigger for the REAR, does "the amount is AED 55,000 or more" mean the cash paid or the value of the deal?** The wording is "where the method of payment includes cash and the amount is AED 55,000 or more" (RE-112). The row's own note says the cash reading is the most natural one, but the text does not say so. | Under the other reading, any cash at all on a freehold deal worth AED 55,000 or more would call for a report. | The engine fires on the cash total. Whenever a freehold deal has cash below AED 55,000, `evaluateTriggers()` returns a gap that asks the officer to confirm, whether or not the price is recorded. |
+| 27 | **Which days count as "working days" for the three-working-day hold after an HRC or HRCA report, and which public holidays apply?** The Guidelines say "three working days" (DG-317, DG-318) and define neither. No source read gives the working week or a holiday calendar. | The hold end date. Counting too few non-working days would let a transaction go ahead early. | `addBusinessDays()` defaults to a Saturday and Sunday weekend, which is our assumption and not a sourced fact, and ships no holidays. The caller must supply a sourced holiday list. `canProceed()` says in the blocker text when no holiday list was supplied. The same default is used for the unconfirmed five-business-day count in question 5. |
+| 28 | **What makes a transaction "related to" a high-risk country for the HRC report?** The Guidelines say "transactions related to high-risk countries as defined by NAMLCFTC" (DG-317) and do not say whether a party's nationality, residence or place of incorporation is enough, or only the flow of funds. | Whether the HRC proposal, and the hold that follows it, applies to a deal whose only link is a party's country. | The engine proposes an HRC when a payment comes from a listed country or a party on the deal lives in, is a national of, or is registered in one. When the only link is a party, the result carries a gap asking the officer to confirm. |
