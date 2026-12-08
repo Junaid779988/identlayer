@@ -1,0 +1,67 @@
+/** Picks the gateways for the data mode. Local mode touches no network. */
+import path from 'node:path'
+import { dataDir, dataMode } from '../env'
+import { createBillingGateway } from './billing'
+import { createOutboxEmailGateway, createResendEmailGateway } from './email'
+import { createFileOutcomes, createMemoryOutcomes, createSimulatorIdentityGateway, type SimulatedOutcomes } from './identity-simulator'
+import { createSumsubIdentityGateway } from './identity-sumsub'
+import { createConfirmedListsGateway, createDemoListsGateway } from './lists'
+import { createLocalDiskStorage, createMemoryStorage, createSupabaseStorage } from './storage'
+import type { Gateways, OutboxEmailGateway } from './types'
+
+export * from './types'
+export { SIMULATED_LABEL } from './identity-simulator'
+
+export interface LocalGateways extends Gateways {
+  email: OutboxEmailGateway
+  outcomes: SimulatedOutcomes
+}
+
+/** Local mode, files under the data directory. */
+export function createLocalGateways(dir: string = dataDir()): LocalGateways {
+  const outcomes = createFileOutcomes(path.join(dir, 'simulator.json'))
+  return {
+    identity: createSimulatorIdentityGateway({ outcomes }),
+    lists: createDemoListsGateway(),
+    email: createOutboxEmailGateway({ file: path.join(dir, 'outbox.json') }),
+    storage: createLocalDiskStorage(path.join(dir, 'uploads')),
+    billing: createBillingGateway(),
+    outcomes,
+  }
+}
+
+/** Everything in memory, for unit tests. */
+export function createMemoryGateways(): LocalGateways {
+  const outcomes = createMemoryOutcomes()
+  return {
+    identity: createSimulatorIdentityGateway({ outcomes }),
+    lists: createDemoListsGateway(),
+    email: createOutboxEmailGateway(),
+    storage: createMemoryStorage(),
+    billing: createBillingGateway(),
+    outcomes,
+  }
+}
+
+export function createProductionGateways(env: NodeJS.ProcessEnv = process.env): Gateways {
+  return {
+    identity: createSumsubIdentityGateway({ env }),
+    lists: createConfirmedListsGateway(),
+    email: createResendEmailGateway(env),
+    storage: createSupabaseStorage(),
+    billing: createBillingGateway(),
+  }
+}
+
+const slot = globalThis as unknown as { __identlayerGateways?: Gateways }
+
+export function getGateways(): Gateways {
+  slot.__identlayerGateways ??= dataMode() === 'local' ? createLocalGateways() : createProductionGateways()
+  return slot.__identlayerGateways
+}
+
+/** The local outbox, or null outside local mode. */
+export function getOutbox(): OutboxEmailGateway | null {
+  if (dataMode() !== 'local') return null
+  return (getGateways() as LocalGateways).email
+}

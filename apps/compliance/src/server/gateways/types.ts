@@ -1,0 +1,159 @@
+/**
+ * The interfaces between the platform and the services around it. Use-cases
+ * see only these. Each has a real implementation and a local one, chosen in
+ * ./index.ts by `IDENTLAYER_DATA_MODE`.
+ */
+import type { CandidateMatch, ListSnapshot } from '@identlayer/core'
+
+/* Identity ---------------------------------------------------------------- */
+
+export type PartyKind = 'individual' | 'company' | 'legal_arrangement'
+/** `enhanced` is used once a party is rated high. The level names themselves come from env. */
+export type RiskTier = 'standard' | 'enhanced'
+
+export interface StartCheckInput {
+  partyId: string
+  partyKind: PartyKind
+  riskTier: RiskTier
+  /** ISO 639-1 language for the hosted flow. */
+  lang: 'en' | 'ar'
+  /** The provider's applicant id from an earlier start, so a second start does not create a second applicant. */
+  existingReference?: string | null
+}
+
+export interface StartedCheck {
+  provider: string
+  /** The provider's applicant id. */
+  providerReference: string
+  level: string
+  /** Where the party completes the check. Null when the provider gives none. */
+  hostedUrl: string | null
+  /** "Simulated check" for the local simulator, null for a real provider. Show it wherever the result is shown. */
+  label: string | null
+}
+
+export interface VerificationResult {
+  /** `pending` until the provider has finished its review. */
+  status: 'pending' | 'completed'
+  /** The provider's answer once completed: GREEN passed, RED did not. */
+  reviewAnswer: 'GREEN' | 'RED' | null
+  rejectLabels: string[]
+  /** Hash of the provider's answer in canonical form, stored on the verification. */
+  resultHash: string
+  label: string | null
+}
+
+export interface ProviderScreeningInput {
+  partyId: string
+  partyKind: PartyKind
+  providerReference: string | null
+  names: string[]
+}
+
+export type ProviderScreening =
+  | {
+      status: 'completed'
+      provider: string
+      /** Ids of the pack's screening lists the provider states it covered. */
+      listsCovered: string[]
+      /** Possible matches. A person with the officer role decides each one. */
+      matches: CandidateMatch[]
+      resultHash: string
+      label: string | null
+    }
+  | { status: 'not_available'; provider: string; reason: string }
+
+export interface IdentityGateway {
+  readonly provider: string
+  readonly simulated: boolean
+  startCheck(input: StartCheckInput): Promise<StartedCheck>
+  /** The current result, always fetched from the provider. A webhook is only a prompt to call this. */
+  fetchResult(input: { partyId: string; providerReference: string }): Promise<VerificationResult>
+  screen(input: ProviderScreeningInput): Promise<ProviderScreening>
+}
+
+/* Lists ------------------------------------------------------------------- */
+
+export interface ListsGateway {
+  /** The list snapshots in use for our own screening. Empty until an official source is confirmed. */
+  snapshots(): Promise<ListSnapshot[]>
+}
+
+/* Email ------------------------------------------------------------------- */
+
+export interface EmailMessage {
+  to: string
+  subject: string
+  text: string
+  html?: string
+  /** What kind of message this is, for example `party_link`. */
+  tag: string
+}
+
+export interface EmailGateway {
+  send(message: EmailMessage): Promise<{ id: string }>
+}
+
+export interface StoredEmail extends EmailMessage {
+  id: string
+  sentAt: string
+}
+
+/** The local outbox also lets tests and the /dev/outbox page read what was sent. */
+export interface OutboxEmailGateway extends EmailGateway {
+  list(): Promise<StoredEmail[]>
+}
+
+/* Storage ----------------------------------------------------------------- */
+
+export interface StoredObject {
+  path: string
+  sha256: string
+  size: number
+}
+
+export interface StorageGateway {
+  /** Store bytes at a path inside the private store. Returns the content hash. */
+  put(input: { path: string; bytes: Uint8Array; contentType?: string }): Promise<StoredObject>
+  get(path: string): Promise<Uint8Array | null>
+  /** A link that works for a few minutes, or null where the store has no public address. */
+  signedUrl(path: string, ttlSeconds: number): Promise<string | null>
+}
+
+/* Billing ----------------------------------------------------------------- */
+
+export interface BillingPlan {
+  id: string
+  /** Message key under `billing.plans`. */
+  nameKey: string
+  /** Monthly price in AED. Null means "Price not set": no price is invented. */
+  monthlyPriceAed: number | null
+  seatsIncluded: number | null
+  verificationsIncluded: number | null
+  overagePerVerificationAed: number | null
+  managedService: boolean
+}
+
+export interface BillingGateway {
+  plans(): BillingPlan[]
+  /** Start a checkout for a plan. Throws NotConfiguredError until prices and Stripe are set. */
+  startCheckout(input: { orgId: string; planId: string; returnUrl: string }): Promise<{ url: string }>
+}
+
+/* All of them -------------------------------------------------------------- */
+
+export interface Gateways {
+  identity: IdentityGateway
+  lists: ListsGateway
+  email: EmailGateway
+  storage: StorageGateway
+  billing: BillingGateway
+}
+
+/** Thrown by a seam that has not been connected yet. The message names what is missing, never a secret. */
+export class NotConfiguredError extends Error {
+  constructor(what: string) {
+    super(`${what} is not configured`)
+    this.name = 'NotConfiguredError'
+  }
+}

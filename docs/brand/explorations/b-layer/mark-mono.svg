@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+  <title>identlayer</title>
+  <desc>identlayer mark, one colour (ink #15203A). The same single path works in any one colour.</desc>
+  <path fill="#15203A" d="M16 4A4 4 0 0 1 20 0L24 0A4 4 0 0 1 28 4L28 8A4 4 0 0 1 24 12L20 12A4 4 0 0 1 16 8ZM8 22A6 6 0 0 1 14 16L14 16A2 2 0 0 1 16 18L16 46A2 2 0 0 0 18 48L26 48A2 2 0 0 0 28 46L28 18A2 2 0 0 1 30 16L44 16A12 12 0 0 1 56 28L56 52A12 12 0 0 1 44 64L20 64A12 12 0 0 1 8 52Z"/>
+</svg>

@@ -1,0 +1,127 @@
+/**
+ * The identity simulator for local mode. It stands in for Sumsub, touches no
+ * network, and says so: every result it gives carries the label
+ * "Simulated check", which the screens show next to the result.
+ *
+ * It is deterministic. The same party always gets the same reference and the
+ * same outcome. The outcome is `pass` unless the party has been told
+ * otherwise through the `outcomes` source: `fail` makes the identity check
+ * come back RED, `partial_match` makes the screening return one possible match.
+ */
+import { AE_MANDATORY_SCREENING_LISTS, hashCanonical, sha256Hex, type CandidateMatch } from '@identlayer/core'
+import fs from 'node:fs'
+import path from 'node:path'
+import type { IdentityGateway, ProviderScreening, StartedCheck, VerificationResult } from './types'
+
+export const SIMULATED_LABEL = 'Simulated check'
+export const SIMULATOR_PROVIDER = 'simulator'
+/** The list id simulated matches are filed under. It is not a real list. */
+export const SIMULATED_LIST_ID = 'simulated-provider-list'
+
+export type SimulatedOutcome = 'pass' | 'fail' | 'partial_match'
+
+export interface SimulatedOutcomes {
+  get(partyId: string): SimulatedOutcome | undefined
+  set(partyId: string, outcome: SimulatedOutcome): void
+}
+
+export function createMemoryOutcomes(initial: Record<string, SimulatedOutcome> = {}): SimulatedOutcomes {
+  const map = new Map<string, SimulatedOutcome>(Object.entries(initial))
+  return { get: (partyId) => map.get(partyId), set: (partyId, outcome) => void map.set(partyId, outcome) }
+}
+
+/** Outcomes kept in a small JSON file, so the seed's choices survive a restart. */
+export function createFileOutcomes(file: string): SimulatedOutcomes {
+  const read = (): Record<string, SimulatedOutcome> => {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, SimulatedOutcome>
+    } catch {
+      return {}
+    }
+  }
+  return {
+    get: (partyId) => read()[partyId],
+    set(partyId, outcome) {
+      const all = read()
+      all[partyId] = outcome
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, JSON.stringify(all, null, 2), 'utf8')
+    },
+  }
+}
+
+export function simulatedReference(partyId: string): string {
+  return `DEMO-SIM-${sha256Hex(partyId).slice(0, 12).toUpperCase()}`
+}
+
+export interface SimulatorOptions {
+  outcomes?: SimulatedOutcomes
+  /**
+   * The pack list ids the simulator states it covered. A real provider's
+   * coverage is a fact about the contract. The simulator's is make-believe,
+   * which is why its results are labelled.
+   */
+  listsCovered?: string[]
+}
+
+export function createSimulatorIdentityGateway(options: SimulatorOptions = {}): IdentityGateway & { outcomes: SimulatedOutcomes } {
+  const outcomes = options.outcomes ?? createMemoryOutcomes()
+  const listsCovered = options.listsCovered ?? AE_MANDATORY_SCREENING_LISTS.map((list) => list.id)
+  const outcomeOf = (partyId: string): SimulatedOutcome => outcomes.get(partyId) ?? 'pass'
+
+  return {
+    provider: SIMULATOR_PROVIDER,
+    simulated: true,
+    outcomes,
+    async startCheck(input): Promise<StartedCheck> {
+      return {
+        provider: SIMULATOR_PROVIDER,
+        providerReference: simulatedReference(input.partyId),
+        level: `simulated-${input.partyKind}-${input.riskTier}`,
+        hostedUrl: null,
+        label: SIMULATED_LABEL,
+      }
+    },
+    async fetchResult(input): Promise<VerificationResult> {
+      const outcome = outcomeOf(input.partyId)
+      const answer = outcome === 'fail' ? 'RED' : 'GREEN'
+      const raw = { simulated: true, reference: input.providerReference, reviewStatus: 'completed', reviewAnswer: answer }
+      return {
+        status: 'completed',
+        reviewAnswer: answer,
+        rejectLabels: outcome === 'fail' ? ['SIMULATED_DOCUMENT_NOT_ACCEPTED'] : [],
+        resultHash: hashCanonical(raw),
+        label: SIMULATED_LABEL,
+      }
+    },
+    async screen(input): Promise<ProviderScreening> {
+      const outcome = outcomeOf(input.partyId)
+      const name = input.names[0] ?? ''
+      const matches: CandidateMatch[] = []
+      if (outcome === 'partial_match') {
+        const entry = { ref: `DEMO-SIM-ENTRY-${sha256Hex(input.partyId).slice(0, 8).toUpperCase()}`, name: `${name} (simulated list entry)` }
+        matches.push({
+          partyId: input.partyId,
+          listId: SIMULATED_LIST_ID,
+          listVersionHash: null,
+          listEntryRef: entry.ref,
+          listEntryHash: hashCanonical(entry),
+          score: 0.9,
+          nameScore: 0.9,
+          band: 'possible',
+          matchedPartyName: name,
+          matchedEntryName: entry.name,
+          reasons: [{ code: 'name_close', detail: `${SIMULATED_LABEL}: the name is similar to a made-up list entry`, effect: 0.9 }],
+        })
+      }
+      return {
+        status: 'completed',
+        provider: SIMULATOR_PROVIDER,
+        listsCovered: [...listsCovered],
+        matches,
+        resultHash: hashCanonical({ simulated: true, partyId: input.partyId, outcome, matches: matches.map((match) => match.listEntryRef) }),
+        label: SIMULATED_LABEL,
+      }
+    },
+  }
+}
