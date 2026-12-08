@@ -73,3 +73,15 @@ describe('isPaletteShortcut', () => {
     expect(isPaletteShortcut({ key: 'j', metaKey: true, ctrlKey: false })).toBe(false)
   })
 })
+
+describe('focus ring', () => {
+  it('sets the outline style itself, so the ring is never left at none', async () => {
+    const { focusRing } = await import('./cx')
+    const classes = focusRing.split(' ')
+    expect(classes).toContain('focus-visible:outline-solid')
+    expect(classes).toContain('focus-visible:outline-2')
+    expect(classes).toContain('focus-visible:outline-offset-2')
+    expect(classes).toContain('focus-visible:outline-cobalt-500')
+    expect(classes).not.toContain('outline-none')
+  })
+})

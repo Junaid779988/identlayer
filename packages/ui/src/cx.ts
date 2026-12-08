@@ -25,3 +25,6 @@ export const hitArea = cx(
   'relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-x-3',
   '[@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-11 [@media(pointer:coarse)]:after:-translate-y-1/2',
 )
+
+/** The same for a 20px box with a 1px border: 13px on every side makes 44 by 44. */
+export const hitAreaBox = 'relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-[13px]'

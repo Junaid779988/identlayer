@@ -6,7 +6,7 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 import { Check, ChevronDown, CircleAlert, Minus } from 'lucide-react'
 import { createContext, useContext, useId, type ComponentPropsWithRef, type ReactNode } from 'react'
-import { cx, focusRing, hitArea } from './cx'
+import { cx, focusRing, hitArea, hitAreaBox } from './cx'
 import { floatingSurface } from './cards'
 
 /* Field ----------------------------------------------------------------- */
@@ -290,7 +290,7 @@ const boxBase = cx(
   'hover:border-ink-2 data-[state=checked]:border-cobalt-600',
   'disabled:cursor-not-allowed disabled:border-line disabled:bg-mist disabled:data-[state=checked]:border-ink-3',
   'aria-invalid:border-declined-500 [@media(pointer:coarse)]:mt-0',
-  hitArea,
+  hitAreaBox,
   focusRing,
 )
 

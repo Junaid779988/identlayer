@@ -75,7 +75,10 @@ function CheckLine({ t, token, check }: { t: Messages; token: ColourToken; check
         {before}
         <Mono>{check.other}</Mono>
         {after}{' '}
-        <Mono className="font-medium text-ink">{ratio.toFixed(2)}:1</Mono> <span>{t.colour.kind[check.kind]}</span>
+        {/* The ratio and what it is for stay on one line. */}
+        <span className="whitespace-nowrap">
+          <Mono className="font-medium text-ink">{ratio.toFixed(2)}:1</Mono> {t.colour.kind[check.kind]}
+        </span>
       </span>
     </li>
   )
