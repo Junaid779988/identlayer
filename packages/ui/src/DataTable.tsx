@@ -160,7 +160,7 @@ export function DataTable<T>({
                       className={cx(
                         'h-10 px-3 py-1 align-middle',
                         meta.align === 'end' ? 'text-end' : 'text-start',
-                        meta.mono && 'font-mono tabular-nums',
+                        meta.mono && 'font-mono whitespace-nowrap tabular-nums',
                       )}
                     >
                       {/* Mono identifiers and amounts keep their reading order in both scripts. */}

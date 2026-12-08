@@ -5,9 +5,23 @@ export function cx(...values: ClassValue[]): string {
   return clsx(values)
 }
 
-/** Focus ring from brief 6.11: 2px cobalt-500 with a 2px offset. */
+/**
+ * Focus ring from brief 6.11: 2px cobalt-500 with a 2px offset.
+ * The style is set explicitly. Pairing Tailwind's outline-none with
+ * focus-visible:outline-2 leaves the outline style at none, so no ring shows.
+ */
 export const focusRing =
-  'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500'
+  'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-cobalt-500'
 
 /** Touch targets reach 44px on coarse pointers (brief 6.11). */
 export const touchTarget = '[@media(pointer:coarse)]:min-h-11'
+
+/**
+ * For controls that must stay small on screen (a 20px checkbox, a one-line
+ * link): on coarse pointers an invisible area 44px tall, centred on the
+ * control, takes the touch. Nothing moves and nothing is drawn.
+ */
+export const hitArea = cx(
+  'relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-x-3',
+  '[@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-11 [@media(pointer:coarse)]:after:-translate-y-1/2',
+)

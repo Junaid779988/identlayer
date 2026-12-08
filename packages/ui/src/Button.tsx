@@ -1,3 +1,5 @@
+'use client'
+
 import { Slot, Slottable } from '@radix-ui/react-slot'
 import { LoaderCircle } from 'lucide-react'
 import type { ComponentPropsWithRef, ReactNode } from 'react'

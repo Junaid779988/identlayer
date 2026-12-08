@@ -193,6 +193,69 @@ else
 fi
 rm -f "$LOG.sql"
 
+# Two sessions, one chain, with the first holding its transaction open. The
+# second must wait for it and take the next seq, not the same one. Then a
+# writer whose snapshot is older than the last event (REPEATABLE READ): it
+# must be refused, not allowed to fork the chain.
+say "Two sessions on one chain"
+event_sql() {
+  printf "insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash) values (tests.id('a'), 'deal', tests.id('a.deal1'), 'deal.updated', 'system:test', '%s', tests.hash('%s'));" "$1" "$1"
+}
+before="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select max(seq) from public.events where org_id = tests.id('a')")"
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.concurrent" <<SQL &
+begin;
+set local role service_role;
+$(event_sql 'First session')
+select pg_sleep(1.5);
+commit;
+SQL
+first=$!
+"${PSQL_SUPER[@]}" -d "$DATABASE" -c "select pg_sleep(0.5)" >/dev/null
+# Runs while the first session still holds its row uncommitted.
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.concurrent" <<SQL || { sed 's/^/        /' "$LOG.concurrent" >&2; rm -f "$LOG.concurrent"; fail "the second session failed"; }
+set role service_role;
+$(event_sql 'Second session')
+SQL
+wait "$first" || { sed 's/^/        /' "$LOG.concurrent" >&2; rm -f "$LOG.concurrent"; fail "the first session failed"; }
+
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>"$LOG.stale" <<SQL &
+begin isolation level repeatable read;
+set local role service_role;
+select count(*) from public.events;
+select pg_sleep(1.5);
+$(event_sql 'Stale session')
+commit;
+SQL
+stale=$!
+"${PSQL_SUPER[@]}" -d "$DATABASE" -c "select pg_sleep(0.5)" >/dev/null
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.concurrent" <<SQL || { sed 's/^/        /' "$LOG.concurrent" >&2; rm -f "$LOG.concurrent"; fail "the session beside the stale one failed"; }
+set role service_role;
+$(event_sql 'Fresh session')
+SQL
+stale_failed=0
+wait "$stale" || stale_failed=1
+grep -q 'events_org_id_seq_key\|could not serialize' "$LOG.stale" || stale_failed=0
+rm -f "$LOG.concurrent" "$LOG.stale"
+[ "$stale_failed" -eq 1 ] || fail "a writer with a stale snapshot was not refused by unique (org_id, seq)"
+
+cat >"$LOG.sql" <<SQL
+select tests.ok(
+  (select array_agg(summary order by seq) from public.events where org_id = tests.id('a') and seq > $before)
+    = array['First session', 'Second session', 'Fresh session'],
+  'the second session waited for the first, and the stale writer added nothing');
+select tests.ok(
+  (select count(*) = max(seq) and min(seq) = 1 from public.events where org_id = tests.id('a')),
+  'seq has no gaps or repeats after the two-session cases');
+select tests.ok(public.verify_event_chain(tests.id('a')) is null, 'the chain verifies after the two-session cases');
+SQL
+if "${PSQL_SUPER[@]}" -d "$DATABASE" -f "$LOG.sql" >"$LOG" 2>&1; then
+  say "  ok    an open transaction makes the next writer wait; a stale snapshot is refused"
+else
+  sed 's/^/        /' "$LOG" >&2; rm -f "$LOG.sql"
+  fail "two sessions on one chain"
+fi
+rm -f "$LOG.sql"
+
 passed="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select case when is_called then last_value else 0 end from tests.passed")"
 [ "$passed" -gt 0 ] || fail "no assertions ran"
 

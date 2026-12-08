@@ -100,7 +100,7 @@ export function CardsSection({ t }: { t: Messages }) {
       <Sub title={c.summary.heading} note={c.summary.note}>
         <Grid>
           <SummaryCard tone="hold" label={c.summary.due.label} className="lg:col-span-6">
-            <ul className="flex flex-col gap-1 text-card text-ink">
+            <ul className="flex flex-col gap-1 text-card">
               {c.summary.due.lines.map((line) => (
                 <li key={line}>{line}</li>
               ))}
@@ -115,15 +115,12 @@ export function CardsSection({ t }: { t: Messages }) {
             note={c.summary.files.note}
             className="lg:col-span-5"
           />
-          <SummaryCard tone="saffron" label={t.sector.saffron} note={c.comingNext} className="lg:col-span-4" />
-          <SummaryCard tone="iris" label={t.sector.iris} note={c.comingNext} className="lg:col-span-3" />
-          <SummaryCard tone="rose" label={t.sector.rose} note={c.comingNext} className="lg:col-span-4" />
           <SummaryCard
             tone="declined"
             label={c.summary.declined.label}
             figure="1"
             note={c.summary.declined.note}
-            className="lg:col-span-8"
+            className="lg:col-span-7"
           />
         </Grid>
       </Sub>

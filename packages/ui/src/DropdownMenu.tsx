@@ -54,12 +54,12 @@ export function DropdownMenu({ trigger, items, align = 'end', side = 'bottom', d
           side={side}
           sideOffset={8}
           collisionPadding={8}
-          className={cx(floatingSurface, motionClass.layerIn, 'z-50 min-w-48 p-2', className)}
+          className={cx(floatingSurface, motionClass.layerIn, 'z-50 min-w-48 p-3', className)}
         >
           <MotionStyles />
           {items.map((item) => {
             if (item.type === 'separator') {
-              return <Menu.Separator key={item.id} className="-mx-2 my-2 border-t border-line" />
+              return <Menu.Separator key={item.id} className="-mx-3 my-3 border-t border-line" />
             }
             if (item.type === 'label') {
               return (

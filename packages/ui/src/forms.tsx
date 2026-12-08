@@ -6,7 +6,7 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 import { Check, ChevronDown, CircleAlert, Minus } from 'lucide-react'
 import { createContext, useContext, useId, type ComponentPropsWithRef, type ReactNode } from 'react'
-import { cx, focusRing } from './cx'
+import { cx, focusRing, hitArea } from './cx'
 import { floatingSurface } from './cards'
 
 /* Field ----------------------------------------------------------------- */
@@ -140,9 +140,11 @@ const controlBase = cx(
   'w-full rounded-control border bg-canvas px-3 text-body text-ink transition-colors duration-150',
   'placeholder:text-ink-3 hover:border-ink-3',
   'disabled:cursor-not-allowed disabled:border-line disabled:bg-mist disabled:text-ink-3',
-  'read-only:bg-mist',
-  'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500',
+  focusRing,
 )
+
+/* Only real text controls: a select trigger is a button, and every button matches :read-only. */
+const readOnlyLook = 'read-only:bg-mist'
 
 const controlEdge = (invalid: boolean) => (invalid ? 'border-declined-500 hover:border-declined-700' : 'border-line')
 
@@ -163,7 +165,7 @@ export function Input({ mono, invalid, className, id, disabled, required, ...res
       aria-invalid={isInvalid || undefined}
       disabled={disabled ?? field.disabled}
       required={required ?? field.required}
-      className={cx(controlBase, controlEdge(isInvalid), 'h-11', mono && 'font-mono', className)}
+      className={cx(controlBase, readOnlyLook, controlEdge(isInvalid), 'h-11', mono && 'font-mono', className)}
     />
   )
 }
@@ -182,7 +184,7 @@ export function Textarea({ invalid, className, id, disabled, required, rows = 4,
       aria-invalid={isInvalid || undefined}
       disabled={disabled ?? field.disabled}
       required={required ?? field.required}
-      className={cx(controlBase, controlEdge(isInvalid), 'min-h-24 resize-y py-3', className)}
+      className={cx(controlBase, readOnlyLook, controlEdge(isInvalid), 'min-h-24 resize-y py-3', className)}
     />
   )
 }
@@ -252,7 +254,7 @@ export function Select({
             'z-50 max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] overflow-hidden',
           )}
         >
-          <SelectPrimitive.Viewport className="p-2">
+          <SelectPrimitive.Viewport className="p-3">
             {options.map((option) => (
               <SelectPrimitive.Item
                 key={option.value}
@@ -288,6 +290,7 @@ const boxBase = cx(
   'hover:border-ink-2 data-[state=checked]:border-cobalt-600',
   'disabled:cursor-not-allowed disabled:border-line disabled:bg-mist disabled:data-[state=checked]:border-ink-3',
   'aria-invalid:border-declined-500 [@media(pointer:coarse)]:mt-0',
+  hitArea,
   focusRing,
 )
 
@@ -407,6 +410,7 @@ export function Switch({ label, hint, labelFirst, id, className, disabled, ...re
       className={cx(
         'inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-ink-3 p-[2px] transition-colors duration-150',
         'data-[state=checked]:bg-cobalt-600 disabled:cursor-not-allowed disabled:bg-line',
+        hitArea,
         focusRing,
       )}
     >

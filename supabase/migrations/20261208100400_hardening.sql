@@ -12,6 +12,7 @@
 --   7. A visible event or buyer file could name a report
 --   8. A helper answered about files the caller has nothing to do with
 --   9. Functions created later would be callable by everyone
+--  10. An agent could try event ids against the hidden ones
 --
 -- New error code:
 --   IL005  the row has evidence recorded against it, so it stays as it is
@@ -501,3 +502,16 @@ revoke execute on all functions in schema public from public, anon;
 -- Used by check constraints, which run as the caller.
 grant execute on function app.visible_length(text) to authenticated, service_role;
 grant execute on function app.mentions_report(text) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 10. An API caller does not choose the id of an event
+-- ---------------------------------------------------------------------------
+--
+-- Visible and officer-only events share one table and one primary key. An
+-- agent may write events about their own deals, so an insert with a chosen
+-- id failed with a unique violation when that id belonged to an event the
+-- agent cannot see, and succeeded otherwise. The id now always comes from
+-- the column default for API callers. An officer reads it back with
+-- RETURNING; everyone else finds their event in event_timeline().
+
+revoke insert (id) on public.events from authenticated;

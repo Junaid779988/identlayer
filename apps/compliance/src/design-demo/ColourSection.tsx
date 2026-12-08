@@ -1,7 +1,7 @@
 import { contrastRatio, cx } from '@identlayer/ui'
 import { Check, X } from 'lucide-react'
-import { fill, type Messages } from './messages'
-import { Mono, Section } from './parts'
+import type { Messages } from './messages'
+import { Filled, Mono, Section } from './parts'
 import { COLOUR_FAMILIES, MIN_RATIO, hexOf, type ColourToken, type ContrastCheck, type FamilyKey } from './tokens'
 
 /* Written out in full so Tailwind can find them. */
@@ -91,7 +91,7 @@ function Swatch({ t, family, token }: { t: Messages; family: FamilyKey; token: C
           (PALE.has(token.name) || token.name.endsWith('-50')) && 'border border-line',
         )}
       />
-      <div className="flex flex-col">
+      <div className="flex flex-col items-start">
         <Mono className="text-label text-ink">{token.name}</Mono>
         <Mono className="text-caption font-normal text-ink-2">{token.hex.toUpperCase()}</Mono>
         <span className="text-caption font-normal text-ink-2">{useOf(t, family, token)}</span>
@@ -105,7 +105,7 @@ function Swatch({ t, family, token }: { t: Messages; family: FamilyKey; token: C
       ) : null}
       {token.briefHex ? (
         <p className="text-caption font-normal text-ink-2">
-          {fill(t.colour.adjusted, { hex: token.briefHex.toUpperCase() })}
+          <Filled template={t.colour.adjusted} values={{ hex: <Mono>{token.briefHex.toUpperCase()}</Mono> }} />
         </p>
       ) : null}
     </div>

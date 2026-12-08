@@ -93,14 +93,14 @@ export function CommandPalette({
           >
             <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
             <Command label={title} loop>
-              <div className="flex items-center gap-3 border-b border-line px-4">
+              <div className="flex items-center gap-3 border-b border-line px-6">
                 <Search aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-2" />
                 <Command.Input
                   placeholder={placeholder}
                   className="h-12 w-full bg-transparent text-body text-ink outline-none placeholder:text-ink-3"
                 />
               </div>
-              <Command.List className="max-h-80 overflow-y-auto p-2">
+              <Command.List className="max-h-80 overflow-y-auto p-3">
                 <Command.Empty className="px-3 py-6 text-center text-label font-normal text-ink-2">
                   {emptyMessage}
                 </Command.Empty>

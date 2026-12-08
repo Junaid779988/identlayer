@@ -6,7 +6,7 @@ import { TYPE_STYLES } from './tokens'
 function Row({ name, meta, children }: { name: string; meta: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:items-baseline lg:gap-6">
-      <div className="flex flex-col lg:col-span-3">
+      <div className="flex flex-col items-start lg:col-span-3">
         <span className="text-label text-ink">{name}</span>
         <Mono className="text-caption font-normal text-ink-2">{meta}</Mono>
       </div>
@@ -37,7 +37,7 @@ export function TypeSection({ t }: { t: Messages }) {
           </div>
         </Row>
         <Row name={t.type.mono.name} meta="IBM Plex Mono 14 / 400">
-          <div className="flex flex-col gap-1 text-label font-normal text-ink">
+          <div className="flex flex-col items-start gap-1 text-label font-normal text-ink">
             <Mono>a91f03c2</Mono>
             <Mono>DEMO-784-1990-1234567-1</Mono>
             <Mono>AED 3,450,000</Mono>

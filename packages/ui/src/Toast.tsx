@@ -81,7 +81,7 @@ export function ToastProvider({ children, closeLabel, regionLabel, dir = 'ltr', 
                 // Drop the record once Radix has finished closing it.
                 window.setTimeout(() => setToasts((list) => list.filter((entry) => entry.id !== item.id)), 200)
               }}
-              className={cx(floatingSurface, motionClass.layerIn, 'flex items-start gap-3 p-4 data-[state=closed]:hidden')}
+              className={cx(floatingSurface, motionClass.layerIn, 'flex items-start gap-3 p-6 data-[state=closed]:hidden')}
             >
               <Icon
                 aria-hidden
@@ -100,7 +100,7 @@ export function ToastProvider({ children, closeLabel, regionLabel, dir = 'ltr', 
                   <ToastPrimitive.Action
                     altText={item.action.altText}
                     onClick={item.action.onAction}
-                    className="mt-1 self-start rounded-[2px] text-label text-cobalt-700 underline decoration-1 underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
+                    className="mt-1 self-start rounded-[2px] text-label text-cobalt-700 underline decoration-1 underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
                   >
                     {item.action.label}
                   </ToastPrimitive.Action>
@@ -114,7 +114,7 @@ export function ToastProvider({ children, closeLabel, regionLabel, dir = 'ltr', 
             </ToastPrimitive.Root>
           )
         })}
-        <ToastPrimitive.Viewport className="fixed end-6 bottom-6 z-50 flex w-[min(360px,calc(100vw-48px))] flex-col gap-3 outline-none" />
+        <ToastPrimitive.Viewport className="fixed end-6 bottom-6 z-50 flex w-[min(400px,calc(100vw-48px))] flex-col gap-3 outline-none" />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>
   )

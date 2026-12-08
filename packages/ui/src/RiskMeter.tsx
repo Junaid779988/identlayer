@@ -56,10 +56,17 @@ export function RiskMeter({ level, labels, summary, reasonsLabel, reasons = [], 
       {top.length > 0 ? (
         <div className="flex flex-col gap-1">
           {reasonsLabel !== undefined ? <div className="text-caption text-ink-2">{reasonsLabel}</div> : null}
-          <ol className="flex flex-col gap-1">
+          <ol className="flex flex-col gap-1 [@media(pointer:coarse)]:gap-0">
             {top.map((reason) => (
               <li key={reason.id} className="text-label font-normal">
-                <Link href={reason.href}>{reason.text}</Link>
+                {/* A reason can wrap, so on coarse pointers the link itself becomes a 44px row. */}
+                <Link
+                  href={reason.href}
+                  inline
+                  className="[@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
+                >
+                  {reason.text}
+                </Link>
               </li>
             ))}
           </ol>

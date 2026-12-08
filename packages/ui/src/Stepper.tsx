@@ -23,7 +23,7 @@ export type StepperProps = {
  */
 export function Stepper({ steps, current, label, positionLabel, doneLabel, className }: StepperProps) {
   return (
-    <div className={cx('flex flex-col gap-3', className)}>
+    <div className={cx('@container flex flex-col gap-3', className)}>
       {positionLabel !== undefined ? <div className="text-label text-ink-2 tabular-nums">{positionLabel}</div> : null}
       <ol aria-label={label} className="flex gap-2">
         {steps.map((step, index) => {
@@ -38,15 +38,15 @@ export function Stepper({ steps, current, label, positionLabel, doneLabel, class
               <span className={cx('h-1 rounded-full', state === 'upcoming' ? 'bg-line' : 'bg-accent')} />
               <span
                 className={cx(
-                  'hidden items-center gap-1 text-caption sm:flex',
+                  'hidden items-center gap-1 text-caption @md:flex',
                   state === 'current' ? 'text-ink' : state === 'done' ? 'text-ink-2' : 'font-normal text-ink-3',
                 )}
               >
                 {state === 'done' ? <Check aria-hidden size={16} strokeWidth={2} className="shrink-0" /> : null}
                 <span className="truncate">{step.label}</span>
               </span>
-              {/* Below the sm breakpoint only the bars show, so keep the names for screen readers. */}
-              <span className="sr-only sm:hidden">{step.label}</span>
+              {/* In a narrow container only the bars show, so keep the names for screen readers. */}
+              <span className="sr-only @md:hidden">{step.label}</span>
               {state === 'done' && doneLabel ? <span className="sr-only">{doneLabel}</span> : null}
             </li>
           )

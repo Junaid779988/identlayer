@@ -1,6 +1,6 @@
 'use client'
 
-import { FileText, Upload, X } from 'lucide-react'
+import { CircleAlert, FileText, Upload, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { cx, focusRing } from './cx'
 import { IconButton } from './Button'
@@ -163,8 +163,9 @@ export function UploadTile({
         </span>
       </button>
       {hasError ? (
-        <p id={errorId} className="text-label text-declined-700">
-          {error}
+        <p id={errorId} className="flex items-start gap-2 text-label text-declined-700">
+          <CircleAlert aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
+          <span>{error}</span>
         </p>
       ) : null}
       {files.length > 0 ? (

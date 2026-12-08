@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState, type ReactNode } from 'react'
-import { cx, focusRing } from './cx'
+import { cx, focusRing, hitArea } from './cx'
 import { EvidenceCard } from './cards'
 import { MotionStyles, motionClass } from './motion'
 
@@ -71,7 +71,8 @@ export function Hash({ hash, expandLabel, collapseLabel, className }: HashProps)
       onClick={() => setOpen((value) => !value)}
       className={cx(
         'inline-flex max-w-full rounded-[4px] bg-mist px-1 text-start font-mono text-caption font-normal text-ink-2',
-        'transition-colors duration-150 hover:text-ink [@media(pointer:coarse)]:py-2',
+        'transition-colors duration-150 hover:text-ink',
+        hitArea,
         focusRing,
         className,
       )}
@@ -112,7 +113,7 @@ export function FileSpine({ entries, label, expandHashLabel, collapseHashLabel, 
   return (
     <>
       <MotionStyles />
-      <ol aria-label={label} className={cx('ms-1 flex flex-col gap-3 border-s border-line', className)}>
+      <ol aria-label={label} className={cx('flex flex-col gap-3 border-s border-line', className)}>
         {ordered.map((entry) => {
           const isNew = !initialIds.has(entry.id)
           const iso = entry.at instanceof Date ? entry.at.toISOString() : entry.at
@@ -123,12 +124,8 @@ export function FileSpine({ entries, label, expandHashLabel, collapseHashLabel, 
               data-new={isNew ? '' : undefined}
               className={cx('relative scroll-mt-24 ps-6', isNew && motionClass.spineIn)}
             >
-              {/* Connector from the spine line to the card. */}
+              {/* Connector from the spine line to the card. The line and this tick are the whole spine. */}
               <span aria-hidden className="absolute start-0 top-6 w-6 border-t border-line" />
-              <span
-                aria-hidden
-                className="absolute -start-[4.5px] top-[20px] size-2 rounded-full border border-ink-3 bg-canvas"
-              />
               <EvidenceCard className="relative target:outline-2 target:outline-cobalt-500">
                 <div className="flex items-start gap-3">
                   {entry.icon !== undefined ? <span className="mt-[2px] shrink-0 text-ink-2">{entry.icon}</span> : null}

@@ -60,7 +60,7 @@ begin
     perform tests.throws(
       format('insert into public.report_filings (org_id, report_id, goaml_reference, filed_by) values (%L, %L, ''DEMO-X'', %L)',
              tests.id('a'), tests.id('a.report1'), tests.id(person)),
-      person || ' cannot record a filing', '42501,IL002,IL003');
+      person || ' cannot record a filing', '42501');
 
     -- Other officer-only content.
     perform tests.ok(tests.rows('select 1 from public.legal_holds') = 0, person || ' selects no legal holds');

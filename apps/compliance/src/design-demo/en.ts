@@ -298,7 +298,7 @@ export const en = {
     pills: 'Status pill',
     chips: 'Deadline chip',
     chipsNote: 'Counts business days. Turns to the hold tint at 2 days and to declined at 0.',
-    deadline: { five: '5 business days', three: '3 business days', two: '2 business days', one: '1 business day', today: 'Due today', overdue: '2 days overdue' },
+    deadline: { five: '5 business days', two: '2 business days', one: '1 business day', today: 'Due today', overdue: '2 days overdue' },
     meter: 'Risk meter',
     meterNote: 'A recommendation only. The top three reasons each link to their evidence.',
     risk: { low: 'Low', medium: 'Medium', high: 'High' },

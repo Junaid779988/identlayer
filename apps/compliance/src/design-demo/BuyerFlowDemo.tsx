@@ -1,0 +1,137 @@
+'use client'
+
+import {
+  BrandScope,
+  Button,
+  CompletionCheck,
+  Stepper,
+  UploadTile,
+  type BrandAccentResult,
+} from '@identlayer/ui'
+import { RotateCcw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { fill, getMessages, type Lang, type Messages } from './messages'
+import { Filled, Grid, Mono, Section, Specimen, Sub } from './parts'
+
+function steps(t: Messages) {
+  return [
+    { id: 'welcome', label: t.buyer.steps.welcome },
+    { id: 'identity', label: t.buyer.steps.identity },
+    { id: 'company', label: t.buyer.steps.company },
+    { id: 'funds', label: t.buyer.steps.funds },
+  ]
+}
+
+/** Step 2 of the buyer link at phone width (brief 7.3), inside one brokerage's accent. */
+function BuyerScreen({ t, accent }: { t: Messages; accent: string }) {
+  const [result, setResult] = useState<BrandAccentResult | null>(null)
+  const b = t.buyer
+  const hex = <Mono>{accent.toUpperCase()}</Mono>
+  const message =
+    result?.status === 'applied' ? (
+      <Filled template={b.applied} values={{ hex, ratio: result.ratio.toFixed(2) }} />
+    ) : result?.status === 'fallback' ? (
+      <Filled template={b.fallback} values={{ hex, ratio: (result.ratio ?? 0).toFixed(2) }} />
+    ) : null
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <BrandScope accent={accent} onResolve={setResult} className="rounded-index border border-line bg-canvas p-6">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-label text-white">
+              D
+            </span>
+            <span className="truncate text-label text-ink">{b.brokerage}</span>
+          </div>
+          <span className="shrink-0 text-label font-normal text-ink-2">EN | AR</span>
+        </div>
+        <Stepper
+          className="mt-8"
+          steps={steps(t)}
+          current={1}
+          label={b.progress}
+          positionLabel={fill(b.position, { n: 2 })}
+          doneLabel={b.done}
+        />
+        <h4 className="mt-6 text-section text-ink">{b.heading}</h4>
+        <div className="mt-4 flex flex-col gap-3 rounded-floating bg-mist p-4">
+          <p className="text-body text-ink">{b.body}</p>
+          <p className="text-label font-normal text-ink-2">{b.why}</p>
+        </div>
+        <Button variant="brand" size="lg" fullWidth className="mt-6">
+          {b.start}
+        </Button>
+        <p className="mt-3 text-center text-caption font-normal text-ink-2">{b.verified}</p>
+      </BrandScope>
+      <p className="text-caption font-normal text-ink-2">
+        {message}
+      </p>
+    </div>
+  )
+}
+
+export function BuyerFlowDemo({ lang }: { lang: Lang }) {
+  const t = getMessages(lang)
+  const b = t.buyer
+  const [run, setRun] = useState(0)
+  const [files, setFiles] = useState<File[]>([])
+  // Files exist only in the browser, so the sample is added after mount.
+  useEffect(() => {
+    setFiles([new File([new Uint8Array(482_000)], 'Demo-bank-statement.pdf', { type: 'application/pdf' })])
+  }, [])
+  const remove = (name: string) => fill(b.uploadRemove, { name })
+  return (
+    <Section id="buyer" title={b.title} intro={b.intro}>
+      <Sub title={b.brand} note={b.brandNote}>
+        <Grid>
+          <div className="lg:col-span-4">
+            <BuyerScreen t={t} accent="#0b6e4f" />
+          </div>
+          <div className="lg:col-span-4">
+            <BuyerScreen t={t} accent="#f2c94c" />
+          </div>
+          <div className="flex flex-col gap-3 lg:col-span-4">
+            <div className="flex flex-col items-center gap-4 rounded-index border border-line bg-canvas p-6 py-12 text-center">
+              <CompletionCheck key={run} label={b.submitted} />
+              <h4 className="text-card text-ink">{b.submittedTitle}</h4>
+              <p className="text-label font-normal text-ink-2">{b.submittedBody}</p>
+              <Button variant="quiet" size="sm" icon={<RotateCcw aria-hidden size={16} strokeWidth={1.75} />} onClick={() => setRun((n) => n + 1)}>
+                {b.replay}
+              </Button>
+            </div>
+            <p className="text-caption font-normal text-ink-2">{b.completionNote}</p>
+          </div>
+        </Grid>
+      </Sub>
+
+      <Sub title={b.stepper}>
+        <div className="flex max-w-reading flex-col gap-8">
+          {[0, 2, 3].map((current) => (
+            <Stepper
+              key={current}
+              steps={steps(t)}
+              current={current}
+              label={b.progress}
+              positionLabel={fill(b.position, { n: current + 1 })}
+              doneLabel={b.done}
+            />
+          ))}
+        </div>
+      </Sub>
+
+      <Sub title={b.upload}>
+        <Grid>
+          <Specimen label={t.state.filled} className="items-stretch lg:col-span-5">
+            <UploadTile title={b.uploadTitle} hint={b.uploadHint} removeLabel={remove} accept="image/*,.pdf" multiple files={files} onFilesChange={setFiles} />
+          </Specimen>
+          <Specimen label={t.state.error} className="items-stretch lg:col-span-4">
+            <UploadTile title={b.uploadTitle} hint={b.uploadHint} removeLabel={remove} error={b.uploadError} accept="image/*,.pdf" />
+          </Specimen>
+          <Specimen label={t.state.disabled} className="items-stretch lg:col-span-3">
+            <UploadTile title={b.uploadFundsLabel} hint={b.uploadWaiting} removeLabel={remove} disabled />
+          </Specimen>
+        </Grid>
+      </Sub>
+    </Section>
+  )
+}

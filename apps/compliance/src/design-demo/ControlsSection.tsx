@@ -9,38 +9,24 @@ type Variant = 'primary' | 'secondary' | 'quiet' | 'destructive-quiet' | 'brand'
 const icon = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
 
 function ButtonRow({ t, variant, name, label, leading }: { t: Messages; variant: Variant; name: string; label: string; leading: ReactNode }) {
+  const states: Array<[string, ReactNode]> = [
+    [t.state.medium, <Button variant={variant}>{label}</Button>],
+    [t.state.small, <Button variant={variant} size="sm">{label}</Button>],
+    [t.state.large, <Button variant={variant} size="lg">{label}</Button>],
+    [t.state.withIcon, <Button variant={variant} icon={leading}>{label}</Button>],
+    [t.state.loading, <Button variant={variant} loading loadingLabel={t.state.loading}>{label}</Button>],
+    [t.state.disabled, <Button variant={variant} disabled>{label}</Button>],
+  ]
   return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-end lg:gap-6">
-      <div className="text-label text-ink lg:col-span-2 lg:pb-3">{name}</div>
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-4 lg:col-span-10">
-        <Specimen label={t.state.medium}>
-          <Button variant={variant}>{label}</Button>
-        </Specimen>
-        <Specimen label={t.state.small}>
-          <Button variant={variant} size="sm">
-            {label}
-          </Button>
-        </Specimen>
-        <Specimen label={t.state.large}>
-          <Button variant={variant} size="lg">
-            {label}
-          </Button>
-        </Specimen>
-        <Specimen label={t.state.withIcon}>
-          <Button variant={variant} icon={leading}>
-            {label}
-          </Button>
-        </Specimen>
-        <Specimen label={t.state.loading}>
-          <Button variant={variant} loading loadingLabel={t.state.loading}>
-            {label}
-          </Button>
-        </Specimen>
-        <Specimen label={t.state.disabled}>
-          <Button variant={variant} disabled>
-            {label}
-          </Button>
-        </Specimen>
+    <div className="flex flex-col gap-3">
+      <div className="text-label text-ink">{name}</div>
+      <div className="flex flex-wrap gap-x-4 gap-y-4">
+        {states.map(([state, button]) => (
+          <Specimen key={state} label={state}>
+            {/* One slot height for all three sizes, so the captions share a line. */}
+            <div className="flex h-12 items-center">{button}</div>
+          </Specimen>
+        ))}
       </div>
     </div>
   )
@@ -62,14 +48,17 @@ export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
           <ButtonRow t={t} variant="secondary" name={c.variant.secondary} label={t.action.askForDocuments} leading={<Send {...icon} className="rtl:-scale-x-100" />} />
           <ButtonRow t={t} variant="quiet" name={c.variant.quiet} label={t.action.copyLink} leading={<Copy {...icon} />} />
           <ButtonRow t={t} variant="destructive-quiet" name={c.variant.destructive} label={t.action.removeAccess} leading={<Trash2 {...icon} />} />
-          <ButtonRow t={t} variant="brand" name={c.variant.brand} label={t.buyer.start} leading={<Plus {...icon} />} />
+          <ButtonRow t={t} variant="brand" name={c.variant.brand} label={t.action.sendLink} leading={<Plus {...icon} />} />
         </div>
       </Sub>
 
       <Grid className="gap-y-12">
         <Sub title={c.links} className="lg:col-span-7">
           <p className="text-body text-ink">
-            {c.link.sentence} <Link href="#colour">{c.link.inline}</Link>
+            {c.link.sentence}{' '}
+            <Link href="#colour" inline>
+              {c.link.inline}
+            </Link>
           </p>
           <div className="flex flex-wrap items-center gap-6">
             <Link href="#cards" quiet className="text-label">

@@ -1,5 +1,5 @@
 import { cx } from '@identlayer/ui'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 /** A page section. Sections sit 64px apart; the title and intro form a reading column. */
 export function Section({ id, title, intro, children }: { id: string; title: string; intro: string; children: ReactNode }) {
@@ -9,7 +9,7 @@ export function Section({ id, title, intro, children }: { id: string; title: str
         <h2 id={`${id}-title`} className="text-section text-ink">
           {title}
         </h2>
-        <p className="text-body text-ink-2">{intro}</p>
+        <p className="text-body text-pretty text-ink-2">{intro}</p>
       </div>
       {children}
     </section>
@@ -32,7 +32,7 @@ export function Sub({
     <div className={cx('flex min-w-0 flex-col gap-6', className)}>
       <div className="flex max-w-reading flex-col gap-1">
         <h3 className="text-card text-ink">{title}</h3>
-        {note !== undefined ? <p className="text-label font-normal text-ink-2">{note}</p> : null}
+        {note !== undefined ? <p className="text-label font-normal text-pretty text-ink-2">{note}</p> : null}
       </div>
       {children}
     </div>
@@ -40,7 +40,7 @@ export function Sub({
 }
 
 /** A specimen with a caption naming its state. */
-export function Specimen({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function Specimen({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={cx('flex min-w-0 flex-col items-start gap-2', className)}>
       <div className="text-caption text-ink-2">{label}</div>
@@ -55,6 +55,19 @@ export function Mono({ children, className }: { children: ReactNode; className?:
     <bdi dir="ltr" className={cx('font-mono tabular-nums', className)}>
       {children}
     </bdi>
+  )
+}
+
+/** Like fill(), but a value can be an element, for example a hex code that must not be reordered in Arabic. */
+export function Filled({ template, values }: { template: string; values: Record<string, ReactNode> }) {
+  const parts = template.split(/(\{\w+\})/)
+  return (
+    <>
+      {parts.map((part, index) => {
+        const key = /^\{(\w+)\}$/.exec(part)?.[1]
+        return <Fragment key={index}>{key !== undefined && key in values ? values[key] : part}</Fragment>
+      })}
+    </>
   )
 }
 
