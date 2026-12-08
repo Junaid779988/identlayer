@@ -1,0 +1,60 @@
+# Open questions
+
+Nothing here is guessed. Each item says what we do not know, what it blocks, and what the build does until it is answered. Row ids refer to `docs/REGULATORY_MAP.md`.
+
+Last updated: 8 December 2026 (M0).
+
+## Blocking M1
+
+| # | Question | Why it matters | Until answered |
+|---|---|---|---|
+| 1 | **Where is the existing code?** The repository was empty when M0 was written. `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/STRATEGY.md`, `packages/core` (`sumsub.ts`, `screening.ts`, `names.ts`), the Supabase migrations and `apps/identlayer` were not available to read. | M1 extracts shared modules from that code and must keep the tanker tests passing. The schema proposal has not been reconciled with the existing migrations. | M0 documents only. No application code is written against guessed interfaces. |
+| 2 | **MoE Circular 05/2022 on the REAR could not be read.** The link in the brief returns 404 (`sedd.ae` redirects to an address that does not exist). | The real estate guidance gives the three REAR triggers but no deadline, no document list, no filing platform and no definition of linked payments (RE-111 to RE-118). | `evaluateTriggers()` can be built for the three triggers. The REAR deadline is a required, unset field in the pack, and a test fails while it is unset. |
+| 3 | **How are multiple cash payments linked for the AED 55,000 REAR trigger?** The guidance says "be it in a single payment or multiple payments" (RE-112) with no time window and no definition. "Linked" appears only in the occasional-transaction rule (DG-186), which is a different duty. | It decides whether cash is summed per deal, per buyer across deals, or within a period. | Sum all cash payments on the same deal, with no time limit. This is the narrowest reading the wording supports. Cross-deal linking is flagged for the officer, not automated. |
+| 4 | **What is the deadline for filing a REAR?** Not in any source read. | Drives the queue, deadline chips and reminders. | See 2. |
+
+## Sanctions procedure
+
+| # | Question | Why it matters | Until answered |
+|---|---|---|---|
+| 5 | **Where does "partial name match report within five business days" come from?** It is in none of the sources read. The Guidelines say sanctions procedure is outside their scope and point to EOCN guidance under Cabinet Decision No. 74 of 2020 (DG-006, DG-007). | It is an M4 acceptance test. | Read the EOCN guidance for DNFBPs before M4. Needs network access to the EOCN site (`www.uaeiec.gov.ae`, listed in the Guidelines' useful links). |
+| 6 | **When exactly are CNMR and PNMR filed, by whom, to whom, with what content?** The Guidelines name them once, in a list (DG-094). | Typed report drafts for both. | Report types exist in the pack as stubs with no fields. |
+| 7 | **What is the official source and format of the UAE Local Terrorist List?** The sources name the list as mandatory (RE-026) and give no publisher, address or format. | Our own second screening check. | Sumsub screening only. Our own list check ships when the source is confirmed. |
+| 8 | **How often must existing customers be re-screened?** The sources say "regularly" (RE-026, RE-052). | The daily re-screening job is our choice, not a stated rule. | Daily, described in the product as our practice, not as the law. |
+
+## Reports
+
+| # | Question | Why it matters | Until answered |
+|---|---|---|---|
+| 9 | **Does the UAE FIU publish a goAML XML schema for REAR, STR, SAR, HRC, HRCA, CNMR and PNMR?** No source read mentions one. The registration guide describes web login only and says report guides are on the FIU website. | XML generation against a schema, or a field-by-field copy view. | Field-by-field copy view. |
+| 10 | **What fields does each goAML form require?** The Guidelines give the narrative structure of an STR or SAR (section 10.9.1) and nothing for the other types. The goAML report guides sit behind the goAML login. | "Every field the goAML form requires" cannot be met from public sources. | Needs the report guides from a registered goAML user. |
+| 11 | **Is there a numeric deadline for an STR or SAR?** The Guidelines say "without delay" and "immediately" and refer to "the reporting timeline established in the guidance" without giving it. | Deadline chips. | No countdown for STR or SAR. The queue shows them at the top with "File without delay". |
+| 12 | **Which high-risk country list drives HRC and HRCA?** The Guidelines say the list "can be found on NAMLCFTC website" (DG-319) and give only the home page. | Dated country data with a source, for risk scoring and for the HRC trigger. | No country data is shipped. The pack requires a dated, sourced list and a test fails if it is absent. |
+| 13 | **What is the source for the FATF lists?** The Guidelines name FATF "Call for Action" and "Increased Monitoring" as inputs and give only `fatf-gafi.org`. | Same as 12. | Same as 12. |
+| 14 | **The brief omits AIF, AIFT and RFI.** These are replies to FIU requests through the goAML message board (DG-311 to DG-316). Should the console track them? | An FIU request is a deadline the officer must not miss. | Proposed: a simple "FIU request" record on a report, in M4. Awaiting your decision. |
+
+## Customer checks
+
+| # | Question | Why it matters | Until answered |
+|---|---|---|---|
+| 15 | **Who are "connected counterparties"?** The guidance requires verifying "all customers, beneficial owners, and connected counterparties" (RE-015) and does not define the term. | Whether a broker acting for the buyer must verify the seller, or only identify them. | Both sides are verified, as the brief assumed. |
+| 16 | **Does the financial free zone limit matter for our first customers?** MoET supervises the mainland and commercial free zones only (DG-001). | A DIFC or ADGM brokerage needs a different pack. | Sign-up asks for the licensing authority and accepts mainland and commercial free zone licences only. |
+| 17 | **Law versus guidance.** Every row cites guidance. Federal Decree-Law No. 10 of 2025 and Cabinet Resolution No. 134 of 2025 have not been read, and the Guidelines say the law prevails (DG-004). | Rule sources should cite the law where the law states the rule. | Rules cite the guidance. A legal review should confirm each against the law before launch. |
+| 18 | **The National Risk Assessment has not been read.** The guidance says the sector's inherent risk is High (RE-036). The brief's "2024", "mainland brokers" and "high residual risk" are not in the sources read. | Marketing claims. | Copy says "the national risk assessment rates the real estate sector's inherent risk as high" and nothing more. |
+
+## Data and vendors
+
+| # | Question | Why it matters | Until answered |
+|---|---|---|---|
+| 19 | **Are there data residency rules?** None of the sources read states one. They require records to be available to authorities "without undue delay" and protected from unauthorised access. UAE data protection law has not been read. | Supabase region, `docs/DATA.md`. | Not decided. Needs legal advice. |
+| 20 | **Which Supabase regions exist, and is there one in the UAE or the wider region?** Not checked: it depends on 19. | Hosting. | Not decided. |
+| 21 | **What does the Sumsub contract allow?** Reusable KYC Share, processing inside the Middle East and Africa, company applicants, ongoing monitoring. | M3 and M10. | Reusable KYC Share stays behind a feature flag. Needs the contract. |
+| 22 | **Sumsub endpoints.** The Sumsub documentation has not yet been read against the existing client, because the client was not available. | M3. | To be done at M3, from `docs.sumsub.com` only. |
+
+## Design
+
+| # | Question | Why it matters | Until answered |
+|---|---|---|---|
+| 23 | **Three colours in the brief miss 3:1 contrast for icons and dots.** lagoon-500 on lagoon-50 (2.88), saffron-500 on white (2.27) and on saffron-50 (2.13), hold-500 on hold-50 (2.75). | The brief says to adjust shades rather than break contrast. | Darkened in `packages/ui/tokens.css`: lagoon-500 `#0E9D8A`, saffron-500 `#B48800`, hold-500 `#E96107`. The saffron change is visible. The alternative is to keep the brief's values for fills and use the 700 shade for every icon and dot. |
+| 24 | **ink-3 (`#8A93A8`) is 3.07:1 on white.** | It passes only as disabled or placeholder text, which WCAG exempts. | Never used for text a person needs to read. The contrast script does not test it as text. |
+| 25 | **Arabic copy needs a native reviewer.** | Section 17 of the brief. | Every string is logged in `docs/COPY_REVIEW.md` from M3. |
