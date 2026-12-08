@@ -4,12 +4,12 @@ Nothing here is guessed. Each item says what we do not know, what it blocks, and
 
 Last updated: 8 December 2026 (M0).
 
-## Blocking M1
+## Core rules
 
 | # | Question | Why it matters | Until answered |
 |---|---|---|---|
-| 1 | **Where is the existing code?** The repository was empty when M0 was written. `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/STRATEGY.md`, `packages/core` (`sumsub.ts`, `screening.ts`, `names.ts`), the Supabase migrations and `apps/identlayer` were not available to read. | M1 extracts shared modules from that code and must keep the tanker tests passing. The schema proposal has not been reconciled with the existing migrations. | M0 documents only. No application code is written against guessed interfaces. |
-| 2 | **MoE Circular 05/2022 on the REAR could not be read.** The link in the brief returns 404 (`sedd.ae` redirects to an address that does not exist). | The real estate guidance gives the three REAR triggers but no deadline, no document list, no filing platform and no definition of linked payments (RE-111 to RE-118). | `evaluateTriggers()` can be built for the three triggers. The REAR deadline is a required, unset field in the pack, and a test fails while it is unset. |
+| 1 | **Resolved on 8 December 2026.** The existing code never reached the repository, and the owner asked for the platform to be built new here. | There is no tanker app to keep alive. The shared modules (Sumsub client, screening, hashing, store) are written new, and the schema proposal stands on its own. | Closed. If the earlier code is recovered, compare its Sumsub client and screening rules with `packages/core/src/platform`. |
+| 2 | **MoE Circular 05/2022 on the REAR could not be read.** The link in the brief returns 404 (`sedd.ae` redirects to an address that does not exist). | The real estate guidance gives the three REAR triggers but no deadline, no document list, no filing platform and no definition of linked payments (RE-111 to RE-118). | `evaluateTriggers()` can be built for the three triggers. The REAR deadline is `null` in the pack and listed in the pack's `gaps`, which the console shows to the officer as "Deadline not confirmed". A test pins the list of gaps so none is added silently. |
 | 3 | **How are multiple cash payments linked for the AED 55,000 REAR trigger?** The guidance says "be it in a single payment or multiple payments" (RE-112) with no time window and no definition. "Linked" appears only in the occasional-transaction rule (DG-186), which is a different duty. | It decides whether cash is summed per deal, per buyer across deals, or within a period. | Sum all cash payments on the same deal, with no time limit. This is the narrowest reading the wording supports. Cross-deal linking is flagged for the officer, not automated. |
 | 4 | **What is the deadline for filing a REAR?** Not in any source read. | Drives the queue, deadline chips and reminders. | See 2. |
 
