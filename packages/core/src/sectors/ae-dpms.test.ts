@@ -161,7 +161,6 @@ describe('ae.dpms pack: sources', () => {
     const byId = new Map(listSourcedRules(pack).map((rule) => [rule.id, rule.source]))
     const expected: [string, string, string][] = [
       ['scope.dealers_precious_metals_stones', 'executive_regulations', 'ER-016'],
-      ['scope.gold_refiners_responsible_sourcing', 'ministerial_decision', 'GS-001'],
       ['ae.dpms.compliance_officer', 'executive_regulations', 'ER-087'],
       ['individual:identity', 'law', 'FL-051'],
       ['company:representatives', 'executive_regulations', 'ER-051'],
@@ -246,10 +245,7 @@ describe('ae.dpms pack: scope and amounts', () => {
     const dealers = pack.scope[0]!
     expect(dealers).toMatchObject({ thresholdAed: 55_000, thresholdBasis: 'single_or_linked_cash_transactions' })
     expect(dealers.source).toMatchObject({ requirementId: 'ER-016' })
-    const refiners = pack.scope[1]!
-    expect(refiners).toMatchObject({ id: 'scope.gold_refiners_responsible_sourcing', thresholdAed: null, thresholdBasis: null })
-    expect(refiners.source).toMatchObject({ requirementId: 'GS-001' })
-    expect(pack.scope).toHaveLength(2)
+    expect(pack.scope).toHaveLength(1)
 
     const copy = JSON.stringify({ pack: { ...pack, sources: [] }, AE_DPMS_SUPPLY_CHAIN }, (key, value: unknown) => (key === 'quote' ? undefined : value))
     const amounts = new Set([...copy.matchAll(/AED\s*([\d,]+)/g)].map((match) => match[1]))
@@ -257,6 +253,24 @@ describe('ae.dpms pack: scope and amounts', () => {
     for (const trigger of pack.triggers) {
       if (trigger.condition.kind === 'payment_total_at_least') expect(trigger.condition.thresholdAed).toBe(DPMSR_THRESHOLD_AED)
     }
+  })
+
+  it('brings a business into scope only by the rule of the Executive Regulations', () => {
+    // The refiner duty of Ministerial Decree 68 is not a second way into
+    // scope with no amount: the Regulations bind a refinery that falls under
+    // the dealer definition (GS-011, GS-009). It is held with the supply chain.
+    for (const rule of pack.scope) {
+      expect(rule.source).toMatchObject({ instrument: 'executive_regulations' })
+      expect(rule.thresholdAed).toBe(DPMSR_THRESHOLD_AED)
+    }
+    expect(pack.scope.map((rule) => rule.id)).toEqual(['scope.dealers_precious_metals_stones'])
+    const refiners = AE_DPMS_SUPPLY_CHAIN.appliesTo.find((item) => item.id === 'refiners_and_recyclers')
+    expect(id(refiners?.source)).toBe('GS-001')
+    expect(refiners?.supportingSources?.map(id)).toEqual(expect.arrayContaining(['GS-011', 'GS-009']))
+    expect(refiners?.text).toContain('open question 45')
+    expect(refiners?.text).not.toMatch(/no amount applies/i)
+    expect(rowText('GS-011')).toMatch(/definition of a DPMS|DPMS definition/)
+    expect(pack.gaps.find((gap) => gap.openQuestion === 45)?.text).toContain('not a scope rule')
   })
 
   it('states a period in the supply chain rules only where the cited row prints the number', () => {
@@ -303,6 +317,14 @@ describe('ae.dpms pack: required checks', () => {
       expect(wealth?.appliesWhen).toBe('high_risk_or_pep')
     }
     expect(pack.gaps.find((gap) => gap.openQuestion === 44)?.affects).toEqual(['source_of_funds'])
+    // DP-093 says "should", for ongoing relationships and high-risk one-off
+    // transactions. Asking for it on every party is a product choice, and the
+    // check and the gap say so.
+    expect(rowText('DP-093')).toMatch(/\bshould\b/)
+    const funds = pack.requiredChecks.individual.find((check) => check.spec.kind === 'source_of_funds')
+    expect(funds?.text).toContain('should be done for ongoing relationships and for high-risk one-off transactions')
+    expect(funds?.text).toContain('identlayer asks for it on every party')
+    expect(pack.gaps.find((gap) => gap.openQuestion === 44)?.text).toContain('No source read asks for it on every party')
   })
 })
 
@@ -420,6 +442,50 @@ describe('ae.dpms pack: the dealer report (DPMSR)', () => {
     const result = evaluateTriggers(sale(), [cash(60_000), cash(-20_000, { id: 'refund-1' })], pack, individual)
     expect(result.fired.map((item) => item.triggerId)).toEqual(['dpmsr.individual_cash'])
     expect(result.fired[0]?.gaps.map((gap) => gap.code)).toContain('payment_refund_not_netted')
+  })
+
+  it('still applies a rule when one counterparty has a kind and another has none', () => {
+    // A known individual and an unrecorded party, paid by wire: the unrecorded
+    // party may be a company, so the entity rule must not be dropped.
+    const mixed = { ...context, parties: [{ id: 'customer', kind: 'individual' as const }, { id: 'other' }] }
+    const result = evaluateTriggers(sale(), [wire(60_000)], pack, mixed)
+    expect(result.fired.map((item) => item.triggerId)).toEqual(['dpmsr.entity_cash_or_wire'])
+    expect(result.fired[0]?.gaps.map((gap) => gap.code)).toContain('counterparty_kind_unknown')
+    expect(result.fired[0]?.gaps.find((gap) => gap.code === 'counterparty_kind_unknown')?.text).toContain('One counterparty')
+    // Every kind recorded and none matching: no report, no gap.
+    expect(firedIds([wire(60_000)], individual)).toEqual([])
+    // A matching kind needs no gap about kinds.
+    const both = { ...context, parties: [{ id: 'customer', kind: 'company' as const }, { id: 'signatory', kind: 'individual' as const }] }
+    const company = evaluateTriggers(sale(), [cash(60_000)], pack, both)
+    expect(company.fired.map((item) => item.triggerId)).toEqual(['dpmsr.individual_cash', 'dpmsr.entity_cash_or_wire'])
+    for (const item of company.fired) expect(item.gaps.map((gap) => gap.code)).not.toContain('counterparty_kind_unknown')
+    expect(requiredReports(file([cash(60_000)]), [], pack, both).reports.map((report) => report.reportType)).toEqual(['DPMSR'])
+  })
+
+  it('tells the officer when a cheque or another method would bring the total to the threshold', () => {
+    // A cashier's cheque is a cash equivalent (DP-176), but the circular does
+    // not say whether it counts for the report (open question 41).
+    const result = evaluateTriggers(sale(), [cash(30_000), payment({ id: 'cheque-1', method: 'cheque', amountAed: 30_000 })], pack, individual)
+    expect(result.fired).toEqual([])
+    const gap = result.gaps.find((item) => item.code === 'payment_method_not_counted')
+    expect(gap).toMatchObject({ openQuestion: 41 })
+    expect(gap?.text).toContain('cheque-1')
+    expect(gap?.text).toContain('AED 60,000')
+    // Below the threshold even with the cheque: nothing to say.
+    expect(evaluateTriggers(sale(), [cash(20_000), payment({ method: 'cheque', amountAed: 20_000 })], pack, individual).gaps).toEqual([])
+    // A bank transfer by an individual is plainly outside the circular: no gap.
+    expect(evaluateTriggers(sale(), [wire(500_000)], pack, individual).gaps).toEqual([])
+    // A company paying by cheque: the gap, and no report.
+    const byCheque = evaluateTriggers(sale(), [payment({ method: 'cheque', amountAed: 900_000 })], pack, entity)
+    expect(byCheque.fired).toEqual([])
+    expect(byCheque.gaps.map((item) => item.code)).toEqual(['payment_method_not_counted'])
+  })
+
+  it('compares the total in fils, so a few fils below the threshold do not fire', () => {
+    expect(firedIds([cash(27_499.99), cash(27_500)], individual)).toEqual([])
+    expect(firedIds([cash(27_500), cash(27_500)], individual)).toEqual(['dpmsr.individual_cash'])
+    expect(firedIds([cash(0), cash(Number.NaN, { id: 'bad' })], individual)).toEqual([])
+    expect(evaluateTriggers(sale(), [cash(60_000, { id: 'x' }), cash(60_000, { id: 'x' })], pack, individual).fired[0]?.paymentIds).toEqual(['x'])
   })
 
   it('has no deadline, because no source read gives one', () => {
@@ -639,6 +705,9 @@ describe('ae.dpms pack: risk factors', () => {
       'dpms.suspicion_reported DG-328',
     ])
     expect(quoteOf('DP-075')).toMatch(/high[- ]risk/i)
+    // DP-075 sets the high rating for an unverifiable scrap claim, not for every doubt about origin.
+    expect(quoteOf('DP-075')).toContain('scrap')
+    expect(pack.riskFactors.find((factor) => factor.id === 'dpms.origin_not_evidenced')?.reason).toMatch(/scrap/)
     expect(assessRisk(CASES['dpms.pep'].input, pack).rating).toBe('high')
     expect(assessRisk(CASES['dpms.origin_not_evidenced'].input, pack).rating).toBe('high')
     expect(assessRisk(CASES['dpms.non_resident'].input, pack).rating).toBe('low')
@@ -657,12 +726,15 @@ describe('ae.dpms pack: risk factors', () => {
       'dpms.supplier.delivery_channel_risk GS-054',
     ])
     expect(AE_DPMS_RULE_CONTEXT['dpms.non_resident']).toBe('customer')
+    // DP-108 speaks of customers funding mainly with cash equivalents.
+    expect(AE_DPMS_RULE_CONTEXT['dpms.cash_equivalent_payment']).toBe('customer')
     for (const factor of pack.riskFactors) expect(AE_DPMS_RULE_CONTEXT[factor.id], factor.id).toBeDefined()
   })
 
   it('hides from everyone but the officer the factors that show a sanctions match or a report', () => {
     expect(pack.riskFactors.filter((factor) => factor.visibility === 'officer_only').map((factor) => factor.id)).toEqual([
       'dpms.partial_sanctions_match',
+      'dpms.red_flags_recorded',
       'dpms.suspicion_reported',
     ])
     const shown = assessmentVisibleToAll(assessRisk(CASES['dpms.suspicion_reported'].input, pack))
@@ -677,7 +749,8 @@ describe('ae.dpms pack: risk factors', () => {
       if (rule.visibility === 'all') expect(rule.text).not.toMatch(/sanction|match|FIU|report/i)
     }
     for (const factor of pack.riskFactors) {
-      if (factor.visibility === 'all') expect(factor.reason, factor.id).not.toMatch(/sanctions match|reported to the FIU/i)
+      // Nothing anyone can see may say that a suspicion or a report is being weighed.
+      if (factor.visibility === 'all') expect(factor.reason, factor.id).not.toMatch(/sanctions match|FIU|suspic|report/i)
     }
   })
 
@@ -778,6 +851,9 @@ describe('ae.dpms pack: suppliers of a gold refiner', () => {
     expect(rowsOf(chain.riskResponses)).toEqual(['GS-065', 'GS-066', 'GS-067', 'GS-069', 'GS-071'])
     expect(rowsOf(chain.supplierChecks)).toEqual(['GS-017', 'GS-020', 'GS-028', 'GS-029', 'GS-031', 'GS-032', 'GS-037', 'GS-030', 'GS-034', 'GS-035', 'GS-039'])
     expect(rowsOf(chain.records)).toEqual(['GS-036', 'GS-041'])
+    // GS-041 says "should be kept": the restatement keeps the "should".
+    expect(quoteOf('GS-041')).toMatch(/should be kept/)
+    expect(chain.records.find((item) => item.id === 'five_years')?.text).toMatch(/should be kept/)
   })
 
   it('ships no list of areas or reviewers, and leaves the report to the officer', () => {
@@ -870,6 +946,7 @@ describe('ae.dpms pack: gaps', () => {
       ...PARTY_KINDS.flatMap((kind) => pack.requiredChecks[kind].map((check) => check.id)),
       ...pack.reportTypes.map((report) => report.code),
       AE_DPMS_DATA_DISCLOSURE_NOTICE.id,
+      ...extraSources.map((extra) => extra.id),
     ])
     for (const gap of pack.gaps) {
       expect(openQuestionNumbers.has(gap.openQuestion), `question ${gap.openQuestion}`).toBe(true)

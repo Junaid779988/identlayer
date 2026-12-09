@@ -64,6 +64,13 @@ export type DpmsPartyContext = 'customer' | 'supplier' | 'both'
 // Scope and compliance officer
 // ---------------------------------------------------------------------------
 
+// The Executive Regulations bring a dealer into scope by one rule only: the
+// AED 55,000 cash rule of ER-016. Ministerial Decree 68 of 2024 (GS-001)
+// tells refiners and recyclers to follow the responsible sourcing policy. That
+// is a further duty, not a second way into scope, and the Regulations define
+// the refinery they bind as one that falls under the dealer definition
+// (GS-011, GS-009). So the refiner rule is held in AE_DPMS_SUPPLY_CHAIN, not
+// here (open question 45).
 const scope: ScopeRule[] = [
   {
     id: 'scope.dealers_precious_metals_stones',
@@ -83,21 +90,6 @@ const scope: ScopeRule[] = [
     // DP-061 tests the price actually paid, and DP-002 says the amount is a
     // minimum trigger, not an exemption.
     supportingSources: [row('GS-009'), row('DP-053'), row('DP-054'), row('DP-176'), row('DP-061'), row('DP-002')],
-  },
-  {
-    id: 'scope.gold_refiners_responsible_sourcing',
-    text: 'A business that refines gold or recycles gold products must follow the due diligence policy for the responsible sourcing of gold. The Regulations call a gold refinery that is a dealer a regulated entity. No amount applies.',
-    activities: [
-      { id: 'refining_gold', text: 'Refining gold.' },
-      { id: 'recycling_gold_products', text: 'Recycling gold products.' },
-    ],
-    thresholdAed: null,
-    thresholdBasis: null,
-    source: row('GS-001'),
-    // GS-011 defines the regulated entity. GS-015 says where the Regulations
-    // apply. GS-002 is the part of the Decree addressed to other supply chain
-    // entities and dealers (open question 45).
-    supportingSources: [row('GS-011'), row('GS-015'), row('GS-002')],
   },
 ]
 
@@ -154,12 +146,14 @@ const screeningCheck: RequiredCheck = {
 const sourceOfFundsCheck: RequiredCheck = {
   id: 'source_of_funds',
   appliesWhen: 'always',
-  text: 'Establish the source of funds and, in line with the risk, corroborate it from reliable independent sources.',
+  text: 'Establish the source of funds and corroborate it from reliable independent sources, in line with the risk. The sector guidance says this should be done for ongoing relationships and for high-risk one-off transactions. identlayer asks for it on every party until the question is answered.',
   spec: { kind: 'source_of_funds' },
-  // The guidance asks for this "considering the risk involved". The Executive
+  // The guidance says "should", "considering the risk involved", for ongoing
+  // relationships and high-risk one-off transactions. The Executive
   // Regulations ask for the source of funds "where necessary" (ER-044) and as
-  // an enhanced measure (ER-029). The pack takes the stricter reading, so the
-  // guidance row stays the source (open question 44).
+  // an enhanced measure (ER-029). No source read asks for it on every party:
+  // asking for it always is an identlayer choice, held until the owner
+  // answers open question 44. The guidance row stays the source.
   source: row('DP-093'),
   supportingSources: [row('DP-095'), row('DP-098')],
 }
@@ -875,6 +869,8 @@ const riskFactors: RiskFactor[] = [
     condition: {
       kind: 'any_of',
       conditions: [
+        // Two layers is an identlayer reading of "complex", as in the other
+        // packs. DP-097 and GS-048 give no number of layers.
         { kind: 'ownership_layers_at_least', layers: 2 },
         { kind: 'observation', code: 'offshore_or_opaque_structure' },
       ],
@@ -971,7 +967,10 @@ const riskFactors: RiskFactor[] = [
     id: 'dpms.origin_not_evidenced',
     category: 'geographic',
     weight: W['dpms.origin_not_evidenced'],
-    reason: 'The declared origin of bullion or scrap cannot be verified.',
+    // DP-075 sets the high rating for an unverifiable scrap claim only. Other
+    // doubts about where goods come from are red flags (DP-144, DP-146) and
+    // the factor for a high-risk origin, which set no minimum rating.
+    reason: 'Bullion or other goods are said to be scrap, and the claim cannot be verified.',
     condition: { kind: 'observation', code: 'origin_of_goods_not_evidenced' },
     minimumRating: {
       rating: 'high',
@@ -1029,9 +1028,14 @@ const riskFactors: RiskFactor[] = [
     id: 'dpms.red_flags_recorded',
     category: 'other',
     weight: W['dpms.red_flags_recorded'],
-    reason: 'One or more red flags are recorded on the file. The compliance officer should assess whether the activity is suspicious.',
+    // Visible to everyone, so it must not say that a suspicion is being
+    // weighed. DP-123 asks the officer to assess the flags; that stays with
+    // the officer.
+    reason: 'One or more red flags are recorded on the file.',
     condition: { kind: 'red_flags_recorded', atLeast: 1 },
-    visibility: 'all',
+    // Officer only: which red flags are recorded shows that a report is being
+    // weighed, and disclosing that is tipping off (FL Art. 29(1)).
+    visibility: 'officer_only',
     source: row('DP-123'),
   },
   {
@@ -1268,18 +1272,24 @@ const redFlags: RedFlag[] = [
 /** Red flag groups that are used on a supplier file. Their slugs start with these prefixes. */
 const SUPPLIER_FLAG_PREFIXES = ['dpms.flag.supplier_', 'dpms.flag.sourcing_']
 const BOTH_CONTEXT_FLAG_PREFIX = 'dpms.flag.pf_'
+/**
+ * Factors whose row speaks of customers only. DP-108 names "non-resident
+ * customers" and "customers using cash or cash equivalents as primary funding
+ * instruments".
+ */
+const CUSTOMER_ONLY_FACTORS = new Set<string>(['dpms.non_resident', 'dpms.cash_equivalent_payment'])
 
 /**
  * Which party context each risk factor and red flag belongs to. 'both' means
  * the rule is used on a customer file and on a supplier file. The sector
  * guidance speaks of "the counterparty or customer" for its risk factors, so
  * all of them are 'both' except the supply chain groups of the gold
- * regulations and the non-resident customer factor.
+ * regulations and the two factors whose row names customers only.
  */
 export const AE_DPMS_RULE_CONTEXT: Record<string, DpmsPartyContext> = Object.fromEntries([
   ...riskFactors.map((factor): [string, DpmsPartyContext] => [
     factor.id,
-    factor.id.startsWith('dpms.supplier.') ? 'supplier' : factor.id === 'dpms.non_resident' ? 'customer' : 'both',
+    factor.id.startsWith('dpms.supplier.') ? 'supplier' : CUSTOMER_ONLY_FACTORS.has(factor.id) ? 'customer' : 'both',
   ]),
   ...redFlags.map((flag): [string, DpmsPartyContext] => [
     flag.id,
@@ -1387,9 +1397,9 @@ export const AE_DPMS_SUPPLY_CHAIN: AeDpmsSupplyChain = {
   appliesTo: [
     {
       id: 'refiners_and_recyclers',
-      text: 'Every business that refines gold or recycles gold products, and supply chain stakeholders operating in the UAE, commercial free zones included, must follow the due diligence policy attached to the Decree.',
+      text: 'Every business that refines gold or recycles gold products, and supply chain stakeholders operating in the UAE, commercial free zones included, must follow the due diligence policy attached to the Decree. The Decree states no amount. The Regulations define the refinery they bind as one that falls under the definition of a dealer, which carries the AED 55,000 cash rule. No source read says whether a refiner below that amount is bound (open question 45).',
       source: row('GS-001'),
-      supportingSources: [row('GS-011'), row('GS-015')],
+      supportingSources: [row('GS-011'), row('GS-015'), row('GS-009')],
     },
     {
       id: 'other_supply_chain_entities',
@@ -1716,7 +1726,7 @@ export const AE_DPMS_SUPPLY_CHAIN: AeDpmsSupplyChain = {
     },
     {
       id: 'five_years',
-      text: 'Keep all supply chain due diligence records for not less than five years from the completion of a transaction or the end of the relationship with the supplier.',
+      text: 'All supply chain due diligence records should be kept for not less than five years from the completion of a transaction or the end of the relationship with the supplier.',
       source: row('GS-041'),
       supportingSources: [row('GS-042')],
     },
@@ -1768,6 +1778,8 @@ export function listAeDpmsExtraSources(): { id: string; source: RuleSource }[] {
 
 const ALL_REPORTS = ['DPMSR', 'STR', 'SAR', 'HRC', 'HRCA', 'CNMR', 'PNMR', 'AIF', 'AIFT', 'RFI', 'RFIT']
 const DPMSR_RULES = ['DPMSR', 'dpmsr.individual_cash', 'dpmsr.entity_cash_or_wire']
+/** The id listAeDpmsExtraSources() gives the statement of who must follow the gold sourcing rules. */
+const REFINER_APPLIES_TO = 'supply_chain.applies_to.refiners_and_recyclers'
 
 const gaps: PackGap[] = [
   {
@@ -1838,7 +1850,7 @@ const gaps: PackGap[] = [
   {
     openQuestion: 32,
     text: 'Cabinet Resolution 74 of 2020, the circulars of 2021 to 2023, Ministerial Decree 68 of 2024 and the gold regulations were issued under the earlier law. The 2025 law keeps them in force so far as they do not conflict with it. No source read says whether any has been replaced. The 2026 guidance restates the three cases of the dealer report.',
-    affects: [...DPMSR_RULES, 'CNMR', 'PNMR', 'tfs.confirmed_match_report', 'tfs.partial_match_report', 'scope.gold_refiners_responsible_sourcing'],
+    affects: [...DPMSR_RULES, 'CNMR', 'PNMR', 'tfs.confirmed_match_report', 'tfs.partial_match_report', REFINER_APPLIES_TO],
   },
   {
     openQuestion: 34,
@@ -1867,14 +1879,14 @@ const gaps: PackGap[] = [
   },
   {
     openQuestion: 44,
-    text: 'The sector guidance asks for the source of funds to be corroborated in line with the risk. The Executive Regulations ask for it where necessary and as an enhanced measure. The pack takes the stricter reading: the source of funds is a check on every party.',
+    text: 'The sector guidance says the source of funds should be corroborated in line with the risk, for ongoing relationships and for high-risk one-off transactions. The Executive Regulations ask for it where necessary and as an enhanced measure. No source read asks for it on every party. Until the question is answered, identlayer asks for it on every party: that is a product choice, not a rule of the sources.',
     affects: ['source_of_funds'],
   },
   {
     openQuestion: 45,
-    text: 'The supply chain rules for gold are held as data for gold refiners and recyclers and the engine does not evaluate their steps. No source read says how far a dealer that is not a refiner must follow them, lists the conflict-affected and high-risk areas, defines "bi-annual", or was read for the list of accredited reviewers. No area list and no reviewer list is shipped, and no date is computed for the audit, the reports or the repeat of enhanced due diligence.',
+    text: 'The supply chain rules for gold are held as data for gold refiners and recyclers and the engine does not evaluate their steps. They are not a scope rule of the pack: the Executive Regulations bring a dealer into scope only by the AED 55,000 cash rule, and the Regulations define the refinery they bind as one that falls under the definition of a dealer. No source read says whether a refiner below that amount is bound, or how far a dealer that is not a refiner must follow the rules. No source read lists the conflict-affected and high-risk areas or defines "bi-annual", and the list of accredited reviewers has not been read. No area list and no reviewer list is shipped, and no date is computed for the audit, the reports or the repeat of enhanced due diligence.',
     affects: [
-      'scope.gold_refiners_responsible_sourcing',
+      REFINER_APPLIES_TO,
       'dpms.supplier.counterparty_risk',
       'dpms.supplier.location_risk',
       'dpms.supplier.transaction_risk',

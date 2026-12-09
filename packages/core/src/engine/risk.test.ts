@@ -245,6 +245,7 @@ describe('assessRisk: tipping off', () => {
   it('pins the officer-only factors in the pack', () => {
     expect(pack.riskFactors.filter((factor) => factor.visibility === 'officer_only').map((factor) => factor.id)).toEqual([
       're.partial_sanctions_match',
+      're.red_flags_recorded',
       're.suspicion_reported',
     ])
   })

@@ -75,7 +75,7 @@ export type AeAuditorsActivityId = (typeof AE_AUDITORS_ACTIVITY_IDS)[number]
 const scope: ScopeRule[] = [
   {
     id: 'scope.independent_accountants',
-    text: 'An independent accountant, practising alone, as a partner or within a firm, falls under the rules when it prepares, conducts or executes financial transactions on behalf of a customer in relation to one of five activities. No amount applies. Audit, bookkeeping, tax work and advice are not named on their own.',
+    text: 'An independent accountant, practising alone, as a partner or within a firm, falls under the rules when it prepares, conducts or executes financial transactions on behalf of a customer in relation to one of five activities. The article sets no amount. Audit, bookkeeping, tax work and advice are not named on their own.',
     activities: [
       { id: 'real_estate', text: 'Buying and selling real estate.' },
       { id: 'customer_funds', text: 'Managing funds owned by the customer.' },
@@ -115,7 +115,9 @@ const complianceOfficer: ComplianceOfficerRule = {
 const identityCheck: RequiredCheck = {
   id: 'identity',
   appliesWhen: 'always',
-  text: 'Verify the identity of the customer before the relationship starts or a transaction is carried out.',
+  text: 'Verify the identity of the customer before or while the relationship is set up, and before any transaction for a customer with no relationship.',
+  // Timing as ER-038 gives it: "before or during" the relationship. The
+  // sector guidance names no earlier point, so the pack claims none.
   spec: { kind: 'identity_verification' },
   source: row('FL-051'),
   supportingSources: [row('ER-046'), row('ER-038'), row('AA-021'), row('AA-165')],
@@ -441,7 +443,7 @@ export const AE_AUDITORS_REPORTING_CARVE_OUT: {
     {
       id: 'secrecy.circumstances',
       kind: 'exemption',
-      text: 'The Executive Regulations name the holder of the exemption as an independent statutory auditor, and the circumstances: assessing a customer\'s legal position, defending or representing the customer before courts or in arbitration or mediation, giving a legal opinion relating to judicial proceedings, or other circumstances subject to professional secrecy.',
+      text: 'The Executive Regulations name the holder of the exemption as an independent statutory auditor, and the circumstances: assessing a customer\'s legal position, defending or representing the customer before courts or in arbitration or mediation, giving a legal opinion relating to judicial proceedings, including advice on starting or avoiding them, whether the information was obtained before, during or after the proceedings, or other circumstances subject to professional secrecy.',
       source: row('ER-074'),
       supportingSources: [row('DG-303')],
     },
@@ -515,7 +517,7 @@ const triggers: ReportTrigger[] = [
     condition: { kind: 'officer_flagged_suspicion' },
     deadline: { kind: 'without_delay' },
     deadlineSource: row('DG-308'),
-    text: 'The officer has recorded a suspicion about an activity or an attempted transaction, including where the firm declined to start or continue a relationship. File without delay. Before recording the suspicion, the officer considers the professional secrecy exemption, which the Guidelines give to independent legal auditors under one condition only.',
+    text: 'The officer has recorded a suspicion about an activity or an attempted transaction, including where the firm declined to start or continue a relationship. File without delay. Before recording the suspicion, the officer considers the professional secrecy exemption, which the law gives to independent legal auditors under one condition only, as the Guidelines restate it. The law speaks of the suspicious transaction report, not of this one.',
     // The report type exists only in the guidance, so the guidance row is the
     // source and the Guidelines row on the exemption stands behind it. The
     // law and Executive Regulations rows on the exemption are in
@@ -688,7 +690,7 @@ const proceedRules: ProceedRule[] = [
   {
     id: 'proceed.cdd_incomplete',
     kind: 'cdd_incomplete',
-    text: 'Customer checks are not complete. They must be finished before the relationship starts or any transaction goes ahead.',
+    text: 'Customer checks are not complete. Identity must be verified before or while a relationship is set up, and before any transaction for a customer with no relationship.',
     absolute: false,
     visibility: 'all',
     // Shown outside the officer view with its source, so the row on timing
@@ -810,7 +812,10 @@ const riskFactors: RiskFactor[] = [
     id: 'aa.complex_or_opaque_structure',
     category: 'customer',
     weight: W['aa.complex_or_opaque_structure'],
-    reason: 'The structure makes it hard to identify who owns or controls the customer, such as layered entities, shell or shelf companies or offshore arrangements with no apparent legitimate reason.',
+    reason: 'Ownership runs through two or more layers of companies, or an offshore or opaque structure is recorded. The guidance names structures that make the owner hard to identify, such as unexplained shell or shelf companies, nominee or bearer shares or nominee directors, as higher risk.',
+    // Two layers is an identlayer reading, as in the other packs: no row
+    // gives a number of layers. The engine cannot tell whether a structure
+    // has a legitimate reason, so the officer judges that.
     condition: {
       kind: 'any_of',
       conditions: [
@@ -1239,7 +1244,15 @@ const retention: RetentionRule = {
 export interface AeAuditorsEngagementExpectation {
   id: string
   kind: 'before_acceptance' | 'monitoring' | 'governance'
-  /** Plain-English statement of the expectation, as the cited row gives it. */
+  /**
+   * How strongly the cited row puts it, in its own words.
+   * - 'must': the row says "must".
+   * - 'should': the row says "should".
+   * - 'example': the row is one of the examples the guidance gives of how a
+   *   firm "may" do something it should do. Not a duty in itself.
+   */
+  strength: 'must' | 'should' | 'example'
+  /** Plain-English statement of the expectation, as the cited row gives it, no stronger. */
   text: string
   source: RuleSource
 }
@@ -1249,66 +1262,78 @@ export interface AeAuditorsEngagementExpectation {
  * pack types have no place for these and the engine does not evaluate them:
  * the officer confirms them (open question 47). Every entry cites its row.
  * The guidance does not tie them to the five activities of the scope rule.
+ * Most are "should" or examples in the guidance, and the texts keep that.
  */
 export const AE_AUDITORS_ENGAGEMENT_EXPECTATIONS: AeAuditorsEngagementExpectation[] = [
   {
     id: 'refuse_or_exit',
     kind: 'before_acceptance',
-    text: 'Refuse or end a relationship where beneficial ownership or the source or origin of funds cannot be reasonably verified, or where sanctions or proliferation financing risks cannot be reduced.',
+    strength: 'must',
+    text: 'The firm must refuse or end a relationship where beneficial ownership or the source or origin of funds cannot be reasonably verified, or where sanctions or proliferation financing risks cannot be reduced.',
     source: row('AA-065'),
   },
   {
     id: 'higher_risk_work',
     kind: 'governance',
+    strength: 'should',
     text: 'Work that involves company structuring, complex cross-border arrangements, liquidation or insolvency linked to unexplained wealth, or non-routine financial transactions should get closer scrutiny and management oversight.',
     source: row('AA-069'),
   },
   {
     id: 'document_authenticity',
-    kind: 'before_acceptance',
-    text: 'When approving or giving an opinion on an acquisition, disposal, transfer or financing of an entity or arrangement, pay particular attention to whether the documents and financial instruments are authentic.',
+    // While the work runs: the row speaks of the approval or opinion itself.
+    kind: 'monitoring',
+    strength: 'should',
+    text: 'When approving or giving an opinion on an acquisition, disposal, transfer or financing of an entity or arrangement, the firm should pay particular attention to whether the documents and financial instruments are authentic.',
     source: row('AA-066'),
   },
   {
     id: 'scrutinise_records',
     kind: 'monitoring',
-    text: "Check documents and accounts the customer supplies for consistency, and escalate where records appear backdated, fabricated, commercially inconsistent or at odds with what is known of the customer's business.",
+    strength: 'should',
+    text: "Documents and accounts the customer supplies should get an appropriate level of scrutiny. The guidance gives as best practice checking them for consistency and escalating where records appear backdated, fabricated, commercially inconsistent or at odds with what is known of the customer's business.",
     source: row('AA-094'),
   },
   {
     id: 'customer_own_checks',
     kind: 'monitoring',
-    text: "An accountant is not required to examine every counterparty of a customer during standard audit work, but should, when relevant, assess whether the customer's own due diligence is sufficient and properly carried out.",
+    strength: 'should',
+    text: "A firm is not required to examine every counterparty of a customer during standard audit work, but should, when relevant, assess whether the customer's own due diligence is sufficient and properly carried out.",
     source: row('AA-059'),
   },
   {
     id: 'ownership_changes',
     kind: 'monitoring',
-    text: 'Watch changes in ownership, dividend payments, capital contributions, lending and borrowing and powers of attorney for signs of who really owns or controls the customer.',
+    strength: 'example',
+    text: 'An example the guidance gives of reasonable monitoring: watching changes in ownership, dividend payments, capital contributions, lending and borrowing and powers of attorney for signs of who really owns or controls the customer.',
     source: row('AA-073'),
   },
   {
     id: 'transactions_against_profile',
     kind: 'monitoring',
-    text: 'Make reasonable efforts to examine the nature, size, frequency and consistency of the transactions the customer is involved in.',
+    strength: 'should',
+    text: 'The firm should make reasonable efforts to examine the nature, size, frequency and consistency of the transactions the customer is involved in.',
     source: row('AA-070'),
   },
   {
     id: 'fee_sources',
     kind: 'monitoring',
-    text: 'When collecting fees or expenses, see that the funds come from sources the firm has checked, and not from third parties, foreign accounts or unknown sources.',
+    strength: 'example',
+    text: 'An example the guidance gives of reasonable monitoring: when collecting fees or expenses, making sure the funds come from sources the firm has checked, and not from third parties, foreign accounts or unknown sources.',
     source: row('AA-071'),
   },
   {
     id: 'fee_payment_methods',
     kind: 'monitoring',
-    text: "See that the way fees are paid fits the customer's profile and is not one that could disguise where the funds come from, such as cash, postal money orders, prepaid cards, cheques endorsed by a third party or cryptocurrencies.",
+    strength: 'example',
+    text: "An example the guidance gives of reasonable monitoring: making sure the way fees are paid fits the customer's profile and is not one that could disguise where the funds come from, such as cash, postal money orders, prepaid cards, cheques endorsed by a third party or cryptocurrencies.",
     source: row('AA-072'),
   },
   {
     id: 'escalation_and_record',
     kind: 'governance',
-    text: 'Escalate issues to senior management regularly, and document and review decisions on higher-risk customers or work.',
+    strength: 'should',
+    text: 'The firm should escalate issues to senior management regularly, and document and review decisions on higher-risk customers or work.',
     source: row('AA-092'),
   },
 ]

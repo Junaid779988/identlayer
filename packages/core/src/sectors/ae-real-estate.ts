@@ -993,7 +993,9 @@ const riskFactors: RiskFactor[] = [
     weight: W['re.red_flags_recorded'],
     reason: 'One or more red flags are recorded on the file.',
     condition: { kind: 'red_flags_recorded', atLeast: 1 },
-    visibility: 'all',
+    // Officer only: which red flags are recorded shows that a report is being
+    // weighed, and disclosing that is tipping off (FL Art. 29(1)).
+    visibility: 'officer_only',
     source: g('DG-219'),
   },
   {

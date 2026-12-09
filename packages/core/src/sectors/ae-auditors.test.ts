@@ -379,6 +379,157 @@ describe('ae.auditors pack: expectations by kind of work', () => {
   })
 })
 
+describe('ae.auditors pack: review fixes', () => {
+  it('words each expectation no stronger than its row: "must", "should" or an example', () => {
+    const strengths = AE_AUDITORS_ENGAGEMENT_EXPECTATIONS.map((item) => `${item.id} ${item.strength}`)
+    expect(strengths).toEqual([
+      'refuse_or_exit must',
+      'higher_risk_work should',
+      'document_authenticity should',
+      'scrutinise_records should',
+      'customer_own_checks should',
+      'ownership_changes example',
+      'transactions_against_profile should',
+      'fee_sources example',
+      'fee_payment_methods example',
+      'escalation_and_record should',
+    ])
+    for (const item of AE_AUDITORS_ENGAGEMENT_EXPECTATIONS) {
+      const original = rowsById.get(id(item.source))
+      const words = `${original?.requirement ?? ''} ${original?.quote ?? ''}`
+      if (item.strength === 'must') {
+        expect(words, item.id).toMatch(/\bmust\b/)
+        expect(item.text, item.id).toMatch(/\bmust\b/)
+      } else {
+        // Never stronger than the row: no "must" and no bare order.
+        expect(item.text, item.id).not.toMatch(/\bmust\b/)
+        if (item.strength === 'should') {
+          expect(words, item.id).toMatch(/\bshould\b/)
+          expect(item.text, item.id).toMatch(/\bshould\b/)
+        } else {
+          expect(item.text.startsWith('An example the guidance gives'), item.id).toBe(true)
+        }
+      }
+    }
+    // The three examples come from the list the guidance opens with "may".
+    expect(AE_AUDITORS_ENGAGEMENT_EXPECTATIONS.find((item) => item.id === 'document_authenticity')?.kind).toBe('monitoring')
+  })
+
+  it('gives the timing of the identity check as the Executive Regulations do, no earlier', () => {
+    expect(rowsById.get('ER-038')?.quote).toContain('before or during the establishment of a Business Relationship')
+    for (const kind of PARTY_KINDS) {
+      const identity = pack.requiredChecks[kind].find((check) => check.spec.kind === 'identity_verification')
+      expect(identity?.text).toContain('before or while the relationship is set up')
+      expect(identity?.text).not.toMatch(/before the relationship starts/)
+      expect(identity?.supportingSources?.map(id)).toContain('ER-038')
+    }
+    const blocker = pack.proceedRules.find((rule) => rule.id === 'proceed.cdd_incomplete')
+    expect(blocker?.text).toContain('before or while a relationship is set up')
+    expect(blocker?.text).not.toMatch(/before the relationship starts/)
+  })
+
+  it('says the law gives the exemption, and the Guidelines only restate it', () => {
+    const sar = pack.triggers.find((trigger) => trigger.id === 'suspicion.sar')
+    expect(sar?.text).not.toMatch(/which the Guidelines give/)
+    expect(sar?.text).toContain('which the law gives to independent legal auditors')
+    expect(quote(sar?.supportingSources?.find((source) => id(source) === 'DG-303'))).toContain('under the AML/CFT/CPF Law or Executive Regulations')
+    // The circumstances are given in full, as the Executive Regulations list them.
+    const circumstances = AE_AUDITORS_REPORTING_CARVE_OUT.statements.find((item) => item.id === 'secrecy.circumstances')
+    expect(circumstances?.text).toContain('starting or avoiding them')
+    expect(circumstances?.text).toContain('before, during or after')
+  })
+
+  it('does not present the two-layer count as the guidance\'s, nor claim it can see a legitimate reason', () => {
+    const factor = pack.riskFactors.find((item) => item.id === 'aa.complex_or_opaque_structure')
+    expect(factor?.reason).toContain('two or more layers')
+    expect(factor?.reason).not.toMatch(/no apparent legitimate reason/)
+    expect(quote(factor?.source)).not.toMatch(/layer/i)
+    expect(packFile).toContain('Two layers is an identlayer reading')
+  })
+})
+
+describe('ae.auditors pack: engine edge cases', () => {
+  const suspicionBy = (reportType: 'STR' | 'SAR'): OfficerDecision => ({
+    kind: 'suspicion',
+    id: `s-${reportType}`,
+    reportType,
+    officerUserId: 'officer-1',
+    decidedOn: '2026-12-07',
+  })
+
+  it('raises no high-risk country report without a list, and says why', () => {
+    const result = evaluateTriggers(deal(), [payment({ originCountry: 'XX' })], pack, {})
+    expect(result.fired).toEqual([])
+    expect(result.gaps.map((gap) => gap.code)).toEqual(['high_risk_country_list_missing'])
+    const unsourced = evaluateTriggers(deal(), [payment({ originCountry: 'XX' })], pack, {
+      highRiskCountries: { ...DEMO_COUNTRY_LIST, sourceName: ' ' },
+    })
+    expect(unsourced.fired).toEqual([])
+    expect(unsourced.gaps.map((gap) => gap.code)).toEqual(['high_risk_country_list_unsourced'])
+  })
+
+  it('asks the officer to confirm a high-risk country report only when the link is a party alone', () => {
+    const both = evaluateTriggers(deal(), [payment({ id: 'p-hr', originCountry: 'zz' })], pack, {
+      ...context,
+      parties: [{ id: 'client', nationalityCountry: 'XX' }],
+    })
+    expect(both.fired.map((item) => item.triggerId)).toEqual(['hrc.high_risk_country'])
+    expect(both.fired[0]?.paymentIds).toEqual(['p-hr'])
+    expect(both.fired[0]?.gaps.map((gap) => gap.code)).not.toContain('high_risk_country_party_link_only')
+    const none = evaluateTriggers(deal(), [payment({ originCountry: 'QQ' })], pack, { ...context, parties: [{ id: 'client', residenceCountry: 'AE' }] })
+    expect(none.fired).toEqual([])
+  })
+
+  it('keeps every report officer only, and a SAR decision gives a SAR alone, due without delay', () => {
+    const hrc = requiredReports(file([payment({ originCountry: 'XX' })]), [], pack, context)
+    expect(hrc.reports.map((report) => report.reportType)).toEqual(['HRC'])
+    expect(hrc.officerOnly).toBe(true)
+    expect(hrc.reports.every((report) => report.officerOnly)).toBe(true)
+    const sar = requiredReports(file(), [suspicionBy('SAR')], pack, context)
+    expect(sar.reports.map((report) => report.reportType)).toEqual(['SAR'])
+    expect(sar.reports[0]).toMatchObject({ withoutDelay: true, dueOn: null })
+    // A decision with no named officer raises nothing.
+    const unnamed = requiredReports(file(), [{ ...suspicionBy('STR'), officerUserId: '' }], pack, context)
+    expect(unnamed.reports).toEqual([])
+  })
+
+  it('counts the five business days of the partial match report over a weekend', () => {
+    const friday: OfficerDecision = {
+      kind: 'sanctions_match',
+      id: 'm-fri',
+      partyId: 'client',
+      decision: 'partial',
+      officerUserId: 'officer-1',
+      decidedOn: '2026-12-11',
+      measureAppliedOn: '2026-12-11',
+    }
+    const result = requiredReports(file(), [friday], pack, context)
+    expect(result.reports.find((report) => report.reportType === 'PNMR')?.dueOn).toBe('2026-12-18')
+  })
+
+  it('shows nobody outside the officer view a rating raised only by a flag or a report', () => {
+    const quietFile: RiskSubject = {
+      subjectType: 'party',
+      subjectId: 'client',
+      parties: [cleanIndividual('client')],
+      payments: [payment()],
+      highRiskCountries: DEMO_COUNTRY_LIST,
+      redFlags: [{ flagId: pack.redFlags[0]!.id, evidenceRefs: ['event:flag'] }],
+      suspicionReported: { evidenceRefs: ['event:str'] },
+    }
+    const full = assessRisk(quietFile, pack)
+    expect(full.rating).toBe('high')
+    const shown = assessmentVisibleToAll(full)
+    expect(shown).toMatchObject({ rating: 'low', reasons: [], floors: [] })
+    const options = canProceed(
+      { rating: full.rating, enhancedChecksRecorded: 0, cdd: [cddCompleteness(cleanIndividual('client'), pack)], payments: [] },
+      pack,
+    )
+    expect(options.blockers.map((blocker) => blocker.kind)).toEqual(['high_rating_needs_enhanced_checks'])
+    expect(blockersVisibleToAll(options, shown.rating)).toEqual([])
+  })
+})
+
 describe('ae.auditors pack: required checks', () => {
   const kinds = (party: PartyKind): string[] => pack.requiredChecks[party].map((check) => check.spec.kind)
 

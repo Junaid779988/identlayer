@@ -267,10 +267,15 @@ export function evaluateTriggers(
         // A threshold on payments by method and by the kind of counterparty,
         // with no property behind it (the report of dealers in precious
         // metals and stones). The parties passed in the context are the
-        // counterparties on the deal. When none has a kind recorded the rule
-        // is still evaluated, and a fired result says the kind is unknown.
-        const kinds = (context.parties ?? []).flatMap((party) => (party.kind ? [party.kind] : []))
-        if (kinds.length > 0 && !kinds.some((kind) => condition.counterpartyKinds.includes(kind))) break
+        // counterparties on the deal. When a party has no kind recorded it may
+        // be of the kind the rule names, so the rule is still evaluated and a
+        // fired result says the kind is unknown. Only when every party has a
+        // kind, and none matches, does the rule not apply.
+        const parties = context.parties ?? []
+        const kinds = parties.flatMap((party) => (party.kind ? [party.kind] : []))
+        const unknownKinds = parties.length === 0 ? 1 : parties.length - kinds.length
+        const kindMatches = kinds.some((kind) => condition.counterpartyKinds.includes(kind))
+        if (!kindMatches && unknownKinds === 0) break
         const counted = own.filter(
           (payment) => condition.methods.includes(payment.method) && Number.isFinite(payment.amountAed) && payment.amountAed > 0,
         )
@@ -280,14 +285,39 @@ export function evaluateTriggers(
             ? counted.filter((payment) => toFils(payment.amountAed) >= thresholdFils)
             : counted
         const totalFils = reaching.reduce((sum, payment) => sum + toFils(payment.amountAed), 0)
-        if (reaching.length === 0 || totalFils < thresholdFils) break
+        if (reaching.length === 0 || totalFils < thresholdFils) {
+          // A cheque or another method may be a cash equivalent, such as a
+          // cashier's cheque, or a transfer the rule counts. The sources do not
+          // say whether those count for the report (open question 41), so the
+          // officer is told when they would bring the total to the threshold.
+          const uncertain = own.filter(
+            (payment) =>
+              (payment.method === 'cheque' || payment.method === 'other') &&
+              !condition.methods.includes(payment.method) &&
+              Number.isFinite(payment.amountAed) &&
+              payment.amountAed > 0,
+          )
+          const countedFils = counted.reduce((sum, payment) => sum + toFils(payment.amountAed), 0)
+          const uncertainFils = uncertain.reduce((sum, payment) => sum + toFils(payment.amountAed), 0)
+          if (uncertain.length > 0 && countedFils < thresholdFils && countedFils + uncertainFils >= thresholdFils) {
+            gaps.push({
+              code: 'payment_method_not_counted',
+              text: `Payments by cheque or another method on this deal (${uncertain.map((payment) => payment.id).join(', ')}) are not counted for ${trigger.id}. With them the total would be ${formatAed((countedFils + uncertainFils) / 100)}, which is ${formatAed(condition.thresholdAed)} or more. If any is a cash equivalent, such as a cashier's cheque, or a transfer the rule counts, the report may be due. The officer should check.`,
+              openQuestion: 41,
+            })
+          }
+          break
+        }
         const methods = condition.methods.map((method) => METHOD_PHRASE[method]).join(' or ')
         const count = reaching.length === 1 ? 'one payment' : `${reaching.length} payments`
         const extra: EngineGap[] = []
-        if (kinds.length === 0) {
+        if (!kindMatches) {
           extra.push({
             code: 'counterparty_kind_unknown',
-            text: `No counterparty on this deal has its kind recorded (individual, company or legal arrangement), so the rule ${trigger.id} was applied without that test. Record the counterparty to confirm whether the report is due.`,
+            text:
+              kinds.length === 0
+                ? `No counterparty on this deal has its kind recorded (individual, company or legal arrangement), so the rule ${trigger.id} was applied without that test. Record the counterparty to confirm whether the report is due.`
+                : `${unknownKinds === 1 ? 'One counterparty' : `${unknownKinds} counterparties`} on this deal ${unknownKinds === 1 ? 'has' : 'have'} no kind recorded (individual, company or legal arrangement) and may be of the kind the rule ${trigger.id} names, so the rule was applied. Record the counterparty to confirm whether the report is due.`,
           })
         }
         const refunds = own.filter(

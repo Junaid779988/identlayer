@@ -600,6 +600,7 @@ describe('review: the cited row supports the rule as worded', () => {
   it('hides from agents every risk factor and proceed rule that shows a sanctions match or a report', () => {
     expect(aeRealEstate.riskFactors.filter((factor) => factor.visibility === 'officer_only').map((factor) => factor.id)).toEqual([
       're.partial_sanctions_match',
+      're.red_flags_recorded',
       're.suspicion_reported',
     ])
     expect(aeRealEstate.proceedRules.filter((rule) => rule.visibility === 'officer_only').map((rule) => rule.kind)).toEqual([
