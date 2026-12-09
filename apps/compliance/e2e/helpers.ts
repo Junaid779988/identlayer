@@ -31,6 +31,18 @@ export async function signInAs(page: Page, persona: PersonaId): Promise<void> {
   await expect(page.locator('#main-content h1')).toBeVisible()
 }
 
+/**
+ * Waits until the page has finished streaming. React holds each streamed part
+ * in a hidden `<div hidden id="S:n">` until it reveals it, and React 19
+ * throttles that reveal (up to 300 ms). On a loaded machine the client can
+ * render the part itself first, so for that moment the page holds a second,
+ * hidden copy of the content and a strict locator finds two. Nobody sees the
+ * hidden copy; this waits for it to go before reading the page.
+ */
+export async function streamed(page: Page): Promise<void> {
+  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0)
+}
+
 /** What the seed wrote for this run: ids of the wireframe deals and the token of the one open buyer link. */
 export function seedInfo(): { openLink: { token: string; url: string }; deals: Record<string, string> } {
   const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'e2e', 'seed.json')

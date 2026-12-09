@@ -21,7 +21,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import crypto from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { holdsDesktopLayout, signInAs } from './helpers'
+import { holdsDesktopLayout, signInAs, streamed } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -99,6 +99,7 @@ async function makeKey(page: Page, name: string, scopes: readonly string[]): Pro
 test('the owner makes keys and a webhook endpoint; each secret is shown once', async ({ page }) => {
   await signInAs(page, 'owner')
   await page.goto('/app/settings/api')
+  await streamed(page)
   await expect(page.getByRole('heading', { level: 1, name: 'API and webhooks' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'API and webhooks' }).first()).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('No API keys yet.')).toBeVisible()
@@ -109,6 +110,7 @@ test('the owner makes keys and a webhook endpoint; each secret is shown once', a
   await expect(page.getByTestId('api-key')).toHaveCount(2)
   /* After the reload the full key is nowhere on the page: only its prefix. */
   await page.reload()
+  await streamed(page)
   await expect(page.locator('#main-content')).not.toContainText(fullKey)
   await expect(page.locator('#main-content')).toContainText(fullKey.slice(0, 12))
 
@@ -215,6 +217,7 @@ test('every webhook message carries a signature that verifies with the secret, a
 test('the owner sees deliveries and calls, revokes a key, and the revoked key is refused', async ({ page, request }) => {
   await signInAs(page, 'owner')
   await page.goto('/app/settings/api')
+  await streamed(page)
   await expect(page.getByTestId('webhook-delivery').first()).toHaveAttribute('data-state', 'delivered')
   await expect(page.getByTestId('api-request').first()).toBeVisible()
   await expect(page.getByTestId('api-requests')).toContainText('POST /api/v1/deals')
@@ -240,12 +243,14 @@ test('the owner sees deliveries and calls, revokes a key, and the revoked key is
 
   /* The refused call is in the log too. */
   await page.reload()
+  await streamed(page)
   await expect(page.locator('[data-testid="api-request"][data-status="401"]').first()).toBeVisible()
 })
 
 test('an agent sees the page read-only, with no keys, endpoints or calls', async ({ page }) => {
   await signInAs(page, 'agent')
   await page.goto('/app/settings/api')
+  await streamed(page)
   await expect(page.getByTestId('read-only')).toBeVisible()
   await expect(page.getByTestId('api-key')).toHaveCount(0)
   await expect(page.getByTestId('create-key')).toHaveCount(0)
@@ -261,6 +266,7 @@ test('the reference renders every operation, and the OpenAPI document is 3.1', a
 
   await signInAs(page, 'owner')
   await page.goto('/app/settings/api/reference')
+  await streamed(page)
   await expect(page.getByRole('heading', { level: 1, name: 'API reference' })).toBeVisible()
   await expect(page.getByTestId('operation')).toHaveCount(10)
   await expect(page.getByTestId('base-url')).toContainText('/api/v1')
