@@ -1,0 +1,17 @@
+{
+  "nav": {
+    "clients": "Clients",
+    "queue": "Queue",
+    "sectionDesk": "Managed service"
+  },
+  "home": {
+    "title": "Clients",
+    "subtitle": "{count, plural, =0 {No clients assigned to you} one {One client assigned to you} other {{n} clients assigned to you}}",
+    "empty": "No clients yet. A client appears here when you are assigned to it.",
+    "waiting": "{count, plural, =0 {Nothing waiting} one {One item waiting} other {{n} items waiting}}",
+    "urgent": "{count, plural, =0 {Nothing urgent} one {One urgent item} other {{n} urgent items}}",
+    "named": "You are the named officer",
+    "notNamed": "You assist the named officer",
+    "tab": "Client"
+  }
+}

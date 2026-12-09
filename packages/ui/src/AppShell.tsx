@@ -52,7 +52,7 @@ export type AppShellProps = {
   /** Mark alone, for the 72px rail. */
   brandCollapsed?: ReactNode
   sections: readonly RailSection[]
-  /** Bottom of the rail: the signed-in person, language switch and so on. */
+  /** Bottom of the rail: the signed-in person and so on. */
   railFooter?: ReactNode
   /** Same, for the 72px rail. */
   railFooterCollapsed?: ReactNode
@@ -62,7 +62,6 @@ export type AppShellProps = {
   onCollapsedChange?: (collapsed: boolean) => void
   /** The element used for rail links, for example a router link. It receives href. */
   linkComponent?: ElementType
-  dir?: 'ltr' | 'rtl'
   children: ReactNode
   className?: string
 }
@@ -73,9 +72,8 @@ function Rail({
   sections,
   collapsed,
   linkComponent: LinkComponent = 'a',
-  dir,
   onNavigate,
-}: Pick<AppShellProps, 'sections' | 'linkComponent' | 'dir'> & { collapsed: boolean; onNavigate?: () => void }) {
+}: Pick<AppShellProps, 'sections' | 'linkComponent'> & { collapsed: boolean; onNavigate?: () => void }) {
   return (
     <div className="flex flex-col gap-6">
       {sections.map((section) => (
@@ -98,7 +96,7 @@ function Rail({
           <ul className="flex flex-col gap-1">
             {section.items.map((item) => (
               <li key={item.id}>
-                <Tooltip content={item.label} side="end" dir={dir} disabled={!collapsed}>
+                <Tooltip content={item.label} side="end" disabled={!collapsed}>
                   <LinkComponent
                     href={item.href}
                     aria-current={item.active ? 'page' : undefined}
@@ -144,7 +142,6 @@ export function AppShell({
   defaultCollapsed = false,
   onCollapsedChange,
   linkComponent,
-  dir = 'ltr',
   children,
   className,
 }: AppShellProps) {
@@ -203,7 +200,6 @@ export function AppShell({
                     sections={sections}
                     collapsed={false}
                     linkComponent={linkComponent}
-                    dir={dir}
                     onNavigate={() => setSheetOpen(false)}
                   />
                 </nav>
@@ -227,19 +223,19 @@ export function AppShell({
           <div className="flex flex-col items-center gap-2">
             {brandCollapsed}
             <IconButton label={labels.expand} aria-expanded={false} onClick={() => setCollapsed(false)}>
-              <ToggleIcon aria-hidden size={20} strokeWidth={1.75} className="rtl:-scale-x-100" />
+              <ToggleIcon aria-hidden size={20} strokeWidth={1.75} />
             </IconButton>
           </div>
         ) : (
           <div className="flex h-10 items-center justify-between gap-2 ps-3">
             <div className="min-w-0">{brand}</div>
             <IconButton label={labels.collapse} aria-expanded onClick={() => setCollapsed(true)}>
-              <ToggleIcon aria-hidden size={20} strokeWidth={1.75} className="rtl:-scale-x-100" />
+              <ToggleIcon aria-hidden size={20} strokeWidth={1.75} />
             </IconButton>
           </div>
         )}
         <nav aria-label={labels.navigation} className="flex-1">
-          <Rail sections={sections} collapsed={collapsed} linkComponent={linkComponent} dir={dir} />
+          <Rail sections={sections} collapsed={collapsed} linkComponent={linkComponent} />
         </nav>
         {collapsed ? railFooterCollapsed : railFooter}
       </aside>

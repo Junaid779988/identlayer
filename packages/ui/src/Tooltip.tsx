@@ -15,19 +15,18 @@ export type TooltipProps = {
   content: ReactNode
   /** One focusable element. */
   children: ReactNode
-  /** start and end follow the reading direction given in dir. */
+  /** start is the leading edge of the trigger, end the trailing edge. */
   side?: 'top' | 'bottom' | 'start' | 'end'
-  dir?: 'ltr' | 'rtl'
   align?: 'start' | 'center' | 'end'
   /** Skip rendering the tooltip, for example when the label is already visible. */
   disabled?: boolean
 }
 
 /** Works with or without a TooltipProvider above it. */
-export function Tooltip({ content, children, side = 'top', align = 'center', dir = 'ltr', disabled }: TooltipProps) {
+export function Tooltip({ content, children, side = 'top', align = 'center', disabled }: TooltipProps) {
   if (disabled) return <>{children}</>
-  const physical =
-    side === 'start' ? (dir === 'rtl' ? 'right' : 'left') : side === 'end' ? (dir === 'rtl' ? 'left' : 'right') : side
+  // Radix takes physical sides; the public prop stays logical.
+  const physical = side === 'start' ? 'left' : side === 'end' ? 'right' : side
   return (
     <TooltipPrimitive.Provider delayDuration={300}>
       <TooltipPrimitive.Root>

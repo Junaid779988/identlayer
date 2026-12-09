@@ -35,7 +35,6 @@ export function ProgressRing({ parts, summary, size = 48, showList = false, cent
   return (
     <div className={cx('inline-flex items-center gap-4', className)}>
       <div role="img" aria-label={summary} className="relative shrink-0" style={{ inlineSize: size, blockSize: size }}>
-        {/* Charts are never mirrored, so the ring keeps one direction in both scripts. */}
         <svg viewBox="0 0 48 48" width={size} height={size} fill="none" aria-hidden>
           {ordered.map((part, index) => (
             <circle

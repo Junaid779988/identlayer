@@ -1,22 +1,9 @@
-import { ar } from './ar'
 import { en, type Messages } from './en'
 
-export type Lang = 'en' | 'ar'
-export type Dir = 'ltr' | 'rtl'
 export type { Messages }
 
-export function parseLang(value: string | string[] | undefined): Lang {
-  const first = Array.isArray(value) ? value[0] : value
-  return first === 'ar' ? 'ar' : 'en'
-}
-
-export function dirOf(lang: Lang): Dir {
-  return lang === 'ar' ? 'rtl' : 'ltr'
-}
-
-export function getMessages(lang: Lang): Messages {
-  return lang === 'ar' ? ar : en
-}
+/** The copy for /design. The product is English only; copy still lives in a catalogue, never inline. */
+export const messages: Messages = en
 
 /** Replaces {name} placeholders. Unknown placeholders are left as they are. */
 export function fill(template: string, values: Record<string, string | number>): string {
@@ -26,7 +13,7 @@ export function fill(template: string, values: Record<string, string | number>):
   })
 }
 
-/** Flattens a message tree to "a.b.c" keys, for tests and the copy review list. */
+/** Flattens a message tree to "a.b.c" keys, for tests. */
 export function flatten(tree: unknown, prefix = ''): Array<[string, string]> {
   if (typeof tree === 'string') return [[prefix, tree]]
   if (Array.isArray(tree)) return tree.flatMap((item, index) => flatten(item, `${prefix}[${index}]`))

@@ -1,0 +1,28 @@
+{
+  "nav": {
+    "organisations": "Organisations",
+    "approvals": "Officer approvals",
+    "plans": "Plans",
+    "usage": "Usage",
+    "packs": "Sector packs",
+    "lists": "List health",
+    "emergency": "Emergency access",
+    "sectionTenants": "Tenants",
+    "sectionPlatform": "Platform"
+  },
+  "home": {
+    "title": "Organisations",
+    "subtitle": "{count, plural, one {One organisation} other {{n} organisations}}",
+    "empty": "No organisations yet.",
+    "members": "{count, plural, one {One member} other {{n} members}}",
+    "plan": "Plan: {plan}",
+    "noPlan": "No plan set",
+    "type": {
+      "brokerage": "Brokerage",
+      "developer": "Developer",
+      "managed_service": "Managed service",
+      "platform": "Platform"
+    },
+    "privacy": "This list shows names, plans and counts. Officer-only content stays closed to the platform team."
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "nav": {
+    "files": "Buyer files",
+    "projects": "Projects",
+    "brokers": "Broker network",
+    "settings": "Settings",
+    "sectionRealEstate": "Real estate",
+    "sectionOrganisation": "Organisation"
+  },
+  "home": {
+    "title": "Buyer files",
+    "subtitle": "{count, plural, =0 {No files shared yet} one {One file shared with you} other {{n} files shared with you}}",
+    "empty": "No buyer files yet. Files appear here when a broker shares one with you.",
+    "tab": "Buyer file",
+    "from": "From {brokerage}",
+    "shared": "Shared {date}",
+    "intact": "File verified against its record",
+    "refusedTitle": "This file cannot be shown",
+    "refused": "Its contents no longer match the record made when it was issued. Ask the broker to issue it again."
+  }
+}

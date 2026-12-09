@@ -3,10 +3,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { contrastRatio } from '@identlayer/ui'
 import { describe, expect, it } from 'vitest'
-import { ar } from './ar'
 import { HASHES, QUEUE } from './data'
 import { en } from './en'
-import { dirOf, fill, flatten, parseLang } from './messages'
+import { fill, flatten, messages } from './messages'
 import { COLOUR_FAMILIES, MIN_RATIO, SPACE_STEPS, hexOf } from './tokens'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -45,31 +44,17 @@ describe('colour tokens on /design', () => {
 
 describe('copy on /design', () => {
   const enFlat = flatten(en)
-  const arFlat = flatten(ar)
-
-  it('has the same keys in both languages', () => {
-    expect(arFlat.map(([key]) => key)).toEqual(enFlat.map(([key]) => key))
-  })
 
   it('has no empty strings and no em dashes', () => {
-    for (const [key, value] of [...enFlat, ...arFlat]) {
+    for (const [key, value] of enFlat) {
       expect(value.trim(), key).not.toBe('')
       expect(value, key).not.toMatch(/[—–]/)
     }
   })
 
-  it('keeps the same placeholders in both languages', () => {
-    const marks = (value: string) => (value.match(/\{\w+\}/g) ?? []).sort()
-    const arByKey = new Map(arFlat)
-    for (const [key, value] of enFlat) expect(marks(arByKey.get(key) ?? ''), key).toEqual(marks(value))
-  })
-
-  it('writes Arabic in Arabic script, apart from names and identifiers', () => {
-    const latinOnly = new Set(['meta.english', 'cards.buyer.name', 'type.role.card.sample', 'cards.seller.name', 'buyer.brokerage', 'shell.brand', 'shell.user'])
-    for (const [key, value] of arFlat) {
-      if (latinOnly.has(key) || /\.value$/.test(key) || key.startsWith('cards.client.') || key === 'record.actor.system' || key === 'record.actor.agent') continue
-      expect(value, key).toMatch(/[؀-ۿ]/)
-    }
+  it('is written in English only', () => {
+    expect(messages).toBe(en)
+    for (const [key, value] of enFlat) expect(value, key).not.toMatch(/[\u0590-\u08ff]/)
   })
 
   it('marks demo people, companies and ids as demo data', () => {
@@ -77,35 +62,15 @@ describe('copy on /design', () => {
       expect(item.party).toContain('Demo')
       expect(item.ref.startsWith('DEMO-')).toBe(true)
     }
-    for (const tree of [en, ar]) {
-      expect(tree.controls.idNumber.value.startsWith('DEMO-')).toBe(true)
-      expect(tree.controls.passport.value.startsWith('DEMO')).toBe(true)
-      for (const name of [tree.cards.buyer.name, tree.cards.seller.name, tree.buyer.brokerage, tree.shell.user, tree.controls.name.value, tree.controls.agent.value, ...Object.values(tree.cards.client)]) {
-        expect(name).toContain('Demo')
-      }
+    expect(en.controls.idNumber.value.startsWith('DEMO-')).toBe(true)
+    expect(en.controls.passport.value.startsWith('DEMO')).toBe(true)
+    for (const name of [en.cards.buyer.name, en.cards.seller.name, en.buyer.brokerage, en.shell.user, en.controls.name.value, en.controls.agent.value, ...Object.values(en.cards.client)]) {
+      expect(name).toContain('Demo')
     }
-  })
-
-  it('lists every Arabic string in docs/COPY_REVIEW.md as needing native review', () => {
-    const review = readFileSync(join(repo, 'docs/COPY_REVIEW.md'), 'utf8')
-    for (const [key, value] of arFlat) {
-      expect(review, key).toContain(`| \`design.${key}\` |`)
-      expect(review, key).toContain(value.replaceAll('|', '\\|'))
-    }
-    expect(review).toContain('needs native review')
   })
 })
 
 describe('helpers', () => {
-  it('reads the language from the query', () => {
-    expect(parseLang('ar')).toBe('ar')
-    expect(parseLang(['ar', 'en'])).toBe('ar')
-    expect(parseLang('fr')).toBe('en')
-    expect(parseLang(undefined)).toBe('en')
-    expect(dirOf('ar')).toBe('rtl')
-    expect(dirOf('en')).toBe('ltr')
-  })
-
   it('fills placeholders and leaves unknown ones', () => {
     expect(fill('Step {n} of 4', { n: 2 })).toBe('Step 2 of 4')
     expect(fill('{a} {b}', { a: 'x' })).toBe('x {b}')

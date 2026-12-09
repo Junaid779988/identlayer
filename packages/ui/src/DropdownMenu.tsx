@@ -32,7 +32,6 @@ export type DropdownMenuProps = {
   items: readonly DropdownMenuItem[]
   align?: 'start' | 'center' | 'end'
   side?: 'top' | 'bottom'
-  dir?: 'ltr' | 'rtl'
   open?: boolean
   onOpenChange?: (open: boolean) => void
   className?: string
@@ -44,9 +43,9 @@ export const menuItemClass = cx(
   '[@media(pointer:coarse)]:min-h-11',
 )
 
-export function DropdownMenu({ trigger, items, align = 'end', side = 'bottom', dir, open, onOpenChange, className }: DropdownMenuProps) {
+export function DropdownMenu({ trigger, items, align = 'end', side = 'bottom', open, onOpenChange, className }: DropdownMenuProps) {
   return (
-    <Menu.Root dir={dir} open={open} onOpenChange={onOpenChange}>
+    <Menu.Root open={open} onOpenChange={onOpenChange}>
       <Menu.Trigger asChild>{trigger}</Menu.Trigger>
       <Menu.Portal>
         <Menu.Content

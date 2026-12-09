@@ -21,15 +21,13 @@ import {
 import { Briefcase, Building2, FileText, Gavel, House, Plus, ScrollText, Users } from 'lucide-react'
 import { useState } from 'react'
 import { QUEUE, type QueueItem } from './data'
-import { dirOf, getMessages, type Lang } from './messages'
+import { messages as t } from './messages'
 import { Grid, Section, Sub } from './parts'
 import { QueueRow } from './QueueRow'
 
 const icon = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
 
-export function ShellDemo({ lang }: { lang: Lang }) {
-  const t = getMessages(lang)
-  const dir = dirOf(lang)
+export function ShellDemo() {
   const s = t.shell
   const [dense, setDense] = useState(false)
 
@@ -104,7 +102,6 @@ export function ShellDemo({ lang }: { lang: Lang }) {
       {/* The shell is built to fill the window. Here it is held in a frame, so its full-height rules are relaxed. */}
       <div className="overflow-hidden rounded-index border border-line [&_aside]:h-auto [&>div]:min-h-0">
         <AppShell
-          dir={dir}
           brand={<span className="text-card text-ink">{s.brand}</span>}
           brandCollapsed={<span className="text-card text-ink">i</span>}
           sections={sections}
@@ -136,7 +133,6 @@ export function ShellDemo({ lang }: { lang: Lang }) {
             <div className="flex flex-col gap-4">
               <h3 className="text-section text-ink">{s.queue}</h3>
               <Tabs
-                dir={dir}
                 label={t.layers.tabsLabel}
                 tabs={[
                   { value: 'today', label: t.layers.tabToday, count: 4, content: queue },

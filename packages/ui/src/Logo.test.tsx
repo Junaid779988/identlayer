@@ -3,10 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { Logo } from './Logo'
 
 describe('Logo', () => {
-  it('is a named image that is never mirrored and needs no font', () => {
+  it('is a named image that needs no font', () => {
     const out = renderToStaticMarkup(<Logo />)
     expect(out).toContain('role="img"')
-    expect(out).toContain('dir="ltr"')
     expect(out).toMatch(/<title id="[^"]+">identlayer<\/title>/)
     expect(out).not.toContain('<text')
     expect(out).not.toContain('font-family')

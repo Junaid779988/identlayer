@@ -16,14 +16,12 @@ import {
 import { Copy, FileDown, Gavel, Info, MoreHorizontal, Plus, Send, Share2, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { QUEUE } from './data'
-import { dirOf, getMessages, type Lang } from './messages'
+import { messages as t } from './messages'
 import { Mono, Section } from './parts'
 
 const icon = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
 
-export function LayersDemo({ lang }: { lang: Lang }) {
-  const t = getMessages(lang)
-  const dir = dirOf(lang)
+export function LayersDemo() {
   const l = t.layers
   const { toast } = useToast()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -60,7 +58,6 @@ export function LayersDemo({ lang }: { lang: Lang }) {
           <div className="flex flex-col gap-6">
             <Field label={l.dialog.outcome} required>
               <Select
-                dir={dir}
                 defaultValue="cleared"
                 options={[
                   { value: 'cleared', label: t.statusName.cleared },
@@ -76,7 +73,6 @@ export function LayersDemo({ lang }: { lang: Lang }) {
         </Dialog>
 
         <DropdownMenu
-          dir={dir}
           align="start"
           trigger={
             <Button variant="secondary" icon={<MoreHorizontal {...icon} />}>
@@ -93,7 +89,7 @@ export function LayersDemo({ lang }: { lang: Lang }) {
           ]}
         />
 
-        <Tooltip content={l.tooltip.content} dir={dir}>
+        <Tooltip content={l.tooltip.content}>
           <Button variant="quiet" icon={<Info {...icon} />}>
             {l.tooltip.trigger}
           </Button>
@@ -119,7 +115,7 @@ export function LayersDemo({ lang }: { lang: Lang }) {
           {l.palette.open}
         </Button>
         <span className="text-label font-normal text-ink-2">{l.palette.shortcut}</span>
-        <Tooltip content={t.action.moreActions} dir={dir} side="end">
+        <Tooltip content={t.action.moreActions} side="end">
           <IconButton label={t.action.moreActions} variant="secondary">
             <MoreHorizontal {...icon} />
           </IconButton>
@@ -138,7 +134,7 @@ export function LayersDemo({ lang }: { lang: Lang }) {
             heading: l.palette.groupActions,
             items: [
               { id: 'new-deal', label: t.action.newDeal, icon: <Plus {...icon} />, onSelect: () => chosen(t.action.newDeal) },
-              { id: 'send-link', label: t.action.sendLink, icon: <Send {...icon} className="rtl:-scale-x-100" />, onSelect: () => chosen(t.action.sendLink) },
+              { id: 'send-link', label: t.action.sendLink, icon: <Send {...icon} />, onSelect: () => chosen(t.action.sendLink) },
               { id: 'record', label: t.action.recordDecision, icon: <Gavel {...icon} />, onSelect: () => chosen(t.action.recordDecision) },
               { id: 'export', label: t.action.exportPack, icon: <FileDown {...icon} />, onSelect: () => undefined, disabled: true },
             ],

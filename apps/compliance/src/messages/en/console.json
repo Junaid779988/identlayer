@@ -1,0 +1,64 @@
+{
+  "nav": {
+    "home": "Home and queue",
+    "matches": "Match review",
+    "parties": "Party review",
+    "decisions": "Decisions",
+    "reports": "Reports",
+    "monitoring": "Monitoring",
+    "risk": "Risk assessment",
+    "policies": "Policies",
+    "training": "Training",
+    "inspection": "Inspection pack",
+    "audit": "Audit log",
+    "sectionReview": "Review",
+    "sectionReports": "Reports and monitoring",
+    "sectionProgramme": "Programme",
+    "sectionRecords": "Records",
+    "workspace": "Brokerage workspace"
+  },
+  "home": {
+    "greeting": "Hello, {name}",
+    "subtitle": "{count, plural, =0 {Nothing needs you right now} one {One thing needs you} other {{n} things need you}}",
+    "readOnly": "You can read this queue. Decisions are recorded by the compliance officer.",
+    "queue": "Queue",
+    "empty": "The queue is clear. New items appear here as soon as they need you.",
+    "summary": {
+      "urgent": "File without delay or due today",
+      "waiting": "Waiting in the queue",
+      "reports": "Reports in draft or ready"
+    }
+  },
+  "item": {
+    "match_review": "{party}: possible match on {list}, entry {reference}",
+    "match_review_strong": "{party}: strong match on {list}, entry {reference}",
+    "report_draft": "{type} draft to review",
+    "report_ready": "{type} ready to file in goAML",
+    "report_gaps": "{count, plural, one {One thing still to confirm} other {{n} things still to confirm}}",
+    "decision_needed": "{party}: waiting for your decision, rating {rating}",
+    "decision_blockers": "{count, plural, =0 {Nothing stands in the way} one {One thing stands in the way} other {{n} things stand in the way}}",
+    "identity_failed": "{party}: the identity check did not pass",
+    "unknownParty": "A party",
+    "unknownList": "a list",
+    "noDeal": "No deal linked"
+  },
+  "rating": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high"
+  },
+  "deadline": {
+    "without_delay": "File without delay",
+    "not_confirmed": "Deadline not confirmed",
+    "not_confirmed_question": "Deadline not confirmed (open question {number})",
+    "due_today": "Due today",
+    "due_days": "{count, plural, one {One business day} other {{n} business days}}",
+    "overdue": "{count, plural, one {One business day overdue} other {{n} business days overdue}}",
+    "unconfirmed_rule": "The day count is not confirmed by a source yet",
+    "dueOn": "Due on {date}"
+  },
+  "action": {
+    "review": "Review",
+    "open": "Open"
+  }
+}

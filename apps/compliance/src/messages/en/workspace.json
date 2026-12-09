@@ -1,0 +1,36 @@
+{
+  "nav": {
+    "home": "Home",
+    "deals": "Deals",
+    "parties": "Parties",
+    "team": "Team",
+    "settings": "Settings",
+    "billing": "Billing",
+    "sectionRealEstate": "Real estate",
+    "sectionOrganisation": "Organisation",
+    "console": "Compliance console"
+  },
+  "home": {
+    "greeting": "Hello, {name}",
+    "subtitle": "{count, plural, =0 {No deals yet} one {One deal in progress} other {{n} deals in progress}}",
+    "newDeal": "New deal",
+    "empty": "No deals yet. Start one and send your first buyer link.",
+    "dealsTitle": "Your deals",
+    "price": "Price",
+    "started": "Started {date}",
+    "parties": "{count, plural, =0 {No parties yet} one {One party} other {{n} parties}}",
+    "progress": "{done} of {total} steps done",
+    "tab": "Deal",
+    "summary": {
+      "with_compliance": "With compliance",
+      "cleared": "Cleared",
+      "declined": "Declined"
+    }
+  },
+  "step": {
+    "identity": "Identity",
+    "owners": "Owners",
+    "sourceOfFunds": "Source of funds",
+    "screening": "Screening"
+  }
+}

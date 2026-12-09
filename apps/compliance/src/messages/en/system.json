@@ -1,0 +1,59 @@
+{
+  "notFound": {
+    "title": "We cannot find that page",
+    "body": "The address may be wrong, or the page may have moved.",
+    "home": "Go to the home page"
+  },
+  "error": {
+    "title": "Something went wrong on our side",
+    "body": "Nothing you entered was lost from our records. Try again, and if it keeps happening tell your administrator.",
+    "retry": "Try again"
+  },
+  "status": {
+    "title": "Status",
+    "subtitle": "A plain check of the parts this app depends on",
+    "ok": "Working",
+    "problem": "Needs attention",
+    "dataStore": "Data store",
+    "dataStoreLocal": "Local demo store with {count, plural, one {one organisation} other {{n} organisations}}",
+    "eventChains": "Evidence log",
+    "eventChainsOk": "Every event chain verifies",
+    "eventChainsBroken": "An event chain does not verify",
+    "identity": "Identity checks",
+    "identitySimulated": "Simulated check. No real provider is called.",
+    "identityLive": "Live provider",
+    "email": "Email",
+    "emailOutbox": "Held in the local outbox. Nothing is sent.",
+    "emailLive": "Live provider",
+    "mode": "Mode: {mode}"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "demoTitle": "Choose a demo person",
+    "demoBody": "This is the demo. Pick someone to see the product as they do. No password is needed and every name here is made up.",
+    "signInAs": "Sign in as {name}",
+    "role": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "officer": "Compliance officer",
+      "deputy_officer": "Deputy compliance officer",
+      "agent": "Agent",
+      "viewer": "Viewer"
+    },
+    "at": "{role} at {org}",
+    "notConfigured": "Sign-in is not set up for this environment yet.",
+    "signUp": "New here? Create an account"
+  },
+  "signUp": {
+    "title": "Create your account",
+    "body": "Sign-up opens with the first live plan. For now, use the demo to look around.",
+    "toDemo": "Open the demo"
+  },
+  "outbox": {
+    "title": "Email outbox",
+    "subtitle": "Emails the app would have sent. Local mode only.",
+    "empty": "No emails yet. Send a buyer link by email and it appears here.",
+    "to": "To {address}",
+    "sentAt": "Written {date}"
+  }
+}

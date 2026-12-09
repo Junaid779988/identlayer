@@ -1,0 +1,58 @@
+{
+  "brand": "identlayer",
+  "shell": {
+    "navigation": "Main",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "skipToContent": "Skip to content",
+    "signOut": "Sign out",
+    "signedInAs": "Signed in as {name}",
+    "search": "Search",
+    "paletteTitle": "Command palette",
+    "palettePlaceholder": "Search pages and actions",
+    "paletteEmpty": "Nothing matches. Try the name of a page.",
+    "paletteGoTo": "Go to",
+    "paletteAccount": "Account",
+    "demoNotice": "Demo data. Every name and number here is made up."
+  },
+  "status": {
+    "with_compliance": "With compliance",
+    "cleared": "Cleared",
+    "declined": "Declined",
+    "in_progress": "In progress",
+    "on_hold": "On hold"
+  },
+  "notForYou": {
+    "workspace": "This area is for brokerage teams",
+    "console": "This area is for compliance officers",
+    "developer": "This area is for developer teams",
+    "desk": "This area is for our managed compliance officers",
+    "admin": "This area is for the identlayer platform team",
+    "billing": "This area is for the brokerage owner",
+    "body": "You are signed in as {name} at {org}. Your own work is one step away.",
+    "goHome": "Go to my home",
+    "switchPerson": "Sign in as someone else",
+    "mfaTitle": "One more step to open this area",
+    "mfaBody": "This area needs a second sign-in step. Sign in again and enter the code from your authenticator app."
+  },
+  "planned": {
+    "title": "{page} is not built yet",
+    "body": "This page is on the plan. It is listed in the app guide with the use-cases it will read.",
+    "back": "Back to home"
+  },
+  "money": {
+    "notSet": "Price not set",
+    "aed": "AED {amount}"
+  },
+  "deal": {
+    "title": "{community}, unit {unit}",
+    "untitled": "Deal without an address yet"
+  },
+  "side": {
+    "buyer": "Buyer",
+    "seller": "Seller"
+  },
+  "simulated": "Simulated check"
+}

@@ -48,7 +48,7 @@
   --color-declined-700: var(--declined-700);
   --color-accent: var(--brand-accent);
 
-  --font-sans: "Readex Pro Variable", "Readex Pro", "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: "Readex Pro Variable", "Readex Pro", "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --text-*: initial;

@@ -13,14 +13,13 @@ import {
 import { FileUp, Gavel, IdCard, ListChecks, ScanSearch, Send } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { HASHES, checklist, riskReasons } from './data'
-import { fill, getMessages, type Lang } from './messages'
+import { fill, messages as t } from './messages'
 import { Grid, Mono, Section, Specimen, Sub } from './parts'
 
 const icon = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
 const DAY = '2026-12-08'
 
-export function RecordDemo({ lang }: { lang: Lang }) {
-  const t = getMessages(lang)
+export function RecordDemo() {
   const r = t.record
   const { toast } = useToast()
   const [phase, setPhase] = useState<'open' | 'recording' | 'recorded'>('open')
@@ -31,7 +30,7 @@ export function RecordDemo({ lang }: { lang: Lang }) {
     { id: 'screening', at: `${DAY}T10:40:00+04:00`, timeLabel: '10:40', actor: r.actor.system, summary: r.entry.screening, hash: HASHES.screening, icon: <ListChecks {...icon} /> },
     { id: 'upload', at: `${DAY}T10:36:00+04:00`, timeLabel: '10:36', actor: 'Demo Holdings Ltd', summary: r.entry.upload, hash: HASHES.upload, icon: <FileUp {...icon} /> },
     { id: 'identity', at: `${DAY}T10:31:00+04:00`, timeLabel: '10:31', actor: r.actor.system, summary: r.entry.identity, hash: HASHES.identity, icon: <IdCard {...icon} /> },
-    { id: 'link', at: `${DAY}T09:58:00+04:00`, timeLabel: '09:58', actor: r.actor.agent, summary: r.entry.link, hash: HASHES.link, icon: <Send {...icon} className="rtl:-scale-x-100" /> },
+    { id: 'link', at: `${DAY}T09:58:00+04:00`, timeLabel: '09:58', actor: r.actor.agent, summary: r.entry.link, hash: HASHES.link, icon: <Send {...icon} /> },
   ]
   const decision: FileSpineEntry = {
     id: 'decision',

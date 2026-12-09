@@ -178,7 +178,7 @@ export function UploadTile({
               <Preview file={file} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-label text-ink">{file.name}</div>
-                <div dir="ltr" className="text-start text-caption font-normal text-ink-2 tabular-nums">
+                <div className="text-caption font-normal text-ink-2 tabular-nums">
                   {formatFileSize(file.size)}
                 </div>
               </div>

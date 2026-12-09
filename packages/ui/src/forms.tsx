@@ -203,7 +203,6 @@ export type SelectProps = {
   disabled?: boolean
   required?: boolean
   invalid?: boolean
-  dir?: 'ltr' | 'rtl'
   id?: string
   /** Only needed outside a Field. Inside one, the visible label is used. */
   'aria-label'?: string

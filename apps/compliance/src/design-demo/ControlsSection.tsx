@@ -1,7 +1,7 @@
 import { Button, Checkbox, Field, IconButton, IndexCard, Input, Link, RadioGroup, Select, Switch, Textarea } from '@identlayer/ui'
 import { ChevronRight, Copy, MoreHorizontal, PanelLeftClose, Plus, Send, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Dir, Messages } from './messages'
+import type { Messages } from './messages'
 import { Grid, Section, Specimen, Sub } from './parts'
 
 type Variant = 'primary' | 'secondary' | 'quiet' | 'destructive-quiet' | 'brand'
@@ -32,7 +32,7 @@ function ButtonRow({ t, variant, name, label, leading }: { t: Messages; variant:
   )
 }
 
-export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
+export function ControlsSection({ t }: { t: Messages }) {
   const c = t.controls
   const paymentOptions = [
     { value: 'transfer', label: c.payment.options.transfer },
@@ -45,7 +45,7 @@ export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
       <Sub title={c.buttons}>
         <div className="flex flex-col gap-8">
           <ButtonRow t={t} variant="primary" name={c.variant.primary} label={t.action.recordDecision} leading={<Plus {...icon} />} />
-          <ButtonRow t={t} variant="secondary" name={c.variant.secondary} label={t.action.askForDocuments} leading={<Send {...icon} className="rtl:-scale-x-100" />} />
+          <ButtonRow t={t} variant="secondary" name={c.variant.secondary} label={t.action.askForDocuments} leading={<Send {...icon} />} />
           <ButtonRow t={t} variant="quiet" name={c.variant.quiet} label={t.action.copyLink} leading={<Copy {...icon} />} />
           <ButtonRow t={t} variant="destructive-quiet" name={c.variant.destructive} label={t.action.removeAccess} leading={<Trash2 {...icon} />} />
           <ButtonRow t={t} variant="brand" name={c.variant.brand} label={t.action.sendLink} leading={<Plus {...icon} />} />
@@ -64,8 +64,7 @@ export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
             <Link href="#cards" quiet className="text-label">
               {c.link.quiet}
             </Link>
-            {/* An icon that implies direction mirrors in Arabic. */}
-            <Button variant="secondary" trailingIcon={<ChevronRight {...icon} className="rtl:-scale-x-100" />}>
+            <Button variant="secondary" trailingIcon={<ChevronRight {...icon} />}>
               {t.action.open}
             </Button>
           </div>
@@ -79,7 +78,7 @@ export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
             </Specimen>
             <Specimen label={c.variant.secondary}>
               <IconButton label={t.shell.labels.collapse} variant="secondary">
-                <PanelLeftClose {...icon} className="rtl:-scale-x-100" />
+                <PanelLeftClose {...icon} />
               </IconButton>
             </Specimen>
             <Specimen label={t.state.small}>
@@ -104,19 +103,19 @@ export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
                 <Input defaultValue={c.name.value} autoComplete="off" />
               </Field>
               <Field label={c.idNumber.label} hint={c.idNumber.hint}>
-                <Input mono dir="ltr" defaultValue={c.idNumber.value} autoComplete="off" />
+                <Input mono defaultValue={c.idNumber.value} autoComplete="off" />
               </Field>
               <Field label={c.passport.label} error={c.passport.error} required>
-                <Input mono dir="ltr" defaultValue={c.passport.value} autoComplete="off" />
+                <Input mono defaultValue={c.passport.value} autoComplete="off" />
               </Field>
               <Field label={c.payment.label} error={c.payment.error} required>
-                <Select options={paymentOptions} placeholder={c.payment.placeholder} dir={dir} />
+                <Select options={paymentOptions} placeholder={c.payment.placeholder} />
               </Field>
               <Field label={c.payment.label}>
-                <Select options={paymentOptions} defaultValue="transfer" dir={dir} />
+                <Select options={paymentOptions} defaultValue="transfer" />
               </Field>
               <Field label={c.price.label} optionalLabel={t.state.readOnly}>
-                <Input mono dir="ltr" readOnly defaultValue={c.price.value} />
+                <Input mono readOnly defaultValue={c.price.value} />
               </Field>
               <Field label={c.agent.label} optionalLabel={t.state.disabled} disabled>
                 <Input defaultValue={c.agent.value} />
@@ -131,7 +130,6 @@ export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
           <div className="flex flex-col gap-8">
             <Field group label={c.partyType.label}>
               <RadioGroup
-                dir={dir}
                 defaultValue="company"
                 options={[
                   { value: 'person', label: c.partyType.person, hint: c.partyType.personHint },
@@ -150,9 +148,9 @@ export function ControlsSection({ t, dir }: { t: Messages; dir: Dir }) {
               <Checkbox label={c.consent.label} invalid />
             </Field>
             <div className="flex flex-col gap-3">
-              <Switch label={c.switches.remind} hint={c.switches.remindHint} defaultChecked dir={dir} />
-              <Switch label={c.switches.eastern} dir={dir} />
-              <Switch label={c.switches.dense} disabled dir={dir} />
+              <Switch label={c.switches.remind} hint={c.switches.remindHint} defaultChecked />
+              <Switch label={c.switches.notify} />
+              <Switch label={c.switches.dense} disabled />
             </div>
           </div>
         </Sub>

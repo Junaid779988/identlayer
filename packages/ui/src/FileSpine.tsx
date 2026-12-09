@@ -49,14 +49,14 @@ export type HashProps = {
   className?: string
 }
 
-/** Eight characters in mono that expand to the full hash. Mono identifiers are never mirrored. */
+/** Eight characters in mono that expand to the full hash. */
 export function Hash({ hash, expandLabel, collapseLabel, className }: HashProps) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const canExpand = hash.length > 8
   if (!canExpand) {
     return (
-      <code dir="ltr" className={cx('font-mono text-caption font-normal text-ink-2', className)}>
+      <code className={cx('font-mono text-caption font-normal text-ink-2', className)}>
         {hash}
       </code>
     )
@@ -77,7 +77,7 @@ export function Hash({ hash, expandLabel, collapseLabel, className }: HashProps)
         className,
       )}
     >
-      <code id={id} dir="ltr" className={cx('font-mono', open ? 'break-all' : 'whitespace-nowrap')}>
+      <code id={id} className={cx('font-mono', open ? 'break-all' : 'whitespace-nowrap')}>
         {open ? hash : shortHash(hash)}
       </code>
     </button>

@@ -1,0 +1,19 @@
+{
+  "home": {
+    "title": "Billing",
+    "subtitle": "Your plan, seats and invoices",
+    "plansTitle": "Plans",
+    "checkoutClosed": "Checkout opens once prices are set.",
+    "seats": "Seats included: {seats}",
+    "verifications": "Verifications included: {count}",
+    "notSetShort": "Not set",
+    "managed": "Includes our managed compliance service",
+    "perMonth": "{price} a month",
+    "tab": "Plan"
+  },
+  "plans": {
+    "brokerage": "Brokerage",
+    "brokerageManaged": "Brokerage with managed service",
+    "developer": "Developer"
+  }
+}

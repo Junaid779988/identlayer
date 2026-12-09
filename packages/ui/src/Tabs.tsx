@@ -21,18 +21,16 @@ export type TabsProps = {
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
-  dir?: 'ltr' | 'rtl'
   className?: string
 }
 
-export function Tabs({ tabs, label, value, defaultValue, onValueChange, dir, className }: TabsProps) {
+export function Tabs({ tabs, label, value, defaultValue, onValueChange, className }: TabsProps) {
   const first = tabs[0]?.value
   return (
     <TabsPrimitive.Root
       value={value}
       defaultValue={value === undefined ? (defaultValue ?? first) : undefined}
       onValueChange={onValueChange}
-      dir={dir}
       className={className}
     >
       <TabsPrimitive.List aria-label={label} className="flex gap-6 overflow-x-auto border-b border-line">

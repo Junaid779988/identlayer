@@ -32,7 +32,6 @@ const SMALL_MARK_BELOW = 24
 
 /**
  * The identlayer logo as inline paths, so it never depends on a font.
- * A logo is never mirrored: it keeps one direction in English and Arabic.
  * Geometry comes from docs/brand/src/build.mjs. See docs/brand/BRAND.md for use.
  */
 export function Logo({ variant = 'lockup', tone = 'brand', size = 32, title = 'identlayer', className }: LogoProps) {
@@ -41,14 +40,12 @@ export function Logo({ variant = 'lockup', tone = 'brand', size = 32, title = 'i
   const wordFill = tone === 'white' ? WHITE : INK
   const named = title !== ''
   const a11y = named ? ({ role: 'img', 'aria-labelledby': titleId } as const) : ({ 'aria-hidden': true } as const)
-  // `dir` is not in React's SVG attribute types; it is a valid global attribute and keeps the logo out of any mirroring rule.
-  const ltr = { dir: 'ltr' }
-  const style = { flexShrink: 0, direction: 'ltr' } as const
+  const style = { flexShrink: 0 } as const
 
   if (variant === 'mark') {
     const small = size < SMALL_MARK_BELOW
     return (
-      <svg {...a11y} {...ltr} viewBox={small ? '0 0 16 16' : '0 0 64 64'} width={size} height={size} className={className} style={style}>
+      <svg {...a11y} viewBox={small ? '0 0 16 16' : '0 0 64 64'} width={size} height={size} className={className} style={style}>
         {named ? <title id={titleId}>{title}</title> : null}
         <path fill={markFill} d={small ? LOGO_MARK_SMALL : LOGO_MARK} />
       </svg>
@@ -59,7 +56,7 @@ export function Logo({ variant = 'lockup', tone = 'brand', size = 32, title = 'i
   return (
     <svg
       {...a11y}
-      {...ltr}
+     
       viewBox={`0 0 ${LOGO_LOCKUP_WIDTH} ${LOGO_LOCKUP_HEIGHT}`}
       width={width}
       height={size}

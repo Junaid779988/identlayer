@@ -41,12 +41,11 @@ export type ToastProviderProps = {
   closeLabel: string
   /** Names the toast region for assistive technology, for example "Notifications". */
   regionLabel: string
-  dir?: 'ltr' | 'rtl'
   duration?: number
 }
 
 /** Toasts sit in the bottom trailing corner and leave after 5 seconds. */
-export function ToastProvider({ children, closeLabel, regionLabel, dir = 'ltr', duration = TOAST_DURATION_MS }: ToastProviderProps) {
+export function ToastProvider({ children, closeLabel, regionLabel, duration = TOAST_DURATION_MS }: ToastProviderProps) {
   const [toasts, setToasts] = useState<ToastRecord[]>([])
   const nextId = useRef(1)
 
@@ -64,7 +63,7 @@ export function ToastProvider({ children, closeLabel, regionLabel, dir = 'ltr', 
 
   return (
     <ToastContext.Provider value={value}>
-      <ToastPrimitive.Provider duration={duration} label={regionLabel} swipeDirection={dir === 'rtl' ? 'left' : 'right'}>
+      <ToastPrimitive.Provider duration={duration} label={regionLabel} swipeDirection="right">
         {children}
         <MotionStyles />
         {toasts.map((item) => {

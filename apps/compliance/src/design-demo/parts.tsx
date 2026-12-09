@@ -49,16 +49,16 @@ export function Specimen({ label, children, className }: { label: ReactNode; chi
   )
 }
 
-/** Identifiers, hashes and amounts: mono, and never mirrored. */
+/** Identifiers, hashes and amounts: mono with tabular figures. */
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <bdi dir="ltr" className={cx('font-mono tabular-nums', className)}>
+    <span className={cx('font-mono tabular-nums', className)}>
       {children}
-    </bdi>
+    </span>
   )
 }
 
-/** Like fill(), but a value can be an element, for example a hex code that must not be reordered in Arabic. */
+/** Like fill(), but a value can be an element, for example a hex code set in mono. */
 export function Filled({ template, values }: { template: string; values: Record<string, ReactNode> }) {
   const parts = template.split(/(\{\w+\})/)
   return (

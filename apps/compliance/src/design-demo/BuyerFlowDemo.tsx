@@ -10,7 +10,7 @@ import {
 } from '@identlayer/ui'
 import { RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fill, getMessages, type Lang, type Messages } from './messages'
+import { fill, messages as t, type Messages } from './messages'
 import { Filled, Grid, Mono, Section, Specimen, Sub } from './parts'
 
 function steps(t: Messages) {
@@ -36,14 +36,11 @@ function BuyerScreen({ t, accent }: { t: Messages; accent: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <BrandScope accent={accent} onResolve={setResult} className="rounded-index border border-line bg-canvas p-6">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-label text-white">
-              D
-            </span>
-            <span className="truncate text-label text-ink">{b.brokerage}</span>
-          </div>
-          <span className="shrink-0 text-label font-normal text-ink-2">EN | AR</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-label text-white">
+            D
+          </span>
+          <span className="truncate text-label text-ink">{b.brokerage}</span>
         </div>
         <Stepper
           className="mt-8"
@@ -70,8 +67,7 @@ function BuyerScreen({ t, accent }: { t: Messages; accent: string }) {
   )
 }
 
-export function BuyerFlowDemo({ lang }: { lang: Lang }) {
-  const t = getMessages(lang)
+export function BuyerFlowDemo() {
   const b = t.buyer
   const [run, setRun] = useState(0)
   const [files, setFiles] = useState<File[]>([])

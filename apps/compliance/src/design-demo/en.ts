@@ -2,10 +2,7 @@
 export const en = {
   meta: {
     title: 'Design system',
-    subtitle: 'Every token, type style, card and component state, in English and Arabic.',
-    language: 'Language',
-    english: 'English',
-    arabic: 'العربية',
+    subtitle: 'Every token, type style, card and component state.',
     contents: 'On this page',
     concept:
       'Compliance work is files. Each deal, party and report is a card with an index tab. The tab colour says which sector the file belongs to, and its label says what the file is.',
@@ -134,8 +131,8 @@ export const en = {
       caption: { name: 'Caption', sample: '3 business days' },
     },
     figure: { name: 'Figure on summary cards', note: 'Tabular figures' },
-    mono: { name: 'Mono, identifiers only', note: 'Never mirrored in Arabic' },
-    measure: 'Paragraphs stop at 68 characters. Arabic adds 0.1 to the line height.',
+    mono: { name: 'Mono, identifiers only', note: 'Every character the same width' },
+    measure: 'Paragraphs stop at 68 characters.',
     rules: 'No all-caps labels, no small text above headings, and no single highlighted word in a headline.',
   },
   space: {
@@ -287,9 +284,9 @@ export const en = {
     },
     switches: {
       remind: 'Remind the buyer after 2 days',
-      remindHint: 'By email, in the buyer’s language.',
+      remindHint: 'By email.',
       dense: 'Dense table',
-      eastern: 'Eastern Arabic numerals',
+      notify: 'Tell me when the buyer finishes',
     },
   },
   status: {
@@ -310,7 +307,7 @@ export const en = {
       high: ['Confirmed match on the UN list', 'Cash payment of AED 60,000', 'One owner has not finished their identity check'],
     },
     ring: 'Progress ring',
-    ringNote: 'Party checklist progress on index cards. The ring is a chart, so it does not mirror in Arabic.',
+    ringNote: 'Party checklist progress on index cards.',
     part: { identity: 'Identity', owners: 'Owners', sourceOfFunds: 'Source of funds', screening: 'Screening' },
     ringSummary: '{done} of 4 checks complete',
   },

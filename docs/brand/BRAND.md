@@ -98,10 +98,6 @@ Below these, write the name in text and leave the logo out.
 - On the buyer link, the brokerage's own colour never recolours the identlayer logo.
 - On a photograph or a busy surface, put the logo on a white card first.
 
-## Right to left
-
-The logo is never mirrored. In Arabic layouts it moves to the starting edge of the page, but the mark stays to the left of the word and the tab stays over the left wall. `Logo` sets `dir="ltr"` for this. An Arabic wordmark has not been drawn yet.
-
 ## Name
 
 Always lowercase, one word: identlayer. This holds at the start of a sentence and in headings.
@@ -119,11 +115,10 @@ Do not:
 - set the word in another typeface or weight, or type it with a capital letter;
 - use the cobalt mark on ink or on a dark photograph (use the white one);
 - use the main drawing under 24 px, or the 16 px drawing at large sizes;
-- mirror it for Arabic;
+- mirror or flip it;
 - use the mark as a bullet, a status icon or a loading spinner in the product.
 
 ## Open points
 
 - No trademark or image search has been run. See `DECISION.md`.
-- The Arabic wordmark is not drawn.
 - Print minimums are estimates and have not been proofed.

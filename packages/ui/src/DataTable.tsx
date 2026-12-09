@@ -163,14 +163,7 @@ export function DataTable<T>({
                         meta.mono && 'font-mono whitespace-nowrap tabular-nums',
                       )}
                     >
-                      {/* Mono identifiers and amounts keep their reading order in both scripts. */}
-                      {meta.mono ? (
-                        <span dir="ltr" className="inline-block">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </span>
-                      ) : (
-                        flexRender(cell.column.columnDef.cell, cell.getContext())
-                      )}
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   )
                 })}
