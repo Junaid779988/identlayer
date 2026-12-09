@@ -1,17 +1,18 @@
 'use client'
 
 /**
- * The "Book a walkthrough" form. A client component because it checks the
- * fields as you send, keeps what you typed, and moves the focus to the first
- * problem; it still posts without script, through the same server action.
+ * The walkthrough request on /contact (docs/site/v2/DIRECTION.md, section
+ * 10.10). A client component because it checks the fields as you send, keeps
+ * what you typed, and moves the focus to the first problem; it still posts
+ * without script, through the same server action.
  *
  * It holds no copy: every word arrives as a prop from the server page.
- * The licence choice is native radio inputs drawn as chips, so it submits
- * before (and without) hydration.
+ * Fields are ruled lines, as on a paper form; the licence choice is native
+ * radio inputs drawn as rings, so it submits before (and without) hydration.
+ * Styles are in ../company/company.css.
  */
-import { Field, Input, Textarea } from '@identlayer/ui'
 import { CircleAlert } from 'lucide-react'
-import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { checkWalkthrough, FIELD_ORDER, LICENCES, LIMITS, type Licence, type WalkthroughField, type WalkthroughProblem, type WalkthroughState } from './walkthrough'
 
 export type WalkthroughWords = {
@@ -51,12 +52,22 @@ function wordFor(words: WalkthroughWords, field: WalkthroughField, problem: Walk
   return words.errors[field]
 }
 
+function Problem({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="ed-ct-error">
+      <CircleAlert aria-hidden size={16} strokeWidth={1.75} />
+      <span>{children}</span>
+    </p>
+  )
+}
+
 export function WalkthroughForm({ words, action }: { words: WalkthroughWords; action: (state: WalkthroughState, form: FormData) => Promise<WalkthroughState> }) {
   const [state, formAction, pending] = useActionState(action, { status: 'idle' } as WalkthroughState)
   const [local, setLocal] = useState<Problems | null>(null)
   const [dismissed, setDismissed] = useState<WalkthroughState | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const sentRef = useRef<HTMLDivElement>(null)
+  const uid = useId()
 
   const serverProblems: Problems = state.status === 'invalid' ? state.problems : {}
   const problems: Problems = local ?? serverProblems
@@ -102,14 +113,10 @@ export function WalkthroughForm({ words, action }: { words: WalkthroughWords; ac
 
   if (state.status === 'sent' && dismissed !== state) {
     return (
-      <div ref={sentRef} tabIndex={-1} role="status" className="mk-ct-sent" data-testid="walkthrough-sent">
-        <svg viewBox="0 0 48 48" width={48} height={48} aria-hidden className="mk-ct-sent-mark">
-          <circle cx="24" cy="24" r="23" className="mk-ct-sent-disc" />
-          <path d="m14.5 24.5 6.5 6.5 13-14" pathLength={1} className="mk-ct-sent-tick" />
-        </svg>
-        <h2 className="mk-ct-sent-title">{words.sent.title}</h2>
-        <p className="mk-ct-sent-body">{words.sent.body}</p>
-        <button type="button" className="mk-arrow mk-ct-again" onClick={() => setDismissed(state)}>
+      <div ref={sentRef} tabIndex={-1} role="status" className="ed-ct-sent" data-testid="walkthrough-sent">
+        <h2>{words.sent.title}</h2>
+        <p>{words.sent.body}</p>
+        <button type="button" onClick={() => setDismissed(state)}>
           {words.sent.again}
         </button>
       </div>
@@ -117,6 +124,36 @@ export function WalkthroughForm({ words, action }: { words: WalkthroughWords; ac
   }
 
   const notice = hasProblems ? words.errors.summary : state.status === 'closed' ? words.errors.closed : state.status === 'failed' ? words.errors.failed : null
+  const id = (field: string) => `${uid}-${field}`
+
+  /** One ruled text field with its label, its optional mark and its problem. */
+  function field(name: 'name' | 'email' | 'organisation' | 'deals' | 'topics', input: { label: string; optional?: boolean; half?: boolean; short?: boolean; type?: string; inputMode?: 'email' | 'numeric'; autoComplete: string; maxLength: number }) {
+    const problem = wordFor(words, name, problems[name])
+    const props = {
+      id: id(name),
+      name,
+      maxLength: input.maxLength,
+      autoComplete: input.autoComplete,
+      defaultValue: values[name],
+      required: !input.optional,
+      'aria-invalid': problem !== undefined || undefined,
+      'aria-describedby': problem !== undefined ? id(`${name}-problem`) : undefined,
+    }
+    return (
+      <div className={input.half ? 'ed-ct-field ed-ct-half' : 'ed-ct-field'}>
+        <label htmlFor={id(name)}>
+          {input.label}
+          {input.optional ? <span className="ed-ct-opt">{words.optional}</span> : null}
+        </label>
+        {name === 'topics' ? (
+          <textarea {...props} rows={4} />
+        ) : (
+          <input {...props} type={input.type ?? 'text'} inputMode={input.inputMode} className={input.short ? 'ed-ct-short' : undefined} />
+        )}
+        {problem !== undefined ? <Problem id={id(`${name}-problem`)}>{problem}</Problem> : null}
+      </div>
+    )
+  }
 
   return (
     <form
@@ -127,68 +164,53 @@ export function WalkthroughForm({ words, action }: { words: WalkthroughWords; ac
       onChange={onChange}
       noValidate
       aria-label={words.label}
-      className="mk-ct-form"
+      className="ed-ct-form"
       data-testid="walkthrough-form"
     >
       {notice !== null ? (
-        <p role="alert" className="mk-ct-notice">
-          <CircleAlert aria-hidden size={20} strokeWidth={1.75} />
+        <p role="alert" className="ed-ct-notice">
+          <CircleAlert aria-hidden size={18} strokeWidth={1.75} />
           <span>{notice}</span>
         </p>
       ) : null}
 
-      <div className="mk-ct-pair">
-        <Field label={words.name} error={wordFor(words, 'name', problems.name)} required>
-          <Input name="name" autoComplete="name" maxLength={LIMITS.name} defaultValue={values['name']} />
-        </Field>
-        <Field label={words.email} error={wordFor(words, 'email', problems.email)} required>
-          <Input name="email" type="email" autoComplete="email" inputMode="email" maxLength={LIMITS.email} defaultValue={values['email']} />
-        </Field>
-      </div>
+      {field('name', { label: words.name, half: true, autoComplete: 'name', maxLength: LIMITS.name })}
+      {field('email', { label: words.email, half: true, type: 'email', inputMode: 'email', autoComplete: 'email', maxLength: LIMITS.email })}
+      {field('organisation', { label: words.organisation, autoComplete: 'organization', maxLength: LIMITS.organisation })}
 
-      <Field label={words.organisation} error={wordFor(words, 'organisation', problems.organisation)} required>
-        <Input name="organisation" autoComplete="organization" maxLength={LIMITS.organisation} defaultValue={values['organisation']} />
-      </Field>
-
-      <fieldset className="mk-ct-licence" aria-describedby="ct-licence-hint ct-licence-error" aria-invalid={problems.licence !== undefined || undefined}>
-        <legend className="mk-ct-legend">{words.licence}</legend>
-        <p id="ct-licence-hint" className="mk-ct-hint">
+      <fieldset
+        className="ed-ct-licence"
+        aria-describedby={problems.licence !== undefined ? `${id('licence-hint')} ${id('licence-problem')}` : id('licence-hint')}
+        aria-invalid={problems.licence !== undefined || undefined}
+      >
+        <legend className="ed-ct-legend">{words.licence}</legend>
+        <p id={id('licence-hint')} className="ed-ct-hint">
           {words.licenceHint}
         </p>
-        <div className="mk-ct-chips">
+        <div className="ed-ct-choices">
           {LICENCES.map((licence) => (
-            <label key={licence} className="mk-ct-chip">
+            <label key={licence} className="ed-ct-choice">
               <input type="radio" name="licence" value={licence} defaultChecked={values['licence'] === licence} required />
               <span>{words.licenceOptions[licence]}</span>
             </label>
           ))}
         </div>
-        {problems.licence !== undefined ? (
-          <p id="ct-licence-error" className="mk-ct-error">
-            <CircleAlert aria-hidden size={20} strokeWidth={1.75} />
-            <span>{words.errors.licence}</span>
-          </p>
-        ) : null}
+        {problems.licence !== undefined ? <Problem id={id('licence-problem')}>{words.errors.licence}</Problem> : null}
       </fieldset>
 
-      <Field label={words.deals} optionalLabel={words.optional} error={wordFor(words, 'deals', problems.deals)} className="mk-ct-deals">
-        <Input name="deals" inputMode="numeric" autoComplete="off" maxLength={7} defaultValue={values['deals']} />
-      </Field>
-
-      <Field label={words.topics} optionalLabel={words.optional} error={wordFor(words, 'topics', problems.topics)}>
-        <Textarea name="topics" rows={4} maxLength={LIMITS.topics} defaultValue={values['topics']} />
-      </Field>
+      {field('deals', { label: words.deals, optional: true, short: true, inputMode: 'numeric', autoComplete: 'off', maxLength: 7 })}
+      {field('topics', { label: words.topics, optional: true, autoComplete: 'off', maxLength: LIMITS.topics })}
 
       {/* For scripts that fill every field. Hidden from people and from assistive technology. */}
-      <div className="mk-ct-trap" aria-hidden>
+      <div className="ed-trap" aria-hidden>
         <label>
           {words.trap}
           <input type="text" name="website" tabIndex={-1} autoComplete="off" />
         </label>
       </div>
 
-      <div className="mk-ct-send">
-        <button type="submit" className="mk-btn mk-btn-primary" disabled={pending} aria-disabled={pending || undefined}>
+      <div className="ed-ct-send">
+        <button type="submit" className="ed-btn ed-btn-fill" disabled={pending} aria-disabled={pending || undefined}>
           {pending ? words.submitting : words.submit}
         </button>
       </div>

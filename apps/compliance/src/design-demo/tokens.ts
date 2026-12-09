@@ -31,6 +31,7 @@ export type FamilyKey =
   | 'cleared'
   | 'hold'
   | 'declined'
+  | 'onInk'
 
 export type ColourFamily = { key: FamilyKey; tokens: readonly ColourToken[] }
 
@@ -93,6 +94,19 @@ export const COLOUR_FAMILIES: readonly ColourFamily[] = [
   tintFamily('cleared', { 50: '#eaf8ef', 500: '#1f9d55', 700: '#13693a' }),
   tintFamily('hold', { 50: '#fff1e6', 500: '#e96107', 700: '#a8460a' }, '#f76707'),
   tintFamily('declined', { 50: '#ffeded', 500: '#e03131', 700: '#a51d1d' }),
+  {
+    key: 'onInk',
+    tokens: [
+      { name: 'on-ink-body', hex: '#d6dbe6', checks: [{ other: 'ink', as: 'fg', kind: 'text' }] },
+      { name: 'on-ink-2', hex: '#b4bccd', checks: [{ other: 'ink', as: 'fg', kind: 'text' }] },
+      { name: 'on-ink-3', hex: '#8f99b0', checks: [{ other: 'ink', as: 'fg', kind: 'text' }] },
+      { name: 'on-ink-link', hex: '#b9c6ff', checks: [{ other: 'ink', as: 'fg', kind: 'text' }] },
+      { name: 'on-ink-ok', hex: '#8fd6a8', checks: [{ other: 'ink', as: 'fg', kind: 'text' }] },
+      { name: 'on-ink-changed', hex: '#ff9c9c', checks: [{ other: 'ink', as: 'fg', kind: 'text' }] },
+      { name: 'on-ink-rule', hex: '#2c3858', checks: [] },
+      { name: 'sheet-edge', hex: '#d5d9e2', checks: [] },
+    ],
+  },
 ]
 
 const byName = new Map<string, string>(

@@ -1,0 +1,35 @@
+/*
+ * The marketing 404 (docs/site/v2/DIRECTION.md, section 10.11). Its own small
+ * sheet: not-found.tsx sits on the marketing layout, so whatever it imports
+ * is loaded by every marketing page.
+ */
+.ed-sec.ed-nf {
+  padding-block: var(--space-10) var(--space-9);
+}
+.ed-nf .ed-head {
+  grid-column: 1 / 10;
+}
+.ed-nf .ed-lede {
+  grid-column: 5 / 12;
+  margin-block-start: var(--space-8);
+}
+.ed-nf .ed-textlink {
+  display: inline-block;
+  margin-block-start: var(--space-6);
+}
+@media (max-width: 1024px) and (min-width: 761px) {
+  .ed-nf .ed-head {
+    grid-column: 1 / -1;
+  }
+  .ed-nf .ed-lede {
+    grid-column: 4 / 13;
+  }
+}
+@media (max-width: 760px) {
+  .ed-nf .ed-lede {
+    margin-block-start: var(--space-6);
+  }
+  .ed-sec.ed-nf {
+    padding-block: var(--space-8) var(--space-6);
+  }
+}

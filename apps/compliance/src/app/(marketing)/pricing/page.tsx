@@ -1,67 +1,80 @@
 /**
- * Pricing (docs/site/DIRECTION.md, section 10.7, with the owner's decision of
- * 9 December 2026: no prices anywhere, "Talk to us for pricing").
- *
- * The plans, what each includes, how pricing will work, and questions with
- * true answers. Plans are read from src/config/plans.ts; while every price
- * there is null, no amount appears on the page.
+ * Pricing (docs/site/v2/DIRECTION.md, section 10.6). One screen: what a plan
+ * will include, the one line that says prices are not set, and the button.
+ * Under it, the plans as src/config/plans.ts lists them, each with who it is
+ * for and who decides on a buyer. No amount appears: every price there is
+ * null, and the page never invents one.
  */
-import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
-import NextLink from 'next/link'
-import { PageHero } from '@/components/marketing/inner/PageHero'
-import { Reveal } from '@/components/marketing/motion/Reveal'
-import { Compare, HowPricing, PlanCards, Questions } from '@/components/marketing/pricing/Plans'
 import { ROUTES } from '@/components/marketing/site/links'
-import { Section } from '@/components/marketing/site/parts'
-import '@/components/marketing/inner/inner.css'
-import '@/components/marketing/pages.css'
+import { say } from '@/components/marketing/site/rich'
+import { Body, Button, Head, Lede, Notes, Section } from '@/components/marketing/site/type'
+import { PLANS } from '@/config/plans'
+import { PageLd, pageMetadata } from '@/components/marketing/site/seo'
+import '@/components/marketing/company/company.css'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('marketing.pricingPage.meta')
-  const title = t('title')
-  const description = t('description')
-  return {
-    title: { absolute: title },
-    description,
-    alternates: { canonical: '/pricing' },
-    openGraph: { title, description, url: '/pricing', siteName: 'identlayer', type: 'website' },
-    twitter: { card: 'summary_large_image', title, description },
-  }
-}
+export const generateMetadata = () => pageMetadata('pricing')
 
 export default async function PricingPage() {
-  const t = await getTranslations('marketing.pricingPage')
+  const t = await getTranslations('marketing.pricing')
+  const names = await getTranslations('billing.plans')
   return (
     <>
-      <PageHero id="pricing-title" title={t('title')} sub={t('sub')}>
-        <div className="mk-cta mk-pp-hero-cta">
-          <NextLink href={ROUTES.walkthrough} className="mk-btn mk-btn-primary">
-            {t('action')}
-          </NextLink>
-          <NextLink href={ROUTES.start} className="mk-btn mk-btn-quiet">
-            {t('start')}
-          </NextLink>
+      <PageLd page="pricing" />
+      <Section className="ed-co-top" labelledBy="pr-head" rule={false}>
+        <Head as="h1" id="pr-head">
+          {t('title')}
+        </Head>
+        <Lede>
+          <p>{say(t, 'lede', 'pricing')}</p>
+        </Lede>
+        <div className="ed-pr-line">
+          <Body>
+            <p>{t('line')}</p>
+            <p>{t('how')}</p>
+          </Body>
+          <Button href={ROUTES.walkthrough}>{t('button')}</Button>
         </div>
-      </PageHero>
-      <PlanCards />
-      <Compare />
-      <HowPricing />
-      <Questions />
-      <Section labelledBy="pricing-end" className="mk-pp-end">
-        <Reveal className="mk-center">
-          <h2 id="pricing-end" className="mk-pp-end-title">
-            {t('fine')}
-          </h2>
-          <div className="mk-cta mk-pp-end-cta">
-            <NextLink href={ROUTES.walkthrough} className="mk-btn mk-btn-primary">
-              {t('action')}
-            </NextLink>
-            <NextLink href={ROUTES.start} className="mk-btn mk-btn-quiet">
-              {t('start')}
-            </NextLink>
-          </div>
-        </Reveal>
+        <Notes
+          scope="pricing"
+          label={t('notes.label')}
+          notes={[
+            { n: '1', text: say(t, 'notes.n1', 'pricing') },
+            { n: '2', text: say(t, 'notes.n2', 'pricing') },
+          ]}
+        />
+      </Section>
+
+      <Section className="ed-pr-plans" labelledBy="pr-plans">
+        <Head id="pr-plans" size="xl">
+          {t('plans.title')}
+        </Head>
+        <div className="ed-pr-cols" aria-hidden>
+          <span>{t('plans.name')}</span>
+          <span>{t('plans.for')}</span>
+          <span>{t('plans.decides')}</span>
+        </div>
+        <ul className="ed-pr-list">
+          {PLANS.map((plan) => (
+            <li key={plan.id} className="ed-pr-plan">
+              <h3 className="ed-pr-name">{names(plan.nameKey)}</h3>
+              <p className="ed-pr-for">
+                <span className="ed-pr-key" aria-hidden>
+                  {t('plans.for')}
+                </span>
+                <span className="ed-sr">{t('plans.for')}: </span>
+                {t(`plans.${plan.nameKey}.for`)}
+              </p>
+              <p className="ed-pr-who">
+                <span className="ed-pr-key" aria-hidden>
+                  {t('plans.decides')}
+                </span>
+                <span className="ed-sr">{t('plans.decides')}: </span>
+                <u className="ed-signed-name">{t(`plans.${plan.nameKey}.decides`)}</u>
+              </p>
+            </li>
+          ))}
+        </ul>
       </Section>
     </>
   )

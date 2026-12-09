@@ -80,6 +80,39 @@
   --text-display-xl: 76px;
   --text-display-2xl: 95px;
   --tracking-display-xl: -0.025em;
+  /* Marketing site v2 (docs/site/v2/DIRECTION.md, section 4): the same 1.25 scale, two steps further, plus a footnote size and a light display cut. */
+  --text-display-3xl: 119px;
+  --text-display-4xl: 149px;
+  --text-lede: 25px;
+  --text-note: 13px;
+  --weight-display-light: 260;
+  --tracking-display-tight: -0.045em;
+  --leading-display-tight: 0.94;
+  /* Marketing site v2: the one ink section per page, and the folder in the hero film. All text values pass AA on ink. */
+  --on-ink-body: #d6dbe6; /* body copy on ink */
+  --on-ink-2: #b4bccd; /* labels and footnotes on ink */
+  --on-ink-3: #8f99b0; /* column heads, earlier hashes, "Unproven" */
+  --on-ink-link: #b9c6ff; /* footnote numbers and links on ink */
+  --on-ink-ok: #8fd6a8; /* "Matches", always with an icon */
+  --on-ink-changed: #ff9c9c; /* "Changed", always with an icon */
+  --on-ink-rule: #2c3858; /* rules between rows on ink */
+  --sheet-edge: #d5d9e2; /* the 1 px edge where paper meets paper in a drawing */
+  --weight-display-section: 270; /* display heads from 76 to 119 px */
+  --weight-lede: 320;
+  --weight-site-body: 340;
+  --weight-site-strong: 450;
+  --tracking-display-section: -0.04em;
+  --leading-lede: 1.5;
+  --site-max: 1440px; /* 1344 of content plus two 48 px margins */
+  --site-margin: 48px;
+  --site-gutter: 24px;
+  --site-section-gap: 176px;
+  --site-ink-pad: 144px;
+  --site-nav-h: 80px;
+  --site-target: 44px; /* the smallest thing a finger or pointer is asked to hit on the site */
+  --site-drawing-gap: 104px; /* a drawing sits 96 to 104 px under its copy */
+  --motion-paper: 850ms; /* a sheet of paper sliding into the folder */
+  --radius-sheet-tab: 8px;
 
   --leading-display: 1.05;
   --leading-page: 1.15;
@@ -160,6 +193,18 @@
 @media (max-width: 639px) {
   :root {
     --page-pad: 20px;
+  }
+}
+
+/* Marketing site v2 grid under 760 px: 4 columns, 16 px gutters, 20 px margins. */
+@media (max-width: 760px) {
+  :root {
+    --site-margin: 20px;
+    --site-gutter: 16px;
+    --site-section-gap: 120px;
+    --site-ink-pad: 96px;
+    --site-nav-h: 64px;
+    --site-drawing-gap: 56px;
   }
 }
 

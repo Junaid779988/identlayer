@@ -1,3 +1,5 @@
+> Superseded for the build on 9 December 2026 by [`docs/site/v2/DIRECTION.md`](v2/DIRECTION.md) (reference: `docs/site/v2/reference/index.html`). Kept for history; routes and the copy of pages v2 does not restate are still read from here where v2 points to it.
+
 # identlayer.com: design direction
 
 9 December 2026. This is the document the build team follows. The pixel reference is `docs/site/reference/` (open `index.html` directly; `?t=12` freezes the film, `?film=1` is the video composition, `?static` turns the entrance off). Why this direction was chosen is in `docs/site/DECISION.md`.

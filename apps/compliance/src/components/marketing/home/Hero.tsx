@@ -1,26 +1,31 @@
 /**
- * Home hero: three sentences, one line, two actions, then the film on its
- * stage. Centred. The entrance is CSS only, so it runs before script loads;
- * the h1 is text and is the page's largest paint.
+ * The home hero (DIRECTION.md, section 8): "Who paid for unit 1804?" at
+ * 149 px across the grid, the standfirst in columns 8 to 12, bottom-aligned
+ * with the second line, then the film.
  */
 import { getTranslations } from 'next-intl/server'
-import { HeroFilm } from '../film/HeroFilm'
-import { CtaPair } from '../site/parts'
+import { Film } from '../film/Film'
+import { say } from '../site/rich'
+import { ROUTES } from '../site/links'
+import { Button, Head, TextLink } from '../site/type'
 
 export async function Hero() {
-  const t = await getTranslations('marketing.hero')
+  const t = await getTranslations('marketing.home.hero')
   return (
-    <section className="mk-hero" aria-labelledby="hero-title">
-      <div className="mk-wrap mk-hero-in">
-        <h1 id="hero-title" className="mk-hero-title">
-          <span>{t('line1')}</span> <span>{t('line2')}</span> <span>{t('line3')}</span>
-        </h1>
-        <p className="mk-hero-sub">{t('subline')}</p>
-        <CtaPair start={t('start')} walkthrough={t('walkthrough')} className="mk-hero-cta" />
-        <div className="mk-hero-stage">
-          <HeroFilm />
+    <section className="ed-hero" aria-labelledby="hero-head">
+      <div className="ed-wrap ed-grid">
+        <Head as="h1" size="4xl" id="hero-head">
+          {say(t, 'title')}
+        </Head>
+        <div className="ed-hero-stand">
+          <p>{say(t, 'standfirst')}</p>
+          <div className="ed-hero-cta">
+            <Button href={ROUTES.walkthrough}>{t('walkthrough')}</Button>
+            <TextLink href="#files">{t('read')}</TextLink>
+          </div>
         </div>
       </div>
+      <Film />
     </section>
   )
 }

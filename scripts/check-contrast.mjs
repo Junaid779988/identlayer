@@ -60,6 +60,22 @@ for (const [family, tints] of Object.entries(families)) {
   add('ink-2', `${family}-50`, TEXT, `secondary text on ${family} summary card`)
 }
 
+// Marketing site v2: text and status on the ink section (docs/site/v2/DIRECTION.md, section 5).
+add('canvas', 'ink', TEXT, 'heads on ink')
+for (const fg of ['on-ink-body', 'on-ink-2', 'on-ink-3', 'on-ink-link', 'on-ink-ok', 'on-ink-changed']) add(fg, 'ink', TEXT, `${fg} on the ink section`)
+// Marketing site v2: every other pair the rendered pages use (measured across all routes at 1440 and 390).
+add('cleared-700', 'canvas', TEXT, 'site: "Matches" and kept-for-five-years marks on white')
+add('declined-700', 'canvas', TEXT, 'site: "Changed" and cut items on white')
+add('canvas', 'cobalt-600', TEXT, 'site: filled button label')
+add('canvas', 'cobalt-700', TEXT, 'site: filled button label, hover')
+add('canvas', 'ink', TEXT, 'site: line button label on hover, skip link')
+add('ink', 'canvas', UI, 'site: line button border, field rules, radio rings, paper edges and bars')
+add('ink-2', 'canvas', UI, 'site: dashed rule under a form field')
+add('cobalt-600', 'canvas', UI, 'site: the AED 55,000 line and the officer signature stroke')
+add('cobalt-700', 'canvas', TEXT, 'site: footnote numbers and the AED 55,000 label')
+add('cobalt-500', 'canvas', UI, 'site: focus ring on white')
+add('on-ink-link', 'ink', UI, 'site: focus ring on the ink section')
+
 let failed = 0
 for (const p of pairs) {
   const fg = tokens[p.fg]

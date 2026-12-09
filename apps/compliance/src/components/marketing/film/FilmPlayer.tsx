@@ -1,202 +1,161 @@
 'use client'
 
 /**
- * Plays the hero film. The film is `filmAt(t)`; this only decides `t`.
+ * Plays the hero film: writes `frame(t)` (./film.ts) onto the folder the
+ * server rendered. Plays once when the fonts are ready, then stops on the last
+ * frame. A pause and play control is always visible; each chapter is a button
+ * that jumps to its sheet; the caption line is polite live text.
  *
- * - Runs while at least 15% of the film is on screen and the tab is visible.
- * - A visible pause control (WCAG 2.2.2). With reduced motion it does not run
- *   at all and the server-rendered final frame stays.
- * - QA and export: `?t=12.4` freezes a frame, `?film=1` shows only the stage
- *   at 1920 x 1080, and `window.seekFilm(t)` draws any moment.
- * - Fits the 1060 x 512 drawing to the stage (scale .8 to 1.1). Under 1024 px
- *   the film is a camera on one column and is not scaled.
+ * `?t=4.6` freezes the film at that second, for checking and for the export
+ * script (scripts/site/export-hero.cjs), which also seeks frame by frame with
+ * the `edfilm:seek` event. With reduced motion the film shows its last frame.
  */
-import { cx } from '@identlayer/ui'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { fmt, OUT } from '../motion/ease'
-import { chapterAt, filmAt, FILM_DURATION, POSTER_T, type FilmFrame } from './timeline'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { frozenParam, prefersReducedMotion } from '../motion/useScrollMoment'
+import { chapterTime, FILM, frame } from './film'
 
-declare global {
-  interface Window {
-    seekFilm?: (t: number) => number
-    FILM?: { duration: number; poster: number }
-  }
-}
+const SLIDE_RISE = 18
+const SLIDE_TURN = 3
 
-type Labels = { chapters: readonly string[]; legend: string; pause: string; play: string; caption: string }
+export function FilmPlayer({
+  children,
+  times,
+  states,
+  captions,
+  chapters,
+  who,
+  words,
+}: {
+  children: ReactNode
+  times: string[]
+  states: string[]
+  captions: string[]
+  chapters: string[]
+  who: string
+  words: { pause: string; play: string; again: string; chapters: string }
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const time = useRef(0)
+  const [running, setRunning] = useState(false)
+  const [landed, setLanded] = useState(0)
+  const [ended, setEnded] = useState(false)
+  const [progress, setProgress] = useState<number[]>(() => frame(0).chapters)
 
-const NARROW = '(max-width: 1023px)'
-const WIDTH = 1060
-
-export function FilmPlayer({ rootVars, labels, children }: { rootVars: Record<string, string>; labels: Labels; children: ReactNode }) {
-  const stageRef = useRef<HTMLDivElement>(null)
-  const [paused, setPaused] = useState(false)
-  const [chapter, setChapter] = useState(chapterAt(POSTER_T))
-  const control = useRef<{ toggle: (pause: boolean) => void } | null>(null)
-
-  useEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
-    const query = new URLSearchParams(window.location.search)
-    const filmMode = query.has('film')
-    const frozen = query.get('t')
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches && !query.has('motion')
-    if (filmMode) document.documentElement.classList.add('mk-filmmode')
-    let disposed = false
-
-    /* Every slot, and a cache of what was last written, so a frame only touches what changed. */
-    const slots: { [K in keyof FilmFrame]?: HTMLElement } = { root: stage }
-    stage.querySelectorAll<HTMLElement>('[data-slot]').forEach((node) => {
-      slots[node.dataset['slot'] as keyof FilmFrame] = node
-    })
-    const written = new Map<string, string>()
-    let lastChapter = -2
-    const draw = (t: number) => {
-      const frame = filmAt(t)
-      for (const slot in frame) {
-        const node = slots[slot as keyof FilmFrame]
-        const vars = frame[slot as keyof FilmFrame]
-        if (!node) continue
-        for (const key in vars) {
-          const value = fmt(vars[key] ?? 0)
-          const cacheKey = slot + key
-          if (written.get(cacheKey) !== value) {
-            written.set(cacheKey, value)
-            node.style.setProperty(key, value)
-          }
-        }
-      }
-      const now = chapterAt(t)
-      if (now !== lastChapter) {
-        lastChapter = now
-        setChapter(now)
-      }
-    }
-
-    /* Fit the drawing to the stage. */
-    const narrow = window.matchMedia(NARROW)
-    const frameEl = stage.querySelector<HTMLElement>('.mk-film-frame')
-    const fit = () => {
-      if (filmMode) return stage.style.setProperty('--fs', '1.66')
-      if (narrow.matches || !frameEl) return stage.style.removeProperty('--fs')
-      const scale = Math.max(0.8, Math.min(1.1, frameEl.clientWidth / WIDTH))
-      stage.style.setProperty('--fs', fmt(scale))
-    }
-    fit()
-    const resize = new ResizeObserver(fit)
-    if (frameEl) resize.observe(frameEl)
-
-    /* The stage grows a little over the first 320 px of scroll. Desktop only. */
-    const onScroll = () => {
-      if (reduce || narrow.matches || filmMode) return stage.style.removeProperty('--ss')
-      stage.style.setProperty('--ss', fmt(1 + 0.03 * OUT(Math.min(1, window.scrollY / 320))))
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    onScroll()
-
-    let playing = false
-    let userPaused = false
-    let inView = true
-    let raf = 0
-    let start = 0
-    let now = 0
-    const tick = (ms: number) => {
-      now = ((ms - start) / 1000) % FILM_DURATION
-      draw(now)
-      raf = requestAnimationFrame(tick)
-    }
-    const play = () => {
-      if (playing) return
-      playing = true
-      start = performance.now() - now * 1000
-      raf = requestAnimationFrame(tick)
-    }
-    const stop = () => {
-      playing = false
-      cancelAnimationFrame(raf)
-    }
-    const decide = () => (!disposed && inView && !userPaused && !document.hidden ? play() : stop())
-    control.current = {
-      toggle: (pause) => {
-        userPaused = pause
-        decide()
-      },
-    }
-
-    window.seekFilm = (t) => {
-      stop()
-      userPaused = true
-      now = ((t % FILM_DURATION) + FILM_DURATION) % FILM_DURATION
-      draw(now)
-      return now
-    }
-    window.FILM = { duration: FILM_DURATION, poster: POSTER_T }
-
-    let observer: IntersectionObserver | null = null
-    const onVisibility = () => decide()
-    if (frozen !== null) {
-      window.seekFilm(Number.parseFloat(frozen) || 0)
-    } else if (filmMode) {
-      window.seekFilm(0)
-    } else if (!reduce) {
-      now = 0
-      draw(0)
-      observer = new IntersectionObserver(
-        (entries) => {
-          inView = entries[0]?.isIntersecting ?? false
-          decide()
-        },
-        { threshold: 0.15 },
-      )
-      void document.fonts.ready.then(() => {
-        if (!disposed) observer?.observe(stage)
+  const draw = useCallback(
+    (t: number) => {
+      const node = root.current
+      if (!node) return
+      time.current = t
+      const f = frame(t)
+      const stack = node.querySelector<HTMLElement>('[data-film="stack"]')
+      const travel = (stack?.clientWidth ?? 600) + 120
+      node.querySelectorAll<HTMLElement>('[data-film-sheet]').forEach((sheet, index) => {
+        const k = f.sheets[index] ?? 0
+        const rest = 1 - k
+        sheet.style.visibility = (t - FILM.first - index * FILM.step) <= 0 ? 'hidden' : 'visible'
+        sheet.style.transform = rest === 0 ? 'none' : `translate3d(${rest * travel}px, ${-rest * SLIDE_RISE}px, 0) rotate(${rest * SLIDE_TURN}deg)`
       })
-      document.addEventListener('visibilitychange', onVisibility)
-    }
+      const set = (name: string, apply: (el: HTMLElement) => void) => {
+        const el = node.querySelector<HTMLElement>(`[data-film="${name}"]`)
+        if (el) apply(el)
+      }
+      set('empty', (el) => (el.style.visibility = t > FILM.first ? 'hidden' : 'visible'))
+      set('clock', (el) => (el.textContent = times[f.landed] ?? ''))
+      set('status', (el) => (el.textContent = states[f.landed] ?? ''))
+      set('fp', (el) => (el.style.visibility = f.fingerprint ? 'visible' : 'hidden'))
+      node.style.setProperty('--cash', String(f.cash))
+      node.style.setProperty('--sign', String(f.sign))
+      setLanded(f.landed)
+      setProgress(f.chapters)
+      setEnded(t >= FILM.duration)
+    },
+    [times, states],
+  )
 
-    return () => {
-      disposed = true
-      stop()
-      observer?.disconnect()
-      resize.disconnect()
-      window.removeEventListener('scroll', onScroll)
-      document.removeEventListener('visibilitychange', onVisibility)
-      document.documentElement.classList.remove('mk-filmmode')
-      delete window.seekFilm
+  /* The clock. One requestAnimationFrame loop while running. */
+  useEffect(() => {
+    if (!running) return
+    let last: number | null = null
+    let id = 0
+    const tick = (now: number) => {
+      if (last !== null) time.current += (now - last) / 1000
+      last = now
+      if (time.current >= FILM.duration) {
+        draw(FILM.duration)
+        setRunning(false)
+        return
+      }
+      draw(time.current)
+      id = requestAnimationFrame(tick)
     }
-  }, [])
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [running, draw])
+
+  /* First frame: frozen by ?t=, the last frame under reduced motion, otherwise play once the fonts are in. */
+  useEffect(() => {
+    const frozen = frozenParam('t')
+    const onSeek = (event: Event) => {
+      setRunning(false)
+      draw(Number((event as CustomEvent<number>).detail))
+    }
+    window.addEventListener('edfilm:seek', onSeek)
+    const onResize = () => draw(time.current)
+    window.addEventListener('resize', onResize)
+    let cancelled = false
+    if (frozen !== null) draw(Math.min(FILM.duration, Math.max(0, frozen)))
+    else if (prefersReducedMotion()) draw(FILM.duration)
+    else {
+      draw(0)
+      void document.fonts.ready.then(() => {
+        if (!cancelled) setRunning(true)
+      })
+    }
+    document.documentElement.dataset['edfilm'] = 'ready'
+    return () => {
+      cancelled = true
+      window.removeEventListener('edfilm:seek', onSeek)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [draw])
 
   const toggle = () => {
-    const next = !paused
-    setPaused(next)
-    control.current?.toggle(next)
+    if (running) return setRunning(false)
+    if (time.current >= FILM.duration) draw(0)
+    setRunning(true)
   }
 
+  const label = running ? words.pause : ended ? words.again : words.play
+
   return (
-    <div ref={stageRef} className="mk-stage" style={rootVars as CSSProperties} data-film-stage>
-      <div className="mk-film-frame">{children}</div>
-      <div className="mk-stage-foot">
-        <p className="mk-stage-cap">{labels.caption}</p>
-        <div className="mk-film-bar">
-          <ol aria-label={labels.legend}>
-            {labels.chapters.map((name, index) => (
-              <li key={name} className={cx(chapter >= index && 'is-on')} aria-current={chapter === index ? 'step' : undefined} style={{ '--p': `var(--ch${index})` } as CSSProperties}>
-                {name}
-              </li>
-            ))}
-          </ol>
-          <button type="button" className="mk-film-toggle" aria-pressed={paused} aria-label={paused ? labels.play : labels.pause} onClick={toggle}>
-              {paused ? (
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                  <path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.6-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                  <rect x="6.5" y="5" width="3.5" height="14" rx="1" />
-                  <rect x="14" y="5" width="3.5" height="14" rx="1" />
-                </svg>
-              )}
-            </button>
+    <div ref={root} className="ed-wrap ed-film-wrap">
+      {children}
+      <div className="ed-film-foot">
+        <button type="button" className="ed-pp" aria-label={label} title={label} onClick={toggle}>
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+            {running ? <path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor" /> : <path d="M3 1.5l9 5.5-9 5.5z" fill="currentColor" />}
+          </svg>
+        </button>
+        <ol className="ed-chapters" aria-label={words.chapters}>
+          {chapters.map((name, index) => (
+            <li key={name}>
+              <button
+                type="button"
+                aria-current={landed === index + 1 ? 'step' : undefined}
+                style={{ '--p': progress[index] ?? 0 } as CSSProperties}
+                onClick={() => draw(chapterTime(index))}
+              >
+                <span>{name}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <div className="ed-capline">
+          <p aria-live="polite">
+            <span className="ed-mono">{times[landed]}</span>
+            {captions[landed]}
+          </p>
+          <p className="ed-capline-who">{who}</p>
         </div>
       </div>
     </div>

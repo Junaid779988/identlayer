@@ -1,0 +1,209 @@
+/*
+ * /coming-next on the v2 system (docs/site/v2/DIRECTION.md, section 10.7).
+ * Loaded by the page itself, after site.css. Logical properties only.
+ */
+
+.ed-cnhero {
+  padding-block-start: var(--space-9);
+}
+.ed-cnhero .ed-head {
+  grid-column: 1 / 11;
+}
+.ed-cnhero .ed-lede {
+  grid-column: 5 / 12;
+  margin-block-start: var(--space-9);
+}
+/* The three kinds of business: one ruled list, name against who it is for. */
+.ed-cn {
+  padding-block-start: var(--site-section-gap);
+}
+.ed-cn-list {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--ink);
+}
+.ed-cn-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--site-gutter);
+  align-items: baseline;
+  padding-block: var(--space-6) var(--space-7);
+  border-block-end: 1px solid var(--line);
+  scroll-margin-block-start: var(--space-9);
+}
+.ed-cn-name {
+  grid-column: 1 / 8;
+  font-size: var(--text-page);
+  font-weight: var(--weight-site-body);
+  line-height: var(--leading-page);
+  letter-spacing: var(--tracking-display);
+}
+.ed-cn-who {
+  grid-column: 8 / 13;
+  font-size: var(--text-card);
+  line-height: var(--leading-body);
+}
+.ed-cn-row:target .ed-cn-name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+/* The one form, under its own rule. */
+.ed-cn-ask-head {
+  grid-column: 1 / 8;
+  font-size: var(--text-page);
+  font-weight: var(--weight-site-body);
+  line-height: var(--leading-page);
+  letter-spacing: var(--tracking-display);
+}
+.ed-cn-side {
+  grid-column: 8 / 13;
+}
+.ed-cn-open .ed-rule {
+  background: var(--line);
+}
+.ed-cn-open-line {
+  grid-column: 5 / 12;
+  font-size: var(--text-card);
+}
+.ed-cn-open-line .ed-textlink {
+  margin-inline-start: var(--space-2);
+}
+
+/* The form: which kind, then the email address. */
+.ed-notify-which {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.ed-notify-which .ed-label {
+  margin-block-end: var(--space-3);
+}
+.ed-notify-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--line);
+  font-size: var(--text-card);
+  cursor: pointer;
+}
+.ed-notify-choice:last-of-type {
+  border-block-end: 1px solid var(--line);
+}
+.ed-notify-choice input {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.ed-notify-email {
+  margin-block-start: var(--space-6);
+}
+.ed-notify .ed-label {
+  display: block;
+  margin-block-end: var(--space-2);
+}
+.ed-notify-row {
+  display: flex;
+  gap: var(--space-3);
+}
+.ed-notify input[type="email"] {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 44px;
+  padding-inline: var(--space-4);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-full, 999px);
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.ed-notify input[aria-invalid] {
+  border-width: 2px;
+}
+.ed-notify .ed-btn {
+  cursor: pointer;
+  background: var(--canvas);
+}
+.ed-notify .ed-btn:hover {
+  background: var(--ink);
+}
+.ed-notify .ed-btn:disabled {
+  cursor: progress;
+}
+.ed-notify-help {
+  margin-block-start: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  line-height: var(--leading-body);
+  color: var(--ink-2);
+}
+.ed-notify-problem {
+  color: var(--ink);
+}
+.ed-notify-done {
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--ink);
+  font-size: var(--text-card);
+}
+.ed-trap {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 1024px) {
+  .ed-cnhero .ed-lede {
+    grid-column: 3 / 13;
+  }
+  .ed-cn-name,
+  .ed-cn-who,
+  .ed-cn-ask-head,
+  .ed-cn-side {
+    grid-column: 1 / -1;
+  }
+  .ed-cn-who {
+    margin-block-start: var(--space-3);
+    max-inline-size: 36em;
+  }
+  .ed-cn-side {
+    margin-block-start: var(--space-6);
+    max-inline-size: 36em;
+  }
+}
+
+@media (max-width: 760px) {
+  .ed-cnhero {
+    padding-block-start: var(--space-6);
+  }
+  .ed-cnhero .ed-lede {
+    grid-column: 1 / -1;
+    margin-block-start: var(--space-6);
+  }
+  .ed-cn-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-5);
+  }
+  .ed-cn-name,
+  .ed-cn-ask-head {
+    font-size: var(--text-section);
+  }
+  .ed-notify-row {
+    flex-direction: column;
+  }
+  .ed-notify input[type="email"] {
+    flex: none;
+  }
+  .ed-notify .ed-btn {
+    inline-size: 100%;
+  }
+}

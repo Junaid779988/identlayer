@@ -1,0 +1,439 @@
+/*
+ * What an inspector sees (docs/site/v2/DIRECTION.md, section 10.4). Loaded by
+ * that page only. The slips are paper on the page's one ink section: white,
+ * a 1 px edge, rows ruled with --line, no radius, no shadow. Pixel values
+ * are the geometry of a slip and of the chain between slips. Logical
+ * properties only.
+ */
+
+/* ================================================================ page top */
+
+.ed-sec.ed-in-top {
+  padding-block-start: var(--space-9);
+}
+.ed-in-top .ed-head {
+  grid-column: 1 / 11;
+}
+.ed-in-top .ed-lede {
+  grid-column: 7 / 13;
+  margin-block-start: var(--space-7);
+}
+
+/* ================================================================ the record, on ink */
+
+.ed-in-record {
+  margin-block-start: var(--site-section-gap);
+  padding-block: var(--space-8) var(--site-ink-pad);
+  background: var(--ink);
+  color: var(--canvas);
+}
+.ed-slips-pin {
+  --split: 112px;
+  --link: 24px;
+  margin-block-start: 0;
+  block-size: 200vh;
+}
+.ed-slips-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-6);
+}
+.ed-slips-stage > .ed-label {
+  color: var(--on-ink-2);
+  font-size: var(--text-card);
+}
+.ed-slips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: var(--link);
+  align-items: start;
+  margin: 0;
+  padding: 0 calc(var(--split) / 2);
+  list-style: none;
+}
+.ed-slip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4) 14px 0;
+  background: var(--canvas);
+  color: var(--ink);
+  transform: translateX(calc(var(--open) * var(--split) / -2));
+}
+.ed-slip[data-side="b"] {
+  transform: translateX(calc(var(--open) * var(--split) / 2));
+}
+.ed-slip-n {
+  font-size: var(--text-caption);
+  color: var(--ink-2);
+}
+.ed-slip-time {
+  margin-block-start: var(--space-3);
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.ed-slip-who {
+  margin-block-start: var(--space-3);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.ed-slip-what {
+  margin-block: 2px var(--space-4);
+  min-block-size: 4.2em;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.ed-slip-fp {
+  margin-inline: -14px;
+  border-block-start: 1px solid var(--line);
+}
+.ed-slip-fp p,
+.ed-slip-again {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 7px 14px;
+  font-size: var(--text-note);
+}
+.ed-slip-fp p + p {
+  border-block-start: 1px solid var(--line);
+}
+.ed-slip-fp span,
+.ed-slip-again span {
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  color: var(--ink-2);
+}
+.ed-slip-again {
+  display: block;
+  margin-inline: -14px;
+  border-block-start: 1px solid var(--line);
+  color: var(--declined-700);
+}
+.ed-slip-again span {
+  display: block;
+}
+.ed-slip-again span {
+  color: var(--declined-700);
+}
+
+/* The chain: each slip's own fingerprint leads out to the next slip's "Previous". Halves belong to their slip, so the link parts when the slips do. */
+.ed-slip-in,
+.ed-slip-out {
+  position: absolute;
+  inset-block-start: 50%;
+  block-size: 1.5px;
+  inline-size: calc(var(--link) / 2 + 1px);
+  background: var(--canvas);
+}
+.ed-slip-in {
+  inset-inline-end: 100%;
+}
+.ed-slip-out {
+  inset-inline-start: 100%;
+}
+
+.ed-slip-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline: -14px;
+  padding: 10px 14px;
+  border-block-start: 1px solid var(--ink);
+  font-size: var(--text-label);
+  font-weight: var(--weight-site-strong);
+  color: var(--ink-3);
+}
+.ed-slip[data-check="matches"] .ed-slip-check {
+  color: var(--cleared-700);
+}
+.ed-slip[data-check="changed"] .ed-slip-check {
+  color: var(--declined-700);
+}
+.ed-slip[data-check="unproven"] .ed-slip-check {
+  color: var(--ink-2);
+}
+.ed-slips-cap {
+  max-inline-size: 760px;
+  min-block-size: 3em;
+  font-size: var(--text-card);
+  line-height: 1.5;
+  color: var(--on-ink-body);
+}
+
+.ed-in-record > .ed-grid {
+  margin-block-start: var(--space-8);
+}
+.ed-in-record .ed-body {
+  grid-column: 7 / 12;
+}
+.ed-in-record .ed-body p {
+  color: var(--on-ink-body);
+}
+.ed-in-record .ed-notes {
+  grid-column: 1 / 5;
+  grid-row: 1;
+  color: var(--on-ink-2);
+}
+
+/* ================================================================ what a fingerprint cannot do */
+
+.ed-in-cannot .ed-head {
+  grid-column: 1 / 9;
+}
+.ed-in-cannot .ed-lede {
+  grid-column: 5 / 12;
+  margin-block-start: var(--space-8);
+}
+
+/* ================================================================ what is in the file */
+
+.ed-in-contents .ed-head {
+  grid-column: 1 / 8;
+}
+.ed-in-contents .ed-body {
+  grid-column: 9 / 13;
+  align-self: end;
+}
+.ed-in-contents .ed-body p {
+  color: var(--ink-2);
+}
+.ed-in-list {
+  grid-column: 1 / -1;
+  margin: var(--site-drawing-gap) 0 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--ink);
+}
+.ed-in-list li {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--site-gutter);
+  align-items: baseline;
+  padding-block: 22px;
+  border-block-end: 1px solid var(--line);
+}
+.ed-in-list .ed-mono {
+  grid-column: 1 / 2;
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+.ed-in-list-what {
+  grid-column: 2 / 8;
+  font-size: var(--text-lede);
+  font-weight: var(--weight-lede);
+  line-height: 1.3;
+}
+.ed-in-list-note {
+  grid-column: 9 / 13;
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+
+/* ================================================================ the rest of the programme */
+
+.ed-in-programme .ed-head {
+  grid-column: 1 / 9;
+}
+.ed-in-programme .ed-notes {
+  grid-column: 1 / 4;
+  grid-row: 3;
+  margin-block-start: var(--space-8);
+}
+.ed-in-programme .ed-lede {
+  grid-column: 5 / 12;
+  grid-row: 3;
+  margin-block-start: var(--space-8);
+}
+
+/* ================================================================ 1180 px and under: the slips keep their size and the row scrolls into two lines of the grid */
+
+@media (max-width: 1180px) {
+  .ed-slips-pin {
+    --split: 64px;
+    --link: 16px;
+  }
+  .ed-slip-time {
+    font-size: 28px;
+  }
+  .ed-slip-what {
+    font-size: 14px;
+  }
+  .ed-slip-fp p,
+  .ed-slip-again {
+    font-size: var(--text-caption);
+  }
+}
+
+@media (max-width: 1024px) {
+  .ed-in-record .ed-body,
+  .ed-in-record .ed-notes {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .ed-in-record .ed-notes {
+    margin-block-start: var(--space-6);
+  }
+  .ed-in-cannot .ed-lede,
+  .ed-in-programme .ed-lede {
+    grid-column: 1 / -1;
+  }
+  .ed-in-programme .ed-notes {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+  .ed-in-list-what {
+    grid-column: 2 / 8;
+  }
+}
+
+/* ================================================================ the tall version, under 900 px: slips become strips, the chain runs down */
+
+@media (max-width: 900px) {
+  .ed-slips-pin {
+    --split: 32px;
+    --link: 10px;
+    block-size: 190vh;
+  }
+  .ed-slips-stage {
+    gap: var(--space-3);
+  }
+  .ed-slips-cap {
+    min-block-size: 0;
+    font-size: var(--text-body);
+  }
+  .ed-slips-stage > .ed-label {
+    font-size: var(--text-label);
+  }
+  .ed-slips {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--link);
+    padding: calc(var(--split) / 2) 0;
+  }
+  .ed-slip {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    align-items: baseline;
+    padding: 7px 12px 0;
+    transform: translateY(calc(var(--open) * var(--split) / -2));
+  }
+  .ed-slip[data-side="b"] {
+    transform: translateY(calc(var(--open) * var(--split) / 2));
+  }
+  .ed-slip-n,
+  .ed-slip-who {
+    display: none;
+  }
+  .ed-slip-time {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+    font-size: 17px;
+  }
+  .ed-slip-what {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0 0 6px;
+    min-block-size: 0;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .ed-slip-check {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--text-caption);
+  }
+  .ed-slip-fp,
+  .ed-slip-again {
+    grid-column: 1 / -1;
+    margin-inline: -12px;
+  }
+  .ed-slip-fp {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .ed-slip-fp p,
+  .ed-slip-again {
+    padding: 3px 12px;
+    font-size: 11px;
+  }
+  .ed-slip-again span {
+    display: inline;
+    margin-inline-end: var(--space-2);
+  }
+  .ed-slip-fp p + p {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--line);
+  }
+  /* The chain runs down the left: out of the foot of one strip, into the head of the next. */
+  .ed-slip-fp p {
+    position: static;
+  }
+  .ed-slip-in,
+  .ed-slip-out {
+    inline-size: 1.5px;
+    block-size: calc(var(--link) / 2 + 1px);
+    inset-inline: 32px auto;
+  }
+  .ed-slip-in {
+    inset-block: auto 100%;
+  }
+  .ed-slip-out {
+    inset-block: 100% auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .ed-sec.ed-in-top {
+    padding-block-start: var(--space-7);
+  }
+  .ed-in-top .ed-lede {
+    margin-block-start: var(--space-6);
+  }
+  .ed-in-record {
+    padding-block-start: var(--space-7);
+  }
+  .ed-in-cannot .ed-head,
+  .ed-in-contents .ed-head,
+  .ed-in-programme .ed-head {
+    font-size: var(--text-page);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+  .ed-in-cannot .ed-lede,
+  .ed-in-programme .ed-lede,
+  .ed-in-programme .ed-notes {
+    margin-block-start: var(--space-6);
+  }
+  .ed-in-contents .ed-body {
+    margin-block-start: var(--space-4);
+  }
+  .ed-in-list {
+    margin-block-start: var(--space-7);
+  }
+  .ed-in-list li {
+    grid-template-columns: 32px 1fr;
+    column-gap: var(--space-3);
+    row-gap: 6px;
+    padding-block: var(--space-4);
+  }
+  .ed-in-list .ed-mono {
+    grid-column: 1;
+  }
+  .ed-in-list-what {
+    grid-column: 2;
+    font-size: var(--text-card);
+  }
+  .ed-in-list-note {
+    grid-column: 2;
+  }
+}

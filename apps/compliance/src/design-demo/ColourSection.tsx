@@ -42,13 +42,21 @@ const swatch: Record<string, string> = {
   'declined-50': 'bg-declined-50',
   'declined-500': 'bg-declined-500',
   'declined-700': 'bg-declined-700',
+  'on-ink-body': 'bg-on-ink-body',
+  'on-ink-2': 'bg-on-ink-2',
+  'on-ink-3': 'bg-on-ink-3',
+  'on-ink-link': 'bg-on-ink-link',
+  'on-ink-ok': 'bg-on-ink-ok',
+  'on-ink-changed': 'bg-on-ink-changed',
+  'on-ink-rule': 'bg-on-ink-rule',
+  'sheet-edge': 'bg-sheet-edge',
 }
 
 const PALE = new Set(['canvas', 'mist', 'line'])
 
 function useOf(t: Messages, family: FamilyKey, token: ColourToken): string {
   const use = t.colour.use
-  if (family === 'neutral' || family === 'cobalt') return use[token.name as keyof typeof use] ?? ''
+  if (family === 'neutral' || family === 'cobalt' || family === 'onInk') return use[token.name as keyof typeof use] ?? ''
   if (token.name.endsWith('-50')) return use.shade50
   if (token.name.endsWith('-100')) return use.shade100
   if (token.name.endsWith('-500')) return use.shade500
@@ -120,6 +128,7 @@ const columns: Record<number, string> = {
   4: 'grid-cols-2 sm:grid-cols-4',
   5: 'grid-cols-2 sm:grid-cols-5',
   6: 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-6',
+  8: 'grid-cols-2 sm:grid-cols-4',
 }
 
 export function ColourSection({ t }: { t: Messages }) {

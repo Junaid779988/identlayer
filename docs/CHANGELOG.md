@@ -195,3 +195,35 @@ Seamed or not done: Stripe checkout and portal, Supabase Auth accounts and invoi
 - Questions 65 and 66 were added: the marketing pages cited question 58, which is about officer approvals.
 
 Across M3 to M6, still absent: Sumsub sandbox credentials, Stripe, Resend and Supabase keys. The Supabase-backed store, sign-in and storage are not implemented (seams that throw `NotConfiguredError`). No screenshots were taken for M3, M4 or M5 into `docs/screens/m3` to `m5`; surface screenshots are in `docs/screens/account`, `console`, `files` and `workspace`.
+
+## New identity and marketing site rebuild (9 December 2026)
+
+The owner asked for the logo to be redone and the site rebuilt without filler. Both are done; several things only the owner can supply are listed at the end.
+
+Identity:
+
+- The logo is version 2, "the cut": a lowercase i cut from one bar by one straight blade, with a wordmark drawn for it. The decision, the three competing directions and the comparison sheet are in `docs/brand/DECISION.md` and `docs/brand/v2/`. Version 1 is retired and kept in `docs/brand/explorations/`.
+- The component is `packages/ui/src/Logo.tsx`. The files in `apps/compliance/public/brand` are the lockup (ink and white), the mark (default, ink and white), the favicon and the 192 and 512 px app icons, drawn by `apps/compliance/scripts/site/icons.mjs`.
+
+Site (`docs/site/v2/DIRECTION.md` governs, `docs/site/v2/AUDIT.md` records what went wrong in the first build):
+
+- 19 addresses: home, real estate, how it works, what an inspector sees, security, pricing, coming next, the guides index and six guides, about, contact, privacy, terms and the 404 page. The old `/sectors/*` addresses redirect to `/coming-next`.
+- The home page follows one invented deal, Marina Gate 2, unit 1804, from the buyer link to the report draft. The hero is a live 16 second film of the file; the same film is exported to `public/site/hero.mp4`, `hero.webm` and `hero-poster.png` by `scripts/site/export-hero.mjs`. Every regulatory statement carries a footnote to its source, traced to a row in `docs/regulatory/requirements.json`.
+- Only the real estate brokerage workspace is described as usable. Precious metals, corporate services and auditors are described as coming next, with a form that records interest.
+- Three review passes before release: slop (copy and layout patterns), accuracy (every claim against the requirements rows and the code) and accessibility and performance (contrast, 44 px targets, focus, motion on transform only, reduced motion).
+- In the last pass: the footnote on the home page's record section now sits on the sentence about five years; the home page's note on what a fingerprint cannot do now matches the inspection page; the real estate page lists all six events that start the five years, as the security page does; a status line in the real estate ownership drawing no longer runs off a 390 px screen; a test file that searched for dashes held a literal one and failed the no-em-dash check; and the stale route types under `.next/types` were regenerated with `next typegen`, so typecheck passes.
+- Checks: typecheck clean; 316 app unit tests and 768 core tests pass; `e2e/site.spec.ts` passes 43 of 43; the contrast script passes 84 of 84.
+- Screenshots of every address at 1440 and 390 px, full page at twice the pixel density, are in `docs/screens/site-v2` as `<route>-1440.png` and `<route>-390.png`. The first build's captures in `docs/screens/site` were removed.
+
+Drafts:
+
+- The privacy notice and the terms of service are marked as drafts, have not been reviewed by a lawyer, and show square-bracketed gaps for company details.
+- Pricing describes what a plan includes and who decides on a buyer in each; it shows no prices.
+
+Needs the owner:
+
+- Prices. None are set; the pricing page says so.
+- The legal entity: company legal name, registered address, licence number and issuing authority, contact addresses and governing law, for the privacy notice and the terms. A lawyer's review of both.
+- The domain and hosting, including where data will be hosted and which company processes identity checks (security page, section 5).
+- Analytics. The site has none; choose whether to add any, and what the privacy notice should then say.
+- A trademark search for the name and the new logo before it is used in public.

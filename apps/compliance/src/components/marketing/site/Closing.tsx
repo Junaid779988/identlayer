@@ -1,24 +1,23 @@
 /**
- * The closing band every page ends on: a row of bare tabs rising, the
- * invitation at 76 px, and the two actions. Pass other words for other pages.
+ * The closing section: "Bring us a deal you closed last month." Used on the
+ * home page and the two product pages only (DIRECTION.md, section 10.2).
+ * A page may pass its own head and body.
  */
 import { getTranslations } from 'next-intl/server'
-import { SectorTabsRow } from '../graphics/SectorTabs'
-import { Reveal } from '../motion/Reveal'
-import { CtaPair, Section } from './parts'
+import { ROUTES } from './links'
+import { Body, Button, Head, Section } from './type'
 
-export async function Closing({ title, body }: { title?: string; body?: string }) {
-  const t = await getTranslations('marketing.closing')
+export async function Closing({ title, body }: { title?: string; body?: string } = {}) {
+  const t = await getTranslations('marketing.site.closing')
   return (
-    <Section labelledBy="closing-title" className="mk-closing">
-      <Reveal className="mk-closing-in">
-        <SectorTabsRow sectors={['lagoon', 'cobalt', 'cobalt']} play={0.9} className="mk-closing-tabs" />
-        <h2 id="closing-title" className="mk-closing-title">
-          {title ?? t('title')}
-        </h2>
-        <p className="mk-closing-body">{body ?? t('body')}</p>
-        <CtaPair start={t('start')} walkthrough={t('walkthrough')} className="mk-closing-cta" />
-      </Reveal>
+    <Section id="talk" className="ed-talk" labelledBy="talk-head">
+      <Head id="talk-head" size="xl">
+        {title ?? t('title')}
+      </Head>
+      <Body>
+        <p>{body ?? t('body')}</p>
+        <Button href={ROUTES.walkthrough}>{t('button')}</Button>
+      </Body>
     </Section>
   )
 }

@@ -1,66 +1,47 @@
 /**
- * /real-estate: the built sector (docs/site/DIRECTION.md, section 10.2).
+ * /real-estate (docs/site/v2/DIRECTION.md, section 10.2): a rule digest, one
+ * chapter per check. Each chapter sets the rule in mono with its footnote on
+ * the left, what identlayer does at lede size on the right, and one drawing of
+ * its own. The page's one moving part is the three report lines in chapter 5.
  *
- * Static. Every regulatory line on this page is listed with its rows in
- * src/components/marketing/sector/trace.ts, or is read from the real estate
- * pack itself (report triggers, retention events, the source of each check).
+ * Static. Every regulatory sentence is listed with its rows in
+ * components/marketing/realestate/cite.ts.
  */
-import type { Metadata } from 'next'
-import { getTranslations } from 'next-intl/server'
-import { Asks } from '@/components/marketing/sector/Asks'
-import { Decides } from '@/components/marketing/sector/Decides'
-import { Kept } from '@/components/marketing/sector/Kept'
-import { RealEstateHero } from '@/components/marketing/sector/RealEstateHero'
-import { ReportDue } from '@/components/marketing/sector/ReportDue'
-import { Who } from '@/components/marketing/sector/Who'
+import { Chapter } from '@/components/marketing/realestate/Chapter'
+import { DeepOwnership } from '@/components/marketing/realestate/DeepOwnership'
+import { FundsSheet } from '@/components/marketing/realestate/FundsSheet'
+import { IdentitySheet } from '@/components/marketing/realestate/IdentitySheet'
+import { Opening } from '@/components/marketing/realestate/Opening'
+import { Report } from '@/components/marketing/realestate/Report'
+import { Retention } from '@/components/marketing/realestate/Retention'
+import { ScreeningSheet } from '@/components/marketing/realestate/ScreeningSheet'
 import { Closing } from '@/components/marketing/site/Closing'
-import '@/components/marketing/sector/sector.css'
+import { PageLd, pageMetadata } from '@/components/marketing/site/seo'
+import '@/components/marketing/realestate/realestate.css'
 
-const PATH = '/real-estate'
+export const generateMetadata = () => pageMetadata('realEstate')
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('marketing.realEstate.meta')
-  const title = t('title')
-  const description = t('description')
-  return {
-    title: { absolute: title },
-    description,
-    alternates: { canonical: PATH },
-    openGraph: { title, description, url: PATH, siteName: 'identlayer', type: 'website' },
-    twitter: { card: 'summary_large_image', title, description },
-  }
-}
-
-export default async function RealEstatePage() {
-  const t = await getTranslations('marketing')
-  const structured = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'SoftwareApplication',
-        name: 'identlayer',
-        applicationCategory: 'BusinessApplication',
-        operatingSystem: 'Web',
-        description: t('realEstate.meta.description'),
-      },
-      {
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'identlayer', item: 'https://identlayer.com/' },
-          { '@type': 'ListItem', position: 2, name: t('realEstate.meta.crumb'), item: `https://identlayer.com${PATH}` },
-        ],
-      },
-    ],
-  }
+export default function RealEstatePage() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structured) }} />
-      <RealEstateHero />
-      <Who />
-      <Asks />
-      <ReportDue />
-      <Decides />
-      <Kept />
+      <PageLd page="realEstate" />
+      <Opening />
+      <Chapter id="buyer" notes={['2']} className="ed-ch-buyer">
+        <IdentitySheet />
+      </Chapter>
+      <Chapter id="owners" notes={['3']}>
+        <DeepOwnership />
+      </Chapter>
+      <Chapter id="funds" notes={['4']} className="ed-ch-funds">
+        <FundsSheet />
+      </Chapter>
+      <Chapter id="screening" notes={['5', '6']} className="ed-ch-screening">
+        <ScreeningSheet />
+      </Chapter>
+      <Report />
+      <Chapter id="kept" notes={['8']}>
+        <Retention />
+      </Chapter>
       <Closing />
     </>
   )

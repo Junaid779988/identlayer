@@ -1,54 +1,86 @@
 /**
- * The one deal every marketing graphic tells. All of it is made up: names
- * contain "Demo" and identifiers start with DEMO- (ground rule 5). This is
- * data, not copy, so it lives here and not in the message files. Labels
- * around it come from src/messages/en/marketing.json.
+ * The one sale the marketing site tells: unit 1804 in Marina Gate 2.
+ * Everything here is invented: names contain "Demo" and identifiers start with
+ * DEMO- (ground rule 5). This is data, not copy, so it lives here and reaches
+ * the messages in src/messages/en/marketing.json as placeholders.
+ *
+ * No hash is typed here. Fingerprints are worked out from `spine` by
+ * ./record.ts, on the server for the first paint and in the browser when a
+ * visitor changes a row.
  */
 import { formatNumber } from '@/i18n/format'
 
+const PRICE = 3_450_000
+const CASH_PAYMENTS = [25_000, 35_000] as const
+const CASH = CASH_PAYMENTS.reduce((sum, amount) => sum + amount, 0)
+
 export const DEMO = {
+  file: 'DEMO-2026-0142',
+  building: 'Marina Gate 2',
+  unit: 'unit 1804',
   property: 'Marina Gate 2, unit 1804',
-  price: formatNumber(3_450_000),
-  bank: formatNumber(3_390_000),
-  cash: formatNumber(60_000),
+  price: PRICE,
+  cashPayments: CASH_PAYMENTS,
+  cash: CASH,
+  bank: PRICE - CASH,
   buyer: 'Demo Holdings Ltd',
   holding: 'Demo Offshore Ltd',
   owners: [
-    { name: 'Demo Owner One', share: '60%' },
-    { name: 'Demo Owner Two', share: '40%' },
+    { name: 'Demo Owner One', share: 60 },
+    { name: 'Demo Owner Two', share: 40 },
   ],
-  holdingShare: '100%',
+  holdingShare: 100,
   seller: 'Demo Seller',
   agent: 'Demo Agent',
-  officer: 'Sara Demo',
   brokerage: 'Demo Realty',
+  officer: 'Sara Demo',
   licence: 'DEMO-TL-481207',
-  passport: 'DEMO-P7731942',
-  decidedAt: '10:42',
-  exportedOn: '9 December 2026',
-  /** The record hash typed at the end of the film: three lines of 24, 24 and 16 characters. */
-  recordHash: ['9f2c41e7 a05b6d38 c1e47f92', '0b3ad615 5e08c7f2 4d91b36a', '8207fe5c 13d49a6b'],
-  /** File spine, oldest first. `who` and `what` are message keys under graphics.spine. */
+  /**
+   * The record, oldest first, in the words the compliance console prints.
+   * The fingerprint of each row is SHA-256 over the previous fingerprint, a
+   * newline, and then the time, who and what joined by newlines.
+   */
   spine: [
-    { time: '10:24', who: 'agent', what: 'linkSent', hash: '5d02e8b1' },
-    { time: '10:31', who: 'system', what: 'identity', hash: '4c1e9a07' },
-    { time: '10:33', who: 'system', what: 'owners', hash: 'b07d52e1' },
-    { time: '10:36', who: 'buyer', what: 'funds', hash: '9f3a6c44' },
-    { time: '10:37', who: 'system', what: 'screening', hash: 'e2085b9d' },
-    { time: '10:42', who: 'officer', what: 'decision', hash: '71ac0f3e', decision: true },
-    { time: '10:44', who: 'systemOfficer', what: 'report', hash: '0d5e72c9' },
+    { time: '10:24', who: 'Demo Agent', what: 'Buyer link sent to Demo Holdings Ltd' },
+    { time: '10:31', who: 'identlayer', what: 'Company identity verified' },
+    { time: '10:33', who: 'identlayer', what: 'Owners traced: 60% and 40%, both identified' },
+    { time: '10:36', who: 'Demo Holdings Ltd', what: 'Source of funds sent' },
+    { time: '10:37', who: 'identlayer', what: 'Screening: no match' },
+    { time: '10:42', who: 'Sara Demo', what: 'Decision: proceed' },
+    { time: '10:44', who: 'identlayer', what: 'Report draft opened for the officer' },
   ],
-  /** Inspection pack parts. `key` is a message key under graphics.pack.rows. */
-  pack: [
-    { key: 'deals', hash: '3d9e41b7' },
-    { key: 'parties', hash: '71ac0f3e' },
-    { key: 'screening', hash: 'e2085b9d' },
-    { key: 'decisions', hash: 'a6f20c58' },
-    { key: 'reports', hash: '0d5e72c9' },
-    { key: 'access', hash: 'c48a17f2' },
-  ],
+  /** The row the visitor may change on the home page, and the time it is changed to. */
+  tamper: { row: 3, time: '10:12' },
 } as const
 
-export type SpineWho = (typeof DEMO.spine)[number]['who']
-export type SpineWhat = (typeof DEMO.spine)[number]['what']
-export type PackKey = (typeof DEMO.pack)[number]['key']
+export type SpineRow = (typeof DEMO.spine)[number]
+
+/** AED amounts as the site prints them: "3,450,000". */
+export const aed = (amount: number) => formatNumber(amount)
+
+/**
+ * The demo names and amounts every marketing message may use as
+ * placeholders. Three-word names such as "Demo Holdings Ltd" cannot sit in
+ * the message files (the sentence-case check reads them as Title Case), and
+ * amounts are formatted in code, so both arrive here.
+ */
+export const DEMO_WORDS = {
+  file: DEMO.file,
+  property: DEMO.property,
+  building: DEMO.building,
+  unit: DEMO.unit,
+  price: aed(DEMO.price),
+  bank: aed(DEMO.bank),
+  cash: aed(DEMO.cash),
+  cashOne: aed(DEMO.cashPayments[0]),
+  cashTwo: aed(DEMO.cashPayments[1]),
+  buyer: DEMO.buyer,
+  holding: DEMO.holding,
+  ownerOne: DEMO.owners[0].name,
+  ownerTwo: DEMO.owners[1].name,
+  seller: DEMO.seller,
+  agent: DEMO.agent,
+  brokerage: DEMO.brokerage,
+  officer: DEMO.officer,
+  licence: DEMO.licence,
+} as const

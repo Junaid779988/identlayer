@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>identlayer: who paid for unit 1804?</title>
+<meta name="description" content="identlayer writes the compliance file for a property sale while the sale happens. Your compliance officer reads it and decides.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2315203A' d='M5 2H8V1H11V5H8V6H5Z M5 8H8V7H11V15H5Z'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Readex";font-style:normal;font-weight:160 700;font-display:block;src:url(data:font/woff2;base64,{{READEX}}) format("woff2-variations")}
+@font-face{font-family:"Plex Mono";font-style:normal;font-weight:400;font-display:block;src:url(data:font/woff2;base64,{{MONO400}}) format("woff2")}
+@font-face{font-family:"Plex Mono";font-style:normal;font-weight:500;font-display:block;src:url(data:font/woff2;base64,{{MONO500}}) format("woff2")}
+@font-face{font-family:"Plex Mono";font-style:italic;font-weight:400;font-display:block;src:url(data:font/woff2;base64,{{MONO400I}}) format("woff2")}
+
+/* Values from packages/ui/tokens.css. The four marked "v2" are the marketing additions listed in docs/site/v2/DIRECTION.md, section 4. */
+:root{
+  --canvas:#FFFFFF; --ink:#15203A; --ink-2:#56607A; --ink-3:#8A93A8; --line:#E6E9EF;
+  --cobalt-600:#2E48D6; --cobalt-700:#2238B8; --cobalt-500:#3B5BFD;
+  --cleared-700:#13693A; --declined-700:#A51D1D;
+  /* on ink */
+  --ink-rule:#2C3858; --on-ink-2:#B4BCCD; --on-ink-3:#8F99B0; --on-ink-link:#B9C6FF; --on-ink-ok:#8FD6A8; --on-ink-bad:#FF9C9C;
+  --sheet-edge:#D5D9E2;
+  --text-display-4xl:149px; /* v2 */
+  --text-display-3xl:119px; /* v2 */
+  --text-display-2xl:95px;
+  --text-display-xl:76px;
+  --text-figure:49px;
+  --text-page:39px;
+  --text-lede:25px;        /* v2, same value as text-section */
+  --text-card:20px;
+  --text-label:14px;
+  --text-note:13px;        /* v2 */
+  --pad:48px; --gut:24px;
+  --sans:"Readex",system-ui,sans-serif; --mono:"Plex Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--sans);font-weight:340;font-size:18px;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--cobalt-500);outline-offset:3px}
+.wrap{max-width:1440px;margin:0 auto;padding-inline:var(--pad)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gut)}
+.mono{font-family:var(--mono)}
+.num{font-feature-settings:"tnum" 1}
+h1,h2,h3,p{margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:30;background:#fff}
+.nav .wrap{display:flex;align-items:center;height:80px;gap:40px}
+.nav .logo{display:block;color:var(--ink)}
+.nav .logo svg{height:26px;width:auto;display:block}
+.nav ul{display:flex;gap:32px;list-style:none;margin:0 0 0 24px;padding:0;font-size:15px;font-weight:400}
+.nav ul a{text-decoration:none}
+.nav ul a:hover{color:var(--cobalt-700)}
+.nav .end{margin-inline-start:auto;display:flex;align-items:center;gap:28px;font-size:15px;font-weight:400}
+.nav .end a{text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:450;text-decoration:none;white-space:nowrap}
+.btn-line{border:1px solid var(--ink);color:var(--ink)}
+.btn-line:hover{background:var(--ink);color:#fff}
+.btn-fill{background:var(--cobalt-600);color:#fff}
+.btn-fill:hover{background:var(--cobalt-700)}
+.menu-btn{display:none;margin-inline-start:auto;height:44px;font-size:15px;font-weight:450;background:none;border:0;color:var(--ink);padding:0 2px;cursor:pointer}
+.nav-rule{height:1px;background:var(--ink);transform-origin:left;transform:scaleX(var(--navrule,0))}
+.sheetnav{position:fixed;inset:64px 0 0 0;background:#fff;z-index:29;padding:24px 20px 40px;display:none;flex-direction:column}
+.sheetnav.open{display:flex}
+.sheetnav a.l{font-size:25px;font-weight:400;text-decoration:none;padding:12px 0;border-bottom:1px solid var(--line)}
+.sheetnav .b{margin-top:auto;display:grid;gap:12px}
+.sheetnav .b .btn{width:100%;height:48px}
+
+/* hero */
+.hero{padding-top:48px}
+.hero h1{grid-column:1/-1;font-weight:260;font-size:var(--text-display-4xl);line-height:.94;letter-spacing:-.045em;margin-inline-start:-.06em}
+.hero h1 br.m{display:none}
+.hero .stand{grid-column:8/13;align-self:end;margin-top:-108px;font-size:20px;line-height:1.5}
+.hero .stand b{font-weight:450}
+.hero .cta{display:flex;align-items:center;gap:24px;margin-top:28px}
+.hero .cta a.txt{font-size:15px;font-weight:450;text-decoration:none;border-bottom:1px solid currentColor;padding-bottom:2px}
+
+/* film */
+.film-wrap{margin-top:64px}
+.film{position:relative;height:660px;user-select:none}
+.ftab{position:absolute;top:0;left:0;height:46px;padding:0 28px;background:var(--ink);color:#fff;border-radius:10px 10px 0 0;display:flex;gap:18px;align-items:center;font-size:15px;font-weight:450}
+.ftab .mono{font-size:12px;color:var(--on-ink-3);font-weight:400}
+.board{position:absolute;inset:44px 0 0 0;background:var(--ink);border-radius:0 6px 6px 6px;overflow:hidden}
+.board::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:var(--ink-rule)}
+.cover{position:absolute;left:40px;top:40px;bottom:40px;width:calc(50% - 72px);background:#fff;padding:40px 44px;display:flex;flex-direction:column}
+.cover .kind{font-family:var(--mono);font-size:13px;color:var(--ink-2)}
+.cover .addr{font-size:44px;line-height:1.05;letter-spacing:-.025em;font-weight:320;margin-top:14px}
+.cover dl{display:grid;grid-template-columns:110px 1fr;margin:30px 0 0;font-size:16px;row-gap:9px}
+.cover dt{color:var(--ink-2)}
+.cover dd{margin:0;font-weight:400}
+.cover .foot{margin-top:auto;border-top:1px solid var(--ink);padding-top:16px;display:flex;align-items:baseline;gap:20px}
+.cover .clock{font-family:var(--mono);font-size:40px;line-height:1;letter-spacing:-.02em}
+.cover .status{font-size:16px;line-height:1.35;font-weight:400}
+.cover .fp{font-family:var(--mono);font-size:12px;color:var(--ink-2);margin-top:10px;line-height:1.5;min-height:18px}
+.stack{position:absolute;left:calc(50% + 32px);right:72px;top:40px;bottom:40px}
+.empty{position:absolute;inset:0;border:1px dashed #46527A;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;color:var(--on-ink-3)}
+.sheet{position:absolute;left:0;right:0;top:0;visibility:hidden;will-change:transform}
+.sheet .face{position:absolute;inset:0;background:#fff;padding:36px 40px;overflow:hidden;border-bottom:1px solid var(--sheet-edge)}
+.sheet .tab{position:absolute;right:-32px;width:33px;background:#fff;border-radius:0 8px 8px 0;writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:450;color:var(--ink);border-inline-start:1px solid var(--sheet-edge)}
+.sheet .meta{font-family:var(--mono);font-size:13px;color:var(--ink-2);display:flex;gap:16px}
+.sheet .big{font-size:49px;line-height:1.02;letter-spacing:-.03em;font-weight:300;margin-top:24px}
+.sheet .rows{margin-top:26px;font-size:17px;line-height:1.5}
+.sheet .rows div{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding:10px 0}
+.sheet .rows div:last-child{border-bottom:1px solid var(--line)}
+.sheet .rows span:last-child{font-family:var(--mono);font-size:15px;text-align:end}
+.sheet .note{margin-top:18px;font-size:15px;color:var(--ink-2);line-height:1.5}
+.sheet .split{margin-top:28px;height:40px;display:flex;border:1px solid var(--ink)}
+.sheet .split i{display:block;height:100%}
+.sheet .split .cash{background:var(--ink);flex:0 0 auto}
+.sheet .splitlab{display:flex;justify-content:space-between;font-size:14px;margin-top:10px;gap:12px}
+.sheet .sign{position:relative;display:inline-block}
+.sheet .sign svg{position:absolute;left:0;bottom:-8px;width:100%;height:10px;overflow:visible}
+.sheet .who{margin-top:22px;font-size:14px;color:var(--ink-2)}
+.film-foot{display:grid;grid-template-columns:auto 1fr;column-gap:24px;row-gap:10px;margin-top:18px;align-items:start}
+.film-foot .pp{grid-row:1/3;width:44px;height:44px;border-radius:50%;border:1px solid var(--ink);background:#fff;color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.chapters{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.chapters button{background:none;border:0;padding:8px 0 0;text-align:start;font-size:13px;color:var(--ink-2);cursor:pointer;position:relative}
+.chapters button::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--line)}
+.chapters button i{position:absolute;left:0;top:0;height:2px;background:var(--ink);width:0}
+.chapters button.on{color:var(--ink)}
+.capline{display:flex;justify-content:space-between;gap:24px;font-size:17px;line-height:1.45}
+.capline .now .mono{font-size:15px;margin-inline-end:14px}
+.capline .who{font-size:14px;color:var(--ink-2);text-align:end;max-width:420px}
+
+/* article */
+.sec{padding-top:176px}
+.rule{grid-column:1/-1;height:1px;background:var(--ink);margin-bottom:24px}
+.h2{font-weight:270;font-size:var(--text-display-2xl);line-height:.98;letter-spacing:-.04em;margin-inline-start:-.04em}
+.lede p{font-size:var(--text-lede);line-height:1.5;font-weight:320;letter-spacing:-.006em}
+.lede p+p{margin-top:28px}
+sup{font-family:var(--mono);font-size:.5em;vertical-align:.8em;line-height:0;color:var(--cobalt-700);margin-inline-start:2px;font-weight:500}
+.note{font-family:var(--mono);font-size:var(--text-note);line-height:1.6;color:var(--ink-2)}
+.note b{font-weight:500;color:var(--cobalt-700);margin-inline-end:6px}
+.note p+p{margin-top:16px}
+.body p{font-size:var(--text-card);line-height:1.6}
+.body p+p{margin-top:20px}
+.lab{font-size:var(--text-label);color:var(--ink-2)}
+
+#files .h2{grid-column:1/9;font-size:var(--text-display-3xl)}
+#files .lede{grid-column:5/12;margin-top:80px}
+#files .notes{grid-column:1/4;margin-top:88px;align-self:start;position:sticky;top:120px}
+
+#owners .h2{grid-column:1/8}
+#owners .body{grid-column:9/13;align-self:end}
+#owners .draw{grid-column:1/-1;margin-top:104px}
+#owners .tall{display:none}
+
+/* cash: the one scroll moment */
+#cash .h2{grid-column:1/8}
+#cash .body{grid-column:9/13;align-self:end}
+#cash .notes{grid-column:9/13;margin-top:32px}
+.pin{height:210vh;position:relative;margin-top:24px}
+.pin .stage{position:sticky;top:80px;height:calc(100vh - 80px);display:flex;align-items:center}
+.pin .stage>.wrap{width:100%}
+.cashg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gut);align-items:start}
+.meter{grid-column:1/8;position:relative;height:520px}
+.total{font-size:var(--text-display-3xl);font-weight:250;letter-spacing:-.045em;line-height:1;font-feature-settings:"tnum" 1;white-space:nowrap}
+.total small{font-size:.3em;letter-spacing:0;font-weight:340;margin-inline-end:14px;vertical-align:1.05em}
+.cashcap{margin-top:22px;font-size:19px;font-weight:400;line-height:1.45;min-height:56px;max-width:560px}
+.bar{position:absolute;left:0;right:0;top:330px;height:56px;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)}
+.bar .seg{position:absolute;top:0;bottom:0;background:var(--ink);width:0}
+.bar .seg+.seg{border-inline-start:2px solid #fff}
+.paylab{position:absolute;top:276px;font-size:14px;line-height:1.35;white-space:nowrap}
+.paylab b{display:block;font-weight:450;font-family:var(--mono);font-size:15px}
+.bar .line{position:absolute;top:-128px;bottom:-40px;width:2px;background:var(--ink);margin-inline-start:-1px}
+.bar .line span{position:absolute;left:12px;top:0;white-space:nowrap;font-size:15px;font-weight:450}
+.bar .line span em{display:block;font-style:normal;font-weight:340;color:var(--ink-2);font-size:14px}
+.ticks{position:absolute;left:0;right:0;top:398px;height:20px;font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.ticks span:first-child{transform:none}
+.ticks span:last-child{transform:translateX(-100%)}
+.views{grid-column:9/13}
+.view+.view{margin-top:36px}
+.view .lab{margin-bottom:10px}
+.paper{position:relative;background:#fff;border:1px solid var(--ink);min-height:236px;overflow:hidden}
+.paper .before,.paper .draft{padding:22px 24px}
+.paper .before{color:var(--ink-2);font-size:16px}
+.paper .before .k{font-family:var(--mono);font-size:12px}
+.paper .before .v{font-size:22px;color:var(--ink);margin-top:10px;letter-spacing:-.01em}
+.paper .draft{position:absolute;inset:0;background:#fff;clip-path:inset(0 0 100% 0)}
+.draft .k{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.draft .t{font-size:24px;line-height:1.15;letter-spacing:-.015em;font-weight:400;margin-top:8px}
+.draft .rows{margin-top:14px;font-size:14px}
+.draft .rows div{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;gap:12px}
+.draft .rows span:first-child{color:var(--ink-2)}
+.agentrow{border-top:1px solid var(--ink);border-bottom:1px solid var(--line);padding:14px 0;display:flex;justify-content:space-between;align-items:baseline;gap:16px;font-size:16px}
+.agentrow b{font-weight:450;display:block}
+.agentrow small{font-size:14px;color:var(--ink-2)}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:450;white-space:nowrap}
+.view p.fine{font-size:14px;color:var(--ink-2);margin-top:12px;line-height:1.5}
+
+/* decision */
+#decide .h2{grid-column:1/10}
+#decide .body{grid-column:1/6;margin-top:56px}
+#decide .notes{grid-column:7/10;margin-top:64px}
+.exhibit{grid-column:1/-1;margin-top:96px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gut);border-top:1px solid var(--ink);padding-top:28px}
+.exhibit .rec{grid-column:1/6}
+.exhibit .rec .say{font-size:var(--text-page);line-height:1.12;letter-spacing:-.02em;font-weight:300;margin-top:16px}
+.exhibit .rec .note{margin-top:24px;max-width:420px}
+.exhibit .dec{grid-column:7/13;border-inline-start:1px solid var(--ink);padding-inline-start:40px;margin-inline-start:-40px}
+.opts{margin-top:16px}
+.opt{display:grid;grid-template-columns:28px 1fr auto;align-items:baseline;border-top:1px solid var(--line);padding:14px 0;font-size:20px}
+.opt:last-child{border-bottom:1px solid var(--line)}
+.opt i{width:14px;height:14px;border:1.5px solid var(--ink);display:inline-block;transform:translateY(1px)}
+.opt.on i{background:var(--ink)}
+.opt small{font-size:15px;color:var(--ink-2)}
+.reason{margin-top:28px}
+.reason .box{margin-top:8px;border-bottom:1px solid var(--ink);padding:6px 0 12px;font-size:18px;line-height:1.5}
+.signed{margin-top:20px;font-family:var(--mono);font-size:var(--text-note);color:var(--ink-2)}
+.signed u{text-decoration:none;color:var(--ink);border-bottom:2px solid var(--cobalt-600)}
+
+/* record, on ink */
+#record{background:var(--ink);color:#fff;margin-top:176px;padding:144px 0 152px}
+#record .h2{grid-column:1/10}
+#record .body{grid-column:7/12;margin-top:56px}
+#record .body p{color:#D6DBE6}
+#record .notes{grid-column:1/4;margin-top:64px}
+#record .note{color:var(--on-ink-2)}
+#record .note b,#record sup{color:var(--on-ink-link)}
+.ledger-top{grid-column:1/-1;margin-top:104px;display:flex;justify-content:space-between;align-items:end;gap:24px}
+.ledger-top .lab{color:var(--on-ink-2)}
+.tamper{background:none;border:1px solid #fff;color:#fff;height:44px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:450;cursor:pointer}
+.tamper:hover{background:#fff;color:var(--ink)}
+.ledger{grid-column:1/-1;margin-top:20px;font-family:var(--mono);font-size:16px;line-height:1.4}
+.ledger .r{display:grid;grid-template-columns:96px 190px 1fr 130px 130px 140px;column-gap:24px;padding:16px 0;border-top:1px solid var(--ink-rule);align-items:baseline}
+.ledger .r:last-child{border-bottom:1px solid var(--ink-rule)}
+.ledger .h{color:var(--on-ink-3);font-size:12px;padding:0 0 12px;border-top:0}
+.ledger .who{color:#D6DBE6}
+.ledger .prev{color:var(--on-ink-3)}
+.ledger .t s{display:block;color:var(--on-ink-3);font-size:13px}
+.ledger .t em{font-style:normal;color:var(--on-ink-bad)}
+.ledger .ck{display:inline-flex;gap:8px;align-items:center;font-family:var(--sans);font-size:14px;font-weight:450;color:var(--on-ink-ok)}
+.ledger .ck.bad{color:var(--on-ink-bad)}
+.ledger .ck.unk{color:var(--on-ink-3)}
+.ledger .r.changed{background:rgba(255,255,255,.04)}
+.seal{grid-column:1/-1;margin-top:56px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;align-items:end}
+.seal .lab{grid-column:1/4;font-size:15px;color:var(--on-ink-2);line-height:1.5}
+.seal .fp{grid-column:4/13;font-family:var(--mono);font-size:39px;letter-spacing:-.01em;line-height:1.25}
+.seal .fp.off{color:var(--on-ink-bad)}
+.cannot{grid-column:7/12;margin-top:88px;border-top:1px solid var(--ink-rule);padding-top:24px}
+.cannot h3{font-size:20px;font-weight:450}
+.cannot p{font-size:20px;line-height:1.6;color:#D6DBE6;margin-top:6px}
+
+/* two readers */
+#readers .h2{grid-column:1/9}
+#readers .body{grid-column:9/13;align-self:end}
+.pair{grid-column:1/-1;margin-top:96px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gut)}
+.pair .a{grid-column:1/7}
+.pair .b{grid-column:8/13}
+.pair .lab{margin-bottom:14px;color:var(--ink)}
+.pair .lab span{color:var(--ink-2)}
+.fsheet{position:relative;border:1px solid var(--ink);background:#fff;padding:32px 36px;min-height:440px}
+.fsheet .k{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.fsheet .t{font-size:31px;letter-spacing:-.02em;font-weight:320;line-height:1.1;margin-top:10px}
+.fsheet ul{list-style:none;margin:22px 0 0;padding:0;font-size:16px}
+.fsheet li{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding:9px 0}
+.fsheet li:last-child{border-bottom:1px solid var(--line)}
+.fsheet li span:last-child{font-family:var(--mono);font-size:14px;color:var(--ink-2);white-space:nowrap}
+.fsheet .ft{margin-top:20px;font-size:14px;line-height:1.5;color:var(--ink-2)}
+.fsheet.full{margin-inline-end:34px}
+.ftabs{position:absolute;right:-34px;top:-1px;bottom:-1px;width:34px;display:flex;flex-direction:column}
+.ftabs span{flex:1;border:1px solid var(--ink);border-inline-start:0;border-radius:0 8px 8px 0;margin-top:-1px;writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:450;background:#fff}
+.ftabs span:first-child{margin-top:0}
+.ck2{display:inline-flex;gap:8px;align-items:center}
+.ck2 svg{flex:none}
+
+/* status and talk */
+#now .lede{grid-column:5/12}
+#now .lede p{font-size:var(--text-lede)}
+#talk{padding-top:200px;padding-bottom:168px}
+#talk .h2{grid-column:1/8;font-size:var(--text-display-xl)}
+#talk .body{grid-column:9/13;align-self:end}
+#talk .body .btn{margin-top:28px}
+
+footer{border-top:1px solid var(--ink)}
+footer .grid{padding-top:40px;padding-bottom:64px;font-size:15px}
+footer .logo svg{height:24px;width:auto;display:block}
+footer .first{grid-column:1/5}
+footer .fcol{grid-column:span 2}
+footer .fcol:first-of-type{grid-column:7/9}
+footer .fcol h5{margin:0 0 12px;font-size:13px;font-weight:450;color:var(--ink-2)}
+footer .fcol a{display:block;text-decoration:none;line-height:2}
+footer .fcol a:hover{color:var(--cobalt-700)}
+footer .small{grid-column:1/6;font-size:13px;line-height:1.6;color:var(--ink-2);margin-top:20px}
+
+@media (max-width:1180px){
+  .hero h1{font-size:119px}
+  .hero .stand{grid-column:1/9;margin-top:40px}
+  .h2{font-size:76px}
+  #files .h2{font-size:95px}
+}
+
+@media (max-width:760px){
+  :root{--pad:20px;--gut:16px}
+  body{font-size:17px}
+  .grid,.cashg,.exhibit,.pair,.seal{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid>*,.cashg>*,.exhibit>*,.pair>*,.seal>*{grid-column:1/-1 !important}
+  .nav .wrap{height:64px}
+  .nav ul,.nav .end{display:none}
+  .menu-btn{display:block}
+  .nav .logo svg{height:22px}
+  .hero{padding-top:32px}
+  .hero h1{font-size:var(--text-display-xl);line-height:.95;letter-spacing:-.045em}
+  .hero h1 br.m{display:inline}.hero h1 br.d{display:none}
+  .hero .stand{margin-top:24px;font-size:17px}
+  .hero .cta{flex-wrap:wrap;gap:20px;margin-top:22px}
+  .film-wrap{margin-top:48px;padding-inline:0}
+  .film{height:640px}
+  .ftab{left:20px;height:42px;padding:0 18px;font-size:14px}
+  .ftab .mono{display:none}
+  .board{inset:40px 0 0 0;border-radius:0}
+  .board::after{display:none}
+  .cover{left:20px;right:20px;width:auto;top:0;bottom:auto;height:72px;padding:0;background:transparent;flex-direction:row;align-items:center;color:#fff}
+  .cover .kind,.cover .addr,.cover dl,.cover .fp{display:none}
+  .cover .foot{margin:0;border:0;padding:0;gap:14px}
+  .cover .clock{font-size:28px}
+  .cover .status{font-size:14px}
+  .stack{left:16px;right:46px;top:72px;bottom:20px}
+  .sheet .tab{right:-30px;width:31px;font-size:12px}
+  .sheet .face{padding:22px 20px}
+  .sheet .big{font-size:36px;margin-top:16px}
+  .sheet .rows{font-size:15px;margin-top:18px}
+  .sheet .rows span:last-child{font-size:13px}
+  .sheet .meta{font-size:12px}
+  .sheet .note{font-size:14px}
+  .sheet .splitlab{flex-direction:column;gap:2px}
+  .film-foot{padding-inline:20px;grid-template-columns:auto 1fr;column-gap:16px}
+  .chapters button span{display:none}
+  .chapters button{padding-top:0;height:20px}
+  .capline{flex-direction:column;gap:8px;font-size:16px}
+  .capline .who{text-align:start;font-size:13px}
+  .sec{padding-top:120px}
+  .h2,#files .h2{font-size:var(--text-figure);line-height:1;letter-spacing:-.035em}
+  #files .h2{font-size:61px}
+  .lede p{font-size:20px}
+  #files .grid{display:flex;flex-direction:column}
+  #files .lede{margin-top:40px}
+  #files .notes{position:static;margin-top:40px;order:3}
+  .body p{font-size:18px}
+  #owners .body,#cash .body,#readers .body{margin-top:28px}
+  #owners .draw{margin-top:56px}
+  #owners .wide{display:none}
+  #owners .tall{display:block}
+  .pin{height:210vh}
+  .pin .stage{top:64px;height:calc(100vh - 64px)}
+  .meter{height:286px}
+  .total{font-size:72px}
+  .total small{font-size:.34em;margin-inline-end:8px;vertical-align:.95em}
+  .cashcap{margin-top:10px;font-size:16px;min-height:46px}
+  .paylab{display:none}
+  .bar{top:150px;height:48px}
+  .bar .line{top:-8px;bottom:-56px}
+  .bar .line span{left:auto;right:10px;top:auto;bottom:0;text-align:right;font-size:13px}
+  .bar .line span em{font-size:12px}
+  .ticks{top:206px;font-size:11px}
+  .views{margin-top:0}
+  .view+.view{margin-top:20px}
+  .view .lab{margin-bottom:6px;font-size:13px}
+  .paper{min-height:186px}
+  .paper .before,.paper .draft{padding:14px 16px}
+  .draft .t{font-size:19px;margin-top:4px}
+  .draft .rows{margin-top:8px;font-size:13px}
+  .draft .rows div{padding:4px 0}
+  .agentrow{padding:10px 0;font-size:15px}
+  .view p.fine{display:none}
+  #decide .body{margin-top:28px}
+  #decide .notes{margin-top:32px}
+  .exhibit{margin-top:56px}
+  .exhibit .dec{border-inline-start:0;padding-inline-start:0;margin-inline-start:0;margin-top:40px;border-top:1px solid var(--ink);padding-top:24px}
+  .exhibit .rec .say{font-size:28px}
+  .opt{font-size:18px}
+  .opt small{display:none}
+  #record{margin-top:120px;padding:96px 0}
+  #record .body{margin-top:28px}
+  #record .notes{margin-top:32px}
+  .ledger-top{margin-top:56px;flex-direction:column;align-items:flex-start}
+  .ledger{font-size:14px}
+  .ledger .h{display:none}
+  .ledger .r{grid-template-columns:64px 1fr;row-gap:2px;padding:14px 0}
+  .ledger .r>*{grid-column:2}
+  .ledger .r .t{grid-column:1;grid-row:1/5}
+  .ledger .r .prev{display:none}
+  .seal{margin-top:40px}
+  .seal .fp{font-size:20px;margin-top:12px;max-width:300px}
+  .cannot{margin-top:56px}
+  .cannot p,.cannot h3{font-size:18px}
+  .pair{margin-top:56px}
+  .pair .b{margin-top:48px}
+  .fsheet{padding:22px 20px;min-height:0}
+  .fsheet .t{font-size:25px}
+  .fsheet li{font-size:15px}
+  #talk{padding-top:136px;padding-bottom:104px}
+  #talk .h2{font-size:var(--text-figure)}
+  #talk .body{margin-top:24px}
+  footer .grid{row-gap:28px;grid-template-columns:repeat(2,1fr)}
+  footer .fcol{grid-column:span 1 !important}
+  footer .first,footer .small{grid-column:1/-1 !important}
+}
+@media (prefers-reduced-motion:reduce){.nav-rule{transform:scaleX(1)}}
+</style>
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="identlayer home">{{LOGO}}</a>
+    <ul>
+      <li><a href="#">Real estate</a></li>
+      <li><a href="#">How it works</a></li>
+      <li><a href="#">Inspection</a></li>
+      <li><a href="#">Pricing</a></li>
+    </ul>
+    <div class="end">
+      <a href="#">Sign in</a>
+      <a class="btn btn-line" href="#talk">Book a walkthrough</a>
+    </div>
+    <button class="menu-btn" type="button" id="menuBtn" aria-expanded="false" aria-controls="sheetnav">Menu</button>
+  </div>
+  <div class="nav-rule"></div>
+</header>
+<nav class="sheetnav" id="sheetnav" aria-label="Site">
+  <a class="l" href="#">Real estate</a>
+  <a class="l" href="#">How it works</a>
+  <a class="l" href="#">What an inspector sees</a>
+  <a class="l" href="#">Security</a>
+  <a class="l" href="#">Pricing</a>
+  <a class="l" href="#">Guides</a>
+  <div class="b"><a class="btn btn-line" href="#">Sign in</a><a class="btn btn-fill" href="#talk">Book a walkthrough</a></div>
+</nav>
+
+<main>
+<section class="hero">
+  <div class="wrap grid">
+    <h1>Who paid <br class="m">for <br class="d">unit <br class="m">1804?</h1>
+    <div class="stand">
+      <p><b>identlayer writes the compliance file for a property sale while the sale happens.</b> Before a sale in the UAE goes through, the brokerage has to know who is buying, who owns the buyer and where the money came from. Your compliance officer reads the file and decides.</p>
+      <div class="cta">
+        <a class="btn btn-fill" href="#talk">Book a walkthrough</a>
+        <a class="txt" href="#files">Read how one file is made</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap film-wrap">
+    <div class="film" id="film" role="img" aria-label="An ink folder for Marina Gate 2, unit 1804. Between 10:24 and 10:44 six sheets are put into it: the buyer's identity, its two owners, the source of funds, sanctions screening, the compliance officer's decision to proceed, and a report draft that only the officer can see.">
+      <div class="ftab"><span>Marina Gate 2, unit 1804</span><span class="mono">DEMO-2026-0142</span></div>
+      <div class="board">
+        <div class="cover" aria-hidden="true">
+          <div class="kind">Sale, freehold</div>
+          <div class="addr">Marina Gate 2,<br>unit 1804</div>
+          <dl>
+            <dt>Price</dt><dd class="num">AED 3,450,000</dd>
+            <dt>Buyer</dt><dd>Demo Holdings Ltd</dd>
+            <dt>Seller</dt><dd>Demo Seller</dd>
+            <dt>Agent</dt><dd>Demo Agent, Demo Realty</dd>
+            <dt>Officer</dt><dd>Sara Demo</dd>
+          </dl>
+          <div class="foot"><div class="clock" id="clock">10:24</div><div class="status" id="status">Buyer link sent</div></div>
+          <div class="fp" id="fp"></div>
+        </div>
+        <div class="stack" aria-hidden="true">
+          <div class="empty" id="empty">Nothing on file yet.</div>
+          <div class="sheet" data-i="0"><div class="tab">Identity</div><div class="face">
+            <div class="meta"><span>10:31</span><span>Identity</span></div>
+            <div class="big">Demo Holdings Ltd</div>
+            <div class="rows">
+              <div><span>Company</span><span>Verified</span></div>
+              <div><span>Trade licence</span><span>DEMO-TL-481207</span></div>
+              <div><span>Signing for it</span><span>Demo Owner One</span></div>
+            </div>
+          </div></div>
+          <div class="sheet" data-i="1"><div class="tab">Owners</div><div class="face">
+            <div class="meta"><span>10:33</span><span>Owners</span></div>
+            <div class="big">Two people own the buyer.</div>
+            <div class="rows">
+              <div><span>Demo Owner One</span><span>60%</span></div>
+              <div><span>Demo Owner Two</span><span>40%</span></div>
+              <div><span>Through Demo Offshore Ltd</span><span>100%</span></div>
+            </div>
+            <div class="note">Both identified, in the same way as the buyer.</div>
+          </div></div>
+          <div class="sheet" data-i="2"><div class="tab">Funds</div><div class="face">
+            <div class="meta"><span>10:36</span><span>Source of funds</span></div>
+            <div class="big num">AED 3,450,000</div>
+            <div class="split"><i style="flex:1"></i><i class="cash" id="cashsliver" style="width:0"></i></div>
+            <div class="splitlab num"><span>Bank transfer, AED 3,390,000</span><span>Cash, AED 60,000</span></div>
+            <div class="note">Bank statement and cash receipts on file.</div>
+          </div></div>
+          <div class="sheet" data-i="3"><div class="tab">Screening</div><div class="face">
+            <div class="meta"><span>10:37</span><span>Sanctions screening</span></div>
+            <div class="big">No match.</div>
+            <div class="rows">
+              <div><span>Demo Holdings Ltd</span><span>No match</span></div>
+              <div><span>Demo Offshore Ltd</span><span>No match</span></div>
+              <div><span>Demo Owner One</span><span>No match</span></div>
+              <div><span>Demo Owner Two</span><span>No match</span></div>
+            </div>
+          </div></div>
+          <div class="sheet" data-i="4"><div class="tab">Decision</div><div class="face">
+            <div class="meta"><span>10:42</span><span>Decision</span></div>
+            <div class="big">Proceed.</div>
+            <div class="who">Recorded under the name of</div>
+            <div class="big" style="font-size:34px;margin-top:6px"><span class="sign">Sara Demo<svg viewBox="0 0 100 10" preserveAspectRatio="none"><path id="signpath" d="M0 5 L100 5" stroke="#2E48D6" stroke-width="3" fill="none" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" vector-effect="non-scaling-stroke"/></svg></span></div>
+            <div class="note">Compliance officer. Reason: company and both owners identified, funds explained, no match on screening.</div>
+          </div></div>
+          <div class="sheet" data-i="5"><div class="tab">Report</div><div class="face">
+            <div class="meta"><span>10:44</span><span>For the officer only</span></div>
+            <div class="big">Report draft</div>
+            <div class="rows">
+              <div><span>Type</span><span>Real estate activity</span></div>
+              <div><span>Because</span><span>Cash, AED 60,000</span></div>
+              <div><span>Who files it</span><span>Sara Demo, on goAML</span></div>
+            </div>
+            <div class="note">The agent, the buyer and the seller never see this sheet.</div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+    <div class="film-foot">
+      <button class="pp" type="button" id="pp" aria-label="Pause the film"><svg width="14" height="14" viewBox="0 0 14 14" id="ppicon"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg></button>
+      <div class="chapters" id="chapters">
+        <button type="button" data-c="0"><i></i><span>Identity</span></button>
+        <button type="button" data-c="1"><i></i><span>Owners</span></button>
+        <button type="button" data-c="2"><i></i><span>Funds</span></button>
+        <button type="button" data-c="3"><i></i><span>Screening</span></button>
+        <button type="button" data-c="4"><i></i><span>Decision</span></button>
+        <button type="button" data-c="5"><i></i><span>Report</span></button>
+      </div>
+      <div class="capline"><p class="now" id="now" aria-live="polite"><span class="mono">10:24</span>Demo Agent sends Demo Holdings Ltd its buyer link.</p><p class="who">The file as Sara Demo, the compliance officer, sees it. The names are invented. The rules are not.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="files">
+  <div class="wrap grid">
+    <div class="rule"></div>
+    <h2 class="h2">Compliance work is files.</h2>
+    <aside class="notes note">
+      <p><b>1</b>Before the relationship starts, or before a one-off transaction. Cabinet Resolution No. 134 of 2025, Article 6(1).</p>
+      <p><b>2</b>Anyone who owns 25% or more, alone or jointly. Article 10(1)(a).</p>
+      <p><b>3</b>“In every property transaction.” Ministry of Economy and Tourism, supplemental guidance for real estate agents and brokers, 2026, section 2.2.</p>
+      <p><b>4</b>At least five years, counted from the most recent of several events. Article 25(2).</p>
+    </aside>
+    <div class="lede">
+      <p>Unit 1804 sells for AED 3,450,000. AED 3,390,000 arrives by bank transfer and AED 60,000 in cash. The buyer is a company, Demo Holdings Ltd, owned by another company, which is owned by two people.</p>
+      <p>None of that is unusual. What the law asks is that the brokerage can prove it knew. The buyer identified before the deal goes ahead.<sup>1</sup> The people behind the company named.<sup>2</sup> The money looked at on this sale, whatever its size.<sup>3</sup> The whole file kept for at least five years.<sup>4</sup></p>
+      <p>Today that proof usually lives in a consultant’s templates and a shared folder. identlayer keeps it as a record: one file per deal, written as the work is done, where an entry can be added and never quietly changed.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="owners">
+  <div class="wrap grid">
+    <div class="rule"></div>
+    <h2 class="h2">Behind Demo Holdings Ltd are two people.</h2>
+    <div class="body">
+      <p>identlayer follows the shares up, one company at a time, until it reaches a person. Anyone holding 25% or more is identified and screened in the same way as the buyer.<sup>2</sup></p>
+    </div>
+    <div class="draw">
+      <svg class="wide" font-family="Readex, sans-serif" viewBox="0 0 1344 470" width="100%" role="img" aria-label="Ownership. Demo Owner One holds 60% and Demo Owner Two holds 40% of Demo Offshore Ltd, which holds 100% of Demo Holdings Ltd, the buyer of Marina Gate 2, unit 1804.">
+        <g fill="none" stroke="#15203A" stroke-width="1.5">
+          <path d="M300 92 H420 V214 H530"/><path d="M300 372 H420 V246 H530"/><path d="M796 230 H866"/><path d="M1136 230 H1186"/>
+        </g>
+        <g fill="#15203A"><path d="M530 214 l-9 -5 v10z M530 246 l-9 -5 v10z M866 230 l-9 -5 v10z M1186 230 l-9 -5 v10z"/></g>
+        <g font-weight="250" fill="#15203A">
+          <text x="300" y="70" font-size="104" text-anchor="end" letter-spacing="-4">60%</text>
+          <text x="300" y="350" font-size="104" text-anchor="end" letter-spacing="-4">40%</text>
+          <text x="831" y="206" font-size="56" text-anchor="middle" letter-spacing="-2">100%</text>
+        </g>
+        <g fill="#15203A">
+          <rect x="0" y="92" width="300" height="3"/>
+          <text x="0" y="132" font-size="27" font-weight="380" letter-spacing="-.5">Demo Owner One</text>
+          <text x="0" y="160" font-size="14" fill="#56607A" font-family="Plex Mono, monospace">Person. Identified 10:33</text>
+          <rect x="0" y="372" width="300" height="3"/>
+          <text x="0" y="412" font-size="27" font-weight="380" letter-spacing="-.5">Demo Owner Two</text>
+          <text x="0" y="440" font-size="14" fill="#56607A" font-family="Plex Mono, monospace">Person. Identified 10:33</text>
+          <rect x="546" y="229" width="236" height="3"/>
+          <text x="546" y="270" font-size="27" font-weight="380" letter-spacing="-.5">Demo Offshore Ltd</text>
+          <text x="546" y="298" font-size="14" fill="#56607A" font-family="Plex Mono, monospace">Holding company</text>
+          <rect x="882" y="229" width="240" height="3"/>
+          <text x="882" y="270" font-size="27" font-weight="380" letter-spacing="-.5">Demo Holdings Ltd</text>
+          <text x="882" y="298" font-size="14" fill="#56607A" font-family="Plex Mono, monospace">The buyer</text>
+          <rect x="1202" y="229" width="142" height="3"/>
+          <text x="1202" y="270" font-size="27" font-weight="380" letter-spacing="-.5">Unit 1804</text>
+          <text x="1202" y="298" font-size="14" fill="#56607A" font-family="Plex Mono, monospace">Marina Gate 2</text>
+        </g>
+      </svg>
+      <svg class="tall" font-family="Readex, sans-serif" viewBox="0 0 350 640" width="100%" role="img" aria-label="Ownership. Demo Owner One holds 60% and Demo Owner Two holds 40% of Demo Offshore Ltd, which holds 100% of Demo Holdings Ltd, the buyer of Marina Gate 2, unit 1804.">
+        <g fill="none" stroke="#15203A" stroke-width="1.5">
+          <path d="M80 112 V190 H170 V236"/><path d="M260 112 V190 H180 V236"/><path d="M175 330 V400"/><path d="M175 494 V540"/>
+        </g>
+        <g fill="#15203A"><path d="M170 236 l-5 -9 h10z M180 236 l-5 -9 h10z M175 400 l-5 -9 h10z M175 540 l-5 -9 h10z"/></g>
+        <g fill="#15203A">
+          <text x="0" y="48" font-size="56" font-weight="250" letter-spacing="-2">60%</text>
+          <text x="190" y="48" font-size="56" font-weight="250" letter-spacing="-2">40%</text>
+          <text x="0" y="78" font-size="18" font-weight="400">Demo Owner One</text>
+          <text x="190" y="78" font-size="18" font-weight="400">Demo Owner Two</text>
+          <text x="0" y="100" font-size="12" fill="#56607A" font-family="Plex Mono, monospace">Identified 10:33</text>
+          <text x="190" y="100" font-size="12" fill="#56607A" font-family="Plex Mono, monospace">Identified 10:33</text>
+          <rect x="60" y="250" width="230" height="3"/>
+          <text x="175" y="286" font-size="22" font-weight="380" text-anchor="middle">Demo Offshore Ltd</text>
+          <text x="175" y="310" font-size="12" fill="#56607A" font-family="Plex Mono, monospace" text-anchor="middle">Holding company</text>
+          <text x="190" y="372" font-size="36" font-weight="250">100%</text>
+          <rect x="60" y="414" width="230" height="3"/>
+          <text x="175" y="450" font-size="22" font-weight="380" text-anchor="middle">Demo Holdings Ltd</text>
+          <text x="175" y="474" font-size="12" fill="#56607A" font-family="Plex Mono, monospace" text-anchor="middle">The buyer</text>
+          <rect x="60" y="554" width="230" height="3"/>
+          <text x="175" y="590" font-size="22" font-weight="380" text-anchor="middle">Unit 1804</text>
+          <text x="175" y="614" font-size="12" fill="#56607A" font-family="Plex Mono, monospace" text-anchor="middle">Marina Gate 2</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="cash">
+  <div class="wrap grid">
+    <div class="rule"></div>
+    <h2 class="h2">AED 55,000 in cash is a line.</h2>
+    <div class="body">
+      <p>On a freehold sale, cash of AED 55,000 or more, in one payment or several, is reported to the Financial Intelligence Unit through goAML.<sup>5</sup> So is any payment in a virtual asset, at any amount.<sup>6</sup></p>
+      <p>identlayer adds up the cash as each payment is recorded. When the total crosses the line, it drafts the report from the file and puts it in front of the compliance officer. She files it herself.</p>
+    </div>
+    <aside class="notes note">
+      <p><b>5</b>Ministry Circular No. 5 of 2022, item 1.</p>
+      <p><b>6</b>The same circular, item 2. No minimum amount.</p>
+    </aside>
+  </div>
+  <div class="pin" id="pin">
+    <div class="stage">
+      <div class="wrap">
+        <div class="cashg" id="cashg">
+          <div class="meter" id="meter" role="img" aria-label="Two cash payments on the demo deal, AED 25,000 and AED 35,000, add up to AED 60,000 and cross the AED 55,000 line.">
+            <div class="total" aria-hidden="true"><small>AED</small><span id="total">0</span></div>
+            <p class="cashcap" id="cashcap" aria-hidden="true">Cash received on this sale so far.</p>
+            <div class="paylab" id="pl1" aria-hidden="true">First cash payment<b>AED 25,000</b></div>
+            <div class="paylab" id="pl2" aria-hidden="true">Second<b>AED 35,000</b></div>
+            <div class="bar" aria-hidden="true">
+              <div class="seg" id="s1"></div><div class="seg" id="s2"></div>
+              <div class="line" id="mark"><span>AED 55,000<em>One payment or several</em></span></div>
+            </div>
+            <div class="ticks" id="ticks" aria-hidden="true"></div>
+          </div>
+          <div class="views">
+            <div class="view">
+              <p class="lab">Sara Demo, compliance officer, sees</p>
+              <div class="paper">
+                <div class="before"><div class="k">Cash on this sale</div><div class="v" id="beforev">No report due.</div></div>
+                <div class="draft" id="draft">
+                  <div class="k">Draft, 10:44</div>
+                  <div class="t">Real estate activity report</div>
+                  <div class="rows">
+                    <div><span>Property</span><span>Marina Gate 2, unit 1804</span></div>
+                    <div><span>Cash</span><span class="num">AED 60,000, in two payments</span></div>
+                    <div><span>Buyer</span><span>Demo Holdings Ltd</span></div>
+                    <div><span>Who files it</span><span>Sara Demo, on goAML</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="view">
+              <p class="lab">Demo Agent, who sold the unit, sees</p>
+              <div class="agentrow"><div><b>Marina Gate 2, unit 1804</b><small>Demo Holdings Ltd</small></div>
+                <span class="st"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>With compliance</span></div>
+              <p class="fine">It does not change. identlayer never shows an agent, a buyer, a seller or a developer that a report exists.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="decide">
+  <div class="wrap grid">
+    <div class="rule"></div>
+    <h2 class="h2">The last word on unit 1804 belongs to Sara Demo.</h2>
+    <div class="body">
+      <p>identlayer sets out what it found and what it recommends. The compliance officer, whom the supervisor approved before she was appointed,<sup>7</sup> records the decision and her reason under her own name. Nothing in the software can record it for her.</p>
+      <p>A decision is never overwritten. If she changes her mind, the new decision is added after the old one.</p>
+    </div>
+    <aside class="notes note">
+      <p><b>7</b>Cabinet Resolution No. 134 of 2025, Article 49(18).</p>
+    </aside>
+    <div class="exhibit" role="img" aria-label="The decision on unit 1804. identlayer recommends: nothing stands in the way of proceeding. Sara Demo chooses proceed, gives her reason, and the decision is recorded at 10:42 under her name.">
+      <div class="rec" aria-hidden="true">
+        <p class="lab">identlayer recommends</p>
+        <p class="say">Nothing stands in the way of proceeding.</p>
+        <div class="note"><p>A recommendation only. Each check behind it names the rule it comes from, down to the article.</p></div>
+      </div>
+      <div class="dec" aria-hidden="true">
+        <p class="lab">Sara Demo decides</p>
+        <div class="opts">
+          <div class="opt on"><i></i><span>Proceed</span><small>The deal goes ahead.</small></div>
+          <div class="opt"><i></i><span>Decline</span><small>The deal does not go ahead.</small></div>
+          <div class="opt"><i></i><span>Put on hold</span><small>Nothing moves until she decides again.</small></div>
+        </div>
+        <div class="reason"><p class="lab">Her reason</p><p class="box">Company and both owners identified. Funds: bank transfer from the buyer’s account, cash receipted. No match on screening.</p></div>
+        <p class="signed">Recorded at 10:42 under the name of <u>Sara Demo</u>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="record">
+  <div class="wrap grid">
+    <h2 class="h2">Five years from now, someone will ask to see this file.</h2>
+    <aside class="notes note">
+      <p><b>4</b>At least five years, counted from the most recent of several events. Cabinet Resolution No. 134 of 2025, Article 25(2).</p>
+    </aside>
+    <div class="body">
+      <p>Entries are added and never edited. Each one carries the fingerprint of the one before it, so a line changed later stops matching, and identlayer refuses to hand over a file that fails the check.<sup>4</sup></p>
+      <p>Try it. Change the time on one entry and see where the record breaks.</p>
+    </div>
+    <div class="ledger-top">
+      <p class="lab">The record for unit 1804, in the compliance console. Fingerprints are SHA-256, worked out in your browser from the words in each row.</p>
+      <button class="tamper" type="button" id="tamper" aria-pressed="false">Change 10:36 to 10:12</button>
+    </div>
+    <div class="ledger num" id="ledger" role="table" aria-label="The record for Marina Gate 2, unit 1804">
+      <div class="r h" role="row"><span role="columnheader">Time</span><span role="columnheader">Who</span><span role="columnheader">What</span><span role="columnheader">Previous</span><span role="columnheader">This entry</span><span role="columnheader">Check</span></div>
+    </div>
+    <div class="seal">
+      <p class="lab" id="seallab">The fingerprint of the whole file.</p>
+      <p class="fp" id="sealfp">&nbsp;</p>
+    </div>
+    <div class="cannot">
+      <h3>What a fingerprint cannot do.</h3>
+      <p>It cannot show that what was written was true. It shows only that nobody changed it afterwards. The first part is still your compliance officer’s work.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="readers">
+  <div class="wrap grid">
+    <div class="rule"></div>
+    <h2 class="h2">Two people will ask to see it.</h2>
+    <div class="body">
+      <p>An inspector, who may read all of it, and must be able to at once.<sup>8</sup> And the developer selling the unit, who gets one sheet, and only with the buyer’s consent.</p>
+    </div>
+    <aside class="notes note" style="grid-column:9/13;margin-top:32px">
+      <p><b>8</b>Records available to the authorities immediately on request. Federal Decree-Law No. 10 of 2025, Article 19(1)(f).</p>
+    </aside>
+    <div class="pair">
+      <div class="a">
+        <p class="lab">The inspector <span>reads the whole file</span></p>
+        <div class="fsheet full" role="img" aria-label="The whole file for unit 1804, with six tabs: identity, owners, funds, screening, decision and report.">
+          <div class="ftabs" aria-hidden="true"><span>Identity</span><span>Owners</span><span>Funds</span><span>Screening</span><span>Decision</span><span>Report</span></div>
+          <div aria-hidden="true">
+            <p class="k">DEMO-2026-0142</p>
+            <p class="t">Marina Gate 2, unit 1804</p>
+            <ul>
+              <li><span>Every sheet, with what each check found</span><span>6</span></li>
+              <li><span>Every entry in the record</span><span>7</span></li>
+              <li><span>The decision and its reason</span><span>Sara Demo</span></li>
+              <li><span>The report draft and its filing</span><span>Sara Demo</span></li>
+              <li><span>Who opened the file, and when</span><span>Access log</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="b">
+        <p class="lab">The developer <span>gets the buyer file</span></p>
+        <div class="fsheet" role="img" aria-label="The buyer file for Demo Holdings Ltd: which checks were done and who decided, without what any check found.">
+          <div aria-hidden="true">
+            <p class="k">Buyer file</p>
+            <p class="t">Demo Holdings Ltd</p>
+            <ul>
+              <li><span class="ck2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 12l5 5L20 6"/></svg>Identity</span><span>Checked</span></li>
+              <li><span class="ck2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 12l5 5L20 6"/></svg>Owners</span><span>Checked</span></li>
+              <li><span class="ck2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 12l5 5L20 6"/></svg>Source of funds</span><span>Checked</span></li>
+              <li><span class="ck2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 12l5 5L20 6"/></svg>Screening</span><span>Checked</span></li>
+              <li><span>Decided by</span><span>Sara Demo, 10:42</span></li>
+            </ul>
+            <p class="ft">This file shows which checks were done and who decided. It does not show what any check found.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="now">
+  <div class="wrap grid">
+    <div class="rule"></div>
+    <div class="lede">
+      <p>identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, their screens are not built yet. identlayer will not decide on a buyer for you, file a report for you, or tell anyone that a report exists.</p>
+    </div>
+  </div>
+</section>
+
+<section id="talk">
+  <div class="wrap grid">
+    <div class="rule"></div>
+    <h2 class="h2">Bring us a deal you closed last month.</h2>
+    <div class="body">
+      <p>On a call, we rebuild it in identlayer with invented names, from the buyer link to the officer’s decision. You will see what your file for it would hold, and what it would be missing.</p>
+      <a class="btn btn-fill" href="#">Book a walkthrough</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap grid">
+    <div class="first"><a class="logo" href="#top" aria-label="identlayer home">{{LOGO}}</a></div>
+    <div class="fcol"><h5>Product</h5><a href="#">Real estate</a><a href="#">How it works</a><a href="#">What an inspector sees</a><a href="#">Security</a></div>
+    <div class="fcol"><h5>Company</h5><a href="#">About</a><a href="#">Guides</a><a href="#">Pricing</a><a href="#">Contact</a></div>
+    <div class="fcol"><h5>Legal</h5><a href="#">Privacy</a><a href="#">Terms</a></div>
+    <p class="small">identlayer recommends and a named compliance officer decides. Nothing on this site is legal advice.</p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var clamp = function(x){return x<0?0:x>1?1:x};
+  var ease = function(x){x=clamp(x);return 1-Math.pow(1-x,3)};
+  var easeIO = function(x){x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+  var mobile = function(){return window.innerWidth<=760};
+
+  /* ---------- menu ---------- */
+  var mb = document.getElementById('menuBtn'), sn = document.getElementById('sheetnav');
+  function setMenu(o){ sn.classList.toggle('open',o); mb.setAttribute('aria-expanded',o); mb.textContent = o?'Close':'Menu'; document.body.style.overflow = o?'hidden':''; }
+  mb.addEventListener('click', function(){ setMenu(!sn.classList.contains('open')); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape') setMenu(false); });
+  sn.addEventListener('click', function(e){ if(e.target.tagName==='A') setMenu(false); });
+
+  /* ---------- the record: real SHA-256 chain ---------- */
+  var ENTRIES = [
+    ['10:24','Demo Agent','Buyer link sent to Demo Holdings Ltd'],
+    ['10:31','identlayer','Company identity verified'],
+    ['10:33','identlayer','Owners traced: 60% and 40%, both identified'],
+    ['10:36','Demo Holdings Ltd','Source of funds sent'],
+    ['10:37','identlayer','Screening: no match'],
+    ['10:42','Sara Demo','Decision: proceed'],
+    ['10:44','identlayer','Report draft opened for the officer']
+  ];
+  var TAMPER_ROW = 3, TAMPER_TIME = '10:12';
+  var stored = [];   // hashes written at the time
+  var ZERO = '0000000000000000000000000000000000000000000000000000000000000000';
+  function hex(buf){ return [].map.call(new Uint8Array(buf), function(b){return ('0'+b.toString(16)).slice(-2)}).join(''); }
+  function sha(s){ return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(hex); }
+  function chain(rows){
+    var out = [], p = Promise.resolve(ZERO);
+    rows.forEach(function(r){ p = p.then(function(prev){ return sha(prev+'\n'+r.join('\n')).then(function(h){ out.push({prev:prev,hash:h}); return h; }); }); });
+    return p.then(function(){ return out; });
+  }
+  var ledger = document.getElementById('ledger'), sealfp = document.getElementById('sealfp'), seallab = document.getElementById('seallab');
+  var OK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>';
+  var BAD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var UNK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14"/></svg>';
+  function group(h){ return h.match(/.{8}/g).join(' '); }
+  function renderLedger(tampered){
+    var rows = ENTRIES.map(function(e,i){ return (tampered && i===TAMPER_ROW) ? [TAMPER_TIME,e[1],e[2]] : e; });
+    return chain(rows).then(function(now){
+      var html = ledger.querySelector('.h').outerHTML, broken = -1;
+      rows.forEach(function(r,i){
+        var s = stored[i], n = now[i], ck;
+        if(broken<0 && n.hash!==s.hash){ broken = i; ck = '<span class="ck bad">'+BAD+'Changed</span>'; }
+        else if(broken>=0){ ck = '<span class="ck unk">'+UNK+'Unproven</span>'; }
+        else ck = '<span class="ck">'+OK+'Matches</span>';
+        var t = (tampered && i===TAMPER_ROW) ? '<em>'+TAMPER_TIME+'</em><s>'+ENTRIES[i][0]+'</s>' : r[0];
+        html += '<div class="r'+(broken===i?' changed':'')+'" role="row"><span class="t" role="cell">'+t+'</span><span class="who" role="cell">'+r[1]+'</span><span class="what" role="cell">'+r[2]+'</span><span class="prev" role="cell">'+s.prev.slice(0,8)+'</span><span class="hash" role="cell">'+s.hash.slice(0,8)+'</span><span role="cell">'+ck+'</span></div>';
+      });
+      ledger.innerHTML = html;
+      var root = now[now.length-1].hash;
+      sealfp.textContent = group(root);
+      sealfp.classList.toggle('off', !!tampered);
+      seallab.textContent = tampered ? 'Worked out again from the rows as they stand. It no longer matches the fingerprint the file was written with.' : 'The fingerprint of the whole file. Change any row above and it no longer matches.';
+      return root;
+    });
+  }
+  var tamperBtn = document.getElementById('tamper'), tampered = false, rootHash = '';
+  var ledgerReady = chain(ENTRIES).then(function(h){ stored = h; rootHash = h[h.length-1].hash; return renderLedger(q.get('tamper')==='1').then(function(){ tampered = q.get('tamper')==='1'; syncTamper(); }); });
+  function syncTamper(){ tamperBtn.textContent = tampered ? 'Put it back to 10:36' : 'Change 10:36 to 10:12'; tamperBtn.setAttribute('aria-pressed', tampered); }
+  tamperBtn.addEventListener('click', function(){ tampered = !tampered; syncTamper(); renderLedger(tampered); });
+
+  /* ---------- hero film: a pure function of time ---------- */
+  var DUR = 16;
+  var sheets = [].slice.call(document.querySelectorAll('.sheet'));
+  var clock = document.getElementById('clock'), status = document.getElementById('status'), fp = document.getElementById('fp');
+  var sign = document.getElementById('signpath'), sliver = document.getElementById('cashsliver');
+  var now = document.getElementById('now'), chapters = [].slice.call(document.querySelectorAll('#chapters button'));
+  var T0 = 1.2, STEP = 2.2, LAND = .85;
+  var TIMES = ['10:24','10:31','10:33','10:36','10:37','10:42','10:44'];
+  var STATES = ['Buyer link sent','Identity checked','Owners traced','Funds explained','Screened','Decision recorded: proceed','Report draft with the officer'];
+  var CAPS = [
+    'Demo Agent sends Demo Holdings Ltd its buyer link.',
+    'The buyer’s company is verified, and the person signing for it.',
+    'The shares are followed to two people. Both are identified.',
+    'The buyer shows where the money came from: a bank transfer, and AED 60,000 in cash.',
+    'Four names are screened against the sanctions lists. No match.',
+    'Sara Demo reads the file and records her decision: proceed.',
+    'The cash is over AED 55,000. A report draft opens, for Sara Demo only.'
+  ];
+  function arrive(i){ return T0 + i*STEP; }
+  function layoutSheets(){
+    var stack = document.querySelector('.stack'); var H = stack.clientHeight;
+    var n = sheets.length, th = H/n;
+    sheets.forEach(function(s,i){
+      s.style.height = (H - i*4) + 'px'; // earlier sheets show as thin edges under the newest
+      var tab = s.querySelector('.tab'); tab.style.top = (i*th)+'px'; tab.style.height = (th-4)+'px';
+    });
+  }
+  var lastCap = -1;
+  function film(t){
+    var landed = 0, W = document.querySelector('.stack').clientWidth + 120;
+    sheets.forEach(function(s,i){
+      var x = clamp((t-arrive(i))/LAND), k = easeIO(x);
+      if(x>=.5) landed = i+1;
+      s.style.visibility = x<=0 ? 'hidden' : 'visible';
+      s.style.transform = 'translate3d(' + ((1-k)*W) + 'px,' + ((1-k)*-18) + 'px,0) rotate(' + ((1-k)*3) + 'deg)';
+      s.style.zIndex = 1+i;
+    });
+    document.getElementById('empty').style.visibility = sheets[0].style.visibility==='visible' ? 'hidden' : 'visible';
+    clock.textContent = TIMES[landed];
+    status.textContent = STATES[landed];
+    var c = ease((t-arrive(2)-LAND)/0.9);
+    sliver.style.width = (c * 60000/3450000*100) + '%';
+    sliver.style.minWidth = c>0 ? (c*8)+'px' : '0';
+    sign.setAttribute('stroke-dashoffset', 1-ease((t-arrive(4)-LAND)/0.9));
+    var f = t >= arrive(5)+LAND+.5;
+    fp.textContent = f && rootHash ? 'Record fingerprint ' + group(rootHash).split(' ').slice(0,4).join(' ') + ' …' : '';
+    if(landed!==lastCap){ lastCap = landed; now.innerHTML = '<span class="mono">'+TIMES[landed]+'</span>'+CAPS[landed]; }
+    chapters.forEach(function(b,i){
+      var p = clamp((t-arrive(i)+.0)/(i<5?STEP:DUR-arrive(5)));
+      b.querySelector('i').style.width = (p*100)+'%';
+      b.classList.toggle('on', landed===i+1);
+    });
+  }
+  var tParam = q.get('t'), T = 0, running = false, last = null;
+  var pp = document.getElementById('pp'), ppicon = document.getElementById('ppicon');
+  function setIcon(){ ppicon.innerHTML = running ? '<path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/>' : '<path d="M3 1.5l9 5.5-9 5.5z" fill="currentColor"/>'; pp.setAttribute('aria-label', running ? 'Pause the film' : (T>=DUR ? 'Play the film again' : 'Play the film')); }
+  function loop(ts){
+    if(!running) return;
+    if(last!==null) T += (ts-last)/1000; last = ts;
+    if(T>=DUR){ T = DUR; running = false; }
+    film(T); setIcon();
+    if(running) requestAnimationFrame(loop);
+  }
+  function play(){ if(T>=DUR) T = 0; running = true; last = null; setIcon(); requestAnimationFrame(loop); }
+  function pause(){ running = false; setIcon(); }
+  pp.addEventListener('click', function(){ running ? pause() : play(); });
+  chapters.forEach(function(b,i){ b.addEventListener('click', function(){ T = arrive(i)+LAND+.2; film(T); if(!running) setIcon(); }); });
+  layoutSheets();
+  ledgerReady.then(function(){ film(T); });
+  if(tParam!==null){ T = parseFloat(tParam); film(T); setIcon(); }
+  else if(reduce){ T = DUR; film(T); setIcon(); }
+  else { film(0); document.fonts.ready.then(play); }
+
+  /* ---------- one scroll moment: the cash line ---------- */
+  var pin = document.getElementById('pin'), meter = document.getElementById('meter');
+  var s1 = document.getElementById('s1'), s2 = document.getElementById('s2'), mark = document.getElementById('mark');
+  var pl1 = document.getElementById('pl1'), pl2 = document.getElementById('pl2');
+  var total = document.getElementById('total'), cap = document.getElementById('cashcap');
+  var draft = document.getElementById('draft'), ticks = document.getElementById('ticks'), beforev = document.getElementById('beforev');
+  var MAX = 80000, LINE = 55000;
+  function px(v){ return v/MAX*meter.clientWidth; }
+  function layoutCash(){
+    mark.style.left = px(LINE)+'px';
+    ticks.innerHTML = '';
+    [0,20000,40000,60000,80000].forEach(function(v){
+      if(mobile() && v!==0 && v!==80000) return;
+      var s = document.createElement('span'); s.style.left = px(v)+'px';
+      s.textContent = v===0 ? '0' : (v/1000)+',000'; ticks.appendChild(s);
+    });
+    s2.style.left = px(25000)+'px';
+    pl1.style.left = '0px'; pl2.style.left = (px(25000)+10)+'px';
+  }
+  function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
+  function cash(p){
+    var a = ease((p-0.05)/0.22), b = ease((p-0.33)/0.26);
+    var v = 25000*a + 35000*b;
+    s1.style.width = px(25000*a)+'px';
+    s2.style.width = px(35000*b)+'px';
+    pl1.style.visibility = a>0.02 ? 'visible' : 'hidden';
+    pl2.style.visibility = b>0.02 ? 'visible' : 'hidden';
+    total.textContent = fmt(Math.round(v/1000)*1000);
+    var over = v >= LINE;
+    mark.style.background = over ? '#2E48D6' : '#15203A';
+    mark.querySelector('span').style.color = over ? '#2238B8' : '#15203A';
+    if(v<1) cap.textContent = 'Cash received on this sale so far.';
+    else if(!over) cap.textContent = 'Below the line. Nothing to report on cash yet.';
+    else cap.textContent = 'Over the line, across two payments. A real estate activity report is due, so identlayer drafts it.';
+    beforev.textContent = v<1 ? 'No cash recorded.' : ('AED ' + fmt(Math.round(v/1000)*1000) + (over ? '. Over the line.' : '. No report due.'));
+    var d = easeIO((p-0.64)/0.14);
+    draft.style.clipPath = 'inset(0 0 ' + ((1-d)*100) + '% 0)';
+  }
+  function onScroll(){
+    var r = pin.getBoundingClientRect();
+    var span = pin.offsetHeight - window.innerHeight;
+    var p = clamp(-r.top / span);
+    if(q.get('p')!==null) p = parseFloat(q.get('p'));
+    cash(reduce ? 1 : p);
+    document.documentElement.style.setProperty('--navrule', clamp(window.scrollY/400));
+  }
+  layoutCash(); onScroll();
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', function(){ layoutSheets(); film(T); layoutCash(); onScroll(); });
+})();
+</script>
+</body>
+</html>

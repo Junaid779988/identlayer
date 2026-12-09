@@ -1,35 +1,61 @@
 /**
- * The marketing site map in one place (docs/site/DIRECTION.md, sections 6
- * and 9), so the nav, the mobile menu, the footer and the sitemap agree.
- * Labels are message keys under `marketing.nav` or `marketing.footer`.
- *
- * Several of these routes are built by the page builders who follow the home
- * page. A link here may point at a page that does not exist yet.
+ * The site map in one place (docs/site/v2/DIRECTION.md, section 9), so the
+ * nav, the menu and the footer agree. Labels are message keys under
+ * `marketing.site`. Guides are linked from the footer now that they are published (section 9).
  */
-export const NAV_LINKS = [
-  { key: 'realEstate', href: '/real-estate' },
-  { key: 'how', href: '/how-it-works' },
-  { key: 'inspection', href: '/inspection' },
-  { key: 'security', href: '/security' },
-  { key: 'pricing', href: '/pricing' },
-  { key: 'guides', href: '/guides' },
-] as const
-
-export const SECTOR_LINKS = {
-  'ae.real_estate': '/real-estate',
-  'ae.dpms': '/sectors/precious-metals-and-stones',
-  'ae.csp': '/sectors/corporate-service-providers',
-  'ae.auditors': '/sectors/auditors-and-accountants',
-} as const
-
 export const ROUTES = {
   home: '/',
-  start: '/sign-up',
-  signIn: '/sign-in',
-  walkthrough: '/contact',
+  realEstate: '/real-estate',
+  how: '/how-it-works',
+  inspection: '/inspection',
+  security: '/security',
+  pricing: '/pricing',
+  comingNext: '/coming-next',
+  guides: '/guides',
   about: '/about',
   contact: '/contact',
+  walkthrough: '/contact',
+  signIn: '/sign-in',
+  signUp: '/sign-up',
+  start: '/sign-up',
   privacy: '/privacy',
   terms: '/terms',
   status: '/status',
+} as const
+
+/** The four links in the bar at 760 px and wider. */
+export const NAV = [
+  { key: 'realEstate', href: ROUTES.realEstate },
+  { key: 'how', href: ROUTES.how },
+  { key: 'inspection', href: ROUTES.inspection },
+  { key: 'pricing', href: ROUTES.pricing },
+] as const
+
+/** The six links in the phone menu. */
+export const MENU = [
+  { key: 'realEstate', href: ROUTES.realEstate },
+  { key: 'how', href: ROUTES.how },
+  { key: 'inspection', href: ROUTES.inspection },
+  { key: 'security', href: ROUTES.security },
+  { key: 'pricing', href: ROUTES.pricing },
+  { key: 'about', href: ROUTES.about },
+] as const
+
+export const FOOTER = {
+  product: [
+    { key: 'realEstate', href: ROUTES.realEstate },
+    { key: 'how', href: ROUTES.how },
+    { key: 'inspection', href: ROUTES.inspection },
+    { key: 'security', href: ROUTES.security },
+  ],
+  company: [
+    { key: 'about', href: ROUTES.about },
+    { key: 'guides', href: ROUTES.guides },
+    { key: 'pricing', href: ROUTES.pricing },
+    { key: 'contact', href: ROUTES.contact },
+  ],
+  legal: [
+    { key: 'privacy', href: ROUTES.privacy },
+    { key: 'terms', href: ROUTES.terms },
+  ],
 } as const

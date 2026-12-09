@@ -1,34 +1,21 @@
 /**
- * Contact and "Book a walkthrough" (docs/site/DIRECTION.md, section 10.12).
- *
- * 7 + 5: the form, then what happens next as three numbered steps on a
- * spine. No calendar widget, no response time and no address: the owner has
- * chosen none of them yet. The page is static; the form posts to a server
- * action that writes to the email gateway (the outbox in local mode).
+ * Contact and "Book a walkthrough" (docs/site/v2/DIRECTION.md, section
+ * 10.10). The head, the lede and the form in columns 1 to 7; beside them, one
+ * plain line on what happens to a request. No calendar widget, no response
+ * time and no address: the owner has chosen none of them yet. The page is
+ * static; the form posts to a server action that writes to the email gateway
+ * (the outbox in local mode).
  */
-import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import { WalkthroughForm, type WalkthroughWords } from '@/components/marketing/contact/WalkthroughForm'
 import { LICENCES, LIMITS } from '@/components/marketing/contact/walkthrough'
-import { PageHero } from '@/components/marketing/inner/PageHero'
-import { Reveal } from '@/components/marketing/motion/Reveal'
+import { Head, Lede, Section } from '@/components/marketing/site/type'
 import { formatNumber } from '@/i18n/format'
+import { PageLd, pageMetadata } from '@/components/marketing/site/seo'
 import { requestWalkthrough } from './actions'
-import '@/components/marketing/inner/inner.css'
-import '@/components/marketing/pages.css'
+import '@/components/marketing/company/company.css'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('marketing.contact.meta')
-  const title = t('title')
-  const description = t('description')
-  return {
-    title: { absolute: title },
-    description,
-    alternates: { canonical: '/contact' },
-    openGraph: { title, description, url: '/contact', siteName: 'identlayer', type: 'website' },
-    twitter: { card: 'summary_large_image', title, description },
-  }
-}
+export const generateMetadata = () => pageMetadata('contact')
 
 export default async function ContactPage() {
   const t = await getTranslations('marketing.contact')
@@ -63,35 +50,21 @@ export default async function ContactPage() {
     },
     sent: { title: t('form.sent.title'), body: t('form.sent.body'), again: t('form.sent.again') },
   }
-  const steps = (['one', 'two', 'three'] as const).map((key) => t(`next.${key}`))
-
   return (
     <>
-      <PageHero id="contact-title" title={t('title')} sub={t('sub')} className="mk-ct-hero" />
-      <div className="mk-ct">
-        <div className="mk-wrap mk-ct-grid">
-          <div className="mk-ct-main">
-            <WalkthroughForm words={words} action={requestWalkthrough} />
-          </div>
-          <aside aria-labelledby="ct-next-title" className="mk-ct-aside">
-            <Reveal>
-              <h2 id="ct-next-title" className="mk-ct-next-title">
-                {t('next.title')}
-              </h2>
-            </Reveal>
-            <ol className="mk-ct-steps">
-              {steps.map((step, index) => (
-                <Reveal as="li" key={step} step={Math.min(3, index + 1) as 1 | 2 | 3} className="mk-ct-step">
-                  <span className="mk-ct-step-n" aria-hidden>
-                    {index + 1}
-                  </span>
-                  <span className="mk-ct-step-text">{step}</span>
-                </Reveal>
-              ))}
-            </ol>
-          </aside>
-        </div>
-      </div>
+      <PageLd page="contact" />
+      <Section className="ed-co-top ed-ct" labelledBy="ct-head" rule={false}>
+        <Head as="h1" id="ct-head">
+          {t('title')}
+        </Head>
+        <Lede>
+          <p>{t('lede')}</p>
+        </Lede>
+        <aside className="ed-ct-aside">
+          <p>{t('aside')}</p>
+        </aside>
+        <WalkthroughForm words={words} action={requestWalkthrough} />
+      </Section>
     </>
   )
 }

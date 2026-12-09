@@ -1,4 +1,3 @@
-import { SECTOR_PACK_IDS } from '@identlayer/core'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -41,10 +40,6 @@ describe('message files', () => {
     const keys = (value: unknown): string[] =>
       typeof value !== 'object' || value === null ? [] : Object.entries(value).flatMap(([key, child]) => [key, ...keys(child)])
     expect(keys(messages).filter((key) => key.includes('.'))).toEqual([])
-  })
-
-  it('has a name and a line for every sector pack', () => {
-    for (const id of SECTOR_PACK_IDS) expect(messages.marketing.sectors[id.replace('.', '_') as 'ae_real_estate'], id).toMatchObject({ name: expect.any(String), body: expect.any(String) })
   })
 
   it('has only non-empty strings', () => {

@@ -1,156 +1,143 @@
-# identlayer.com: the site system
+# identlayer.com: the site system, version 2
 
-For whoever builds the next marketing page. Read `DIRECTION.md` and `DECISION.md` first; this file says how the pieces built for the home page fit together and how to reuse them. Where this file and DIRECTION.md differ, the owner decisions at the top of `docs/BUILD_BRIEF.md` win, then this file.
+For whoever builds the next marketing page. Read `docs/site/v2/DIRECTION.md` first (it governs), then look at `docs/site/v2/reference/index.html` (the look) and `docs/site/v2/AUDIT.md` (what went wrong with the first build). This file says how the pieces built for the home page fit together and how to reuse them. The home page, `apps/compliance/src/app/(marketing)/page.tsx`, is the worked example: when in doubt, read how it does it.
 
 ## Where things live
 
 | What | Where |
 | --- | --- |
 | Routes | `apps/compliance/src/app/(marketing)/` |
-| Layout (skip link, nav, footer, MotionRoot) | `src/app/(marketing)/layout.tsx` |
-| Components | `src/components/marketing/` |
-| Styles | `src/components/marketing/marketing.css` (imported once by the layout) |
-| Copy | `src/messages/en/marketing.json` |
-| Assets | `apps/compliance/public/site/` |
-| Design values | `packages/ui/tokens.css`, exposed as utilities in `packages/ui/theme.css` |
+| Layout: skip link, nav, footer | `src/app/(marketing)/layout.tsx` |
+| Site furniture, nav, footer, closing, links | `src/components/marketing/site/` |
+| Motion primitives | `src/components/marketing/motion/` |
+| The hero film | `src/components/marketing/film/` |
+| Drawings and demo data | `src/components/marketing/graphics/` |
+| Home sections and the home citation map | `src/components/marketing/home/` |
+| Styles, all of them | `src/components/marketing/site/site.css` (imported once by the layout) |
+| Copy | `src/messages/en/marketing.json`: `meta`, `site`, `home`; the other top-level keys belong to pages not yet rebuilt |
+| Exported film, poster | `apps/compliance/public/site/` |
+| Scripts | `apps/compliance/scripts/site/shoot.mjs`, `export-hero.mjs` |
+| Design values | `packages/ui/tokens.css`; the site's own values are the block marked "Marketing site v2" |
+| Pricing, about, contact, legal, 404 | `src/components/marketing/company/` (styles, the mark drawing, the legal page, citation map) and `contact/` (the walkthrough form) |
 
-Component folders:
+## The rules that shape every page
 
-- `site/`: shell and building blocks. `SiteNav`, `SiteFooter`, `parts.tsx` (`Section`, `Heading`, `Lead`, `CtaPair`, `ArrowLink`, `Arrow`, `Caption`), `Facts`, `Closing`, `links.ts` (every href the site uses), `sectors.ts` (sector key and colour).
-- `motion/`: `ease.ts`, `Reveal`, `ScrollSequence`, `MotionRoot`.
-- `graphics/`: product pictures built from markup, each a pure function of progress. Import from `graphics/index.ts`.
-- `film/`: the hero film (`timeline.ts`, `HeroFilm`, `FilmPlayer`).
-- `home/`: the home page sections, one file each.
+- **A page is a feature about the sale of unit 1804.** Ink rule, display head, lede, footnotes that cite the article, one drawn object, at most one thing that moves.
+- **Three levels of type carry a page:** display (76 to 149), lede (25), footnote (13, mono). Nothing between 28 and 49 px outside a drawing. Never a bold line over two grey lines.
+- **Asymmetric, on the 12-column grid.** Copy is never centred.
+- **White and ink.** Cobalt only for the filled button, footnote numbers, the crossed cash line and the line under the deciding officer's name. No tints, mist, gradients, glows or shadows. One ink section per page.
+- **The software recommends; a named officer decides.** It checks, follows, adds up, drafts, recommends, keeps, refuses. It never approves, clears, files, decides or guarantees, in any sentence.
+- **Every regulatory statement has a footnote and a row** in `docs/regulatory/requirements.json`. No row, no sentence.
+- **Demo names contain "Demo".** Prices are not set. Only the real estate workspace is usable; the other three kinds of business "come next".
+- **Banned words and patterns:** DIRECTION.md sections 2 and 12. `home/cite.test.ts` checks the banned words over `meta`, `site` and `home`; extend its list to your page's keys.
 
-## Rules that do not change
+## Grid and tokens
 
-- Pages are static server components. Only motion is client side: `SiteNav`, `MotionRoot`, `ScrollSequence`, `FilmPlayer`. Do not add another client component for a page; extend these.
-- No animation library. Motion is CSS custom properties written from the timelines in `graphics/timelines.ts` and `film/timeline.ts`.
-- Every `var()` used for motion falls back to the finished state, so no script, reduced motion and a failed hydration all show the finished picture.
-- Logical properties only. Theme utilities first; if a value repeats, add a token to `tokens.css` and `theme.css` (small additive edit, re-read the file first).
-- Copy: sentence case, no em dashes, no prices, the primary action reads "Get started" and goes to `ROUTES.start`. Every regulatory statement must trace to a row in `docs/regulatory/requirements.json`. The software recommends, a named officer decides. A report draft only appears inside a view labelled as the officer's. Demo names contain "Demo" (see `graphics/demo.ts`).
+`.ed-wrap` is the page width (1440 max, 48 px margins; 20 px under 760). `.ed-grid` is 12 columns with 24 px gutters (4 columns, 16 px, under 760). Under 760 every grid child takes the full width automatically.
 
-## Building a section
+Tokens added for the site, in `packages/ui/tokens.css`:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--text-display-4xl` / `3xl` / `2xl` / `xl` | 149 / 119 / 95 / 76 | Display heads (`Head size`) |
+| `--text-lede`, `--text-note` | 25, 13 | Lede, footnotes |
+| `--weight-display-light`, `--weight-display-section` | 260, 270 | Display weights |
+| `--weight-lede`, `--weight-site-body`, `--weight-site-strong` | 320, 340, 450 | Text weights |
+| `--tracking-display-tight`, `--tracking-display-section`, `--leading-display-tight`, `--leading-lede` | | Display and lede setting |
+| `--site-max`, `--site-margin`, `--site-gutter` | 1440, 48, 24 (phone: 20, 16) | The grid |
+| `--site-section-gap` | 176 (phone 120) | Space above each section |
+| `--site-ink-pad` | 144 (phone 96) | Padding inside the ink section |
+| `--site-nav-h` | 80 (phone 64) | Nav height; sticky stages sit under it |
+| `--site-drawing-gap` | 104 (phone 56) | A drawing under its copy |
+| `--motion-paper` | 850ms | A sheet sliding into the folder |
+| `--radius-sheet-tab` | 8 | Sheet tabs in drawings |
+| `--on-ink-body`, `--on-ink-2`, `--on-ink-3`, `--on-ink-link`, `--on-ink-ok`, `--on-ink-changed`, `--on-ink-rule` | | Inside the ink section only; all AA on ink (`scripts/check-contrast.mjs`) |
+| `--sheet-edge` | `#d5d9e2` | Where paper meets paper in a drawing |
+
+The on-ink colours are also Tailwind utilities (`text-on-ink-2`, `bg-on-ink-rule`) and appear on `/design`. Logical properties only: `inset-inline-start`, `margin-block-start`, `border-inline-start`, never left or right. Put a new value in tokens.css before using it twice.
+
+## Furniture: `site/type.tsx`
+
+All server components.
 
 ```tsx
-import { Section, Heading, Lead, ArrowLink } from '@/components/marketing/site/parts'
-import { Reveal } from '@/components/marketing/motion/Reveal'
-
-<Section tone="mist" labelledBy="inspection-h">
-  <Reveal><Heading id="inspection-h">{t.title}</Heading></Reveal>
-  <Reveal step={1}><Lead>{t.lead}</Lead></Reveal>
-  <Reveal step={2}><InspectionPack play label={g.pack} /></Reveal>
+<Section id="files" className="ed-files" labelledBy="files-head">   {/* 176 px above, ink rule, 12-column grid */}
+  <Head id="files-head" size="3xl">{t('title')}</Head>             {/* 4xl hero only; 3xl one statement per page; 2xl section heads (default); xl page heads and closing */}
+  <Notes scope="files" notes={[{ n: '1', text: say(t, 'notes.n1', 'files') }]} />
+  <Lede><p>{say(t, 'p1', 'files')}</p></Lede>                       {/* 25 px */}
 </Section>
 ```
 
-- `tone`: `canvas` for words, `mist` for product. Change tone only where the content changes kind.
-- Section rhythm comes from `--section-top` (160 px desktop, smaller on tablets and phones in the CSS). Do not add margins between sections.
-- Text widths: headings and leads carry their own measure. Do not set widths on them per page.
-- Copy: add a key to `marketing.json` under the page's name and read it with `getTranslations` from `next-intl/server`, as `page.tsx` does. Never write copy inline in a component.
+- `Section rule={false}` drops the ink rule (the ink section has none).
+- `Body` is 20 px body copy, for the column beside a head. `Label` is the 14 px line over a drawing ("Sara Demo, compliance officer, sees").
+- `Button href variant="fill" | "line"`: the cobalt pill is the page's main action, the ink outline is secondary. `TextLink` is a text link with a rule under it.
+- **Placement is CSS, per section.** Give the section a class and place its children in `site.css`, as the home sections do (`.ed-owners .ed-head { grid-column: 1 / 8 }`). The standard placements: head 1 to 8 with body 9 to 12 bottom-aligned; lede 5 to 11 with notes 1 to 3; drawings across all 12.
+- `Closing` (`site/Closing.tsx`) is "Bring us a deal you closed last month." Use it on the home page and the two product pages only. It takes an optional `title` and `body`.
 
-## Motion vocabulary
+### Messages: `site/rich.tsx`
 
-One easing family, defined twice so CSS and JS agree:
+`say(t, key, scope)` renders a message with every demo name, amount and citation filled in, and these tags:
 
-| Name | CSS | JS (`motion/ease.ts`) | Use |
-| --- | --- | --- | --- |
-| out | `--ease-out` | `OUT` = cubic-bezier(0.22, 1, 0.36, 1) | entrances, everything that arrives |
-| in-out | `--ease-in-out` | `INOUT` = cubic-bezier(0.65, 0, 0.35, 1) | camera moves, things that travel |
-| linear | | `LIN` | progress bars, typing |
-
-Durations are tokens: `--motion-hover`, `--motion-enter`, `--motion-reveal`, `--motion-hero`, `--motion-stagger`. Distances: `--rise-enter`, `--rise-reveal`.
-
-`r(t, start, duration, ease)` returns 0 to 1 for a segment of a timeline. Timelines are built from it and nothing else.
-
-### Reveal
-
-`<Reveal as="li" step={0..3}>` fades and rises an element once, when a quarter of it is in view. `step` staggers siblings by `--motion-stagger`. It only animates when `@media (scripting: enabled) and (prefers-reduced-motion: no-preference)`; otherwise the element is simply there. Use it for words and cards, at most once per element, never on the hero.
-
-### Behaviour classes
-
-Inside a graphic, an element's motion is one class plus `bind('name')`, which points `--o` at a timeline variable:
-
-| Class | 0 | 1 |
-| --- | --- | --- |
-| `mk-fade` | transparent | visible |
-| `mk-rise` | transparent, 18 px down | in place |
-| `mk-slide` | transparent, offset on the inline axis | in place |
-| `mk-pop` | transparent, scale 0.92 | in place |
-| `mk-draw` | SVG stroke undrawn | drawn |
-| `mk-grow-x`, `mk-grow-y` | scaled to 0 on that axis | full |
-| `mk-gone` | visible | hidden (for things that leave) |
-
-### Graphics
-
-Every graphic in `graphics/` takes `GraphicProps`:
-
-- `progress` (0 to 1, default 1): the frame the server renders.
-- `play` (true or seconds): plays from 0 to 1 once when scrolled into view (MotionRoot).
-- `drive={[from, to]}`: inside a `ScrollSequence`, runs over that part of the scroll.
-- `inherit`: reads variables from an enclosing element (used by the film and the journey).
-- `label`: one or two sentences for screen readers. The picture inside is `aria-hidden`.
-
-To add a graphic: write `fooAt(t, v)` in `timelines.ts` that fills `v` with `--name: 0..1` values using `r()`, register it in `GRAPHICS` with its duration, then write the markup with `<Graphic name="foo">` and behaviour classes. Check it at progress 0, 0.5 and 1 before using it anywhere.
-
-### ScrollSequence
-
-```tsx
-<ScrollSequence name="journey" steps={4} labelledBy="how-h">
-  <div data-seq-stage>...cards...</div>
-  <ol><li data-seq-chapter>...</li>...</ol>
-</ScrollSequence>
-```
-
-Progress `p` runs 0 to `steps`; chapter k is centred at p = k + 1, measured from the middle of its words (on phones, from just under the sticky stage). It writes the timeline variables, `--seq`, and `--act` on each chapter. Under reduced motion `p` snaps to whole chapters. Render the server style from `varsAt(name, x)` so the first paint matches.
-
-## The hero film
-
-- `film/timeline.ts`: `filmAt(t)` for t in 0 to 20 seconds returns variables per slot (`root`, `deal`, `pay`, `report`, `file`, `spine`). Slots keep names from colliding. `CHAPTERS` drives the legend; `FOCUS` keyframes drive depth (`--fL`, `--fC`, `--fS`), the light (`--lx`) and the camera (`--zoom`, `--cam` on phones).
-- `POSTER_T = 18.6` is the frame the server renders, the no-script frame, the reduced-motion frame and the poster image.
-- `FilmPlayer` plays it with requestAnimationFrame, only while on screen and the tab is visible, writes only changed values, and fits the 1060 x 512 drawing to the stage with `--fs`. Under 1024 px it becomes a camera on one column.
-- Change the story in `timeline.ts` only. The markup in `HeroFilm.tsx` should not need to change.
-
-QA parameters on any page that renders the film:
-
-- `?t=8.5` freezes the film at 8.5 s.
-- `?film=1` shows the stage alone, full window (used for the video export).
-- `window.seekFilm(t)` in the console or Playwright seeks and freezes.
-
-## Video export
-
-With the dev server running:
-
-```sh
-cd apps/compliance
-node scripts/site/render-hero-film.mjs http://localhost:3301 /path/to/scratch/frames
-```
-
-Captures 1200 frames at 1920 x 1080 (60 fps, 20 s), writes `public/site/hero-poster.png` at `POSTER_T`, and encodes `public/site/hero.mp4` (H.264, yuv420p, faststart) and `public/site/hero.webm` (VP9). Extract a few frames from both files with ffmpeg and look at them before committing.
-
-## Screenshots
-
-```sh
-cd apps/compliance
-NEXT_DIST_DIR=.next-site npx next dev -p 3301   # separate dist dir, do not share another agent's
-node scripts/site/shoot.mjs http://localhost:3301 ../../docs/screens/site / 1440,1024,820,390 1
-REDUCED=1 node scripts/site/shoot.mjs ...        # same, with reduced motion
-```
-
-For each width it writes the first screen, the full page (after scrolling through so every reveal has run), the film at six moments and one journey shot per chapter. Look at every image. The checks that have caught real bugs so far: text clipped at 1024, horizontal overflow at 390, chapter words hidden under the sticky stage on phones, and stale panes in the film from a doubled animation loop.
-
-## Breakpoints
-
-| Width | What changes |
+| Tag | Renders |
 | --- | --- |
-| 1100 and up | full nav |
-| under 1100 | menu button and sheet (DIRECTION says 1024; the links do not fit at 1024 to 1099) |
-| under 1024 | film becomes a camera on one column; journey stacks; pack grid is one column |
-| under 640 | phone type sizes |
+| `<n>4</n>` | A cobalt footnote marker linking to `#{scope}-note-4` |
+| `<b>..</b>` | The one bold sentence of a standfirst |
+| `<u>..</u>` | The cobalt rule under the deciding officer's name |
+| `<m></m>`, `<d></d>` | A line break on phones only, on wider screens only |
 
-## Sector pages (added with /real-estate and /sectors/[slug])
+`plain(t, key)` gives plain text with the same placeholders, for `aria-label`s.
 
-- Styles for the two sector routes are in `src/components/marketing/sector/sector.css`, imported by those routes only, so they do not collide with edits to `marketing.css`. Class prefix `re-` (real estate) and `se-` (sector pages).
-- What the site says about a sector comes from `sectorStage(id)` in `site/sectors.ts`: `open` (built, and sign-up offers it), `written` (built, sign-up does not offer it yet: shown as "Coming next") or `not_built`. Keep `OPEN_FOR_SIGN_UP` equal to what onboarding lets a firm choose (`BROKERAGE_SECTOR` in `src/server/usecases/onboarding.ts`). The home sector cards use the same function.
-- Every regulatory sentence on the sector pages is listed with its rows in `sector/trace.ts`; `sector/trace.test.ts` fails if a row or a message key disappears. Trigger wording, retention events, check names and source documents are read from the pack itself.
-- New timelines: `checks` (scroll-scrubbed buyer file, four chapters), `decide` (the officer's moment only), `rear` (cash passes AED 55,000, the draft is made), `triggers`, `licence`. `BuyerFile` takes `timeline` and `label`.
-- `ScrollSequence` and `scripts/site/shoot.mjs` now ignore chapter children with no box (a picture hidden at that width). `shoot.mjs` reads `WAIT` (ms) before the full-page shot.
+Placeholders available everywhere: `{buyer}`, `{holding}`, `{ownerOne}`, `{ownerTwo}`, `{officer}`, `{agent}`, `{seller}`, `{brokerage}`, `{property}`, `{building}`, `{unit}`, `{file}`, `{licence}`, `{price}`, `{bank}`, `{cash}`, `{cashOne}`, `{cashTwo}` (from `graphics/demo.ts`) and `{cr134}`, `{circular}`, `{fiu}`, `{line}` (from `home/cite.ts`). Three-word names ("Demo Holdings Ltd", "Cabinet Resolution No") cannot be typed into the message file: its sentence-case test reads them as Title Case. Amounts are formatted in code. `{line}` is the AED 55,000 cash threshold read from the real estate pack, so the site cannot disagree with the engine.
+
+Footnote numbers restart per page, and a note printed twice on one page uses a different `scope` each time.
+
+### Citations
+
+Every regulatory sentence on a page is listed in that page's citation map, message key to rows, like `home/cite.ts`, with a test like `home/cite.test.ts` that fails when a key or a row disappears. Copy the pair for your page.
+
+## Motion: `motion/`
+
+Three kinds per page at most: one film or one scroll moment, one user-driven demonstration, and the nav rule (built into the nav). Nothing fades up on scroll, nothing staggers, nothing lifts on hover.
+
+- `ease.ts`: `clamp01`, `easeOut`, `easeInOut`, `ramp(x, start, span)`. Pure.
+- `useScrollMoment(runwayRef, paint)`: the page's one scroll moment. Make the runway `<div className="ed-pin">` (210vh) with `<div className="ed-stage">` inside (sticky under the nav). `paint(p)` receives 0 to 1 once per frame; write custom properties or `textContent` straight to the DOM and keep React state for the few changes that alter words. `?p=0.4` freezes it; reduced motion paints `p = 1`. Put the drawing as a pure function of `p` in its own file with a test, like `graphics/cash.ts`.
+- `frozenParam('t')`, `prefersReducedMotion()`: for a film's `?t=` freeze and its reduced-motion still.
+- Server-render the end state, so the page reads complete before and without script. The cash moment's server render is the crossed line with the draft shown.
+
+The film (`film/`) is a pure `frame(t)` in `film.ts`, the server markup in `Film.tsx`, and the player in `FilmPlayer.tsx`, which listens for `edfilm:seek` so the export script can step it. Inner pages have no film.
+
+## Drawings: `graphics/`
+
+- `demo.ts`: the one sale, and `DEMO_WORDS` for messages. Never type a demo name or amount into a component; take it from here.
+- `record.ts`: the record's SHA-256 chain, `chain()`, `compare()`, `groups()`. It runs in Node and the browser. Never type a hash: every fingerprint on the site is worked out from the words next to it.
+- `Ownership.tsx`: the home page's ownership chain, a wide SVG and a separate tall SVG for phones.
+- `CashMoment.tsx` with `cash.ts`: the cash line.
+- `Ledger.tsx`: the record with the tamper button.
+
+How a drawing is made, from the reference: paper is white with a 1 px ink border; rows inside are ruled with `--line`; lines are 1.5 px ink with filled arrowheads; large light numerals carry the meaning; labels are Readex, captions mono. No rounded cards except the folder tab (10), sheet tabs (8) and pill buttons. Status is an icon and a word. Give the drawing `role="img"` and an `aria-label` that says what it shows, and `aria-hidden` on its parts. On a phone draw a tall version; never scale the desktop drawing down. **No picture appears twice on the site**: the film, the ownership chain, the cash line, the decision, the record and the two readers belong to the home page. Inner pages draw their own (DIRECTION.md, section 10).
+
+Vertical tab labels: put `writing-mode` on an inner `span.ed-vertical`, never on the tab itself, or the tab's logical sides turn with it.
+
+## The v1 folder
+
+Gone. Every page is on the v2 system and `src/components/marketing/v1/` has been deleted with its styles, fake hashes and message keys (`pricingPage`, `sectors`, the old `about`, `contact`, `legal` and `notFound` shapes). Do not bring any of it back.
+
+## Checking a page
+
+1. `pnpm --filter @identlayer/compliance typecheck`, and the tests: `npx vitest run src/i18n src/components/marketing` from `apps/compliance`.
+2. A dev server of your own: `NEXT_DIST_DIR=.next-<you><port> npx next dev -p <port>` from `apps/compliance`. Never `next build` while another workflow is running (the `.next` folder is shared). Stop the server and delete your dist folder when done.
+3. `node scripts/site/shoot.mjs http://localhost:<port> <outDir> pages /your-route` shoots first screen and full page at 1440, 1024, 820 and 390. Other modes: `film`, `cash`, `record`, `menu` (home only). Look at every shot.
+4. Freeze any moving part at 0.2 s or 0.05 `p` steps and check that no frame shows text over text.
+5. Trace every footnote to its row. Run the banned-word check over your keys.
+
+## Exporting the film
+
+`node scripts/site/export-hero.mjs http://localhost:<port> <framesDir>` renders `film(t)` at 1920 x 1080, 30 fps, 16 s plus a 2 s hold, and writes `public/site/hero.mp4` (H.264, yuv420p, faststart), `hero.webm` (VP9) and `hero-poster.png` (the last frame). The site plays the live film; the files are for email, slides and social posts, and the poster is the home page's Open Graph image.
+
+## Metadata, sitemap and sharing
+
+- **Every marketing page is listed once** in `src/components/marketing/site/pages.ts` (path, route folder, message namespace, display head, whether it is indexed). A page calls `export const generateMetadata = () => pageMetadata('key')` and renders `<PageLd page="key" />` once; a guide uses `guideMetadata(slug)` and `<GuideLd slug={slug} />` (`site/seo.tsx`). Never type metadata or JSON-LD by hand on a page.
+- **Structured data** (`site/ld.ts`): Organization and WebSite on the home page, SoftwareApplication on the home and real estate pages with no `offers` (prices are not set), Article for each guide with `dateModified` set to the day it was checked and no publish date, and a BreadcrumbList on every inner page.
+- **`src/app/sitemap.ts`** lists the indexed pages and the guides; drafts (privacy, terms) are noindex and left out. **`src/app/robots.ts`** keeps crawlers out of the product surfaces, the auth pages, `/l/`, `/f/`, `/api/`, `/dev/` and `/design`. **`src/app/manifest.ts`** uses `public/brand/icon-192.png` and `icon-512.png`, drawn by `scripts/site/icons.mjs` from `docs/brand/src/identity.json`.
+- **Open Graph cards** are drawn by `src/app/og/[...path]/route.tsx` with next/og at build time: the page as a sheet in a file, its name on the index tab (the footer's name for it), its display head, its address in mono. The home page shares the film poster instead. The card's colours are copies of tokens in `og/tokens.ts`, checked against `tokens.css`; the fonts are static cuts in `og/fonts/` (Readex Pro at 270, IBM Plex Mono 400, both OFL).
+- **`site/seo.test.ts`** fails when a page under `(marketing)` is missing from `pages.ts`, is not wired to the helper, is missing from the sitemap, or prints an em dash or a Title Case heading. A new page: add it to `pages.ts`, wire it, run the test.

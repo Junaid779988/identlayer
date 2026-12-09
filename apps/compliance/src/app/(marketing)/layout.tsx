@@ -1,51 +1,50 @@
 /**
- * The marketing site's shell: skip link, navigation, the page, the footer,
- * and the one shared motion island. Static: nothing here reads cookies or
- * headers, so every marketing page can be prerendered.
- *
- * Words are rendered here on the server and handed to the client nav as
- * props, so the marketing messages never travel to the browser as a bundle.
+ * The marketing site's shell (docs/site/v2/DIRECTION.md, section 9): skip
+ * link, nav, the page, footer. Static: nothing here reads cookies or headers,
+ * so every marketing page can be prerendered. Words are rendered on the
+ * server and handed to the client nav as props, so the marketing messages
+ * never travel to the browser as a bundle.
  */
+import { Logo } from '@identlayer/ui'
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
-import { BrandMark } from '@/components/BrandMark'
-import { NAV_LINKS } from '@/components/marketing/site/links'
-import { SiteFooter } from '@/components/marketing/site/SiteFooter'
-import { SiteNav } from '@/components/marketing/site/SiteNav'
-import { MotionRoot } from '@/components/marketing/motion/MotionRoot'
-import '@/components/marketing/marketing.css'
+import { Footer } from '@/components/marketing/site/Footer'
+import { MENU, NAV, ROUTES } from '@/components/marketing/site/links'
+import { Nav } from '@/components/marketing/site/Nav'
+import '@/components/marketing/site/site.css'
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://identlayer.com'),
 }
 
 export default async function MarketingLayout({ children }: { children: ReactNode }) {
-  const t = await getTranslations('marketing')
+  const t = await getTranslations('marketing.site')
   return (
-    <div className="mk-site">
-      <a href="#main" className="mk-skip">
-        {t('nav.skip')}
+    <div className="ed-site">
+      <a href="#main" className="ed-skip">
+        {t('skip')}
       </a>
-      <SiteNav
-        logo={<BrandMark size={28} />}
-        links={NAV_LINKS.map((link) => ({ href: link.href, label: t(`nav.${link.key}`) }))}
-        labels={{
-          nav: t('nav.label'),
-          home: t('nav.home'),
-          signIn: t('nav.signIn'),
-          start: t('nav.start'),
-          walkthrough: t('nav.walkthrough'),
-          open: t('nav.openMenu'),
-          close: t('nav.closeMenu'),
-          menu: t('nav.menuTitle'),
+      <Nav
+        logo={<Logo size={26} title="" />}
+        links={NAV.map((link) => ({ href: link.href, label: t(`nav.${link.key}`) }))}
+        menu={MENU.map((link) => ({ href: link.href, label: t(`menu.${link.key}`) }))}
+        words={{
+          home: t('home'),
+          label: t('navLabel'),
+          signIn: t('signIn'),
+          walkthrough: t('walkthrough'),
+          open: t('menu.open'),
+          close: t('menu.close'),
+          menu: t('menu.label'),
+          signInHref: ROUTES.signIn,
+          walkthroughHref: ROUTES.walkthrough,
         }}
       />
-      <main id="main" tabIndex={-1} className="mk-main">
+      <main id="main" tabIndex={-1} className="ed-main">
         {children}
       </main>
-      <SiteFooter />
-      <MotionRoot />
+      <Footer />
     </div>
   )
 }

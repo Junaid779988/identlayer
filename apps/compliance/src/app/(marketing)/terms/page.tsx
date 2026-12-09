@@ -1,26 +1,21 @@
 /**
- * Terms (draft). docs/site/DIRECTION.md, section 10.14. Not in force and
- * not reviewed by a lawyer: the page says so first, and carries noindex
+ * Terms of service, a draft (docs/site/v2/DIRECTION.md, section 10.11). Not in force
+ * and not reviewed by a lawyer: the page says so first, and carries noindex
  * until a legal review is recorded.
  */
-import type { Metadata } from 'next'
-import { getTranslations } from 'next-intl/server'
-import { LegalPage } from '@/components/marketing/legal/LegalPage'
-import '@/components/marketing/pages.css'
+import { PageLd, pageMetadata } from '@/components/marketing/site/seo'
+import { Legal } from '@/components/marketing/company/Legal'
+import '@/components/marketing/company/company.css'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('marketing.legal.terms.meta')
-  return {
-    title: { absolute: t('title') },
-    description: t('description'),
-    alternates: { canonical: '/terms' },
-    robots: { index: false, follow: true },
-  }
-}
+export const generateMetadata = () => pageMetadata('terms')
 
 const KEYS = ['what', 'whatNot', 'account', 'data', 'fees', 'ending', 'law', 'contact'] as const
 
-export default async function TermsPage() {
-  const t = await getTranslations('marketing.legal.terms')
-  return <LegalPage title={t('title')} sections={KEYS.map((key) => ({ id: key, title: t(`sections.${key}.title`), body: t(`sections.${key}.body`) }))} />
+export default function Page() {
+  return (
+    <>
+      <PageLd page="terms" />
+      <Legal page="terms" keys={KEYS} />
+    </>
+  )
 }

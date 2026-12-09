@@ -47,6 +47,15 @@
   --color-declined-500: var(--declined-500);
   --color-declined-700: var(--declined-700);
   --color-accent: var(--brand-accent);
+  /* Marketing site v2: the ink section */
+  --color-on-ink-body: var(--on-ink-body);
+  --color-on-ink-2: var(--on-ink-2);
+  --color-on-ink-3: var(--on-ink-3);
+  --color-on-ink-link: var(--on-ink-link);
+  --color-on-ink-ok: var(--on-ink-ok);
+  --color-on-ink-changed: var(--on-ink-changed);
+  --color-on-ink-rule: var(--on-ink-rule);
+  --color-sheet-edge: var(--sheet-edge);
 
   --font-sans: "Readex Pro Variable", "Readex Pro", "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;

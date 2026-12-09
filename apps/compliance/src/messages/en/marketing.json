@@ -1,1056 +1,856 @@
 {
   "meta": {
-    "title": "Compliance for UAE real estate brokers | identlayer",
-    "description": "Every buyer checked. Every report drafted. Every record kept. Compliance for UAE real estate brokers, built on the rules the Ministry enforces.",
-    "filmTitle": "One buyer file, from first link to sealed record",
-    "posterAlt": "The finished buyer file: four checks complete, cleared by the compliance officer, a report draft waiting, and the file spine sealed with one hash."
+    "title": "identlayer: who paid for unit 1804?",
+    "description": "identlayer writes the compliance file for a property sale while the sale happens. Your compliance officer reads the file and decides.",
+    "posterAlt": "The compliance file for Marina Gate 2, unit 1804: an ink folder with six sheets, the last a report draft for the compliance officer only."
   },
-  "nav": {
-    "label": "Main",
-    "home": "identlayer, home",
-    "skip": "Skip to content",
-    "realEstate": "Real estate",
-    "sectors": "Sectors",
-    "how": "How it works",
-    "inspection": "What an inspector sees",
-    "security": "Security",
-    "pricing": "Pricing",
-    "guides": "Guides",
+  "site": {
+    "skip": "Skip to the page",
+    "home": "identlayer home",
+    "navLabel": "Site",
+    "nav": {
+      "realEstate": "Real estate",
+      "how": "How it works",
+      "inspection": "Inspection",
+      "pricing": "Pricing"
+    },
+    "menu": {
+      "open": "Menu",
+      "close": "Close",
+      "label": "Site menu",
+      "realEstate": "Real estate",
+      "how": "How it works",
+      "inspection": "What an inspector sees",
+      "security": "Security",
+      "pricing": "Pricing",
+      "about": "About"
+    },
     "signIn": "Sign in",
-    "start": "Get started",
     "walkthrough": "Book a walkthrough",
-    "openMenu": "Open the menu",
-    "closeMenu": "Close the menu",
-    "menuTitle": "Menu",
-    "availableNow": "Available now",
-    "comingNext": "Coming next"
-  },
-  "footer": {
-    "label": "Footer",
-    "product": "Product",
-    "sectors": "Sectors",
-    "learn": "Learn",
-    "legal": "Legal",
-    "about": "About",
-    "contact": "Contact",
-    "privacy": "Privacy",
-    "terms": "Terms",
-    "status": "Status",
-    "note": "identlayer is software. It does not give legal advice, and it does not replace your compliance officer.",
-    "demo": "Every name, record and number pictured on this site is made up."
-  },
-  "hero": {
-    "line1": "Every buyer checked.",
-    "line2": "Every report drafted.",
-    "line3": "Every record kept.",
-    "subline": "Compliance for UAE real estate brokers, built on the rules the Ministry enforces.",
-    "start": "Get started",
-    "walkthrough": "Book a walkthrough",
-    "caption": "What your compliance officer sees. Demo data.",
-    "checked": "Checked",
-    "drafted": "Drafted",
-    "kept": "Kept",
-    "legend": "The three parts of the film",
-    "pause": "Pause the film",
-    "play": "Play the film",
-    "filmAlt": "A film of one buyer file. Identity documents are read. The company's owners are traced to two people. The payments add up to the price. Three lists are searched and nothing matches. The compliance officer records the decision and the file is marked cleared. A cash payment causes an activity report to be drafted for the officer. Every step lands on the file spine, and one hash seals the record.",
-    "posterAlt": "The finished buyer file: four checks complete, cleared by the compliance officer, a report draft waiting, and the file spine sealed with one hash."
-  },
-  "statement": {
-    "lead": "Compliance work is files.",
-    "rest": "identlayer builds each one as the work happens, and keeps it ready for the day someone asks to see it.",
-    "decide": {
-      "title": "The software recommends. A named officer decides.",
-      "body": "No buyer is cleared and no report is filed without a recorded decision from your compliance officer."
+    "footer": {
+      "label": "Footer",
+      "product": "Product",
+      "company": "Company",
+      "legal": "Legal",
+      "realEstate": "Real estate",
+      "how": "How it works",
+      "inspection": "What an inspector sees",
+      "security": "Security",
+      "about": "About",
+      "guides": "Guides",
+      "pricing": "Pricing",
+      "contact": "Contact",
+      "privacy": "Privacy",
+      "terms": "Terms",
+      "note": "identlayer recommends and a named compliance officer decides. Nothing on this site is legal advice."
     },
-    "rule": {
-      "title": "Every check points to its rule.",
-      "body": "Each step is tied to the UAE rule that requires it, so you can show an inspector why it was done."
-    },
-    "record": {
-      "title": "The record is never rewritten.",
-      "body": "Every entry on the file spine carries a hash. Nothing is edited or removed, and records are kept for at least five years."
+    "closing": {
+      "title": "Bring us a deal you closed last month.",
+      "body": "On a call, we rebuild it in identlayer with invented names, from the buyer link to the officer’s decision. You will see what your file for it would hold, and what it would be missing.",
+      "button": "Book a walkthrough"
     }
   },
-  "sectors": {
-    "title": "Built for real estate first.",
-    "body": "Each sector gets its own pack of rules, and every rule in a pack cites its source. A pack opens only when it is built.",
-    "availableNow": "Available now",
-    "comingNext": "Coming next",
-    "see": "See the real estate pack",
-    "seePack": "See this pack",
-    "alt": "Four index tabs in the sector colours: real estate, precious metals and stones, corporate services, and auditors and accountants.",
-    "ae_real_estate": {
-      "tab": "Real estate",
-      "name": "Real estate brokers and agents",
-      "body": "What the pack checks on every sale, and what it drafts when a payment calls for a report.",
-      "points": {
-        "identify": {
-          "title": "Customers and the people behind them identified",
-          "body": "Including anyone acting on a customer's behalf."
-        },
-        "owners": {
-          "title": "Owners traced to a person",
-          "body": "Through every layer, at 25% or more of shares or voting rights."
-        },
-        "funds": {
-          "title": "Source of funds verified",
-          "body": "In every property transaction."
-        },
-        "screen": {
-          "title": "Names screened",
-          "body": "Against the UAE terrorist lists and the UN consolidated list, before the deal."
-        },
-        "report": {
-          "title": "Real estate activity report drafted",
-          "body": "For cash of AED 55,000 or more, or any payment in virtual assets."
-        }
-      }
+  "home": {
+    "hero": {
+      "title": "Who paid <m></m>for <d></d>unit <m></m>1804?",
+      "standfirst": "<b>identlayer writes the compliance file for a property sale while the sale happens.</b> Before a sale in the UAE goes through, the brokerage has to know who is buying, who owns the buyer and where the money came from. Your compliance officer reads the file and decides.",
+      "walkthrough": "Book a walkthrough",
+      "read": "Read how one file is made"
     },
-    "ae_dpms": {
-      "tab": "Precious metals and stones",
-      "name": "Dealers in precious metals and stones",
-      "body": "Customer checks for dealers, and supplier checks for refiners."
+    "film": {
+      "alt": "An ink folder for {property}. Between 10:24 and 10:44 six sheets are put into it: the buyer’s identity, its two owners, the source of funds, sanctions screening, the compliance officer’s decision to proceed, and a report draft that only the officer can see.",
+      "kind": "Sale, freehold",
+      "price": "Price",
+      "buyer": "Buyer",
+      "seller": "Seller",
+      "agent": "Agent",
+      "officer": "Officer",
+      "agentValue": "{agent}, {brokerage}",
+      "aed": "AED {amount}",
+      "empty": "Nothing on file yet.",
+      "fingerprint": "Record fingerprint",
+      "states": {
+        "s0": "Buyer link sent",
+        "s1": "Identity checked",
+        "s2": "Owners traced",
+        "s3": "Funds explained",
+        "s4": "Screened",
+        "s5": "Decision recorded: proceed",
+        "s6": "Report draft with the officer"
+      },
+      "captions": {
+        "s0": "{agent} sends {buyer} its buyer link.",
+        "s1": "The buyer’s company is verified, and the person signing for it.",
+        "s2": "The shares are followed to two people. Both are identified.",
+        "s3": "The buyer shows where the money came from: a bank transfer, and AED {cash} in cash.",
+        "s4": "Four names are screened against the sanctions lists. No match.",
+        "s5": "{officer} reads the file and records her decision: proceed.",
+        "s6": "The cash is over AED {line}. A report draft opens, for {officer} only."
+      },
+      "tabs": {
+        "identity": "Identity",
+        "owners": "Owners",
+        "funds": "Funds",
+        "screening": "Screening",
+        "decision": "Decision",
+        "report": "Report"
+      },
+      "identity": {
+        "meta": "Identity",
+        "company": "Company",
+        "verified": "Verified",
+        "licence": "Trade licence",
+        "signing": "Signing for it"
+      },
+      "owners": {
+        "meta": "Owners",
+        "title": "Two people own the buyer.",
+        "through": "Through {holding}",
+        "note": "Both identified, in the same way as the buyer."
+      },
+      "funds": {
+        "meta": "Source of funds",
+        "bank": "Bank transfer, AED {amount}",
+        "cash": "Cash, AED {amount}",
+        "note": "Bank statement and cash receipts on file."
+      },
+      "screening": {
+        "meta": "Sanctions screening",
+        "title": "No match.",
+        "row": "No match"
+      },
+      "decision": {
+        "meta": "Decision",
+        "title": "Proceed.",
+        "under": "Recorded under the name of",
+        "note": "Compliance officer. Reason: company and both owners identified, funds explained, no match on screening."
+      },
+      "report": {
+        "meta": "For the officer only",
+        "title": "Report draft",
+        "type": "Type",
+        "typeValue": "Real estate activity",
+        "because": "Because",
+        "becauseValue": "Cash, AED {amount}",
+        "files": "Who files it",
+        "filesValue": "{officer}, on goAML",
+        "note": "The agent, the buyer and the seller never see this sheet."
+      },
+      "who": "The file as {officer}, the compliance officer, sees it. The names are invented.",
+      "pause": "Pause the film",
+      "play": "Play the film",
+      "again": "Play the film again",
+      "chapters": "Chapters of the film"
     },
-    "ae_csp": {
-      "tab": "Corporate services",
-      "name": "Corporate service providers",
-      "body": "The same file and the same record, with the rules for your sector."
-    },
-    "ae_auditors": {
-      "tab": "Auditors and accountants",
-      "name": "Auditors and accountants",
-      "body": "One pack of rules for the profession, each rule with its source."
-    }
-  },
-  "journey": {
-    "label": "How it works",
-    "alt": "The cards of one deal rearrange as you read: the buyer file joins the deal, a cash payment leads to a report draft for the officer, and everything folds into one inspection pack.",
-    "deal": {
-      "step": "The deal",
-      "title": "The file takes its place in the deal.",
-      "body": "Buyer, seller and payments sit together. Each party is a file with its own checks, and the deal moves only when your officer has recorded a decision."
-    },
-    "report": {
-      "step": "The report",
-      "title": "The report is drafted before you ask.",
-      "body": "When cash on a freehold sale reaches AED 55,000, a real estate activity report is due. identlayer drafts it from what is already on file. Your officer reviews it, files it and records the reference."
-    },
-    "record": {
-      "step": "The record",
-      "title": "Inspection day is one click.",
-      "body": "Every check, decision and report folds into one inspection pack, in order, each part carrying its hash. Export it the moment an inspector asks."
-    },
-    "more": "See how it works, step by step"
-  },
-  "inspector": {
-    "title": "On inspection day, one click.",
-    "body": "Export inspection pack gathers every file, decision and entry into one pack. This is the page an inspector reads.",
-    "append": {
-      "title": "Append only.",
-      "body": "Entries are added, never edited. What happened on a deal stays exactly as it was recorded."
-    },
-    "kept": {
-      "title": "Kept for at least five years.",
-      "body": "The retention date comes from the rule, and moves when an inspection or a court judgment is recorded."
-    },
-    "officer": {
-      "title": "Reports stay with your officer.",
-      "body": "Agents, buyers, sellers and developers see what they need to do their part, and nothing about reports."
-    },
-    "more": "See what an inspector sees"
-  },
-  "security": {
-    "title": "Each person sees only their part.",
-    "body": "Access is decided in the data layer, not only on the screen. An agent sees their own deals. A buyer sees their own steps. Only your compliance officer sees risk, matches, decisions and reports.",
-    "more": "Read how we handle data",
-    "alt": "Four rows, one for each kind of person, each with what that person can see.",
-    "agent": {
-      "who": "Agent",
-      "sees": "Their own deals and the people on them."
-    },
-    "officer": {
-      "who": "Compliance officer",
-      "sees": "Everything in your organisation."
-    },
-    "buyer": {
-      "who": "Buyer",
-      "sees": "Their own steps, on their own phone."
-    },
-    "developer": {
-      "who": "Developer",
-      "sees": "Buyer files you choose to share, checked before they open."
-    },
-    "only": {
-      "sees": "Only this role sees",
-      "risk": "Risk",
-      "matches": "Matches",
-      "decisions": "Decisions",
-      "reports": "Reports"
-    }
-  },
-  "pricing": {
-    "title": "Pricing is being finalised.",
-    "body": "We are setting prices with our first brokerages. Tell us how many deals you close in a month and we will give you a straight answer.",
-    "talk": "Talk to us for pricing",
-    "managed": "Includes our managed compliance service",
-    "action": "Book a walkthrough"
-  },
-  "guides": {
-    "title": "The rules, in plain words.",
-    "body": "Short explainers of what the law asks of a brokerage. Each one names its source.",
-    "tab": "Guide",
-    "source": "Source: {document}",
-    "more": "All guides",
-    "supervisor": {
-      "title": "Who supervises real estate brokers in the UAE",
-      "body": "The Ministry of Economy and Tourism, in the mainland and commercial free zones."
+    "files": {
+      "title": "Compliance work is files.",
+      "p1": "Unit 1804 sells for AED {price}. AED {bank} arrives by bank transfer and AED {cash} in cash. The buyer is a company, {buyer}, owned by another company, which is owned by two people.",
+      "p2": "None of that is unusual. What the law asks is that the brokerage can prove it knew. The buyer identified before the deal goes ahead.<n>1</n> The people behind the company named.<n>2</n> The money looked at on this sale, whatever its size.<n>3</n> The whole file kept for at least five years.<n>4</n>",
+      "p3": "Today that proof usually lives in a consultant’s templates and a shared folder. identlayer keeps it as a record: one file per deal, written as the work is done, where an entry can be added and never quietly changed.",
+      "notes": {
+        "n1": "Before or while the relationship is established, or before a one-off transaction. {cr134}, Article 6(1).",
+        "n2": "Anyone who owns 25% or more, alone or jointly. Article 10(1)(a).",
+        "n3": "“In every property transaction.” Ministry of Economy and Tourism, supplemental guidance for real estate agents and brokers, 2026, section 2.2.",
+        "n4": "At least five years, counted from the most recent of several events. Article 25(2)."
+      },
+      "notesLabel": "Footnotes"
     },
     "owners": {
-      "title": "Who counts as a beneficial owner",
-      "body": "Anyone with 25% or more, direct or indirect, or control by other means."
+      "title": "Behind {buyer} are two people.",
+      "body": "identlayer follows the shares up, one company at a time, until it reaches a person. Anyone holding 25% or more is identified and screened in the same way as the buyer.<n>2</n>",
+      "alt": "Ownership. {ownerOne} holds 60% and {ownerTwo} holds 40% of {holding}, which holds 100% of {buyer}, the buyer of {property}.",
+      "person": "Person. Identified 10:33",
+      "identified": "Identified 10:33",
+      "holdingRole": "Holding company",
+      "buyerRole": "The buyer",
+      "unit": "Unit 1804"
     },
-    "funds": {
-      "title": "Source of funds on every property deal",
-      "body": "It must be verified in every property transaction, not only the risky ones."
-    }
-  },
-  "closing": {
-    "title": "Open your first file today.",
-    "body": "Set up your brokerage, send a buyer link, and watch the file build itself.",
-    "start": "Get started",
-    "walkthrough": "Book a walkthrough"
-  },
-  "graphics": {
-    "officerCaption": "What your compliance officer sees. Demo data.",
-    "agentCaption": "What your agent sees. Demo data.",
-    "buyerCaption": "What the buyer sees. Demo data.",
-    "buyerFile": {
-      "alt": "A buyer file for {name}. Identity, owners, source of funds and screening are complete, the risk is low, and the compliance officer has cleared it.",
-      "tab": "Buyer file",
-      "inProgress": "In progress",
-      "cleared": "Cleared",
-      "ofFour": "of 4",
+    "cash": {
+      "title": "AED {line} in cash is a line.",
+      "p1": "On a freehold sale, cash of AED {line} or more, in one payment or several, is reported to the {fiu} through goAML.<n>5</n> So is any payment in a virtual asset, at any amount.<n>6</n>",
+      "p2": "identlayer adds up the cash as each payment is recorded. When the total crosses the line, it drafts the report from the file and puts it in front of the compliance officer. She files it herself.",
+      "notes": {
+        "n5": "{circular}, item 1.",
+        "n6": "The same circular, item 2. No minimum amount."
+      },
+      "alt": "Two cash payments on the demo deal, AED {cashOne} and AED {cashTwo}, add up to AED {cash} and cross the AED {line} line.",
+      "aed": "AED",
+      "capZero": "Cash received on this sale so far.",
+      "capBelow": "Below the line. Nothing to report on cash yet.",
+      "capOver": "Over the line, across two payments. A real estate activity report is due, so identlayer drafts it.",
+      "first": "First cash payment",
+      "second": "Second",
+      "amount": "AED {amount}",
+      "line": "AED {line}",
+      "lineNote": "One payment or several",
+      "officerSees": "{officer}, compliance officer, sees",
+      "cashOnSale": "Cash on this sale",
+      "none": "No cash recorded.",
+      "belowValue": "AED {amount}. No report due.",
+      "overValue": "AED {amount}. Over the line.",
+      "draftAt": "Draft",
+      "draftTitle": "Real estate activity report",
+      "property": "Property",
+      "cash": "Cash",
+      "cashValue": "AED {amount}, in two payments",
+      "buyer": "Buyer",
+      "files": "Who files it",
+      "filesValue": "{officer}, on goAML",
+      "agentSees": "{agent}, who sold the unit, sees",
+      "withCompliance": "With compliance",
+      "never": "It does not change. identlayer never shows an agent, a buyer, a seller or a developer that a report exists."
+    },
+    "decide": {
+      "title": "The last word on unit 1804 belongs to {officer}.",
+      "p1": "identlayer sets out what it found and what it recommends. The compliance officer, whom the supervisor approved before she was appointed,<n>7</n> records the decision and her reason under her own name. Nothing in the software can record it for her.",
+      "p2": "A decision is never overwritten. If she changes her mind, the new decision is added after the old one.",
+      "notes": {
+        "n7": "{cr134}, Article 49(18)."
+      },
+      "alt": "The decision on unit 1804. identlayer recommends: nothing stands in the way of proceeding. {officer} chooses proceed, gives her reason, and the decision is recorded at 10:42 under her name.",
+      "recommends": "identlayer recommends",
+      "say": "Nothing stands in the way of proceeding.",
+      "only": "A recommendation only. Each check behind it names the rule it comes from, down to the article.",
+      "decides": "{officer} decides",
+      "proceed": "Proceed",
+      "proceedNote": "The deal goes ahead.",
+      "decline": "Decline",
+      "declineNote": "The deal does not go ahead.",
+      "hold": "Put on hold",
+      "holdNote": "Nothing moves until she decides again.",
+      "reason": "Her reason",
+      "reasonValue": "Company and both owners identified. Funds: bank transfer from the buyer’s account, cash receipted. No match on screening.",
+      "signed": "Recorded at 10:42 under the name of <u>{officer}</u>."
+    },
+    "record": {
+      "title": "Five years from now, someone will ask to see this file.",
+      "p1": "The file is kept for at least five years.<n>4</n> Its entries are added and never edited. Each one carries the fingerprint of the one before it, so a line changed later stops matching. A buyer file is checked against its fingerprints before a developer sees it, and refused if anything differs.",
+      "p2": "Try it. Change the time on one entry and see where the record breaks.",
+      "notes": {
+        "n4": "At least five years, counted from the most recent of several events. {cr134}, Article 25(2)."
+      },
+      "above": "The record for unit 1804, in the compliance console. Fingerprints are SHA-256, worked out in your browser from the words in each row.",
+      "change": "Change {from} to {to}",
+      "restore": "Put it back to {from}",
+      "table": "The record for {property}",
+      "cols": {
+        "time": "Time",
+        "who": "Who",
+        "what": "What",
+        "prev": "Previous",
+        "hash": "This entry",
+        "check": "Check"
+      },
+      "checks": {
+        "matches": "Matches",
+        "changed": "Changed",
+        "unproven": "Unproven"
+      },
+      "sealLabel": "The fingerprint of the whole file. Change any row above and it no longer matches.",
+      "sealChanged": "Worked out again from the rows as they stand. It no longer matches the fingerprint the file was written with.",
+      "cannotTitle": "What a fingerprint cannot do.",
+      "cannot": "It cannot show that what was written was true. It can show only that a row was changed after it was written. The first part is still your compliance officer’s work."
+    },
+    "readers": {
+      "title": "Two people will ask to see it.",
+      "body": "An inspector, who may read all of it, and must be able to at once.<n>8</n> And the developer selling the unit, who gets one sheet, and only with the buyer’s consent.",
+      "notes": {
+        "n8": "Records available to the authorities immediately on request. Federal Decree-Law No. 10 of 2025, Article 19(1)(f)."
+      },
+      "inspector": "The inspector",
+      "inspectorDoes": "reads the whole file",
+      "inspectorAlt": "The whole file for unit 1804, with six tabs: identity, owners, funds, screening, decision and report.",
+      "sheets": "Each sheet, with what each check found",
+      "entries": "Each entry in the record",
+      "decision": "The decision and its reason",
+      "report": "The report draft and its filing",
+      "opened": "Who opened the file, and when",
+      "accessLog": "Access log",
+      "developer": "The developer",
+      "developerDoes": "gets the buyer file",
+      "developerAlt": "The buyer file for {buyer}: which checks were done and who decided, without what any check found.",
+      "buyerFile": "Buyer file",
       "identity": "Identity",
       "owners": "Owners",
       "funds": "Source of funds",
       "screening": "Screening",
-      "identityDone": "Checked",
-      "ownersDone": "Traced, 2 of 2",
-      "fundsDone": "Received",
-      "screeningDone": "No match"
+      "checked": "Checked",
+      "decidedBy": "Decided by",
+      "decidedValue": "{officer}, 10:42",
+      "footer": "This file shows which checks were done and who decided. It does not show what any check found."
     },
-    "documents": {
-      "alt": "Two identity documents, a trade licence and a passport, each read and checked.",
-      "caption": "Identity: documents read and checked",
-      "licence": "Trade licence",
-      "passport": "Passport"
-    },
-    "tree": {
-      "alt": "An ownership tree. {company} is owned by {holding}, which is owned by two people with 60% and 40%.",
-      "caption": "Owners: traced to the people behind the company",
-      "note": "25% or more of shares or voting rights, direct or indirect"
-    },
-    "funds": {
-      "alt": "Two payments, a bank transfer and cash, that add up to the purchase price.",
-      "caption": "Source of funds: how this purchase is paid",
-      "bank": "Bank transfer",
-      "cash": "Cash",
-      "price": "Purchase price"
-    },
-    "screening": {
-      "alt": "Three lists searched for the buyer's name, each with no match.",
-      "caption": "Screening: sanctions and watch lists",
-      "un": "UN consolidated list",
-      "uae": "UAE terrorist lists",
-      "pep": "Politically exposed persons",
-      "noMatch": "No match"
-    },
-    "risk": {
-      "alt": "A risk rating of low, with three reasons, each linked to its evidence.",
-      "caption": "Risk, with the reasons behind it",
-      "low": "Low",
-      "medium": "Medium",
-      "high": "High",
-      "why": "Why",
-      "owners": "Owners traced, 2 of 2",
-      "lists": "No match on any list",
-      "bank": "Paid mostly by bank transfer"
-    },
-    "decision": {
-      "title": "Is {name} cleared to buy?",
-      "body": "All four checks are complete and the risk is low. The recommendation is to clear. You decide, and your decision is recorded with your name.",
-      "record": "Record decision",
-      "ask": "Ask for documents",
-      "toast": "Decision recorded"
-    },
-    "deal": {
-      "alt": "The deal: {property}, a freehold sale, with its buyer, seller and agent.",
-      "tab": "Real estate",
-      "kind": "Freehold sale",
-      "buyer": "Buyer",
-      "seller": "Seller",
-      "agent": "Agent",
-      "cleared": "Cleared",
-      "buyerChecks": "4 of 4 checks, low risk",
-      "sellerChecks": "Identity checked",
-      "decided": "Decision recorded",
-      "outcome": "Cleared to proceed",
-      "by": "{name}, {time}"
-    },
-    "payments": {
-      "alt": "The payments on the deal: a bank transfer and a cash payment.",
-      "tab": "Payments",
-      "bank": "Bank transfer",
-      "cash": "Cash"
-    },
-    "report": {
-      "alt": "A real estate activity report, drafted from the file because cash of AED 55,000 or more was received. It waits for the compliance officer to review it.",
-      "tab": "Report draft",
-      "title": "Real estate activity report",
-      "sub": "Drafted from the file. Waiting for your officer.",
-      "property": "Property",
-      "buyer": "Buyer",
-      "cash": "Cash received",
-      "why": "Why it is due",
-      "whyValue": "Cash of AED 55,000 or more",
-      "ready": "Draft ready for review",
-      "note": "Only your officer sees this draft.",
-      "foot": "Nothing is filed until your officer has reviewed it.",
-      "review": "Review draft"
-    },
-    "spine": {
-      "alt": "The file spine: seven entries, newest on top, each with its hash, sealed by one record hash.",
-      "title": "File spine",
-      "system": "identlayer",
-      "buyer": "Buyer, by link",
-      "officer": "{name}, officer",
-      "systemOfficer": "identlayer, officer only",
-      "linkSent": "Buyer link sent",
-      "identity": "Identity checked",
-      "owners": "Owners traced, 2 of 2",
-      "funds": "Source of funds received",
-      "screening": "Screening run, no match",
-      "decision": "Decision recorded: cleared",
-      "report": "Activity report drafted",
-      "sealTitle": "Record hash",
-      "match": "7 entries match",
-      "sealNote": "Change one entry and this no longer matches."
-    },
-    "pack": {
-      "alt": "An inspection pack. Six parts, each matched against its hash, under one record hash, ready for the compliance officer to export.",
-      "tab": "Inspection pack",
-      "sub": "Everything on this deal, in order",
-      "matches": "Matches",
-      "hashTitle": "Record hash",
-      "hashNote": "Recomputed before every export. A file that no longer matches is refused.",
-      "by": "Exported by {name}, compliance officer",
-      "kept": "Kept for at least five years",
-      "export": "Export inspection pack",
-      "rows": {
-        "deals": {
-          "title": "Deal files",
-          "body": "Every entry on every deal"
-        },
-        "parties": {
-          "title": "Buyer and seller files",
-          "body": "Identity, owners, source of funds"
-        },
-        "screening": {
-          "title": "Screening results",
-          "body": "Each run, each list, each decision on a match"
-        },
-        "decisions": {
-          "title": "Decisions",
-          "body": "Who decided, when, and on what evidence"
-        },
-        "reports": {
-          "title": "Reports",
-          "body": "Drafts, and the references your officer recorded"
-        },
-        "access": {
-          "title": "Access log",
-          "body": "Who opened which file"
-        }
-      }
-    },
-    "phone": {
-      "alt": "The buyer's phone. It asks the buyer to prove who they are, says why, and offers a passport photo upload.",
-      "title": "Prove who you are",
-      "why": "We ask because the law requires your broker to know who is buying.",
-      "upload": "Passport photo",
-      "uploadHint": "Take a photo or choose a file",
-      "start": "Start identity check",
-      "step": "Step 1 of 4",
-      "identity": "Identity",
-      "company": "Company",
-      "funds": "Funds",
-      "review": "Review"
+    "now": {
+      "body": "identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, their screens are not built yet. In each of them, the decision on a buyer and the filing of a report stay with your compliance officer."
     }
   },
   "realEstate": {
     "meta": {
-      "title": "Compliance for real estate brokers and agents | identlayer",
-      "description": "Customer checks, owner tracing, source of funds, sanctions screening and report drafts for UAE brokerages, kept on one record.",
+      "title": "Real estate brokers and agents | identlayer",
+      "description": "What a UAE brokerage has to know about a buyer, rule by rule, each quoted from its source, and what identlayer does about each one.",
       "crumb": "Real estate"
     },
     "hero": {
-      "tab": "Real estate",
-      "title": "Compliance for real estate brokers and agents.",
-      "sub": "The checks the rules ask of a brokerage, run on every deal and kept on one record.",
-      "start": "Get started",
-      "walkthrough": "Book a walkthrough"
+      "title": "What a brokerage has to know about a buyer.",
+      "standfirst": "Four checks on every sale, one report when a payment calls for it, and a record kept for at least five years. Each rule below names its source, down to the section.",
+      "contents": "The rules on this page"
     },
     "who": {
       "title": "Who the rules come from.",
-      "scope": "The rules apply to a broker or agent that concludes deals for its customers in the purchase or sale of property. No amount applies.",
-      "supervisor": "The Ministry of Economy and Tourism supervises brokers and agents in the mainland and in commercial free zones. Firms in the DIFC answer to the DFSA, and firms in ADGM to the FSRA.",
-      "pack": "identlayer records where your firm is licensed. The real estate pack follows the Ministry's rules. A firm in the DIFC or ADGM needs a different pack, and that pack is not built.",
-      "graphic": {
-        "alt": "Demo Realty's licence record. Licensed in the mainland, supervised by the Ministry of Economy and Tourism, and covered by the real estate pack. The DIFC and ADGM have other supervisors and are not covered.",
-        "tab": "Your firm",
-        "sub": "Where the firm is licensed",
-        "mainland": "Mainland",
-        "freeZone": "Commercial free zone",
-        "difc": "DIFC",
-        "adgm": "ADGM",
-        "ministry": "Ministry of Economy and Tourism",
-        "dfsa": "DFSA",
-        "fsra": "FSRA",
-        "covered": "Real estate pack",
-        "notCovered": "Other pack, not built",
-        "caption": "What your workspace records. Demo data."
+      "p1": "The Ministry of Economy and Tourism supervises real estate brokers and agents in the mainland and in commercial free zones.<n>1</n> Firms in the DIFC answer to the DFSA, and firms in ADGM to the FSRA.",
+      "p2": "identlayer records where your firm is licensed. The real estate rules in it are the Ministry's.",
+      "notes": {
+        "n1": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026, section 2.2. Supplemental guidance for real estate agents and brokers, 2026, section 2.1."
       }
     },
-    "asks": {
-      "title": "What is checked on every deal.",
-      "lead": "Four checks the rules ask of a brokerage on every deal, and the buyer file running each one.",
-      "rule": "The rule",
-      "does": "What identlayer does",
-      "source": "Source: {document}, {section}",
-      "alt": "A buyer file running four checks in turn: identity documents read, owners traced, payments recorded, and names screened against the lists.",
-      "identity": {
-        "step": "Identity",
-        "title": "Who the customer is.",
-        "rule": "Verify the identity of every customer, the people who own them, and anyone acting for them, before the relationship starts.",
-        "does": "The buyer proves who they are on their own phone. Each document is read and checked, and the result joins the file with a time and a hash."
+    "buyer": {
+      "title": "Who is buying.",
+      "rule": "Customers, the people who own or control them, and anyone acting for them, identified before the deal goes ahead.<n>2</n>",
+      "does": "identlayer sends the buyer one link. They prove who they are on their own phone, and the result joins the file with a time and a name.",
+      "notes": {
+        "n2": "Supplemental guidance for real estate agents and brokers, 2026, section 2.1. DNFBP guidelines, March 2026, section 9.3.1."
       },
-      "owners": {
-        "step": "Owners",
-        "title": "Who is behind a company.",
-        "rule": "Trace a company through every layer to the people who hold 25% or more of its shares or voting rights, or who control it another way. If nobody does, identify the senior managing official.",
-        "does": "The buyer names the owners. identlayer draws the tree layer by layer and counts who is traced, so a missing owner shows on the file."
+      "label": "The identity sheet in the file for {property}",
+      "alt": "The identity sheet for {property}. {buyer}, the buyer, verified at 10:31. {ownerOne}, who signs for it, verified at 10:31. {ownerOne} and {ownerTwo}, who own it, verified at 10:33.",
+      "sheet": "Identity",
+      "cols": {
+        "name": "Name",
+        "part": "Part in the sale",
+        "time": "Time",
+        "result": "Result"
       },
-      "funds": {
-        "step": "Source of funds",
-        "title": "Where the money comes from.",
-        "rule": "Verify where the funds come from in every property transaction, not only the higher-risk ones. For a higher-risk customer, check the source of wealth too.",
-        "does": "The buyer shows how the purchase is paid. Each payment is recorded against the price, so cash is seen the moment it is entered."
+      "buyerPart": "The buyer, a company. Trade licence {licence}",
+      "signs": "Signs for the buyer",
+      "owns": "Owns {share} of the buyer, through {holding}",
+      "verified": "Verified",
+      "foot": "A line is added when a check finishes. None is edited afterwards."
+    },
+    "owners": {
+      "title": "Who is behind a company.",
+      "rule": "Traced through each layer to the people who hold 25% or more of the shares or voting rights, or who control it in another way. If nobody does, the senior managing official.<n>3</n>",
+      "does": "identlayer follows the shares up one company at a time. When a nominee holds the shares, the file asks for the person it holds them for.",
+      "notes": {
+        "n3": "DNFBP guidelines, March 2026, sections 9.2.3 and 9.3.2."
       },
-      "screening": {
-        "step": "Screening",
-        "title": "Whether a name is on a list.",
-        "rule": "Screen customers, their owners and related parties against the UAE terrorist lists and the UN Security Council consolidated list, before the deal and again whenever a list changes.",
-        "does": "Every name on the file is screened before the deal goes ahead. A possible match goes to your compliance officer, and never to the agent or the buyer."
-      }
+      "label": "Another buyer, three companies deep. The names are invented.",
+      "alt": "An ownership chain three companies deep. {buyerB} is owned in full by {capital}. {capital} is held 60% by {nominee}, a nominee holding for {ownerThree}, 30% by {ownerFour} and 10% by {ownerFive}. {ownerThree} and {ownerFour} are beneficial owners. {ownerFive} holds less than 25%.",
+      "nomineeRole": "Nominee. Holds for another person",
+      "holdingRole": "Holding company",
+      "buyerRole": "The buyer",
+      "holdsFor": "through",
+      "behind": "Beneficial owner, behind a nominee",
+      "owner": "Beneficial owner",
+      "below": "Below 25%, so not a beneficial owner"
+    },
+    "funds": {
+      "title": "Where the money came from.",
+      "rule": "In every property transaction, whatever its size.<n>4</n> For higher-risk buyers, where the wealth came from as well.",
+      "does": "The buyer says where each payment comes from. identlayer keeps bank and cash apart in the file, because cash is counted on its own for the report two rules down.",
+      "notes": {
+        "n4": "Supplemental guidance for real estate agents and brokers, 2026, section 2.2. On source of wealth for higher-risk customers, section 4.3."
+      },
+      "label": "The funds sheet in the file for {property}",
+      "alt": "The funds sheet for {property}. Price AED {price}. AED {bank} by bank transfer. AED {cash} in cash, in two payments of AED {cashOne} and AED {cashTwo}. Sent by the buyer at 10:36.",
+      "sheet": "Funds",
+      "price": "Price",
+      "aed": "AED",
+      "bankRow": "Bank transfer, from the buyer's account",
+      "cashOneRow": "Cash, first payment",
+      "cashTwoRow": "Cash, second payment",
+      "bankKey": "Bank",
+      "cashKey": "Cash",
+      "sent": "Sent by the buyer at 10:36"
+    },
+    "screening": {
+      "title": "Whether a name is on a list.",
+      "rule": "Customers, owners and related parties screened against the UAE terrorist lists and the UN Security Council consolidated list before the deal,<n>5</n> and again when a list changes.<n>6</n>",
+      "does": "identlayer screens each name and keeps each run in the file. A possible match goes to the compliance officer, who decides whether it is the same person.",
+      "notes": {
+        "n5": "Supplemental guidance for real estate agents and brokers, 2026, sections 2.1 and 4.1.",
+        "n6": "{cr74}, Article 21(2). It says \"constantly\", and on any change to a list. It gives no number of days."
+      },
+      "label": "The screening run for {property}, 10:37",
+      "alt": "Four names screened against two lists at 10:37: {buyer}, {holding}, {ownerOne} and {ownerTwo}. No match on either list.",
+      "cols": {
+        "name": "Name",
+        "local": "UAE terrorist lists",
+        "un": "UN consolidated list"
+      },
+      "none": "No match",
+      "again": "Screened again when either list changes.",
+      "sheet": "Screening"
     },
     "report": {
-      "title": "The report is drafted when a payment calls for it.",
-      "lead": "On a freehold sale or purchase, a real estate activity report is due in three cases. Each is shown as the real estate pack states it.",
-      "alt": "Three cases in which a real estate activity report is due: cash of AED 55,000 or more, payment in a virtual asset, and funds converted from or to a virtual asset.",
-      "triggers": {
-        "rear_cash": "Cash of AED 55,000 or more",
-        "rear_virtual_asset_payment": "Paid in a virtual asset",
-        "rear_virtual_asset_conversion": "Converted from or to a virtual asset"
+      "title": "When a payment means a report.",
+      "rule": "On a freehold sale, cash of AED {line} or more in one payment or several; any part paid in a virtual asset; or funds converted from or to one.<n>7</n>",
+      "does": "identlayer drafts the real estate activity report for your compliance officer, who files it on goAML.",
+      "notes": {
+        "n7": "Supplemental guidance for real estate agents and brokers, 2026, section 7.1. {circular}, items 1 to 3. Neither states a deadline for filing."
       },
-      "glyph": {
-        "threshold": "AED 55,000",
-        "asset": "Virtual asset",
-        "any": "Any amount",
-        "aed": "AED"
+      "alt": "Three lines a payment on a freehold sale can cross. Cash of AED {line} or more, in one payment or several. Any amount paid in a virtual asset. Any amount converted from or to a virtual asset. Unit 1804 crosses the first line with AED {cash} in cash across two payments, and none of the others.",
+      "lines": {
+        "cash": "Cash, in one payment or several",
+        "paid": "Paid in a virtual asset",
+        "converted": "Converted from or to a virtual asset"
       },
-      "noMinimum": "No minimum",
-      "cause": {
-        "alt": "On the demo deal, cash of AED 60,000 passes the AED 55,000 mark, so a real estate activity report is due. identlayer drafts it from the file, and the draft waits for the compliance officer.",
-        "meter": "Cash on this deal",
-        "mark": "AED 55,000",
-        "due": "Activity report due",
-        "zero": "AED 0"
-      },
-      "after": "identlayer drafts the report from the file. Your compliance officer reviews it, files it on goAML and records the reference.",
-      "never": "identlayer never submits a report for you.",
-      "deadline": "The sources we have read give no deadline for this report, so identlayer does not show one."
-    },
-    "decide": {
-      "title": "The software recommends. Your officer decides.",
-      "body": "Every buyer gets a risk rating with the reasons behind it, each linked to its evidence. Your compliance officer records the decision under their own name. Until they do, the deal does not move."
+      "at": "AED {line}",
+      "any": "Any amount",
+      "zero": "Nothing paid this way on this sale",
+      "crossed": "Crossed",
+      "caps": {
+        "zero": "Unit 1804, before any cash arrives.",
+        "below": "Under the line. Nothing to report on cash yet.",
+        "over": "AED {cash} in cash, across two payments. The first line is crossed, and a report draft opens for {officer}."
+      }
     },
     "kept": {
-      "title": "Kept for at least five years.",
-      "body": "Five years from the latest of these events. identlayer works out the date from the file, and moves it when one of them is recorded.",
-      "listLabel": "The events that start the five years"
+      "title": "How long the file is kept.",
+      "rule": "At least five years, from the most recent of: the end of the relationship, the completed transaction, an inspection, an investigation, a final judgment, or the dissolution of a company.<n>8</n>",
+      "does": "identlayer works out the date and moves it when one of them is recorded.",
+      "notes": {
+        "n8": "DNFBP guidelines, March 2026, section 11.1. {cr134}, Article 25(2), which adds the end of an investigation."
+      },
+      "label": "One file, and the year it is kept until",
+      "alt": "A timeline in years. The sale completes in year 0, so the file is kept to year 5. An inspection completes in year 2, so the date moves to year 7.",
+      "year": "Year {n}",
+      "sale": "Sale completed",
+      "inspection": "Inspection completed",
+      "until": "Kept until year {n}",
+      "moved": "Moved to year {n}",
+      "five": "five years"
     }
   },
-  "sectorPage": {
+  "comingNext": {
     "meta": {
-      "written": "The identlayer pack for {sector} is not open yet. Ask to hear when it is ready.",
-      "not_built": "The identlayer pack for {sector} is not built yet. Ask to hear when it is ready.",
-      "open": "The identlayer pack for {sector} is open. Each rule in it cites its source."
+      "title": "Coming next | identlayer",
+      "description": "Dealers in precious metals and stones, corporate service providers, and auditors and accountants. Their rules are written into identlayer; their screens are not built yet."
     },
-    "comingNext": "Coming next",
-    "availableNow": "Available now",
-    "card": {
-      "open": "Open now. Choose this pack when you sign up.",
-      "written": "The rules are written. Sign-up does not offer this pack yet.",
-      "not_built": "This pack is not built yet.",
-      "checks": "What the pack checks",
-      "alt": "An index card for the {sector} pack. {state}"
-    },
-    "checks": {
-      "identity": "Identity",
-      "representatives": "People acting for a customer",
-      "screening": "Screening",
-      "source_of_funds": "Source of funds",
-      "source_of_wealth": "Source of wealth",
-      "beneficial_owners": "Beneficial owners",
-      "senior_managing_official": "Senior managing official",
-      "nominees": "Nominees and the owners behind them",
-      "arrangement_parties": "Parties to a trust or arrangement"
-    },
-    "where": {
-      "title": "Where this stands.",
-      "open": "The pack for {sector} is open. A firm can choose it when it signs up, and every rule in it cites its source.",
-      "written": "The rules for {sector} are written into identlayer, and each one cites its source. We are opening identlayer to real estate brokerages first, so this pack cannot be chosen at sign-up yet. We do not publish a date.",
-      "not_built": "The pack for {sector} is not built yet. We do not publish a date, and we will not open it until every rule in it cites its source.",
-      "supervisor": "The Ministry of Economy and Tourism supervises {sector} in the mainland and in commercial free zones."
-    },
-    "tell": {
-      "title": "Hear when it is ready.",
-      "body": "Write to us about your firm and where it is licensed. A person reads every note and will reply by email.",
-      "button": "Ask about this pack"
-    },
-    "meanwhile": {
-      "title": "In the meantime",
-      "realEstate": "See how the real estate pack works",
-      "guides": "Read the guides"
-    },
+    "title": "Three more kinds of business come next.",
+    "lede": "Their rules are written into identlayer. Their screens are not built, and we do not publish a date.",
+    "listLabel": "The three kinds of business",
     "sectors": {
-      "ae_dpms": {
-        "lower": "dealers in precious metals and stones",
-        "sub": "The same file, checks and record, with the rules for dealers in precious metals and stones."
+      "dpms": {
+        "name": "Dealers in precious metals and stones",
+        "who": "For dealers who buy and sell gold, silver, platinum, precious stones and jewellery, and for refiners who check where their gold comes from."
       },
-      "ae_csp": {
-        "lower": "corporate service providers",
-        "sub": "The same file, checks and record, with the rules for company service providers."
+      "csp": {
+        "name": "Corporate service providers",
+        "who": "For firms that form, run or act for companies and trusts on a customer's behalf."
       },
-      "ae_auditors": {
-        "lower": "auditors and accountants",
-        "sub": "The same file, checks and record, with the rules for the profession."
+      "auditors": {
+        "name": "Auditors and accountants",
+        "who": "For independent accountants and auditors who carry out financial transactions for a customer."
       }
-    }
-  },
-  "inner": {
-    "inBuild": "In the build",
-    "beforeLaunch": "Before launch",
-    "inProduct": "In identlayer",
-    "notYet": "Not in identlayer yet"
+    },
+    "form": {
+      "title": "Which of the three is yours?",
+      "which": "Kind of business",
+      "email": "Your work email",
+      "button": "Tell me when it is ready",
+      "consent": "We will email you once, when this is ready. Nothing else.",
+      "sending": "Sending",
+      "sent": "Noted. We will email {email} once, when it is ready.",
+      "invalid": "Enter an email address, such as name@yourfirm.com.",
+      "closed": "This form is not taking requests yet. Book a walkthrough instead, and say which kind of business you are.",
+      "failed": "That did not go through. Try again in a moment.",
+      "subject": "Tell me when it is ready: {sector}",
+      "text": "Tell me when it is ready.\n\nKind of business: {sector}\nEmail: {email}\n\nThey asked for one email, when this is ready, and nothing else."
+    },
+    "open": "Real estate brokerages can use identlayer today.",
+    "openLink": "Read the real estate rules"
   },
   "how": {
     "meta": {
       "title": "How it works | identlayer",
-      "description": "Send a buyer link, let the checks run, and have your compliance officer decide. Three steps, one record."
+      "description": "Four people touch one file: the agent, the buyer, identlayer and the compliance officer. What each of them sees, at real size."
     },
-    "title": "From first link to finished record.",
-    "sub": "Three steps and one record. Your agent sends a link, the buyer answers on a phone, and your compliance officer decides.",
-    "railLabel": "The three steps",
-    "rail": {
-      "link": "Send a buyer link",
-      "checks": "The checks run",
-      "decide": "Your officer decides"
+    "title": "Four people touch one file.",
+    "standfirst": "The agent starts it, the buyer fills it in, identlayer checks it, and the compliance officer decides. Here is what each of them sees.",
+    "agent": {
+      "title": "{agent} starts a deal and sends one link.",
+      "caption": "What the agent sees. After this, the agent sees one of three words: With compliance, Cleared or Declined. The last two appear only once the compliance officer records a decision.",
+      "alt": "The new deal page in identlayer, filled in by {agent}: a sale of {property} in Dubai, freehold, for AED {price}, with {buyer} added as the buyer, a company. The button reads Create deal.",
+      "screen": {
+        "title": "New deal",
+        "subtitle": "The property, the price and the people on it.",
+        "property": "Property",
+        "type": "Type of deal",
+        "sale": "Sale",
+        "saleHint": "You act for the seller.",
+        "purchase": "Purchase",
+        "purchaseHint": "You act for the buyer.",
+        "emirate": "Emirate",
+        "emirateValue": "Dubai",
+        "community": "Community or building",
+        "unit": "Unit",
+        "tenure": "Is the property freehold",
+        "freehold": "Freehold",
+        "leasehold": "Leasehold",
+        "notSure": "Not sure yet",
+        "price": "Price in AED",
+        "parties": "Parties",
+        "partiesHint": "Add the buyer now if you know them. Each party gets their own link.",
+        "party": "Party 1",
+        "side": "Side",
+        "sideValue": "Buyer",
+        "kind": "Buying or selling as",
+        "kindValue": "Company",
+        "name": "Full name or company name",
+        "submit": "Create deal"
+      }
     },
-    "seqLabel": "The three steps, one at a time",
-    "seqAlt": "One deal in three steps. The agent sends a link and the buyer's phone asks them to prove who they are. Then, in the officer's view, the buyer file completes four checks while each result joins the file spine with its hash. Last, the officer records a decision, the file is cleared, and the decision and a report draft join the spine.",
-    "stepWord": "Step {n}",
-    "link": {
-      "title": "Send a buyer link.",
-      "body": "Start a deal and send one link. The buyer proves who they are on their own phone, names the people behind any company, and shows where the money comes from. Each step says why it is needed before it asks."
+    "buyer": {
+      "title": "The buyer does their part on a phone.",
+      "caption": "Each step says why it is needed before it asks.",
+      "alt": "Two screens of the buyer link, at phone size. The first greets {ownerOne}, who signs for {buyer}, lists five steps with three done, and says why the law asks. The second asks where the money comes from, with two sources adding up to AED {price}.",
+      "hello": "Hello {ownerOne}",
+      "askedBy": "{brokerage} asks you to complete a few steps before the sale.",
+      "why": "UAE law requires your broker to confirm who you are before a property sale goes ahead. Your details are used for these checks and kept as the law requires.",
+      "steps": "Your steps",
+      "left": "Two steps left",
+      "consent": "Read and agree",
+      "company": "Confirm the company",
+      "owners": "Tell us who owns the company",
+      "funds": "Show where the money comes from",
+      "review": "Check and send",
+      "done": "Done",
+      "open": "To do",
+      "continue": "Continue",
+      "position": "Step 4 of 5",
+      "fundsTitle": "Where does the money come from?",
+      "fundsIntro": "Tell us each source of the money for this purchase, and how much comes from each.",
+      "fundsWhy": "Why we ask: your broker must understand where the money in a property sale comes from.",
+      "business": "Business income",
+      "savings": "Savings",
+      "oneDocument": "One document",
+      "amount": "AED {amount}",
+      "total": "Total so far",
+      "saved": "Your progress is saved. You can close this page and come back with the same link."
     },
     "checks": {
-      "title": "The checks run. The record builds.",
-      "body": "Identity, owners, source of funds and screening run as the buyer finishes each step. Every result joins the file with a time, a name and a hash."
+      "title": "identlayer checks, and writes it down.",
+      "caption": "Each result joins the file with a time, a name and a fingerprint.",
+      "label": "The file for {property} as {officer}, the compliance officer, sees it, from 10:24 to 10:44.",
+      "alt": "The file for {property} drawn as four lanes on a clock from 10:24 to 10:44, one lane for each person. {agent} sends the buyer link at 10:24. identlayer verifies the company at 10:31 and traces the owners at 10:33. {buyer} sends the source of funds at 10:36. identlayer screens four names at 10:37. {officer} decides to proceed at 10:42. identlayer opens a report draft for her at 10:44.",
+      "lanes": {
+        "agent": "The agent",
+        "buyer": "The buyer",
+        "identlayer": "The software",
+        "officer": "The compliance officer"
+      }
     },
     "decide": {
-      "title": "Your officer decides.",
-      "body": "identlayer recommends, with a risk rating and the reasons behind it. Your compliance officer records the decision under their own name, and only then does the deal move. If a payment calls for a report, the draft is already waiting for them."
-    },
-    "agentCard": {
-      "alt": "The agent's view of a new deal for {property}, with the buyer named and a button that sends the buyer a link.",
-      "tab": "New deal",
-      "buyerEmail": "Buyer link goes to",
-      "email": "buyer@demo-holdings.example",
-      "send": "Send buyer link",
-      "sent": "Link sent",
-      "sentNote": "The buyer opens it on their phone. Nothing to install."
+      "title": "{officer} decides.",
+      "caption": "The decision page, as {officer} sees it. Nothing on it is recorded until she presses Record decision.",
+      "alt": "The decision page for {property}. On the left, what the engine recommends: nothing stands in the way of proceeding, a recommendation only. Below it the two parties, with nothing missing from either file, and the payments. On the right, the form where {officer} records her decision: Proceed is chosen, with her reason written out.",
+      "subtitle": "Sale. AED {price}",
+      "recommends": "What the engine recommends",
+      "recommendation": "Nothing stands in the way of proceeding.",
+      "only": "A recommendation only. The decision is yours.",
+      "parties": "Parties",
+      "nothingMissing": "Nothing missing from the file.",
+      "noEnhanced": "No enhanced check on record.",
+      "payments": "Payments",
+      "paymentTotals": "Total AED {price}, of which cash AED {cash}.",
+      "formTitle": "Record your decision",
+      "formBody": "Your decision and your reason go on the file under your name.",
+      "decision": "Your decision",
+      "proceed": "Proceed",
+      "proceedHint": "The deal may go ahead.",
+      "decline": "Decline",
+      "declineHint": "The deal does not go ahead.",
+      "hold": "Put on hold",
+      "holdHint": "Nothing moves until you decide again.",
+      "reason": "Reason",
+      "reasonValue": "Company and both owners identified. Source of funds explained: bank transfer and cash. No match on screening.",
+      "submit": "Record decision"
     },
     "after": {
       "title": "After the decision.",
-      "share": {
-        "title": "Share with a developer.",
-        "body": "With the buyer's consent, send the finished buyer file to the developer. It is checked against its hash before it is shown."
-      },
-      "watch": {
-        "title": "Screen again when a list changes.",
-        "body": "Every screening records the version of the list it ran against. When a list changes, your officer sees who was screened against the old one."
-      },
-      "inspect": {
-        "title": "Show an inspector.",
-        "body": "Export the inspection pack: every file, decision and entry on the deal, in order."
-      },
-      "more": "See what an inspector sees"
+      "body": "With the buyer’s consent, the buyer file goes to the developer, and each time they open it, it is written to the access log. Names are screened again when a list changes.",
+      "more": "What an inspector sees"
     },
-    "roles": {
-      "title": "Who does what.",
-      "lead": "Four parts to every deal. Only one of them decides.",
-      "alt": "Four rows: the agent, the buyer, identlayer and the compliance officer, each with what they do. Only the compliance officer's row is marked as the one who decides.",
-      "decides": "Decides",
-      "agent": {
-        "who": "Agent",
-        "does": "Starts the deal and sends the link."
-      },
-      "buyer": {
-        "who": "Buyer",
-        "does": "Completes their steps on a phone, and sees only those steps."
-      },
-      "identlayer": {
-        "who": "identlayer",
-        "does": "Runs the checks, rates the risk, drafts the report and keeps the record. It recommends. It never decides."
-      },
-      "officer": {
-        "who": "Compliance officer",
-        "does": "Makes every decision and files every report, under their own name."
-      }
-    }
+    "closing": "See it on your own deal."
   },
   "inspection": {
     "meta": {
       "title": "What an inspector sees | identlayer",
-      "description": "One inspection pack with every file, decision and entry, in order and checked against its hash."
+      "description": "Five years from now, an inspector opens the file for a sale. What they will read, in what order, and how they can tell nothing was changed."
     },
-    "title": "What an inspector sees.",
-    "sub": "Every file, decision and entry on a deal, in one pack and in order, with each part checked against its hash before it leaves.",
-    "pack": {
-      "title": "Six parts, in order.",
-      "lead": "The pack lists every file in it with its size and its hash, and one hash covers the whole list.",
-      "partWord": "Part {n} of 6",
-      "lastWord": "Over all six",
-      "rows": {
-        "deals": "Every entry on every deal, in the order it happened.",
-        "parties": "Who the buyer and seller are, the people behind a company, and where the money came from.",
-        "screening": "Each run, each list and the version it ran against, and each decision on a possible match.",
-        "decisions": "Who decided, when, and on what evidence.",
-        "reports": "Drafts, and the reference your officer recorded after filing.",
-        "access": "Who opened which file, and when."
-      },
-      "hash": {
-        "title": "Record hash",
-        "body": "One hash over the whole pack, recomputed before every export. A pack that no longer matches is refused."
-      }
-    },
-    "trust": {
-      "title": "Change one entry and it shows.",
-      "lead": "Every entry on the record carries a SHA-256 hash, taken over what the entry says and the hash of the entry before it. Change an entry, remove one or swap two, and the check fails at that entry.",
-      "alt": "Five entries of a file, each with the hash of the entry before it and its own hash. The fourth entry's time has been changed from 10:36 to 10:12 after it was recorded. Its hash, computed again, no longer matches the one stored, and the record check fails at entry 4.",
-      "caption": "What your compliance officer sees. Demo data, with hashes computed by identlayer's own code.",
+    "title": "Five years from now, an inspector opens this file.",
+    "standfirst": "What they will read, in what order, and how they can tell nothing was changed.",
+    "slips": {
+      "label": "The record for {property}, after someone changed the time on entry 4.",
+      "alt": "Seven entries of the record for {property}, drawn as paper slips joined in a chain. The time on entry 4 was changed from 10:36 to 10:12 after it was written. Worked out again, its fingerprint no longer matches the one it was written with. Entries 1 to 3 match. Entry 4 is marked changed, entries 5 to 7 unproven, and the chain is broken before entry 4.",
       "entry": "Entry {n}",
       "prev": "Previous",
-      "hash": "Hash",
-      "changed": "Changed after it was recorded",
-      "recomputed": "Computed again",
-      "noMatch": "Does not match",
-      "match": "Matches",
-      "verdictTitle": "Record check failed at entry 4",
-      "verdictBody": "Its hash does not match what it says. Entries 1 to 3 still check out."
+      "hash": "This entry",
+      "again": "Worked out again",
+      "waiting": "Not checked yet",
+      "checking": "Each fingerprint is worked out again from the words on its slip, left to right.",
+      "broken": "Entry 4 now says 10:12, and its fingerprint was written for other words. Nothing after it can be proven.",
+      "checks": {
+        "matches": "Matches",
+        "changed": "Changed",
+        "unproven": "Unproven"
+      },
+      "p1": "Each entry’s fingerprint is worked out from the entry and the fingerprint before it. Change a word or a time, and that entry no longer matches what it was written with. The entries after it can no longer be proven.",
+      "p2": "Before a buyer file is shown to a developer, identlayer reads each part of it again and checks it against the fingerprint recorded when it was issued. If one part differs, the file is not shown.",
+      "note": "The slips are a drawing. Their fingerprints are real SHA-256, worked out from the words on each slip when this page was built. In identlayer, a fingerprint covers each field of an entry, not only these three."
     },
-    "manifest": {
-      "title": "Checked again before it leaves.",
-      "body": "When a pack is issued, its hash is recorded apart from the pack. Before the pack is served, every file in it is read again and checked against its size and hash. If one has changed or gone missing, the pack is refused and the file is named.",
-      "alt": "A refusal in the officer's view: the export was stopped because one file in the pack no longer matches its hash.",
-      "refused": "Export refused",
-      "reason": "Entry \"screening/demo-holdings-ltd.json\" no longer matches its hash",
-      "nothing": "Nothing was sent."
+    "cannot": {
+      "title": "What a fingerprint cannot do.",
+      "p1": "It cannot show that what was written was true. It can show only that a row was changed after it was written. The first part is still your compliance officer’s work.",
+      "p2": "Nor does it hold a secret. Someone able to rewrite each entry could work out each fingerprint again, and the chain would still link up. Only a fingerprint kept where the entries cannot reach, in a backup or a file already issued, catches that. So identlayer has no way to edit or delete an entry, for anyone."
     },
-    "limits": {
-      "title": "What a hash does not do.",
-      "body": "A hash shows that something changed. It does not stop a change, and it holds no secret: anyone able to rewrite every entry could rewrite every hash too. That is why the app never edits or deletes an entry, and why the hash of each issued file is kept apart from the file and checked before anything is shown."
+    "contents": {
+      "title": "What is in the file.",
+      "lede": "In the order an inspector reads it.",
+      "rows": {
+        "deal": "The deal and its parties",
+        "dealNote": "{property}. {buyer}, buying from {seller}.",
+        "checks": "Each check and what it found",
+        "checksNote": "Company identity verified, 10:31.",
+        "screening": "Each screening run",
+        "screeningNote": "Four names, no match, 10:37.",
+        "decisions": "Each decision, with who, when and why",
+        "decisionsNote": "Proceed. {officer}, 10:42, with her reason.",
+        "reports": "Reports, and the references your officer recorded",
+        "reportsNote": "The goAML reference, as the officer entered it.",
+        "access": "Who opened the file",
+        "accessNote": "Each read by a developer, in the access log."
+      }
     },
     "programme": {
       "title": "The rest of the programme.",
-      "lead": "An inspection also looks at the programme around the deals. This is what identlayer holds today, and what it does not hold yet.",
-      "officer": {
-        "title": "Your compliance officer's approval",
-        "body": "The supervisor's prior written approval of your officer, on record before the officer can record a decision."
-      },
-      "kept": {
-        "title": "Records kept for at least five years",
-        "body": "The date is worked out from the rule, and moves when an inspection or a final court judgment is recorded."
-      },
-      "assessment": {
-        "title": "Business-wide risk assessment",
-        "body": "Documented and approved by senior management. The guidance suggests repeating it at least once a year in most cases."
-      },
-      "policies": {
-        "title": "Policies and procedures",
-        "body": "Written down, approved by senior management, and shared across the firm."
+      "p1": "An inspector will also ask for the business-wide risk assessment,<n>1</n> written policies, staff training records<n>2</n> and the compliance officer’s approval.<n>3</n> identlayer keeps the officer’s approval today. The rest, and an export of the whole programme for inspection day, are coming next.",
+      "notes": {
+        "n1": "Documented, approved by senior management and, in most cases, repeated at least once a year. MoET DNFBP Guidelines, March 2026, section 8.3.",
+        "n2": "Covering the law, your own policies, red flags, and how staff raise a concern with the compliance officer. The same guidelines, section 7.2.",
+        "n3": "The supervisor’s prior written approval of the appointment. The same guidelines, section 7.1.1."
       }
-    },
-    "closing": {
-      "title": "Be ready before anyone asks.",
-      "body": "Set up your brokerage, send a buyer link, and let the record build as the work happens."
     }
   },
-  "securityPage": {
+  "security": {
     "meta": {
       "title": "Security and data handling | identlayer",
-      "description": "What identlayer keeps, who can see it, how the record is protected, and what is not decided yet."
+      "description": "What identlayer keeps about a buyer, who can read it, how the record is protected, and what is not decided yet."
     },
-    "title": "Security and data handling.",
-    "sub": "What we keep, who can see it, how the record is protected, and what is not decided yet.",
-    "today": "Today identlayer runs only with made-up data. This page describes how it is built. It is not a certification or an audit result, and we hold none.",
+    "title": "Who can read a buyer’s file?",
+    "today": "Today identlayer runs only with invented data. Where real data will be hosted, and who processes identity checks, is not decided. We will name both here before we hold any.",
     "contents": "On this page",
-    "keep": {
-      "title": "What we keep, and why.",
-      "lead": "Only what the checks need, each piece for a stated reason.",
+    "status": {
+      "inPlace": "In place",
+      "notBuilt": "Decided, not built",
+      "notDecided": "Not decided"
+    },
+    "cols": {
       "what": "What",
       "why": "Why",
+      "instead": "What happens instead",
+      "status": "Status",
+      "who": "Who",
+      "sees": "Sees",
+      "control": "How",
+      "question": "Question"
+    },
+    "keep": {
+      "title": "What we keep and why.",
       "rows": {
         "firm": {
-          "what": "Your firm: its name, licence details and plan.",
+          "what": "Your firm’s name, trade licence details and plan.",
           "why": "To run the account and name the firm on its own records."
         },
         "team": {
-          "what": "Your team: names and roles.",
-          "why": "Access depends on role, and every decision must name the officer who made it."
+          "what": "Your team’s names and roles.",
+          "why": "Access depends on role, and a decision must name the officer who made it."
         },
         "deals": {
-          "what": "Each deal: the property, tenure and price.",
-          "why": "The transaction the checks relate to."
+          "what": "Each deal: the property, its tenure and the price.",
+          "why": "The sale the checks are about."
         },
         "parties": {
           "what": "Each party: name, residence, nationality, and who owns or controls a company.",
-          "why": "The customer checks the law requires before a sale goes ahead."
+          "why": "The checks the law requires before a sale goes ahead."
         },
         "identity": {
-          "what": "Identity checks: the provider's reference, the outcome and a hash of the result.",
-          "why": "Evidence that identity was checked, without keeping a second copy of the document."
+          "what": "Each identity check: the provider’s reference, the outcome and a fingerprint of the result.",
+          "why": "Evidence of the check, without a second copy of the document."
         },
         "screening": {
-          "what": "Screening: the lists checked, the version of each list, and any possible match.",
-          "why": "Proof of which version of a list was used."
+          "what": "Each screening: the lists, the version of each list, and any possible match.",
+          "why": "Proof of which version of a list a name was checked against."
         },
         "funds": {
-          "what": "Source of funds and payments: method, amount and date.",
-          "why": "Customer checks, and knowing when a payment calls for a report."
+          "what": "Source of funds and each payment: method, amount and date.",
+          "why": "The checks on the money, and knowing when a payment calls for a report."
         },
         "risk": {
-          "what": "Risk ratings with their reasons, and decisions with the officer's name.",
-          "why": "A risk-based approach with a written basis, and a named person who decided."
+          "what": "Risk ratings with their reasons, and decisions with the officer’s name.",
+          "why": "A written basis for each rating, and a named person for each decision."
         },
         "reports": {
-          "what": "Reports: the draft, and the reference your officer enters after filing.",
-          "why": "Preparing and tracking the reports your officer files."
+          "what": "Report drafts, and the reference your officer enters after filing.",
+          "why": "Preparing the reports your officer files, and tracking them."
         },
         "record": {
-          "what": "The record: every event, hash-chained.",
-          "why": "Evidence that is added to, never rewritten, and can be checked."
+          "what": "The record of what happened, entry by entry, each with a fingerprint.",
+          "why": "Evidence that can be added to and checked, never rewritten."
         }
+      },
+      "kept": "How long: at least five years from the latest of the end of the business relationship or the closing of the account, a completed one-off transaction, a completed inspection, a completed investigation, a final court judgment, or the dissolution of a company.<n>1</n> An authority may ask for longer.<n>2</n> identlayer works out the date from these, and moves it when one is recorded. Until one is recorded, no date is set.",
+      "notes": {
+        "n1": "MoET DNFBP Guidelines, March 2026, section 11.1. The executive regulations, Article 25(2), add the completion of an investigation.",
+        "n2": "MoET DNFBP Guidelines, March 2026, section 11.1."
       }
     },
     "notKeep": {
       "title": "What we do not keep.",
-      "links": {
-        "title": "Link tokens.",
-        "body": "Only a hash of each buyer link is stored. The link itself is shown once, when it is sent."
-      },
-      "logs": {
-        "title": "Personal details in logs.",
-        "body": "An event summary with an email address, a long number or an ID number is refused. Server logs carry error names only."
-      },
-      "cards": {
-        "title": "Card details.",
-        "body": "Billing is not built yet. When it is, card details will stay with the payment provider."
+      "rows": {
+        "links": {
+          "what": "Buyer link tokens",
+          "instead": "Only a SHA-256 fingerprint of each link is stored. The link itself is shown once, when it is sent."
+        },
+        "logs": {
+          "what": "Personal details in event summaries and logs",
+          "instead": "A summary that holds an email address, a long number or an ID number is refused. Server logs carry error names only."
+        },
+        "documents": {
+          "what": "A second copy of identity documents",
+          "instead": "The check is kept as the provider’s reference and a fingerprint of its result. Today the checks are simulated and read no documents."
+        },
+        "cards": {
+          "what": "Card details",
+          "instead": "Billing is not built. When it is, card details stay with the payment provider."
+        }
       }
     },
     "access": {
       "title": "Who can see what.",
-      "lead": "Access is decided where the data is read, not only on the screen. Tests check every value an agent can reach on a deal that has a report draft.",
-      "alt": "A table of five kinds of people and five kinds of information. Officers and owners see everything. Agents see their own deals and parties. Buyers, sellers and company owners see only their own steps. Developers see only buyer files shared with them. Nobody but officers and owners sees screening matches, risk reasons, the wording of a decision or reports.",
-      "person": "Person",
-      "cols": {
-        "deals": "Deals and parties",
-        "matches": "Screening matches",
-        "reasons": "Risk reasons",
-        "wording": "Decision wording",
-        "reports": "Reports"
-      },
-      "yes": "Sees",
-      "no": "Does not see",
       "rows": {
-        "officer": {
-          "who": "Compliance officer and deputy",
-          "deals": "All, in your firm"
-        },
-        "owner": {
-          "who": "Owner",
-          "deals": "All, in your firm",
-          "note": "Decisions and filings are read only."
-        },
         "agent": {
           "who": "Agent",
-          "deals": "Their own deals"
+          "sees": "Their own deals and the parties on them. Never reports, filings, officer-only entries, screening matches, risk reasons or the wording of a decision."
+        },
+        "officer": {
+          "who": "Compliance officer and deputy",
+          "sees": "Everything in their firm."
+        },
+        "owner": {
+          "who": "Owner of the firm",
+          "sees": "Everything in their firm. Decisions and filings are read only."
         },
         "party": {
-          "who": "Buyer, seller or company owner",
-          "deals": "Their own steps, by link"
+          "who": "Buyer, seller or company owner, by link",
+          "sees": "Their own steps. Nothing about screening, risk, decisions or reports."
         },
         "developer": {
           "who": "Developer",
-          "deals": "Buyer files shared with them, checked first"
+          "sees": "Buyer files shared with their firm, with the buyer’s consent. Each is checked against its fingerprints before it is shown."
+        },
+        "managed": {
+          "who": "Managed compliance officer",
+          "sees": "The client firms they are assigned to."
+        },
+        "admin": {
+          "who": "identlayer staff",
+          "sees": "Firm names, types, plans and member counts. No officer-only material."
         }
-      }
-    },
-    "tipping": {
-      "title": "No tipping off.",
-      "lead": "The law forbids telling a customer, or anyone else, that a report is intended or has been made. identlayer keeps every report, and every entry about one, out of reach of agents, buyers, sellers and developers.",
-      "gap": "They do not see a gap where it was either. The entries they see carry no sequence numbers and no hashes that could give it away.",
-      "alt": "The same deal's record seen twice. The officer's view has seven numbered entries with hashes, including an activity report drafted, marked officer only. The agent's view has six entries with no numbers and no hashes, and shows no sign that an entry is missing.",
-      "officer": "What your compliance officer sees",
-      "agent": "What your agent sees",
-      "officerOnly": "Officer only",
-      "demo": "Demo data.",
-      "agentWhat": {
-        "screening": "Screening run",
-        "decision": "Decision recorded"
-      }
+      },
+      "tipping": "Agents, buyers, sellers and developers never learn that a report exists or is being considered. This is enforced where the data is read, not only on the screen, and tested on each value an agent can reach on a deal that has a report draft."
     },
     "record": {
       "title": "How the record is protected.",
-      "items": {
-        "append": {
-          "title": "Added to, never rewritten.",
-          "body": "Events, decisions, issued files, report filings and access logs can only be added. The app has no way to edit or delete them."
-        },
-        "chain": {
-          "title": "Every entry is hashed.",
-          "body": "Each entry carries a SHA-256 hash of what it says and of the entry before it, so a change shows where it happened."
-        },
-        "files": {
-          "title": "Files are checked before they are served.",
-          "body": "An issued file is read again and checked against the hash recorded when it was issued. If it does not match, it is refused."
-        },
-        "links": {
-          "title": "Buyer links are private.",
-          "body": "Each link expires, stops working once the buyer has finished, and is limited in how often it can be tried."
-        },
-        "uploads": {
-          "title": "Uploads are checked.",
-          "body": "PDF, JPEG or PNG only, read from the file's first bytes, at most 10 MB, and stored under the file's own hash."
-        },
-        "mfa": {
-          "title": "A second factor for those who decide.",
-          "body": "Officers, deputies, owners and admins must sign in with a second factor."
-        },
-        "signed": {
-          "title": "Short-lived file links.",
-          "body": "Stored files will be opened only through links that expire within five minutes."
-        }
+      "rows": {
+        "append": "Entries, issued files, report filings and access logs are added and never edited or deleted. The app has no way to do either.",
+        "chain": "Each entry carries a SHA-256 fingerprint of its content and of the entry before it, in one chain per firm.",
+        "files": "A buyer file is read again and checked against its fingerprints before a developer sees it. On any difference it is refused.",
+        "reads": "Each time a developer reads their list of shared files, a row is added to the sharing firm’s access log.",
+        "links": "Buyer links expire, stop working once the buyer has finished, and allow at most 20 tries a minute from one address.",
+        "uploads": "Uploads are PDF, JPEG or PNG, checked from the file’s first bytes, at most 10 MB, and stored under their own fingerprint.",
+        "mfa": "Officers, deputies, owners and admins sign in with a second factor. The check is written and tested; the sign-in service it guards is not connected yet.",
+        "signed": "Stored files open only through links that expire within 300 seconds.",
+        "deletion": "Deleting a file at the end of its retention period, and holding it when the law requires.",
+        "emergency": "identlayer staff can reach officer-only material only through an emergency access flow. The flow is not built, so today they cannot reach it."
       },
-      "more": "See how an inspector checks the record"
-    },
-    "retention": {
-      "title": "How long we keep it.",
-      "body": "At least five years from the latest of these: the end of the business relationship, the completion of a one-off transaction, the end of an inspection, a final court judgment, or the end of a company. identlayer works out the date and moves it when one of these is recorded. An authority can ask for longer.",
-      "notBuilt": "Deletion at the end of the period is not built yet."
+      "more": "How an inspector checks the record"
     },
     "open": {
       "title": "What is not decided yet.",
-      "lead": "We will not hold any real customer's data until each of these is answered on this page.",
       "rows": {
-        "region": {
-          "what": "Where data is hosted",
-          "state": "We will publish this before launch."
-        },
-        "processors": {
-          "what": "Each company that processes data for us, and where",
-          "state": "We will publish this before launch."
-        },
-        "transfer": {
-          "what": "The basis for any transfer of data outside the UAE",
-          "state": "We will publish this before launch."
-        },
-        "certs": {
-          "what": "Certifications and audits",
-          "state": "We hold none and claim none."
-        }
-      }
+        "region": "Where the database and the files are hosted.",
+        "identity": "Which company processes identity checks, and where.",
+        "processors": "Where email and payments are processed.",
+        "transfer": "The legal basis for any transfer of data outside the UAE."
+      },
+      "certs": "We hold no certification and no audit result, and claim none."
     },
     "questions": {
       "title": "Questions.",
       "body": "Write to us and a person will answer.",
-      "button": "Contact us"
+      "button": "Write to us"
     }
   },
-  "pricingPage": {
+  "pricing": {
     "meta": {
       "title": "Pricing | identlayer",
-      "description": "Three plans: for brokerages, for brokerages that want our managed service, and for developers. Prices are being set with our first brokerages. Talk to us for pricing."
+      "description": "What a plan for a UAE brokerage will include. Prices are not set yet. Ask us about them on a walkthrough."
     },
-    "title": "Pricing is being finalised.",
-    "sub": "We are setting prices with our first brokerages, and we would rather give you a straight answer than a placeholder.",
+    "title": "What a plan will include.",
+    "lede": "The real estate workspace for your brokerage: the four checks on every buyer and seller, the report draft when a payment calls for it,<n>1</n> the officer’s decision under their name, and the record kept for at least five years.<n>2</n>",
+    "notes": {
+      "label": "Footnotes",
+      "n1": "Cash of AED {line} or more on a freehold sale, in one payment or several, or a payment in a virtual asset at any amount. {circular}, items 1 and 2.",
+      "n2": "Counted from the most recent of several events, such as the end of the relationship. {cr134}, Article 25(2)."
+    },
+    "line": "Prices are not set yet. Ask us about them on a walkthrough.",
+    "how": "On the call we ask how many deals you close in a month and how many people will sign in, and reply in writing.",
+    "button": "Book a walkthrough",
     "plans": {
-      "title": "Three plans. One record.",
-      "lead": "Every plan keeps the same record. What changes is who the work is for, and who runs it.",
-      "tab": "Plan",
-      "price": "Price",
-      "seats": "Seats included",
-      "checks": "Identity checks included",
-      "notSet": "Not set yet",
-      "talk": "Talk to us for pricing",
-      "perMonth": "{price} a month",
-      "managed": "Includes our managed compliance service",
-      "alt": "Three plan cards. Each shows its price as Talk to us for pricing, and its seats and identity checks as not set yet.",
-      "for": {
-        "brokerage": "For a brokerage with its own compliance officer.",
-        "brokerageManaged": "For a brokerage that wants our compliance officer named as its own.",
-        "developer": "For a developer that sells through brokerages and receives their buyer files."
-      }
-    },
-    "compare": {
-      "title": "What each plan includes",
-      "caption": "What each plan includes, plan by plan.",
-      "feature": "In the plan",
-      "included": "Included",
-      "notIncluded": "Not part of this plan",
-      "rows": {
-        "checks": "Deals, buyer links and the four checks: identity, owners, source of funds and screening",
-        "risk": "A risk rating with its reasons, shown to the officer",
-        "decides": "Who records each decision",
-        "reports": "Report drafts, in the officer's view only",
-        "record": "A record where entries are added, never edited",
-        "files": "Buyer files shared with you, with the buyer's consent",
-        "seats": "Seats included",
-        "price": "Price"
+      "title": "The plans differ in who decides on a buyer.",
+      "name": "Plan",
+      "for": "Who it is for",
+      "decides": "Who decides on a buyer",
+      "brokerage": {
+        "for": "A brokerage with its own compliance officer.",
+        "decides": "Your compliance officer"
       },
-      "decides": {
-        "brokerage": "Your compliance officer",
-        "brokerageManaged": "Our compliance officer, named on your account",
-        "developer": "Not part of this plan"
-      }
-    },
-    "how": {
-      "title": "How pricing will work",
-      "payFor": {
-        "title": "What you would pay for",
-        "body": "The platform for your brokerage, and identity checks as you use them."
+      "brokerageManaged": {
+        "for": "A brokerage that has our compliance officer work its files, with access to that brokerage only. The guidelines allow an outside officer only where none can be appointed in house, and the supervisor must approve the appointment first.",
+        "decides": "Our compliance officer, named on your account"
       },
-      "weNeed": {
-        "title": "What we need to know",
-        "body": "How many deals you close in a month, and how many people will use it."
-      },
-      "youGet": {
-        "title": "What you get back",
-        "body": "A price, in writing."
+      "developer": {
+        "for": "A developer that sells through brokerages and receives buyer files that each buyer agreed to share.",
+        "decides": "The selling brokerage’s officer"
       }
-    },
-    "faq": {
-      "title": "Questions",
-      "items": {
-        "why": {
-          "q": "Why is there no price on this page?",
-          "a": "Prices are not set yet. We are setting them with our first brokerages. When they are set, they will be listed here in full."
-        },
-        "charged": {
-          "q": "Is anything charged today?",
-          "a": "No. Checkout stays closed until prices are set, so nothing is charged."
-        },
-        "payFor": {
-          "q": "What will I pay for?",
-          "a": "The platform for your brokerage, and identity checks as you use them. Each plan will say how many seats and identity checks it includes."
-        },
-        "compliant": {
-          "q": "Does identlayer make my brokerage compliant?",
-          "a": "No software can promise that. identlayer runs the checks, recommends a risk rating, drafts reports for your officer and keeps the record. Your compliance officer makes every decision and stays responsible for it."
-        },
-        "managed": {
-          "q": "What is the managed service?",
-          "a": "Our own compliance officer is named as your brokerage's officer and works your queue. Their access is limited to your organisation, and everything they do is written to your record."
-        },
-        "who": {
-          "q": "Which businesses can sign up?",
-          "a": "Real estate brokerages, today. The packs for dealers in precious metals and stones, corporate service providers, and auditors and accountants are written, and sign-up does not offer them yet."
-        }
-      }
-    },
-    "action": "Book a walkthrough",
-    "start": "Get started",
-    "fine": "When prices are set, they will be listed here in full."
+    }
   },
   "about": {
     "meta": {
       "title": "About | identlayer",
-      "description": "identlayer is compliance software for UAE businesses the law requires to check their customers. The software recommends. A named officer decides."
+      "description": "identlayer keeps one compliance file per property sale, written as the work is done and decided by a named person."
     },
-    "title": "About identlayer.",
-    "sub": "identlayer is compliance software for UAE businesses the law requires to check their customers. We started with real estate brokerages.",
-    "why": {
-      "title": "Why we built it",
-      "body": "Most compliance today is a consultant's templates in a shared folder. Templates do not run checks, and they cannot show what happened, when, or who decided. We replace them with a record that builds itself as the work is done."
+    "title": "Most compliance today is a consultant’s templates in a shared folder.",
+    "lede": "Templates do not run checks, and they do not prove what happened. identlayer replaces them with a record: one file per deal, written as the work is done, decided by a named person, kept for as long as the law asks.",
+    "mark": {
+      "title": "The name and the mark.",
+      "body": "The i of identlayer is one bar cut by one blade. The dot is the part that goes with the person; the stem is the part the record keeps.",
+      "alt": "The identlayer mark drawn at 16, 64 and 256 pixels, side by side: an upright bar cut by a slanted blade into a short dot above and a long stem below.",
+      "small": "16 px, on whole pixels",
+      "mid": "64 px",
+      "large": "256 px"
     },
-    "believe": {
-      "title": "What we believe",
-      "decides": {
-        "title": "Software recommends. A named officer decides.",
-        "body": "identlayer runs the checks and suggests a risk rating. A decision exists only when your compliance officer records it, with a reason, under their own name."
-      },
-      "cites": {
-        "title": "Every rule cites its source.",
-        "body": "Each rule in a sector pack names the law, regulation or guidance it comes from. If we cannot cite a rule, we do not build it."
-      },
-      "kept": {
-        "title": "A record cannot be quietly changed.",
-        "body": "Entries are added, never edited. Each one is hashed and chained to the one before, so a change anywhere shows."
-      }
-    },
-    "name": {
-      "title": "What the name means",
-      "body": "Every record in identlayer is a file with an index tab. The logo is one of those files, with the person it is about standing behind it.",
-      "alt": "The identlayer mark drawn on its construction grid: a sheet, an index tab above it that is the dot of an i, and a slot cut through the sheet that is the stem.",
-      "tab": "Tab",
-      "tabNote": "The index tab, and the dot of the i",
-      "sheet": "Sheet",
-      "sheetNote": "The file",
-      "slot": "Slot",
-      "slotNote": "The stem of the i: the person behind the file",
-      "grid": "64 unit grid, in modules of 4"
-    },
-    "where": {
-      "title": "Where we are",
-      "body": "We are opening identlayer to real estate brokerages first. Each other pack opens when sign-up offers it, and we do not publish dates.",
-      "open": "Open now",
-      "written": "Rules written. Not open yet",
-      "notBuilt": "Not built yet"
-    },
-    "closing": {
-      "title": "See it on one deal.",
-      "body": "We will walk you through one deal, from the first buyer link to the inspection pack, with made-up data."
+    "now": {
+      "title": "Where we are."
     }
   },
   "contact": {
     "meta": {
       "title": "Book a walkthrough | identlayer",
-      "description": "See one deal from first buyer link to inspection pack, on your screen, with made-up data. A person reads every request."
+      "description": "Bring us a deal you closed last month. On a call, we rebuild it in identlayer with invented names."
     },
-    "title": "Book a walkthrough.",
-    "sub": "We will show you one deal, from the first buyer link to the inspection pack, on your screen and with made-up data.",
+    "title": "Bring us a deal you closed last month.",
+    "lede": "On a call, we rebuild it in identlayer with invented names. You will see what your file would hold, and what it would be missing.",
+    "aside": "A person reads your note and replies by email to agree a time.",
     "form": {
       "label": "Walkthrough request",
       "name": "Your name",
@@ -1089,12 +889,6 @@
         "again": "Send another request"
       }
     },
-    "next": {
-      "title": "What happens next",
-      "one": "A person reads your note.",
-      "two": "We agree a time by email.",
-      "three": "We walk through one deal together."
-    },
     "email": {
       "subject": "Walkthrough request from {organisation}",
       "intro": "A walkthrough was requested on identlayer.com.",
@@ -1108,11 +902,10 @@
     }
   },
   "legal": {
-    "draft": "Draft",
-    "draftBody": "This page is a draft and has not been reviewed by a lawyer. It is not in force. Do not rely on it.",
+    "draft": "This page is a draft and has not been reviewed by a lawyer. It is not in force. Do not rely on it.",
     "placeholders": "Words in square brackets are details the company has not supplied yet.",
     "dated": "Draft of 9 December 2026",
-    "contents": "On this page",
+    "notesLabel": "Footnotes",
     "privacy": {
       "meta": {
         "title": "Privacy notice (draft) | identlayer",
@@ -1138,7 +931,7 @@
         },
         "see": {
           "title": "Who can see it",
-          "body": "Each person sees only their part. Agents, buyers, sellers and developers never see reports, matches, risk reasons or the wording of a decision. A developer sees a buyer file only when the buyer has agreed to share it."
+          "body": "Agents, buyers, sellers and developers never see reports, matches, risk reasons or the wording of a decision. A developer sees a buyer file only when the buyer has agreed to share it."
         },
         "where": {
           "title": "Where it is processed (not decided yet)",
@@ -1146,7 +939,7 @@
         },
         "howLong": {
           "title": "How long we keep it",
-          "body": "At least five years, counted from the latest of several events, such as the end of the business relationship or the completion of a one-off transaction. An authority may require a longer period."
+          "body": "At least five years, counted from the most recent of several events, such as the end of the business relationship or the completion of a one-off transaction.<n>1</n>"
         },
         "choices": {
           "title": "Your choices",
@@ -1156,6 +949,9 @@
           "title": "How to contact us",
           "body": "Write to [Privacy contact email], or to [Company legal name] at [Registered address]."
         }
+      },
+      "notes": {
+        "n1": "{cr134}, Article 25(2)."
       }
     },
     "terms": {
@@ -1183,7 +979,7 @@
         },
         "fees": {
           "title": "Fees (not set yet)",
-          "body": "Prices are not set. Nothing is charged until they are, and they will be listed in full on the pricing page."
+          "body": "Prices are not set, and nothing is charged until they are."
         },
         "ending": {
           "title": "Ending the agreement",
@@ -1201,11 +997,530 @@
     }
   },
   "notFound": {
-    "tab": "Not found",
+    "meta": {
+      "title": "Not found | identlayer"
+    },
     "title": "This file is not here.",
     "body": "The page may have moved, or the link may be mistyped.",
-    "home": "Go to the home page",
-    "how": "See how it works",
-    "alt": "An empty index card with the tab Not found, and a hollow ring where its progress would be."
+    "home": "Go to the home page"
+  },
+  "guides": {
+    "meta": {
+      "title": "Guides to the UAE rules for real estate brokers | identlayer",
+      "description": "Six guides for UAE real estate brokers and agents. Each quotes the rule and names the document, section and page it comes from.",
+      "crumb": "Guides"
+    },
+    "index": {
+      "title": "Each guide quotes the rule and names the page it is on.",
+      "lede": "Six questions a real estate brokerage in the UAE has to answer, each read from the published documents of the Ministry of Economy and Tourism and from the federal law. Last checked against the sources on {checked}. None of it is legal advice.",
+      "label": "The guides",
+      "cols": {
+        "title": "Question",
+        "source": "Read from",
+        "checked": "Checked"
+      },
+      "words": "{n} words",
+      "foot": "These guides describe published rules and guidance as we read them. Where guidance and the law differ, the law applies."
+    },
+    "article": {
+      "checked": "Last checked against the sources on {checked}.",
+      "advice": "Not legal advice. Where guidance and the law differ, the law applies.",
+      "handles": "How identlayer handles this",
+      "sources": "Sources",
+      "sourcesNote": "Section and page numbers are those printed in each document.",
+      "all": "All guides",
+      "next": "Next guide",
+      "walkthrough": "Book a walkthrough",
+      "notesLabel": "Notes",
+      "host": "moet.gov.ae, PDF"
+    },
+    "docs": {
+      "dg": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026",
+      "re": "Ministry of Economy and Tourism, supplemental guidance for real estate agents and brokers, 2026 (cited as real estate guidance)",
+      "ga": "Ministry of Economy and Tourism, goAML registration guide",
+      "fl": "{fdl10}, on anti-money laundering and combating the financing of terrorism and proliferation",
+      "er": "{cr134}, the executive regulations of that law",
+      "tf": "{cr74}, on terrorist lists and the implementation of UN Security Council resolutions",
+      "c3": "{circ3}, on sanctions screening",
+      "cr": "{circular}, on the real estate activity report",
+      "sr": "Ministry of Economy and Tourism, guidance on STRs, SARs and red flag indicators, March 2026 (cited as STR and SAR guidance)"
+    },
+    "items": {
+      "supervisor": {
+        "meta": {
+          "title": "Who supervises a UAE real estate brokerage | identlayer",
+          "description": "The Ministry of Economy and Tourism in the mainland and commercial free zones; the DFSA in the DIFC; the FSRA in ADGM. Then goAML, and the compliance officer."
+        },
+        "title": "Who supervises a real estate brokerage in the UAE?",
+        "source": "DNFBP guidelines; goAML registration guide; the executive regulations",
+        "answer": "It depends on where your trade licence was issued. In the mainland or a commercial free zone, the Ministry of Economy and Tourism. In the DIFC, the DFSA. In ADGM, the FSRA.<n>1</n>",
+        "rule": "“MoET is the DNFBP supervisor for auditors and accountants, trust and company service providers, dealers in precious metals and stones, and real estate agents and brokers in the mainland and CFZs.”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "The licence decides the supervisor.",
+            "p1": "The Ministry supervises four kinds of business in the mainland and in commercial free zones: real estate agents and brokers, dealers in precious metals and stones, auditors and accountants, and trust and company service providers.<n>1</n> Its goAML registration guide puts the same rule from the other side. The Ministry supervises the trade licences of these businesses issued by mainland registrars and by commercial free zones, and the two financial free zones are outside it.<n>2</n>",
+            "p2": "So a brokerage licensed in the DIFC answers to the DFSA, and one licensed in ADGM to the FSRA. Lawyers, for completeness, answer to the Ministry of Justice.<n>1</n> These guides read the Ministry of Economy and Tourism's documents. If your licence is from the DIFC or ADGM, your rules are your own supervisor's, and they are not covered here."
+          },
+          "s2": {
+            "title": "What the Ministry supervises you against.",
+            "p1": "Brokers and agents are subject to the federal anti-money laundering law and its executive regulations, and must run a risk-based framework under the Ministry's supervision.<n>3</n> The law is {fdl10}. The regulations are {cr134}, which also defines the businesses that must register with the Ministry on goAML.<n>4</n>",
+            "p2": "Supervisors inspect from the desk and on site, on a risk basis, and may ask for any information they consider necessary. How often a firm is inspected depends on the national risk assessment, the firm's own risks, how well it understands them, and its policies and controls.<n>5</n> The regulations give no fixed interval."
+          },
+          "s3": {
+            "title": "A firm registers on goAML before it has anything to report.",
+            "p1": "goAML is the {fiu}'s reporting system, and it links each firm to the unit through its supervisor.<n>6</n> A firm must register on it by following the registration guide, and keep the registration active. The guidelines say to register immediately, to confirm the firm is ready to file reports. They give no number of days.<n>6</n>",
+            "p2": "The compliance officer is the person who registers.<n>6</n> The guide asks for three documents: the trade licence, a letter from the firm appointing the compliance officer, and the officer's Emirates ID or passport. They go in as one PDF of no more than 5 MB, because the form takes a single attachment.<n>7</n>",
+            "p3": "Registration has two steps. First the officer registers for access and sets up an authenticator app on a phone; the app then gives a six-digit code each time goAML is used. Second, the firm itself is registered on goAML. The Ministry reviews each step and accepts it or rejects it with a reason.<n>8</n>",
+            "p4": "Two small things cost people days. The one-time password sent when the first step is accepted is valid for 24 hours only. And the verification emails come from no-reply.sacm@uaefiu.gov.ae and no-reply.goaml@uaefiu.gov.ae, which the guide asks you to allow through your mail filter.<n>8</n>"
+          },
+          "s4": {
+            "title": "The supervisor approves the compliance officer first.",
+            "p1": "The appointment of a compliance officer must have the supervisor's prior written approval.<n>9</n> The executive regulations say it from the supervisor's side: it keeps a list of compliance officers and requires the firms it supervises to obtain its approval before appointing one.<n>10</n>",
+            "p2": "The officer is appointed at management level, with independence in decision-making and the competence and experience for the role.<n>10</n> Where necessary, the guidelines suggest a deputy who has passed the same examination, to cover the officer's absence.<n>9</n>"
+          },
+          "s5": {
+            "title": "What the Ministry expects a firm to have in place.",
+            "p1": "The guidelines open with a short summary of the minimum obligations.<n>11</n> A firm identifies, assesses, documents and keeps up to date its money laundering and financing risks. It defines and takes the due diligence its risks call for, and appoints a qualified compliance officer.",
+            "p2": "It has the systems, controls, policies and procedures to manage those risks, and monitors them. It sets indicators for spotting suspicious transactions, reports suspicious activity and cooperates with the authorities, and keeps adequate, up-to-date records.<n>11</n> The other five guides take these one at a time, for a real estate sale."
+          }
+        },
+        "handles": "identlayer records where your firm is licensed and who its compliance officer is, and the real estate rules it applies are the Ministry's. Registering on goAML, and filing on it, stay with your compliance officer.",
+        "notes": {
+          "n1": "DNFBP guidelines, section 2.2, page 8.",
+          "n2": "goAML registration guide, section 1, page 1.",
+          "n3": "Real estate guidance, section 2.1, page 5.",
+          "n4": "{fdl10}, Article 16. goAML registration guide, section 1, page 1, which refers to Article 3 of {cr134}.",
+          "n5": "{fdl10}, Article 16(2). {cr134}, Article 49(9) and (10).",
+          "n6": "DNFBP guidelines, section 10.1, page 59.",
+          "n7": "goAML registration guide, section 2, page 1.",
+          "n8": "goAML registration guide, section 3 and steps 1 and 2, pages 1 to 11.",
+          "n9": "DNFBP guidelines, section 7.1.1, page 20.",
+          "n10": "{cr134}, Articles 22 and 49(18).",
+          "n11": "DNFBP guidelines, section 3.1, page 10."
+        },
+        "drawing": {
+          "label": "Where the trade licence was issued, and who supervises the firm",
+          "alt": "A routing drawing. A licence from a mainland registrar or a commercial free zone leads to the Ministry of Economy and Tourism, which links the firm to the {fiu} through goAML. A licence from the DIFC leads to the DFSA. A licence from ADGM leads to the FSRA. These guides cover the first route only.",
+          "from": "Licence issued in",
+          "to": "Supervised by",
+          "mainland": "The mainland",
+          "cfz": "A commercial free zone",
+          "difc": "The DIFC",
+          "adgm": "ADGM",
+          "dfsa": "DFSA",
+          "fsra": "FSRA",
+          "goaml": "goAML, to the {fiu}",
+          "covered": "Covered by these guides",
+          "outside": "Outside these guides",
+          "moetOne": "Ministry of Economy",
+          "moetTwo": "and Tourism"
+        }
+      },
+      "owners": {
+        "meta": {
+          "title": "Who counts as a beneficial owner in the UAE | identlayer",
+          "description": "Anyone who owns or controls 25% or more of a company buyer, directly or through other companies, added up across the chain. What to do when nobody does."
+        },
+        "title": "Who counts as a beneficial owner?",
+        "source": "DNFBP guidelines, 9.2.3 and 9.3.2; the executive regulations, Articles 10 and 11",
+        "answer": "A natural person who owns or controls 25% or more of the company buying from you, directly or through other companies.<n>1</n> If nobody does, the person who controls it by other means. If there is still nobody, its senior management.<n>2</n>",
+        "rule": "“Take reasonable steps to identify the natural persons who ultimately own or control the customer through direct or indirect ownership of 25% or more of the shares or voting rights, or through other means of control.”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "The search stops at a person.",
+            "p1": "A company is never the answer to this question. The guidelines ask you to look through each layer of ownership until natural persons are identified.<n>1</n> Indirect stakes multiply along the chain: half of a company that holds 30% of your buyer is 15% of your buyer.",
+            "p2": "Stakes are then added up. The guidelines ask you to assess cumulative or common ownership that reaches 25% in aggregate, even when no single stake does.<n>1</n> In the drawing, {ownerSeven} holds 15% directly and another 15% through a family company. Neither stake reaches 25% on its own; together they make 30%.",
+            "p3": "You may also look below 25%. The guidelines suggest it where, for example, family members together hold enough to control the company, and allow it under your own policy.<n>3</n>"
+          },
+          "s2": {
+            "title": "Control counts when ownership does not settle it.",
+            "p1": "Ownership is the first test. Where there is doubt about the person it finds, or where no natural person controls the company through ownership, the regulations turn to whoever exercises legal or actual control over it by any other means, directly or indirectly.<n>2</n>",
+            "p2": "Where that finds nobody either, you identify the natural person or persons who hold a senior management position.<n>2</n> Use this last test only after the first two have found nobody, and write down why they did. The real estate guidance asks for the steps taken, the evidence relied on and the reason for each decision.<n>4</n>"
+          },
+          "s3": {
+            "title": "A nominee always holds for someone.",
+            "p1": "The structure chart the guidelines ask for traces each interest of 25% or more through intermediate companies and nominee stakeholders to the natural persons who ultimately own or control the company.<n>5</n> A nominee shareholder must tell the company whom they represent.<n>6</n> So the question to ask of a nominee is the same each time: for whom?",
+            "p2": "The real estate guidance asks for closer scrutiny where ownership is layered, spread across countries or held through nominees, including an understanding of why the structure exists and whether it is legitimate.<n>7</n>"
+          },
+          "s4": {
+            "title": "Listed companies are a narrow exception.",
+            "p1": "Where the buyer, or the company that controls it, is listed on a securities market whose disclosure rules make its beneficial owners sufficiently transparent, the regulations allow you not to identify or verify its shareholders or beneficial owners. The same applies to a subsidiary in which such a company holds a controlling interest.<n>8</n>",
+            "p2": "The condition is the disclosure regime, not the listing itself. Note which market, and why its rules meet the test, in the file."
+          },
+          "s5": {
+            "title": "A trust has more than one kind of owner.",
+            "p1": "Where the buyer is, or is owned through, a trust, the regulations ask for the trustee, the settlor, the trust protector, the beneficiaries or classes of beneficiaries, and any other natural person who exercises ultimate effective control over the trust.<n>9</n> Where a company is party to a trust, its own beneficial owners are traced in the same way.<n>9</n>",
+            "p2": "Trustees must tell you they are acting as trustees when the relationship begins, and give beneficial owner information when you ask.<n>10</n> A trustee who signs a reservation form in their own name has still to tell you whom they act for."
+          },
+          "s6": {
+            "title": "The check comes before the deal, and again if the owners change.",
+            "p1": "The identity of the beneficial owners is verified before or while the business relationship is established, or, for a buyer with no relationship, before the transaction.<n>11</n> If ownership or funding changes materially during an off-plan purchase, the guidance expects you to reassess the buyer's risk and obtain updated ownership information.<n>12</n>"
+          }
+        },
+        "handles": "identlayer follows the shares one company at a time, multiplies along each chain and adds up what each person holds, so your compliance officer sees who reaches 25% and by which route. The officer decides who the beneficial owners are, and the reasons are kept in the file.",
+        "notes": {
+          "n1": "DNFBP guidelines, section 9.3.2, page 43.",
+          "n2": "{cr134}, Article 10(1)(a) to (c).",
+          "n3": "DNFBP guidelines, section 9.2.3, page 38.",
+          "n4": "Real estate guidance, section 4.3, page 12.",
+          "n5": "DNFBP guidelines, section 9.2.3, page 39.",
+          "n6": "{cr134}, Article 39.",
+          "n7": "Real estate guidance, section 4.3, page 11.",
+          "n8": "{cr134}, Article 11.",
+          "n9": "{cr134}, Article 10(2)(a), (b) and (e).",
+          "n10": "{cr134}, Article 41(4).",
+          "n11": "{cr134}, Article 6(1). Real estate guidance, section 4.2, page 11.",
+          "n12": "Real estate guidance, section 8, case study 9, page 24."
+        },
+        "drawing": {
+          "label": "A company buyer, {buyerC}, and what each person behind it holds. The names are invented.",
+          "alt": "Four people behind {buyerC}, drawn against a line at 25%. {ownerSix} holds 40% directly: a beneficial owner. {ownerSeven} holds 15% directly and 15% through {family}, 30% in all: a beneficial owner. {ownerEight} holds 15% through {family}: below 25%. {ownerNine} holds 15% directly: below 25%.",
+          "line": "25%",
+          "direct": "Direct",
+          "through": "Through {family}",
+          "sumDirect": "{a}% held directly",
+          "sumThrough": "{b}% of {family}, which holds {c}%",
+          "sumBoth": "{a}% directly, and {b}% of {family}, which holds {c}%",
+          "owner": "Beneficial owner",
+          "below": "Below 25%. Named and identified",
+          "total": "Total {n}%"
+        }
+      },
+      "funds": {
+        "meta": {
+          "title": "Source of funds on a UAE property sale | identlayer",
+          "description": "Verified in every property transaction, under the 2026 real estate guidance. Source of wealth is added for higher-risk buyers. What counts as evidence."
+        },
+        "title": "When do you ask where the money came from?",
+        "source": "Real estate guidance, sections 2.2 and 4.3",
+        "answer": "On every property transaction.<n>1</n> Source of funds is part of the standard checks on a real estate sale. Where the buyer's wealth came from is a second question, which higher-risk buyers may have to answer as well.<n>2</n>",
+        "rule": "“In every property transaction, {reab} must take appropriate steps to verify that the funds used in the transaction are legitimate and are consistent with the known customer’s profile and financial capacity.”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "Two questions that sound alike.",
+            "p1": "Source of funds is the origin of the money used in this sale. Source of wealth is the origin of the buyer's overall financial standing and accumulated wealth.<n>3</n> The first asks about this transfer; the second asks how the buyer came to have the money at all.",
+            "p2": "The guidance asks for information and, where appropriate, documents on both.<n>1</n> Verifying source of wealth may be required for higher-risk clients or transactions; its examples are foreign politically exposed persons, customers from high-risk jurisdictions and complex legal arrangements.<n>2</n>",
+            "p3": "Consistent with the buyer's profile and financial capacity is the test the rule sets.<n>1</n> A price that fits what you know of the buyer's means needs less explaining than one that does not. The rule asks you to check either way."
+          },
+          "s2": {
+            "title": "What counts as evidence.",
+            "p1": "The guidance gives a list and says it is not complete: bank statements, loan or financing agreements, proof of savings, income records, and documents from earlier property sales. Company buyers and foreign owners may need more.<n>4</n>",
+            "p2": "Verification asks how the buyer obtained the money, and whether the account is credible, consistent and supported by documents.<n>2</n> A bank statement shows where money sat. It does not always show where the money came from, and an answer that does not fit is a reason to ask further.<n>2</n>"
+          },
+          "s3": {
+            "title": "Each payment has its own source.",
+            "p1": "A sale paid partly by bank transfer and partly in cash has two answers to give, one for each. Cash also matters for a second reason: on a freehold sale, cash of AED {line} or more calls for a real estate activity report, whether or not anything looks wrong.<n>5</n>",
+            "p2": "Payments from someone who is neither buyer nor seller need verifying too.<n>6</n> In the guidance's own case of a family company paying for a buyer, the expectation is to verify the relationship between buyer and payer, obtain evidence of the source and the reason for the arrangement, and record the third party's part in the file.<n>7</n>",
+            "p3": "Take the sale of {property}. {buyer} paid AED {price}: AED {bank} by bank transfer, and AED {cash} in cash across two payments. That is two sources to explain, and the cash also crosses the report line."
+          },
+          "s4": {
+            "title": "Higher risk asks for more, and for the reason in writing.",
+            "p1": "Enhanced due diligence adds further verification of identity, ownership and the source of funds and wealth, and closer scrutiny of linked parties. The guidance's examples of when it applies include politically exposed persons, complex structures and significant cash payments.<n>8</n> It does not put a figure on a large cash payment.<n>9</n>",
+            "p2": "Whatever depth you choose, write down why. The rationale for applying enhanced or simplified measures must be documented and consistent with your risk assessment.<n>10</n>",
+            "p3": "In its case of a shareholder who is a close relative of a foreign senior official, the guidance adds that senior management approval should be obtained before taking the client on.<n>11</n>"
+          },
+          "s5": {
+            "title": "Where the guidance looks harder.",
+            "p1": "At a minimum, the guidance asks for heightened scrutiny of deals involving foreign legal persons, offshore structures or money arriving from abroad.<n>12</n> It also asks you to assess how each transaction is financed, to establish that the source of funds is legitimate and plausible.<n>13</n>",
+            "p2": "One of its cases is payments split across countries, on the buyer's side and the seller's. The expectation there is closer scrutiny of the arrangement, an explanation with documents for each flow, a fresh look at the risk, and escalation to the compliance officer.<n>14</n>",
+            "p3": "None of this needs a suspicion to begin. The question is asked because a property sale moves a large sum in one go, and the file should show the answer was looked at, not only received."
+          }
+        },
+        "handles": "identlayer asks the buyer where each payment comes from and keeps the answer and the documents in the file, with bank and cash apart. It recommends asking for source of wealth when the risk is higher; your compliance officer decides, and the reason is kept.",
+        "notes": {
+          "n1": "Real estate guidance, section 2.2, page 6.",
+          "n2": "Real estate guidance, section 4.3, page 12.",
+          "n3": "Real estate guidance, section 10, glossary, page 29.",
+          "n4": "Real estate guidance, section 4.3, page 12. Its own words for the list are non-exhaustive.",
+          "n5": "Real estate guidance, section 7.1, page 19.",
+          "n6": "Real estate guidance, section 10, glossary, page 29.",
+          "n7": "Real estate guidance, section 8, case study 5, page 22.",
+          "n8": "Real estate guidance, section 4.1, page 10.",
+          "n9": "Real estate guidance, section 2.1, page 5.",
+          "n10": "Real estate guidance, section 4.1, page 10.",
+          "n11": "Real estate guidance, section 8, case study 2, page 21.",
+          "n12": "Real estate guidance, section 3.2, page 8.",
+          "n13": "Real estate guidance, section 3.4, page 9.",
+          "n14": "Real estate guidance, section 8, case study 6, page 23."
+        },
+        "drawing": {
+          "label": "Six sales in one month at {brokerage}, and the two questions. The buyers are invented.",
+          "alt": "A table of six sales. Source of funds is asked on all six. Source of wealth is asked on two: a buyer who is a foreign politically exposed person, and a company buyer held through three layers abroad.",
+          "sale": "Sale",
+          "buyer": "Buyer",
+          "funds": "Where the money for this sale came from",
+          "wealth": "Where the buyer's wealth came from",
+          "asked": "Asked",
+          "notAsked": "Not asked: lower risk",
+          "why": "Asked: {reason}",
+          "kinds": {
+            "k1": "Resident, salary and a bank loan",
+            "k2": "Company, two owners in the UAE",
+            "k3": "Foreign politically exposed person",
+            "k4": "Resident, part paid in cash",
+            "k5": "Company, held through three layers abroad",
+            "k6": "Non-resident, proceeds of an earlier property sale"
+          },
+          "reasons": {
+            "pep": "foreign politically exposed person",
+            "layers": "complex structure"
+          }
+        }
+      },
+      "screening": {
+        "meta": {
+          "title": "Sanctions screening for UAE brokers: lists and timing | identlayer",
+          "description": "At least the UAE terrorist lists and the UN Security Council consolidated list. Before the deal, then constantly and whenever a list changes. No threshold."
+        },
+        "title": "Which lists do you screen against, and when?",
+        "source": "Real estate guidance, 2.1 and 4.1; Cabinet Resolution 74 of 2020, Article 21; Circular 3 of 2025",
+        "answer": "At least the UAE terrorist lists and the UN Security Council consolidated list.<n>1</n> Before the relationship or any transaction,<n>2</n> then constantly, and again whenever a list changes.<n>3</n> There is no amount below which a name goes unchecked.<n>4</n>",
+        "rule": "“Regularly screen customers and transactions against, at a minimum, the UAE terrorist lists and the UNSC consolidated sanctions list.”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "The lists are a floor.",
+            "p1": "The real estate guidance names the minimum: the UAE terrorist lists and the UN Security Council consolidated sanctions list.<n>1</n> The resolution on terrorist lists speaks of the lists issued by the Security Council, its sanctions committees and the local lists.<n>3</n>",
+            "p2": "The resolution has the updated lists published on the Office's website without delay,<n>5</n> and requires firms like yours to register on that website to receive notice of new designations, updates and de-listings.<n>6</n> Registering is the step that tells you a list has changed, which matters for the timing below.",
+            "p3": "When the Executive Office or another competent authority issues an instruction on targeted financial sanctions, the law requires firms to carry it out forthwith,<n>7</n> and the guidelines say promptly.<n>8</n>"
+          },
+          "s2": {
+            "title": "The buyer is where screening starts.",
+            "p1": "The resolution lists whom to search for: your customer database, the parties to any transaction, potential clients, beneficial owners, and people and organisations with whom there is a direct or indirect relationship.<n>9</n> The real estate guidance puts it in fewer words: customers, beneficial owners and relevant parties.<n>2</n>",
+            "p2": "Value does not matter. The Ministry's 2025 circular says firms are required to screen all customers, whether the transaction is in cash or not and whatever its value.<n>4</n> Screening is not tied to the AED {line} line that applies to cash reports."
+          },
+          "s3": {
+            "title": "The timing is set by events.",
+            "p1": "The first screening comes before you deal: before establishing a business relationship or executing any transaction.<n>2</n> After that, each document words it differently. The real estate guidance says regularly.<n>1</n> The resolution says constantly, and whenever you are told a list has changed.<n>3</n> The circular says at all stages of the business relationship.<n>10</n>",
+            "p2": "None of them gives a number of days or hours.<n>3</n> The working answer is an event: when a list changes, the names you hold are checked again against it. A screening run that is not recorded cannot be shown to an inspector, so keep each one.",
+            "p3": "Screening then continues through the relationship, so that no customer, transaction or property is linked to sanctioned people, entities or jurisdictions. Here too, no frequency is stated.<n>11</n>"
+          },
+          "s4": {
+            "title": "Screening covers more than the sanctions lists.",
+            "p1": "The guidance defines screening as checking parties against sanctions lists, lists of politically exposed persons and negative news.<n>12</n> It asks for background checks and open-source reviews, to find adverse media, criminal associations or links to politically exposed persons.<n>13</n>",
+            "p2": "The purpose behind both is stated plainly: procedures that stop any transaction with a sanctioned person or entity.<n>14</n> A screening result that arrives after the transfer has come too late to serve that purpose.",
+            "p3": "A possible match is a question for a person. Someone has to compare the details, decide whether it is the same individual, and record the reason."
+          },
+          "s5": {
+            "title": "A match means a freeze, and silence.",
+            "p1": "The resolution requires a firm to freeze without delay, and without prior notice to the designated person, as soon as any match appears.<n>15</n> The DNFBP guidelines say firms must comply fully with these obligations, including screening, freezing without delay and reporting.<n>16</n>",
+            "p2": "How to tell a confirmed match from a partial one, which report to make, and by when, are set out in separate sanctions guidance that this guide has not covered. The real estate guidance and the DNFBP guidelines both send you there.<n>17</n> This guide gives no deadline in days for that reason.",
+            "p3": "A freeze is also lifted without delay when the relevant Security Council resolution or Cabinet decision requires it.<n>18</n>",
+            "p4": "The freeze reaches further than the designated person's own account. It covers funds they own or control, wholly or partly, directly or through someone acting for them, and funds derived from those.<n>19</n>"
+          }
+        },
+        "handles": "identlayer screens each name in the file before the deal, keeps each run, and checks the names again when a list it uses changes. A possible match goes to your compliance officer, who decides whether it is the same person.",
+        "notes": {
+          "n1": "Real estate guidance, section 2.1, page 5. It does not say how often regularly is.",
+          "n2": "Real estate guidance, section 4.1, page 10.",
+          "n3": "{cr74}, Article 21(2). It gives no number of days or hours.",
+          "n4": "{circ3}, important clarification, page 2.",
+          "n5": "{cr74}, Article 11(2).",
+          "n6": "{cr74}, Article 21(1).",
+          "n7": "{fdl10}, Article 19(1)(e).",
+          "n8": "DNFBP guidelines, section 3.1, page 10.",
+          "n9": "{cr74}, Article 21(2)(a) to (e).",
+          "n10": "{circ3}, page 2, first item.",
+          "n11": "Real estate guidance, section 4.1, page 10.",
+          "n12": "Real estate guidance, section 10, glossary, page 28.",
+          "n13": "Real estate guidance, section 4.1, page 10.",
+          "n14": "Real estate guidance, section 2.1, page 5.",
+          "n15": "{cr74}, Article 21(3).",
+          "n16": "DNFBP guidelines, section 1.1, page 5.",
+          "n17": "Real estate guidance, section 1.1, page 4. DNFBP guidelines, section 1.1, pages 4 and 5.",
+          "n18": "{cr74}, Article 21(4).",
+          "n19": "{cr74}, Article 15(1)(a) and (b)."
+        },
+        "drawing": {
+          "label": "One buyer, from first contact to after the transfer, and when the names are screened",
+          "alt": "A timeline of one business relationship. The names are screened before the relationship begins and before the first transaction. Below the line, the lists change three times at irregular moments, and each change is followed by a screening of the names held. No screening is placed by the calendar.",
+          "before": "Before the relationship",
+          "deal": "Before the first transaction",
+          "transfer": "Transfer",
+          "after": "After the transfer",
+          "screen": "Screened",
+          "change": "A list changes",
+          "again": "Screened again",
+          "noCalendar": "No interval in days is set by any of the three documents."
+        }
+      },
+      "report": {
+        "meta": {
+          "title": "The UAE real estate activity report: when it applies | identlayer",
+          "description": "Cash of AED 55,000 or more on a freehold sale, any virtual asset, or funds converted from or to one. It is due without suspicion. Where the sources are silent, this guide says so."
+        },
+        "title": "Which sales need a real estate activity report?",
+        "source": "Real estate guidance, section 7.1; Ministry Circular 5 of 2022, items 1 to 5",
+        "answer": "A freehold purchase or sale where cash of AED {line} or more is paid, in one payment or several; where any part is paid in a virtual asset; or where the money was converted from or to a virtual asset.<n>1</n> No suspicion is needed. It is a threshold report.<n>2</n>",
+        "rule": "“Purchase or Sale of freehold property / real estate where the method of payment includes cash and the amount is AED {line} or more; be it in a single payment or multiple payments.”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "A sale qualifies in one of three ways.",
+            "p1": "Cash. Physical cash of AED {line} or more, for all or part of the property value, in a single transaction or several.<n>3</n> The guidance says “the amount is AED {line} or more” without saying in so many words which amount. The circular attaches the figure to the cash transactions, and the property value comes after it.<n>3</n>",
+            "p2": "A virtual asset used to pay for part or all of the property value. There is no minimum.<n>1</n>",
+            "p3": "Money converted from or to a virtual asset, for part or all of the property value. There is no minimum here either.<n>1</n> The 2022 circular says converted from a virtual asset. The 2026 guidance says from or to, which is wider.<n>4</n>",
+            "p4": "Freehold is as each emirate's law defines it. The circular gives no list.<n>5</n>"
+          },
+          "s2": {
+            "title": "The report does not depend on risk.",
+            "p1": "The obligation applies even when due diligence is complete and no red flag has been found.<n>2</n> If a sale crosses the line and there are also reasonable grounds for suspicion, both obligations apply. The activity report does not replace a suspicious transaction report.<n>6</n>",
+            "p2": "Its glossary calls it a UAE-specific, mandatory, threshold-based report for qualifying property transactions.<n>7</n>"
+          },
+          "s3": {
+            "title": "What the circular asks you to collect.",
+            "p1": "For each of the three kinds of sale: identification documents, meaning an Emirates ID or passport copy, and receipts, invoices, contracts and the sale and purchase agreement.<n>8</n>",
+            "p2": "Where the buyer or the seller is a company, the identification documents include its trade licence, its articles of association, its register of beneficial owners, and an Emirates ID or passport copy for each beneficial owner and for all shareholders or partners.<n>9</n> The circular says buyer or seller, so it reaches both sides of the deal.",
+            "p3": "The report goes to the {fiu} through goAML.<n>10</n> The guidance also asks that reporting be built into how a deal is processed, with records of values, payment methods, parties and dates.<n>11</n>"
+          },
+          "s4": {
+            "title": "The compliance officer files it.",
+            "p1": "The compliance officer is the firm's registered goAML user,<n>12</n> and the activity report is filed there. The duty to report is the brokerage’s, and the officer is the one who files; the salesperson who sold the unit does not.",
+            "p2": "A suspicious transaction report is a separate decision. The regulations give the compliance officer the task of assessing suspicious transaction data and deciding whether to notify the {fiu} or to keep the matter on file, with reasons, in full confidentiality.<n>13</n>"
+          },
+          "s5": {
+            "title": "The guidance's own case.",
+            "p1": "Its third case study is a buyer whose money was converted from virtual assets into dirhams through a UAE exchange house before the purchase. The expectation is enhanced scrutiny of the source of funds, independent verification, the activity report if it applies, and the compliance officer's own judgement on whether the explanation leaves enough risk to report as suspicious.<n>14</n>",
+            "p2": "A sale with cash below the line has no cash report to make. It still has a source of funds to verify, as every property transaction does.<n>15</n>"
+          },
+          "s6": {
+            "title": "What the sources do not say.",
+            "p1": "Neither the 2026 guidance nor the 2022 circular gives a deadline for filing.<n>10</n> Neither says how close together several cash payments must be to count together, and the circular never uses the word linked.<n>3</n> The guidance on suspicious transaction reports points to a goAML guide to this report published by the {fiu}, which we have not read yet.<n>16</n> None of this is a way around the report. The same guidance lists payments split into smaller amounts at short intervals, and structuring to avoid detection, as red flags.<n>17</n>",
+            "p2": "Anyone who gives you a day count for this report should be able to show you the line it comes from.",
+            "p3": "The circular took effect on 1 July 2022.<n>18</n> The 2026 guidance, and the Ministry's 2026 guidance on suspicious transaction reports, repeat its triggers with the wider wording on virtual assets.<n>19</n>"
+          }
+        },
+        "handles": "identlayer counts the cash on a sale and opens a report draft when a line is crossed, for your compliance officer only. The officer decides and files it on goAML, and nobody else on the deal sees that a draft exists.",
+        "notes": {
+          "n1": "Real estate guidance, section 7.1, page 19.",
+          "n2": "Real estate guidance, section 7.1, page 19. The report is due regardless of suspicion.",
+          "n3": "{circular}, item 1, page 1. It gives no time window for several payments.",
+          "n4": "{circular}, item 3, page 2. Real estate guidance, section 7.1, page 19.",
+          "n5": "{circular}, item 1, page 1.",
+          "n6": "Real estate guidance, section 7.1, page 20.",
+          "n7": "Real estate guidance, section 10, glossary, page 28.",
+          "n8": "{circular}, items 1 to 3, first and second bullets.",
+          "n9": "{circular}, item 4, page 2.",
+          "n10": "{circular}, items 1 to 3, third bullet. It states no filing deadline.",
+          "n11": "Real estate guidance, section 7.1, page 20.",
+          "n12": "DNFBP guidelines, section 10.1, page 59.",
+          "n13": "{cr134}, Article 22(2).",
+          "n14": "Real estate guidance, section 8, case study 3, page 21.",
+          "n15": "Real estate guidance, section 2.2, page 6.",
+          "n16": "STR and SAR guidance, annexure I, footnote 5, page 23.",
+          "n17": "Real estate guidance, section 6.2, page 18.",
+          "n18": "{circular}, opening instruction, page 1.",
+          "n19": "Real estate guidance, section 7.1, page 19. STR and SAR guidance, annexure I, page 23."
+        },
+        "drawing": {
+          "label": "The report as the two sources describe it. Dashed fields are the ones they leave open.",
+          "alt": "A form with the fields the sources fix and the fields they leave open. Sales covered: freehold purchase or sale. Cash: AED {line} or more, in one payment or several. Virtual asset: any amount. Converted from or to a virtual asset: any amount. Sent through goAML to the {fiu}. Documents: identification, receipts, invoices, contracts, the sale and purchase agreement, and for a company its licence, articles, register of beneficial owners and identity documents. Left open: a filing deadline, and when several payments count together.",
+          "title": "Real estate activity report",
+          "sub": "As the guidance and the circular describe it",
+          "rows": {
+            "covers": "Sales covered",
+            "coversV": "Freehold purchase or sale",
+            "cash": "Cash",
+            "cashV": "AED {line} or more, in one payment or several",
+            "va": "Paid in a virtual asset",
+            "vaV": "Any amount",
+            "conv": "Converted from or to a virtual asset",
+            "convV": "Any amount",
+            "via": "Sent through",
+            "viaV": "goAML, to the {fiu}",
+            "docs": "Kept with it",
+            "docsV": "Emirates ID or passport, receipts, invoices, contracts, sale and purchase agreement",
+            "company": "If a party is a company",
+            "companyV": "Trade licence, articles of association, register of beneficial owners, identity documents of owners and shareholders",
+            "deadline": "Filing deadline",
+            "linked": "When several payments count together",
+            "open": "Not stated"
+          }
+        }
+      },
+      "records": {
+        "meta": {
+          "title": "How long a UAE brokerage keeps its records | identlayer",
+          "description": "At least five years, counted from the latest of several events, so a later inspection or judgment moves the date. What goes in the file."
+        },
+        "title": "How long do you keep the file?",
+        "source": "DNFBP guidelines, section 11; the executive regulations, Article 25",
+        "answer": "At least five years, counted from the latest of several events.<n>1</n> A sale does not set the date on its own: a later inspection or a court judgment starts the five years again.<n>1</n>",
+        "rule": "“The minimum statutory retention period for such records is five (5) years, calculated from the latest of the following events:”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "Five years from the last of these.",
+            "p1": "The guidelines list five events: the end of the business relationship or the closing of the customer's account; the completion of an occasional transaction; the completion of a supervisory inspection; a final judgment by a competent court; and the dissolution, liquidation or termination of a legal person or arrangement.<n>1</n> The five years run from whichever came last.",
+            "p2": "The executive regulations give their own list for due diligence records. It adds the completion of an investigation and does not name dissolution.<n>2</n> For records of transactions and dealings, they count five years from completion of the transaction or the end of the relationship.<n>3</n> A file kept to the later date of the two lists meets both.",
+            "p3": "The guidelines put this duty on the compliance officer by name: customer files, risk assessments, internal reports and suspicious transaction reports, kept for at least five years.<n>4</n>"
+          },
+          "s2": {
+            "title": "What goes in the file.",
+            "p1": "Records of transactions, due diligence documents, business correspondence and the outcomes of any analysis, with the documents from your risk assessment.<n>5</n> For transactions, the guidelines' examples include customer instructions, correspondence, receipts, invoices and statements, and sale and purchase agreements.<n>6</n>",
+            "p2": "Screening outcomes and the reasons for due diligence decisions belong in it too.<n>7</n> So do the records of any suspicious transaction report, with the analysis and the decision behind it.<n>8</n>",
+            "p3": "The real estate guidance gives its own list for a property deal: identification documents, beneficial ownership information, evidence of the source of funds and wealth, correspondence, transaction details, and internal assessments or escalations.<n>9</n>"
+          },
+          "s3": {
+            "title": "A record has to be readable as well as kept.",
+            "p1": "Records must be organised so that a single transaction can be reconstructed, data analysed and money traced, well enough to serve as evidence where necessary.<n>10</n> They must be made available to the authorities promptly when asked.<n>11</n>",
+            "p2": "An inspector's question is usually about a deal. A folder of scans sorted by date answers it slowly. A file per deal, with each document in the order the work was done, answers it while the inspector waits.",
+            "p3": "The real estate guidance adds ownership to money: records should let the authorities reconstruct a transaction and trace both who owned what and where the funds went.<n>12</n>"
+          },
+          "s4": {
+            "title": "Five years is the minimum.",
+            "p1": "Competent authorities may require records to be kept for longer, for a customer, a transaction or a whole category.<n>13</n> When that happens, the later date wins.",
+            "p2": "The date on a file is therefore not set once at closing. An inspection completed years later moves the date of each file it covered."
+          },
+          "s5": {
+            "title": "Some records are about what you did not do.",
+            "p1": "Where completing due diligence would tip off a customer you suspect, the guidelines ask for a clear internal record of the rationale, the timing, the people involved and the actions taken.<n>14</n> Where the {fiu} sends a directive, they ask for the exact time and date it arrived and how and when it was carried out, kept strictly confidential.<n>15</n>",
+            "p2": "Unusually complex, large or atypical transactions should carry notes or explanations of their own.<n>16</n> These are the records a firm is most tempted to keep in someone's inbox, and the ones an inspector is most likely to ask for."
+          },
+          "s6": {
+            "title": "The real estate guidance points back to the law.",
+            "p1": "The 2026 real estate guidance asks for records to be kept for the period the law requires, and gives no number of years of its own.<n>17</n> The five years come from the executive regulations and the DNFBP guidelines read above.",
+            "p2": "If you rely on a third party for part of your due diligence, you must be able to get copies of the documents it collected on request and without delay, and it must follow the same record-keeping rules.<n>18</n>"
+          }
+        },
+        "handles": "identlayer keeps one file per deal, and an entry is never edited once written. It records the events that start the five years and works out the date, and the date moves when a later event is recorded.",
+        "notes": {
+          "n1": "DNFBP guidelines, section 11.1, page 68.",
+          "n2": "{cr134}, Article 25(2).",
+          "n3": "{cr134}, Article 25(1).",
+          "n4": "DNFBP guidelines, section 7.1.2, page 22.",
+          "n5": "DNFBP guidelines, section 11.1, page 68.",
+          "n6": "DNFBP guidelines, section 11.2.1, page 69.",
+          "n7": "DNFBP guidelines, section 11.2.5, page 70.",
+          "n8": "DNFBP guidelines, section 11.2.6, page 70.",
+          "n9": "Real estate guidance, section 4.4, page 13.",
+          "n10": "{cr134}, Article 25(3).",
+          "n11": "{cr134}, Article 25(4). {fdl10}, Article 19(1)(f).",
+          "n12": "Real estate guidance, section 2.2, page 6.",
+          "n13": "DNFBP guidelines, section 11.1, page 68.",
+          "n14": "DNFBP guidelines, section 9.3.8, page 57.",
+          "n15": "DNFBP guidelines, section 10.12, page 65.",
+          "n16": "DNFBP guidelines, section 11.2.1, page 69.",
+          "n17": "Real estate guidance, section 2.1, page 5.",
+          "n18": "DNFBP guidelines, section 11.2.4, page 69."
+        },
+        "drawing": {
+          "label": "The label on the spine of one file. The events that start the five years, and which have happened.",
+          "alt": "The spine label of file {file}, {property}. Kept for at least five years after the latest of: the end of the relationship, recorded; the completion of the transaction, recorded; a supervisory inspection, recorded later; a final judgment, none; the end of an investigation, none; dissolution of the buyer company, none. The kept-until date follows the inspection, the latest event.",
+          "file": "File",
+          "keep": "Kept at least five years after the latest of",
+          "events": {
+            "relationship": "End of the business relationship",
+            "transaction": "Completion of the transaction",
+            "inspection": "Completion of a supervisory inspection",
+            "judgment": "A final court judgment",
+            "investigation": "Completion of an investigation",
+            "dissolution": "Dissolution of the buyer company"
+          },
+          "recorded": "Recorded",
+          "none": "None",
+          "latest": "Recorded. Latest",
+          "until": "Kept until",
+          "untilV": "Five years after the inspection"
+        }
+      }
+    }
   }
 }

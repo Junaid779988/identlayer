@@ -94,7 +94,7 @@ section{position:relative}
 
 /* ---------- hero film ---------- */
 .filmwrap{margin-top:64px}
-#film{height:872px}
+#film{height:900px}
 #film .body{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:40px;padding:36px 44px 0;height:calc(100% - 48px)}
 #film .back{font-size:14px;color:var(--co700);font-weight:450}
 #film h4{font-size:34px;font-weight:560;letter-spacing:-.02em;line-height:1.15;margin-top:8px}
@@ -209,7 +209,7 @@ section{position:relative}
 
 /* ---------- cash, scroll ---------- */
 .cash{height:340vh}
-.cash .pin{position:sticky;top:0;height:100vh;min-height:760px;display:flex;align-items:center}
+.cash .pin{position:sticky;top:0;height:100vh;min-height:760px;display:flex;align-items:flex-start;padding-top:max(56px,9vh)}
 .cash .grid{width:100%;align-items:center}
 .cash .left{grid-column:1 / span 4}
 .cash .left h2{font-size:46px}
@@ -300,16 +300,16 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
   .filmwrap{margin-top:36px}
   #film{height:600px}
   #film .body>div:first-child{display:contents}
-  #film .body{display:flex!important;flex-direction:column}
-  #film .buyer{order:1}
-  #film .rec-col{order:2}
+  #film .body{display:flex!important;flex-direction:column;gap:0}
+  #film .buyer{order:2}
+  #film .rec-col{order:1}
   #film .decide{order:3}
   #film .bar{position:relative;z-index:2}
-  #film .bar .crumb,#film .bar .who span{display:none}
+  .bar .crumb,.bar .who span{display:none}
   #film .body{padding:18px 16px 18px;height:auto}
   #film h4{font-size:25px}
   #film .sub{font-size:14.5px}
-  #film .buyer{margin-top:34px;padding:20px 16px 14px}
+  #film .buyer{margin-top:40px;padding:20px 16px 14px}
   .checks>li{grid-template-columns:22px 1fr;font-size:14.5px;padding:8px 0}
   .checks .v{grid-column:2}
   .owners{grid-column:2}
@@ -321,7 +321,8 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
   .decide .rec{font-size:16px}
   .opts{gap:14px;font-size:14px;flex-wrap:wrap}
   .reason{font-size:14px;height:auto;white-space:normal;min-height:68px}
-  .rec-col{margin-top:22px}
+  .rec-col{margin-top:20px}
+  .rec-col h5{display:none}
   .rec-col .day{display:none}
   .rec-col h5{font-size:17px}
   .rec-list{height:74px}
@@ -361,7 +362,8 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
   .pay>div{font-size:14px;padding:0 12px}
   .pay>div span:last-child{gap:8px}
   .pay .amt{font-size:14px}
-  .counts .lbl{display:none}
+  .counts{display:none!important}
+  .rep{height:auto!important;opacity:1!important}
   .rep .card p{font-size:14px}
   .insp .screen{margin-top:40px}
   .chain{padding:4px 14px 20px;overflow:hidden}
@@ -521,8 +523,8 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
 <!-- OWNERS -->
 <section class="wrap s own">
   <div class="grid head">
-    <h2>A company is buying. Two people own it. The file names both.</h2>
-    <p class="lede">Anyone with 25 percent or more of a company is its beneficial owner, and is checked as if they were buying in their own name. The rule is printed on the screen with its article and page, so your officer never has to take the software's word for it.</p>
+    <h2>The file looks through Demo Holdings Ltd to the two people who own it.</h2>
+    <p class="lede">Anyone with 25 percent or more of a company is its beneficial owner, and is identified and checked in their own right. The rule is printed on the screen with its article and page, so your officer never has to take the software's word for it.</p>
   </div>
   <div class="grid stage" id="ownstage">
     <div class="screen">
@@ -592,7 +594,7 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
 </section>
 
 <!-- INSPECTOR -->
-<section class="wrap s insp">
+<section class="wrap s insp" style="padding-top:120px">
   <div class="grid head">
     <h2>Move one entry by twenty-four minutes and the record says so.</h2>
     <p class="lede">Each entry on the file record carries a SHA-256 hash, taken over what the entry says and the hash of the entry before it. Change one, remove one or swap two, and the check fails at that entry. The hashes below were computed by this page.</p>
@@ -616,7 +618,7 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
 <!-- NEXT -->
 <section class="wrap s next">
   <div class="grid">
-    <p>identlayer is open to real estate brokerages today. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are in the engine, and their screens are not built yet.</p>
+    <p>Real estate brokerages come first. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are in the engine, and their screens are not built yet.</p>
   </div>
 </section>
 
@@ -784,7 +786,7 @@ function cash(p){
   $('c-55').style.left=(55000/max*100)+'%';$('c-55l').style.left=(55000/max*100)+'%';
   const crossed=amt>=55000;const pc=out((p-.58)/.08);
   $('c-counts').style.opacity=crossed?1:0;
-  const rep=$('c-rep');const full=rep.firstElementChild.offsetHeight;rep.style.height=(full*ease((p-.6)/.16))+'px';rep.style.opacity=out((p-.62)/.12);
+  const rep=$('c-rep');const full=rep.firstElementChild.offsetHeight+30;rep.style.height=(full*ease((p-.6)/.16))+'px';rep.style.opacity=out((p-.62)/.12);
   $('c-note').style.opacity=out((p-.74)/.1);
 }
 const cs=$('cash');
@@ -812,7 +814,7 @@ if(reduce)cash(1);
     else if(i===3)chk=`<span class="pill p-no p-sm"><svg><use href="#i-x"/></svg>Does not match</span>`;
     else chk=`<span class="pill p-sm" style="background:var(--mist);color:var(--ink2)">Not checked past entry 4</span>`;
     const tr=document.createElement('tr');tr.className=cls;
-    tr.innerHTML=`<td class="n">${i+1}</td><td class="tm">${shown}${i===3?'<s>11:40</s>':''}</td><td>${r.w}${i===3?'<span class="was">Changed after it was recorded</span>':''}</td><td><span class="hx">${short(r.prev)}</span></td><td><span class="hx">${short(again)}</span><div style="margin-top:8px">${chk}</div></td>`;
+    tr.innerHTML=`<td class="n">${i+1}</td><td class="tm">${shown}${i===3?'<s>11:40</s>':''}</td><td>${r.w}${i===3?'<span class="was">Changed after it was recorded</span>':''}</td><td><span class="hx">${short(r.prev)}</span></td><td><span class="hx">${short(again)}</span>${i===3?`<span class="was">On record: ${r.h.slice(0,8)}</span>`:''}<div style="margin-top:8px">${chk}</div></td>`;
     tb.appendChild(tr);
   });
 })();

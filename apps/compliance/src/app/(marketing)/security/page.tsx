@@ -1,188 +1,245 @@
 /**
- * Security and data handling (docs/site/DIRECTION.md, section 10.6).
+ * Security and data handling (docs/site/v2/DIRECTION.md, section 10.5), set
+ * as a document: a left rail of the section heads, numbered clauses, real
+ * tables with ink rules, and the status of each control as a word in its own
+ * column. No motion.
  *
- * Written from docs/DATA.md and the code it describes. It states only what is
- * built, marks what is planned as "Before launch", and says plainly what is
- * not decided. No certification, audit, encryption standard, uptime figure,
- * hosting region or processor is named until DATA.md records it as decided
- * (open questions 19 to 21 and 55 in docs/OPEN_QUESTIONS.md).
+ * Copy comes from docs/DATA.md only. Nothing is claimed as in place unless
+ * DATA.md lists it under "Security measures in the build" or the code in
+ * packages/core/src/platform does it (events.ts, manifest.ts, hash.ts). No
+ * certification, audit, encryption standard, uptime, hosting region or
+ * processor is named until DATA.md records it as decided.
  */
-import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
-import NextLink from 'next/link'
-import { Info } from 'lucide-react'
-import { PageHero } from '@/components/marketing/inner/PageHero'
-import { Status } from '@/components/marketing/inner/Status'
-import { Reveal } from '@/components/marketing/motion/Reveal'
-import { AccessTable } from '@/components/marketing/security/AccessTable'
-import { TwoViews } from '@/components/marketing/security/TwoViews'
+import type { ReactNode } from 'react'
 import { ROUTES } from '@/components/marketing/site/links'
-import { ArrowLink, Caption } from '@/components/marketing/site/parts'
-import '@/components/marketing/inner/inner.css'
+import { say } from '@/components/marketing/site/rich'
+import { Button, Head, Lede, Notes, Section, TextLink } from '@/components/marketing/site/type'
+import { PageLd, pageMetadata } from '@/components/marketing/site/seo'
+import '@/components/marketing/security/security.css'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('marketing.securityPage.meta')
-  const title = t('title')
-  const description = t('description')
-  return {
-    title: { absolute: title },
-    description,
-    alternates: { canonical: '/security' },
-    openGraph: { title, description, url: '/security', siteName: 'identlayer', type: 'website' },
-    twitter: { card: 'summary_large_image', title, description },
-  }
-}
+export const generateMetadata = () => pageMetadata('security')
+
+type Status = 'inPlace' | 'notBuilt' | 'notDecided'
 
 const KEEP = ['firm', 'team', 'deals', 'parties', 'identity', 'screening', 'funds', 'risk', 'reports', 'record'] as const
-const NOT_KEEP = ['links', 'logs', 'cards'] as const
-/* Read from docs/DATA.md, "Security measures in the build" and "Where it is processed". */
+/* docs/DATA.md, "What we do not store". Card details: billing is a seam. */
+const NOT_KEEP = [
+  { key: 'links', status: 'inPlace' },
+  { key: 'logs', status: 'inPlace' },
+  { key: 'documents', status: 'inPlace' },
+  { key: 'cards', status: 'notBuilt' },
+] as const satisfies readonly { key: string; status: Status }[]
+const ACCESS = ['agent', 'officer', 'owner', 'party', 'developer', 'managed', 'admin'] as const
+/* docs/DATA.md, "Security measures in the build", "Where it is processed" and "Retention". */
 const RECORD = [
-  { key: 'append', built: true },
-  { key: 'chain', built: true },
-  { key: 'files', built: true },
-  { key: 'links', built: true },
-  { key: 'uploads', built: true },
-  { key: 'mfa', built: true },
-  { key: 'signed', built: false },
-] as const
-const OPEN = ['region', 'processors', 'transfer', 'certs'] as const
-const PARTS = ['keep', 'notKeep', 'access', 'tipping', 'record', 'retention', 'open', 'questions'] as const
+  { key: 'append', status: 'inPlace' },
+  { key: 'chain', status: 'inPlace' },
+  { key: 'files', status: 'inPlace' },
+  { key: 'reads', status: 'inPlace' },
+  { key: 'links', status: 'inPlace' },
+  { key: 'uploads', status: 'inPlace' },
+  { key: 'mfa', status: 'notBuilt' },
+  { key: 'signed', status: 'notBuilt' },
+  { key: 'emergency', status: 'notBuilt' },
+  { key: 'deletion', status: 'notDecided' },
+] as const satisfies readonly { key: string; status: Status }[]
+const OPEN = ['region', 'identity', 'processors', 'transfer'] as const
+const PARTS = ['keep', 'notKeep', 'access', 'record', 'open', 'questions'] as const
+
+const ICON: Record<Status, ReactNode> = {
+  inPlace: <path d="M4 12l5 5L20 6" />,
+  notBuilt: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
+    </>
+  ),
+  notDecided: <circle cx="12" cy="12" r="8" />,
+}
+
+function StatusWord({ status, label }: { status: Status; label: string }) {
+  return (
+    <span className="ed-doc-state" data-status={status}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+        {ICON[status]}
+      </svg>
+      {label}
+    </span>
+  )
+}
 
 export default async function SecurityPage() {
-  const t = await getTranslations('marketing.securityPage')
-  const inner = await getTranslations('marketing.inner')
-  const id = (part: (typeof PARTS)[number]) => `sec-${part}`
+  const t = await getTranslations('marketing.security')
+  const status = (value: Status) => <StatusWord status={value} label={t(`status.${value}`)} />
+  const part = (key: (typeof PARTS)[number]) => ({ id: `sec-${key}`, n: PARTS.indexOf(key) + 1 })
+  const Clause = ({ of, children }: { of: (typeof PARTS)[number]; children: ReactNode }) => {
+    const { id, n } = part(of)
+    return (
+      <section id={id} className="ed-doc-part" aria-labelledby={`${id}-h`}>
+        <h2 id={`${id}-h`} className="ed-doc-head">
+          <span className="ed-mono">{n}</span>
+          {t(`${of}.title`)}
+        </h2>
+        {children}
+      </section>
+    )
+  }
+  const no = (of: (typeof PARTS)[number], index: number) => <td className="ed-doc-no ed-mono">{`${part(of).n}.${index + 1}`}</td>
+
   return (
     <>
-      <PageHero id="security-title" title={t('title')} sub={t('sub')}>
-        <p className="mk-today">
-          <Info aria-hidden size={18} strokeWidth={1.75} />
-          {t('today')}
-        </p>
-      </PageHero>
-      <div className="mk-wrap mk-sec">
-        <nav aria-label={t('contents')} className="mk-sec-toc">
+      <PageLd page="security" />
+      <Section className="ed-doc-top" labelledBy="sec-head" rule={false}>
+        <Head as="h1" id="sec-head">
+          {t('title')}
+        </Head>
+        <Lede>
+          <p>{t('today')}</p>
+        </Lede>
+      </Section>
+
+      <div className="ed-wrap ed-grid ed-doc">
+        <div className="ed-rule" aria-hidden />
+        <nav className="ed-doc-rail" aria-label={t('contents')}>
           <p>{t('contents')}</p>
           <ol>
-            {PARTS.map((part) => (
-              <li key={part}>
-                <a href={`#${id(part)}`}>{t(`${part}.title`).replace(/\.$/, '')}</a>
+            {PARTS.map((key) => (
+              <li key={key}>
+                <a href={`#${part(key).id}`}>
+                  <span className="ed-mono">{part(key).n}</span>
+                  {t(`${key}.title`).replace(/\.$/, '')}
+                </a>
               </li>
             ))}
           </ol>
         </nav>
-        <div className="mk-sec-body">
-          <section id={id('keep')} aria-labelledby={`${id('keep')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('keep')}-h`}>{t('keep.title')}</h2>
-              <p className="mk-sec-lead">{t('keep.lead')}</p>
-            </Reveal>
-            <Reveal step={1}>
-              <dl className="mk-keep">
-                <div className="mk-keep-head" aria-hidden>
-                  <span>{t('keep.what')}</span>
-                  <span>{t('keep.why')}</span>
-                </div>
-                {KEEP.map((row) => (
-                  <div key={row} className="mk-keep-row">
-                    <dt>{t(`keep.rows.${row}.what`)}</dt>
-                    <dd>{t(`keep.rows.${row}.why`)}</dd>
-                  </div>
+
+        <div className="ed-doc-body">
+          <Clause of="keep">
+            <table className="ed-doc-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ed-doc-no" />
+                  <th scope="col">{t('cols.what')}</th>
+                  <th scope="col">{t('cols.why')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {KEEP.map((key, index) => (
+                  <tr key={key}>
+                    {no('keep', index)}
+                    <td>{t(`keep.rows.${key}.what`)}</td>
+                    <td className="ed-doc-quiet">{t(`keep.rows.${key}.why`)}</td>
+                  </tr>
                 ))}
-              </dl>
-            </Reveal>
-          </section>
+              </tbody>
+            </table>
+            <div className="ed-doc-after">
+              <p className="ed-doc-p">{say(t, 'keep.kept', 'keep')}</p>
+              <Notes scope="keep" notes={(['1', '2'] as const).map((n) => ({ n, text: t(`keep.notes.n${n}`) }))} />
+            </div>
+          </Clause>
 
-          <section id={id('notKeep')} aria-labelledby={`${id('notKeep')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('notKeep')}-h`}>{t('notKeep.title')}</h2>
-            </Reveal>
-            <ul className="mk-sec-items">
-              {NOT_KEEP.map((item, index) => (
-                <Reveal as="li" key={item} step={Math.min(3, index + 1) as 1 | 2 | 3}>
-                  <h3>{t(`notKeep.${item}.title`)}</h3>
-                  <p>{t(`notKeep.${item}.body`)}</p>
-                </Reveal>
-              ))}
-            </ul>
-          </section>
-
-          <section id={id('access')} aria-labelledby={`${id('access')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('access')}-h`}>{t('access.title')}</h2>
-              <p className="mk-sec-lead">{t('access.lead')}</p>
-            </Reveal>
-            <Reveal step={1} className="mk-sec-wide">
-              <AccessTable />
-            </Reveal>
-          </section>
-
-          <section id={id('tipping')} aria-labelledby={`${id('tipping')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('tipping')}-h`}>{t('tipping.title')}</h2>
-              <p className="mk-sec-lead">{t('tipping.lead')}</p>
-              <p className="mk-sec-p">{t('tipping.gap')}</p>
-            </Reveal>
-            <Reveal step={1} className="mk-sec-wide">
-              <TwoViews />
-              <Caption>{t('tipping.demo')}</Caption>
-            </Reveal>
-          </section>
-
-          <section id={id('record')} aria-labelledby={`${id('record')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('record')}-h`}>{t('record.title')}</h2>
-            </Reveal>
-            <ul className="mk-sec-items">
-              {RECORD.map(({ key, built }, index) => (
-                <Reveal as="li" key={key} step={Math.min(3, index) as 0 | 1 | 2 | 3} className="mk-sec-item">
-                  <h3>{t(`record.items.${key}.title`)}</h3>
-                  <p>{t(`record.items.${key}.body`)}</p>
-                  <Status done={built} label={built ? inner('inBuild') : inner('beforeLaunch')} />
-                </Reveal>
-              ))}
-            </ul>
-            <Reveal className="mk-after">
-              <ArrowLink href="/inspection">{t('record.more')}</ArrowLink>
-            </Reveal>
-          </section>
-
-          <section id={id('retention')} aria-labelledby={`${id('retention')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('retention')}-h`}>{t('retention.title')}</h2>
-              <p className="mk-sec-p">{t('retention.body')}</p>
-              <p className="mk-sec-note">
-                <Status done={false} label={t('retention.notBuilt')} />
-              </p>
-            </Reveal>
-          </section>
-
-          <section id={id('open')} aria-labelledby={`${id('open')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('open')}-h`}>{t('open.title')}</h2>
-              <p className="mk-sec-lead">{t('open.lead')}</p>
-            </Reveal>
-            <Reveal step={1}>
-              <dl className="mk-open">
-                {OPEN.map((row) => (
-                  <div key={row} className="mk-open-row">
-                    <dt>{t(`open.rows.${row}.what`)}</dt>
-                    <dd>{row === 'certs' ? <span className="mk-state">{t(`open.rows.${row}.state`)}</span> : <Status done={false} label={t(`open.rows.${row}.state`)} />}</dd>
-                  </div>
+          <Clause of="notKeep">
+            <table className="ed-doc-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ed-doc-no" />
+                  <th scope="col">{t('cols.what')}</th>
+                  <th scope="col">{t('cols.instead')}</th>
+                  <th scope="col">{t('cols.status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {NOT_KEEP.map((row, index) => (
+                  <tr key={row.key}>
+                    {no('notKeep', index)}
+                    <td>{t(`notKeep.rows.${row.key}.what`)}</td>
+                    <td className="ed-doc-quiet">{t(`notKeep.rows.${row.key}.instead`)}</td>
+                    <td className="ed-doc-status">{status(row.status)}</td>
+                  </tr>
                 ))}
-              </dl>
-            </Reveal>
-          </section>
+              </tbody>
+            </table>
+          </Clause>
 
-          <section id={id('questions')} aria-labelledby={`${id('questions')}-h`} className="mk-sec-part">
-            <Reveal>
-              <h2 id={`${id('questions')}-h`}>{t('questions.title')}</h2>
-              <p className="mk-sec-p">{t('questions.body')}</p>
-              <NextLink href={ROUTES.contact} className="mk-btn mk-btn-quiet mk-sec-btn">
+          <Clause of="access">
+            <table className="ed-doc-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ed-doc-no" />
+                  <th scope="col">{t('cols.who')}</th>
+                  <th scope="col">{t('cols.sees')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ACCESS.map((key, index) => (
+                  <tr key={key}>
+                    {no('access', index)}
+                    <th scope="row">{t(`access.rows.${key}.who`)}</th>
+                    <td className="ed-doc-quiet">{t(`access.rows.${key}.sees`)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="ed-doc-p ed-doc-after">{t('access.tipping')}</p>
+          </Clause>
+
+          <Clause of="record">
+            <table className="ed-doc-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ed-doc-no" />
+                  <th scope="col">{t('cols.control')}</th>
+                  <th scope="col">{t('cols.status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {RECORD.map((row, index) => (
+                  <tr key={row.key}>
+                    {no('record', index)}
+                    <td>{t(`record.rows.${row.key}`)}</td>
+                    <td className="ed-doc-status">{status(row.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="ed-doc-after">
+              <TextLink href={ROUTES.inspection}>{t('record.more')}</TextLink>
+            </p>
+          </Clause>
+
+          <Clause of="open">
+            <table className="ed-doc-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ed-doc-no" />
+                  <th scope="col">{t('cols.question')}</th>
+                  <th scope="col">{t('cols.status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {OPEN.map((key, index) => (
+                  <tr key={key}>
+                    {no('open', index)}
+                    <td>{t(`open.rows.${key}`)}</td>
+                    <td className="ed-doc-status">{status('notDecided')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="ed-doc-p ed-doc-after">{t('open.certs')}</p>
+          </Clause>
+
+          <Clause of="questions">
+            <p className="ed-doc-p">{t('questions.body')}</p>
+            <p className="ed-doc-after">
+              <Button href={ROUTES.contact} variant="line">
                 {t('questions.button')}
-              </NextLink>
-            </Reveal>
-          </section>
+              </Button>
+            </p>
+          </Clause>
         </div>
       </div>
     </>

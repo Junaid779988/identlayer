@@ -1,0 +1,234 @@
+/*
+ * Security and data handling (docs/site/v2/DIRECTION.md, section 10.5),
+ * set as a document. Loaded by that page only. A sticky rail of the section
+ * heads in columns 1 to 3, the clauses in columns 5 to 12, tables ruled in
+ * ink. Logical properties only.
+ */
+
+.ed-sec.ed-doc-top {
+  padding-block-start: var(--space-9);
+}
+.ed-doc-top .ed-head {
+  grid-column: 1 / 11;
+}
+.ed-doc-top .ed-lede {
+  grid-column: 5 / 12;
+  margin-block-start: var(--space-8);
+}
+
+.ed-doc {
+  margin-block-start: var(--site-section-gap);
+  align-items: start;
+}
+
+/* ================================================================ the rail */
+
+.ed-doc-rail {
+  grid-column: 1 / 4;
+  position: sticky;
+  inset-block-start: calc(var(--site-nav-h) + var(--space-6));
+  font-size: 15px;
+}
+.ed-doc-rail > p {
+  margin-block-end: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+.ed-doc-rail ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--line);
+}
+.ed-doc-rail a {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+  text-decoration: none;
+}
+.ed-doc-rail a:hover {
+  color: var(--cobalt-700);
+}
+.ed-doc-rail .ed-mono,
+.ed-doc-head .ed-mono {
+  color: var(--ink-2);
+  font-size: var(--text-note);
+}
+
+/* ================================================================ clauses */
+
+.ed-doc-body {
+  grid-column: 5 / 13;
+}
+.ed-doc-part + .ed-doc-part {
+  margin-block-start: var(--space-10);
+}
+.ed-doc-part {
+  scroll-margin-block-start: calc(var(--site-nav-h) + var(--space-6));
+}
+.ed-doc-head {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: baseline;
+  margin-block-end: var(--space-6);
+  font-size: var(--text-page);
+  font-weight: var(--weight-lede);
+  line-height: var(--leading-page);
+  letter-spacing: -0.025em;
+}
+.ed-doc-p {
+  max-inline-size: 640px;
+  font-size: var(--text-card);
+  line-height: var(--leading-body);
+}
+.ed-doc-after {
+  margin-block-start: var(--space-6);
+}
+.ed-doc-part > p,
+.ed-doc-part > .ed-doc-after {
+  padding-inline-start: 48px;
+}
+.ed-doc-after .ed-notes {
+  margin-block-start: var(--space-5);
+  max-inline-size: 640px;
+}
+
+/* ================================================================ tables */
+
+.ed-doc-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.ed-doc-table thead th {
+  padding-block: 0 10px;
+  border-block-end: 1px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  font-weight: 400;
+  color: var(--ink-2);
+  text-align: start;
+}
+.ed-doc-table td,
+.ed-doc-table tbody th {
+  padding-block: 14px;
+  padding-inline-end: var(--space-5);
+  border-block-end: 1px solid var(--line);
+  vertical-align: baseline;
+  text-align: start;
+  font-weight: inherit;
+}
+.ed-doc-table tbody tr:last-child > * {
+  border-block-end-color: var(--ink);
+}
+.ed-doc-table .ed-doc-no {
+  inline-size: 48px;
+  padding-inline-end: 0;
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+.ed-doc-quiet {
+  color: var(--ink-2);
+}
+.ed-doc-status {
+  inline-size: 190px;
+  white-space: nowrap;
+}
+.ed-doc-table td:last-child,
+.ed-doc-table th:last-child {
+  padding-inline-end: 0;
+}
+.ed-doc-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 15px;
+  font-weight: var(--weight-site-strong);
+}
+.ed-doc-state[data-status="inPlace"] {
+  color: var(--cleared-700);
+}
+.ed-doc-state[data-status="notBuilt"],
+.ed-doc-state[data-status="notDecided"] {
+  color: var(--ink-2);
+}
+
+/* ================================================================ narrower */
+
+@media (max-width: 1024px) {
+  .ed-doc-rail {
+    display: none;
+  }
+  .ed-doc-body {
+    grid-column: 1 / -1;
+  }
+  .ed-doc-top .ed-lede {
+    grid-column: 1 / 11;
+  }
+}
+
+@media (max-width: 760px) {
+  .ed-sec.ed-doc-top {
+    padding-block-start: var(--space-7);
+  }
+  .ed-doc-top .ed-lede {
+    margin-block-start: var(--space-6);
+  }
+  .ed-doc-part + .ed-doc-part {
+    margin-block-start: var(--space-9);
+  }
+  .ed-doc-head {
+    grid-template-columns: 28px 1fr;
+    font-size: var(--text-section);
+  }
+  .ed-doc-part > p,
+  .ed-doc-part > .ed-doc-after {
+    padding-inline-start: 0;
+  }
+  .ed-doc-p {
+    font-size: 18px;
+  }
+  /* Each row becomes a block: the clause number and the first cell on one line, the rest under it. */
+  .ed-doc-table thead {
+    display: none;
+  }
+  .ed-doc-table,
+  .ed-doc-table tbody,
+  .ed-doc-table tr {
+    display: block;
+  }
+  .ed-doc-table tr {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    row-gap: 6px;
+    padding-block: var(--space-4);
+    border-block-end: 1px solid var(--line);
+  }
+  .ed-doc-table tbody tr:first-child {
+    border-block-start: 1px solid var(--ink);
+  }
+  .ed-doc-table tbody tr:last-child {
+    border-block-end-color: var(--ink);
+  }
+  .ed-doc-table td,
+  .ed-doc-table tbody th {
+    display: block;
+    padding: 0;
+    border: 0;
+    grid-column: 2;
+  }
+  .ed-doc-table .ed-doc-no {
+    grid-column: 1;
+    grid-row: 1;
+    inline-size: auto;
+  }
+  .ed-doc-table {
+    font-size: var(--text-body);
+  }
+  .ed-doc-status {
+    inline-size: auto;
+  }
+}
