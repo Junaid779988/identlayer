@@ -4,10 +4,40 @@ import { redirect } from 'next/navigation'
 import type { FormValues } from '@/components/console/OfficerForm'
 import { runAction, type ActionResult } from '@/server/action'
 import { clearDeskClientInSession, deskClientInSession } from '@/server/desk-session'
-import { deskMarkReportFiled, deskMarkReportReady, deskRecordDecision, deskRecordMatchDecision, type Ctx } from '@/server/usecases'
+import {
+  deskApprovePolicy,
+  deskAssessPartyRisk,
+  deskExportInspectionPack,
+  deskIssueBuyerFile,
+  deskMarkReportFiled,
+  deskMarkReportReady,
+  deskRecordDecision,
+  deskRecordEnhancedCheck,
+  deskRecordMatchDecision,
+  deskRecordSourceOfWealth,
+  deskRecordTrainingCompletion,
+  deskRescreenParties,
+  deskRunScreening,
+  deskSaveBusinessRiskDraft,
+  deskSaveCourse,
+  deskShareBuyerFile,
+  deskSignOffBusinessRisk,
+  deskVerifySourceOfFunds,
+  deskWithdrawBuyerFileShare,
+  type ApprovePolicyInput,
+  type Ctx,
+  type ExportInspectionPackInput,
+  type SaveBusinessRiskDraftInput,
+  type SaveCourseInput,
+} from '@/server/usecases'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+const trimmed = (value: unknown): string => text(value).trim()
+const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : typeof value === 'string' && value !== '' ? [value] : [])
 const PATHS = ['/desk', '/desk/queue', '/desk/console']
+const PARTY_PATHS = ['/desk/console/parties', '/desk/console/reused']
+const CHANNELS = ['face_to_face', 'non_face_to_face'] as const
+const channel = (value: unknown) => ((CHANNELS as readonly unknown[]).includes(value) ? (value as (typeof CHANNELS)[number]) : null)
 
 /**
  * Runs work in the client in the session, through the desk's own context.
@@ -40,6 +70,149 @@ export async function deskMarkReportReadyAction(reportId: string, _values: FormV
 /** "Record filing" in the client console. */
 export async function deskMarkReportFiledAction(reportId: string, values: FormValues) {
   return inClient([`/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportFiled(ctx, { reportId, goamlReference: text(values['goamlReference']), filedOn: text(values['filedOn']) }))
+}
+
+/* Parties ------------------------------------------------------------------ */
+
+/** "Verify source of funds" in the client console. */
+export async function deskVerifySourceOfFundsAction(sourceOfFundsId: string, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    await deskVerifySourceOfFunds(ctx, { sourceOfFundsId, note: text(values['note']) })
+    return { recorded: true as const }
+  })
+}
+
+/** "Record enhanced check" in the client console. */
+export async function deskRecordEnhancedCheckAction(partyId: string, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    await deskRecordEnhancedCheck(ctx, { subjectType: 'party', subjectId: partyId, measure: text(values['measure']), finding: text(values['finding']) })
+    return { recorded: true as const }
+  })
+}
+
+/** "Record source of wealth" in the client console. */
+export async function deskRecordSourceOfWealthAction(partyId: string, dealId: string | null, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    await deskRecordSourceOfWealth(ctx, { partyId, dealId, kind: 'wealth', sourceType: text(values['sourceType']) as never, description: text(values['description']) })
+    return { recorded: true as const }
+  })
+}
+
+/** "Assess risk" on a party in the client console. It recommends and decides nothing. */
+export async function deskAssessPartyRiskAction(partyId: string, dealId: string | null, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    const onboarding = text(values['onboardingChannel'])
+    const pep = text(values['pep'])
+    await deskAssessPartyRisk(ctx, {
+      partyId,
+      dealId,
+      observations: list(values['observations']).map((code) => ({ code: code as never })),
+      pep: pep === '' || pep === 'none' ? null : (pep as never),
+      onboardingChannel: onboarding === '' ? null : (onboarding as never),
+    })
+    return { recorded: true as const }
+  })
+}
+
+/** "Issue buyer file" in the client console. */
+export async function deskIssueBuyerFileAction(dealId: string, partyId: string, _values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    const issued = await deskIssueBuyerFile(ctx, { dealId, partyId })
+    return { fileNumber: issued.fileNumber }
+  })
+}
+
+/** "Share with developer" in the client console. */
+export async function deskShareBuyerFileAction(fileId: string, _partyId: string, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    await deskShareBuyerFile(ctx, { fileId, toOrgId: text(values['developer']) })
+    return { shared: true as const }
+  })
+}
+
+/** "Withdraw sharing" in the client console. */
+export async function deskWithdrawShareAction(shareId: string, _partyId: string, _values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    await deskWithdrawBuyerFileShare(ctx, { shareId })
+    return { withdrawn: true as const }
+  })
+}
+
+/** "Screen now" on a reused identity in the client console. */
+export async function deskScreenReusedPartyAction(partyId: string, _values: FormValues) {
+  return inClient(PARTY_PATHS, (ctx) => deskRunScreening(ctx, { partyId }))
+}
+
+/** "Assess risk" on a reused identity in the client console. */
+export async function deskAssessReusedPartyAction(partyId: string, dealId: string | null, values: FormValues) {
+  return inClient(PARTY_PATHS, (ctx) => deskAssessPartyRisk(ctx, { partyId, dealId, onboardingChannel: channel(values['channel']) }))
+}
+
+/* Monitoring and inspection --------------------------------------------------- */
+
+/** "Screen again" on the client's monitoring page. */
+export async function deskRescreenAction(_values: FormValues) {
+  return inClient(['/desk/console/monitoring'], (ctx) => deskRescreenParties(ctx))
+}
+
+/** "Export inspection pack" for the client in hand. Only the client's named officer or deputy may; the use-case decides. */
+export async function deskExportInspectionPackAction(input: ExportInspectionPackInput) {
+  return inClient(['/desk/console/inspection'], async (ctx) => {
+    const exported = await deskExportInspectionPack(ctx, input)
+    return { packId: exported.packId }
+  })
+}
+
+/* The client's compliance programme -------------------------------------------- */
+
+/** "Save draft" of the client's business risk assessment. */
+export async function deskSaveBraDraftAction(input: SaveBusinessRiskDraftInput) {
+  return inClient(['/desk/console/risk'], (ctx) => deskSaveBusinessRiskDraft(ctx, input))
+}
+
+/** "Sign off" the client's business risk assessment. */
+export async function deskSignOffBraAction(revisionId: string, values: FormValues) {
+  return inClient(['/desk/console/risk'], (ctx) =>
+    deskSignOffBusinessRisk(ctx, {
+      revisionId,
+      reviewDue: trimmed(values['reviewDue']),
+      seniorManagement: { name: trimmed(values['smName']), role: trimmed(values['smRole']), approvedOn: trimmed(values['smDate']) },
+    }),
+  )
+}
+
+/** "Approve policy" for the client. */
+export async function deskApprovePolicyAction(topicId: ApprovePolicyInput['topicId'], versionId: string, values: FormValues) {
+  return inClient(['/desk/console/policies', `/desk/console/policies/${topicId}`], (ctx) =>
+    deskApprovePolicy(ctx, {
+      topicId,
+      versionId,
+      seniorManagement: { name: trimmed(values['smName']), role: trimmed(values['smRole']), approvedOn: trimmed(values['smDate']) },
+    }),
+  )
+}
+
+/** "Save course" in the client's training register. */
+export async function deskSaveCourseAction(courseId: string | null, values: FormValues) {
+  const repeat = trimmed(values['repeatMonths'])
+  const dueBy = trimmed(values['dueBy'])
+  return inClient(['/desk/console/training'], (ctx) =>
+    deskSaveCourse(ctx, {
+      courseId,
+      title: trimmed(values['title']),
+      content: list(values['content']) as SaveCourseInput['content'],
+      roles: list(values['roles']) as SaveCourseInput['roles'],
+      dueBy: dueBy === '' ? null : dueBy,
+      repeatMonths: repeat === '' ? null : /^\d+$/.test(repeat) ? Number(repeat) : -1,
+    }),
+  )
+}
+
+/** "Record training" for people at the client. */
+export async function deskRecordTrainingAction(courseId: string, values: FormValues) {
+  return inClient(['/desk/console/training', `/desk/console/training/${courseId}`], (ctx) =>
+    deskRecordTrainingCompletion(ctx, { courseId, userIds: list(values['userIds']), completedOn: trimmed(values['completedOn']), evidence: trimmed(values['evidence']) }),
+  )
 }
 
 /** "Back to the desk": the client leaves the session. */

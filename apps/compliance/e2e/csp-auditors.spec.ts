@@ -16,6 +16,7 @@
  *    the page's HTML carries nothing of it, and the officer's pages are closed to them.
  */
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { firstFocusInContentHasRing, holdsDesktopLayout } from './helpers'
 
 const REPORT_WORDS = /\b(REAR|STR|SAR|PNMR|CNMR|goAML)\b|suspici|red flag/i
 
@@ -157,6 +158,53 @@ test('the engagement pages fit a 390px screen without sideways scrolling', async
       await page.waitForLoadState('networkidle')
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, `${persona} ${page.url()}`).toBeLessThanOrEqual(0)
+    }
+    await page.context().close()
+  }
+})
+
+test('a row shows one status: its dot is the same status as its pill, for staff and the officer', async ({ browser }) => {
+  const DOT = { progress: 'bg-cobalt-500', cleared: 'bg-cleared-500', declined: 'bg-declined-500', hold: 'bg-hold-500' } as const
+  for (const [persona, home, row] of [
+    ['csp-staff', '/provider', 'engagement-row'],
+    ['auditors-staff', '/provider', 'engagement-row'],
+    ['csp-officer', '/provider/officer', 'officer-engagement-row'],
+    ['auditors-officer', '/provider/officer', 'officer-engagement-row'],
+  ] as const) {
+    const page = await signIn(browser, persona, home)
+    const rows = await shown(page, row).evaluateAll((links) =>
+      links.map((link) => ({
+        pill: [...link.querySelectorAll('[data-status]')].pop()?.getAttribute('data-status') ?? '',
+        dot: (link.nextElementSibling?.className ?? '').toString(),
+      })),
+    )
+    expect(rows.length, `${persona} has engagements`).toBeGreaterThan(0)
+    for (const row of rows) expect(row.dot, `${persona}: a "${row.pill}" pill on a row`).toContain(DOT[row.pill as keyof typeof DOT])
+    await page.context().close()
+  }
+})
+
+test('the engagement pages hold the desktop layout at 1440px, with a focus ring from the keyboard', async ({ browser }) => {
+  for (const [persona, home, list] of [
+    ['csp-staff', '/provider', 'engagement-row'],
+    ['csp-officer', '/provider/officer', 'officer-engagement-row'],
+    ['auditors-staff', '/provider', 'engagement-row'],
+    ['auditors-officer', '/provider/officer', 'officer-engagement-row'],
+  ] as const) {
+    const page = await signIn(browser, persona, home)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.waitForLoadState('networkidle')
+    await holdsDesktopLayout(page, `${persona} ${home}`)
+    await firstFocusInContentHasRing(page, `${persona} ${home}`)
+    await shown(page, list).first().click()
+    await page.waitForURL((url) => url.pathname !== home)
+    await expect(page.locator('#main-content h1').filter({ visible: true })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await holdsDesktopLayout(page, `${persona} ${page.url()}`)
+    if (persona.endsWith('staff')) {
+      await page.goto('/provider/engagements/new')
+      await page.waitForLoadState('networkidle')
+      await holdsDesktopLayout(page, `${persona} /provider/engagements/new`)
     }
     await page.context().close()
   }

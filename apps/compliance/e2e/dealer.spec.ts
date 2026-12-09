@@ -22,6 +22,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
+import { firstFocusInContentHasRing, holdsDesktopLayout } from './helpers'
 
 interface Seed {
   dealer: Record<'saleBelowThreshold' | 'saleCash' | 'saleEntityWire' | 'saleCleared' | 'supplier' | 'supplierNew', string>
@@ -222,5 +223,26 @@ test.describe('sales staff and the officer routes', () => {
     await page.goto(`/dealer/officer/suppliers/${encodeURIComponent(seed().dealer.supplier)}`)
     await expect(shown(page, 'dealer-supplier')).toBeVisible()
     await noSidewaysScroll(page)
+  })
+
+  test('holds the desktop layout at 1440 pixels wide, with a focus ring from the keyboard', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const { saleCash, supplier } = seed().dealer
+    const pages = {
+      'dealer-sales': ['/dealer', '/dealer/sales/new', `/dealer/sales/${encodeURIComponent(saleCash)}`, '/dealer/customers'],
+      'dealer-officer': ['/dealer/officer', `/dealer/officer/sales/${encodeURIComponent(saleCash)}`, '/dealer/officer/customers', '/dealer/officer/suppliers', `/dealer/officer/suppliers/${encodeURIComponent(supplier)}`],
+    } as const
+    for (const persona of ['dealer-sales', 'dealer-officer'] as const) {
+      await signInAs(page, persona)
+      for (const route of pages[persona]) {
+        await page.goto(route)
+        await expect(heading(page)).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await holdsDesktopLayout(page, route)
+      }
+      await page.goto(pages[persona][0])
+      await expect(heading(page)).toBeVisible()
+      await firstFocusInContentHasRing(page, pages[persona][0])
+    }
   })
 })

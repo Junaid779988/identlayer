@@ -7,6 +7,7 @@ import { BrandMark } from '@/components/BrandMark'
 import { Notice } from '@/components/files/parts'
 import { formatDate } from '@/i18n/format'
 import { checkFilePublicly } from '@/server/context'
+import { recordId } from '@/components/shell/record'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function PublicFileCheckPage({ params, searchParams }: { params: Promise<{ fileNumber: string }>; searchParams: Promise<{ hash?: string | string[] }> }) {
   const t = await getTranslations('files')
-  const fileNumber = decodeURIComponent((await params).fileNumber).slice(0, 40)
+  const fileNumber = recordId((await params).fileNumber).slice(0, 40)
   const rawHash = (await searchParams).hash
   const hash = (Array.isArray(rawHash) ? rawHash[0] : rawHash)?.slice(0, 200)
   const result = await checkFilePublicly({ fileNumber, ...(hash !== undefined ? { rootHash: hash } : {}) })

@@ -71,8 +71,8 @@ test('the officer issues a buyer file for a cleared buyer, and it is not visible
 
   /* Not shared yet: the developer gets the same calm answer as for a file that does not exist. */
   const developer = await as(browser, 'developer-owner')
-  await developer.goto(`/developer/files/${encodeURIComponent(issued.fileId)}`)
-  await expect(developer.getByTestId('file-not-available')).toBeVisible()
+  expect((await developer.goto(`/developer/files/${encodeURIComponent(issued.fileId)}`))?.status()).toBe(404)
+  await expect(developer.getByTestId('not-found')).toBeVisible()
   await expect(developer.locator(`[data-file-number="${issued.fileNumber}"]`)).toHaveCount(0)
   expect((await developer.request.get(`/developer/files/${encodeURIComponent(issued.fileId)}/pdf`, { maxRedirects: 0 })).status()).toBe(404)
   await developer.goto('/developer')
@@ -202,8 +202,8 @@ test('after the officer withdraws sharing, the developer can no longer see or do
   const developer = await as(browser, 'developer-owner')
   await developer.goto('/developer')
   await expect(developer.locator(`[data-file-number="${issued.fileNumber}"]`)).toHaveCount(0)
-  await developer.goto(`/developer/files/${encodeURIComponent(issued.fileId)}`)
-  await expect(developer.getByTestId('file-not-available')).toBeVisible()
+  expect((await developer.goto(`/developer/files/${encodeURIComponent(issued.fileId)}`))?.status()).toBe(404)
+  await expect(developer.getByTestId('not-found')).toBeVisible()
   expect((await developer.request.get(`/developer/files/${encodeURIComponent(issued.fileId)}/pdf`, { maxRedirects: 0 })).status()).toBe(404)
   await developer.context().close()
 })

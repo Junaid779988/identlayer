@@ -12,10 +12,15 @@ How the app runs against a real Supabase project, what is built, how it is teste
 | Memberships of a person | `packages/db/src/memberships.ts` | Every organisation a signed-in person belongs to, read under row-level security as that person. |
 | Store contract | `packages/db/src/contract.ts` | One suite of the Store's rules, run against the local store and the Postgres store. |
 | Schema alignment | `supabase/migrations/20261209100000_store_alignment.sql` | The changes the app's rows needed (see below). |
-| Auth provider | `apps/compliance/src/server/auth/provider.ts` | Supabase Auth behind one interface: password sign-in, sign-up, magic link, code exchange, current user and assurance level. Not configured without keys. |
+| Supplier files, programme records, engagement entries, append order | `supabase/migrations/20261209110000_append_order.sql` | Lets `risk_assessments` hold supplier file entries, compliance programme records and engagement entries, and pins the order of rows written at the same time (see below). |
+| Platform records | `supabase/migrations/20261209120000_platform_records.sql` | Only the platform accepts an officer approval or writes its own events (see below). |
+| Auth provider | `apps/compliance/src/server/auth/provider.ts` | Supabase Auth behind one interface: password sign-in, sign-up, magic link, code exchange, current user and assurance level, and the second factor (an authenticator app: `mfa.listFactors`, `mfa.enroll`, `mfa.challengeAndVerify`, `mfa.unenroll`, `mfa.getAuthenticatorAssuranceLevel` of supabase-js, nothing else). Not configured without keys. |
+| Fake auth provider | `apps/compliance/src/server/auth/fake-provider.ts`, `totp.ts` | The same interface with made-up people, real TOTP codes and no network, for tests and end to end runs. Used only when `IDENTLAYER_FAKE_AUTH_FILE` is set, the Supabase Auth settings are not, and every host `SUPABASE_DB_URL` would connect to is this computer, read the way the driver reads it: the address part, a list of hosts, and a `host` or `hostaddr` in the query (`fakeAuthFileFrom` in `config.ts`). |
+| Sign-in screens | `/sign-in` (`src/app/(auth)/sign-in/page.tsx`), `/auth/second-factor` (`src/app/auth/second-factor/page.tsx`, `src/server/auth/second-factor.ts`) | In supabase mode with a sign-in service: email and password, a sign-in link, then the second step for every role that needs it (everyone but agents and viewers): set up an authenticator app or enter its code. Local mode shows the demo people as before. |
+| Store bound to the person | `apps/compliance/src/server/auth/bound-store.ts`, `personBase()` in `src/server/context.ts` | In supabase mode a signed-in person's use-cases run on a Postgres store bound to them: every read and write of a table as that person, with their session's assurance level, under row-level security. Events are the exception (see below). |
 | Session mapping | `apps/compliance/src/server/auth/session-map.ts`, `supabase-session.ts` | A Supabase session becomes the app's `SessionUser` from the person's membership rows. |
 | Sign-up | `apps/compliance/src/server/auth/sign-up.ts` | The person in Supabase Auth, then the organisation and their owner membership. |
-| Server actions | `apps/compliance/src/server/auth/actions.ts` | Sign in with a password, email a sign-in link, sign up, sign out. |
+| Server actions | `apps/compliance/src/server/auth/actions.ts` | Sign in with a password, email a sign-in link, sign up, sign out, start an authenticator app, confirm a code. Sign-in sends a role that needs the second factor to `/auth/second-factor` (`pathAfterSignIn` in `src/server/access.ts`). |
 | Link landing | `/auth/callback` (`src/app/auth/callback/route.ts`, `src/server/auth/callback.ts`) | Finishes a magic link or an email confirmation, then sends the person to the home of their membership. |
 | Seams filled | `getSupabaseStore()` in `src/server/data.ts`, `readSupabaseSession()` in `src/server/session.ts` | Both now call the code above, and still throw `NotConfiguredError` without their settings. |
 
@@ -29,6 +34,7 @@ How the app runs against a real Supabase project, what is built, how it is teste
 | `SUPABASE_ANON_KEY` | Sign-in | The project's public anon key. |
 | `IDENTLAYER_BASE_URL` | Sign-in links | The app's public address. Magic links and confirmation emails land on `<IDENTLAYER_BASE_URL>/auth/callback`. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Nothing yet | Read by `config.ts` for a later accounts gateway. Not used by any code path today. |
+| `IDENTLAYER_FAKE_AUTH_FILE` | Tests only | The fake sign-in provider's file of made-up people. Ignored when `SUPABASE_URL` or `SUPABASE_ANON_KEY` is set, or when `SUPABASE_DB_URL` would reach any other computer (including through `?host=`). Never set it on a hosted server. |
 
 Without `SUPABASE_DB_URL` every data read throws `NotConfiguredError`. Without `SUPABASE_URL` and `SUPABASE_ANON_KEY` every session read throws it. Every gated page then fails closed, as before this work. The e2e spec `e2e/store.spec.ts` checks this.
 
@@ -40,7 +46,7 @@ Never put any of these values in the repository, in a `.env` file that is commit
 2. **Create the project** in the Supabase dashboard. Keep the database password: it is part of `SUPABASE_DB_URL`.
 3. **Apply the migrations** in `supabase/migrations`, in file-name order, as the `postgres` role, for example `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f <file>` for each file. The first migration stops with a clear message if the role cannot bypass row-level security. Do not run `supabase/tests`: it is a test harness, not a migration.
 4. **Expose only `public` through the API, or nothing.** Schema `app` holds the helpers policies call and must not be exposed (`supabase/README.md`, "What is not covered"). The app never calls the Data API (PostgREST): it reaches Postgres through `SUPABASE_DB_URL`. Every signed-in person holds their own access token in their session cookie, so anything the Data API exposes, they can query directly as `authenticated`. Row-level security is what stops them, and the tests here prove it, but exposing no schema at all removes that route. If the dashboard offers a switch to turn the Data API off, use it.
-5. **Auth settings.** Set the site address to `IDENTLAYER_BASE_URL` and add `<IDENTLAYER_BASE_URL>/auth/callback` to the allowed redirect addresses. Keep email confirmation on. Turn on a second factor (TOTP): the database lets an owner, admin, officer or deputy officer read their organisation's records only at assurance level `aal2`.
+5. **Auth settings.** Set the site address to `IDENTLAYER_BASE_URL` and add `<IDENTLAYER_BASE_URL>/auth/callback` to the allowed redirect addresses. Keep email confirmation on. Turn on a second factor (TOTP): the database lets an owner, admin, officer or deputy officer read their organisation's records only at assurance level `aal2`, and `/auth/second-factor` uses TOTP to get there.
 6. **Set the variables** above in the host's environment, then restart the app.
 7. **Check** `/status`: the data store row reads the database and verifies every organisation's event chain.
 
@@ -50,9 +56,11 @@ Every statement runs in its own transaction, under a database role set for that 
 
 - **`service_role`**: the server's own identity, for the bare store (`getStore()`), the system port, link holders and webhooks. Row-level security does not apply to it. Every integrity trigger does (`IL001` to `IL005` in `supabase/README.md`): it cannot update or delete an event, an issued file, a filing or an access log entry, cannot mark a deal cleared without an officer's decision, and cannot file a report that is not ready.
 - **`authenticated`, as the caller**: every method that takes a caller (reports, report filings, decisions, event lists) runs as that person, with their user id and assurance level in the JWT claims. Row-level security then decides what comes back, whatever the code above it does. The store also confirms the caller against its own membership rows first, as the local store does, so a refusal looks the same in both modes.
-- **A store bound to one person**: `createPostgresStore(client, { identity: { kind: 'user', userId, aal } })` runs every statement as that person. `database.test.ts` uses it to show what an agent gets back. The app does not use it yet (see "Not done").
+- **A store bound to one person**: `createPostgresStore(client, { identity: { kind: 'user', userId, aal } })` runs every statement as that person. In supabase mode the app builds one per request for every signed-in person (`storeBoundToPerson` in `src/server/auth/bound-store.ts`, called from `personBase()` in `src/server/context.ts`), then wraps it exactly as in local mode (`scopeStoreToCaller`, `maskOfficerMaterial`, `guardDecidedStatus`, `guardAccountRecords`). The system port stays on the service role. Link holders, webhooks, jobs and the API still use the service role store, scoped by the app. Events are always appended as the service role, also on a bound store, because the database computes the chain and some events an agent's action causes are officer-only; the app's guards (`guardAccountRecords`) and the event rules in core decide what a person may append, and the database refuses the platform's own event kinds from any signed-in person (`20261209120000_platform_records.sql`). Reading events runs as the person.
 
-The assurance level claimed for a caller is `aal2` by default (`callerAal` option). The app builds a caller only after its own session check, which reads the level from Supabase Auth and refuses an officer surface below `aal2` (`src/server/access.ts`). This means the database's own `aal2` check on reports, filings, decisions and events is not a second, independent check in the app today: the app's `Caller` carries no assurance level, so the store cannot pass the real one. Carrying the session's level on the caller (and passing it as `callerAal`) would make it one.
+The assurance level is the session's: `storeBoundToPerson` passes the level Supabase Auth gave this session both as the identity and as `callerAal` for that person (any other caller is claimed at `aal1`). So the database's own `aal2` check on officer material is now a second, independent check: an officer whose session has not passed the second factor reads no report, decision, risk assessment or officer-only event, even if a page were reached around the gate.
+
+A person holds insert rights only on the columns they may set (`supabase/migrations/20261208100300_row_level_security.sql`). When the store runs as a person it leaves an empty value to the column's default instead of writing null, so adding a party does not try to write its risk rating or identity check reference.
 
 ## What the alignment migration changes
 
@@ -71,7 +79,33 @@ The M2 schema was written before the use-cases existed. `20261209100000_store_al
 | The assessment's rating is no longer copied to `parties.risk_rating`; a party's rating must come from an assessment and may not be higher than the latest one | The assessment's rating is the officer's and counts officer-only reasons. The app writes the rating everyone may see (`assessmentVisibleToAll`). The old trigger copied the officer's rating onto the party, where agents read it, and the old guard then refused the app's own write, so the officer's rating stayed (tipping off). |
 | A filing needs the officer, a deputy officer or the managed officer named for the organisation | Before, any managed officer assigned to the client could insert a filing straight into the database, which the store and the app refuse. The insert policy now also needs `app.can_decide`, and the `IL002` guard checks the named officer. |
 
-`supabase/tests/98_store_alignment.sql` and `packages/db/src/database.test.ts` test each of these. `supabase/tests/80_developer.sql` now also accepts `23514` for a share with no consent, because the not-null rule became a check constraint.
+`supabase/tests/98_store_alignment.sql` and `packages/db/src/database.test.ts` test each of these.
+
+## Supplier files, programme records and the order of entries
+
+`20261209110000_append_order.sql`. The app keeps supplier due diligence entries (`packages/core/src/platform/dealer.ts`), compliance programme records (`programme-records.ts`) and the officer's entries on an engagement of a corporate service provider or auditor (`engagement.ts`) as rows of the append-only `riskAssessments` collection. Before this migration the Postgres store refused all three: `subject_type` allowed only deal and party, `subject_id` had to be a uuid and `rating` allowed only low, medium and high.
+
+| Change | Why |
+|---|---|
+| `subject_type` and `rating` are text with one check per kind: a deal or party assessment names a row and a real rating; a supplier file entry names `supplier:<party uuid>` and rating `none`; an engagement entry names `engagement:<deal uuid>` and rating `none`; a programme record names `business`, `policy:<topic>` or `course:<id>` and nothing else | The three kinds the app writes. Nothing else is accepted (`23514`), so a programme row can never pose as a supplier file or an engagement entry. |
+| `subject_ref` holds the subject of a supplier file or programme record; `subject_key` (generated) is the one subject the store lists and filters by | A deal or party stays a uuid in `subject_id`, so every earlier rule that joins on it is unchanged. |
+| The subject check (`IL004`) also checks the party of a supplier file and the deal of an engagement entry | Neither can be about a record of another organisation. |
+| A supplier file counts as evidence against its party, an engagement entry against its deal (`IL005`) | The party or deal cannot be deleted. |
+| `append_seq`, set by the database, never by a caller (`428C9`) | The store lists rows by `created_at` and then `append_seq`. `created_at` is `now()`, the start of the writing transaction, so two entries can carry the same time, and a tie broken by the random id could show an earlier check of a supplier file step as the latest. The local store already keeps append order (`readSupplierRows` in core); this makes Postgres do the same. |
+| The party rating guard (`IL003`) reads the latest assessment by `created_at` and then `append_seq` | It broke a tie by the random id, so of two assessments written in one transaction it could read the earlier, higher one and let the party show a rating above the last assessment (review). |
+
+The table stays append-only for every role, and only the server writes these kinds: `authenticated` gets no new insert column. This also means an officer working on a store bound to them cannot yet save a supplier check, a programme record or an engagement entry in supabase mode: the insert of `subject_ref` is refused (`42501`). Opening it needs a reviewed column grant and policy per kind (see Not done). `packages/db/src/append-order.test.ts` tests each of these, including two entries written in one transaction with the later one holding the smaller id. `supabase/tests/93_attack_append_only.sql` now leaves identity columns the database always sets out of the rows it tries to write. `supabase/tests/80_developer.sql` now also accepts `23514` for a share with no consent, because the not-null rule became a check constraint.
+
+## Platform records
+
+`20261209120000_platform_records.sql` (review of the store work). The app reads two things as the platform's word, and the database did not keep them to the platform:
+
+| Change | Why |
+|---|---|
+| A signed-in person can no longer write `officer_approvals.approved_at`, by grant and by policy | The app counts a row with `approved_at` as the platform's acceptance of the officer, which opens decisions, reports and filings. An owner or admin held insert on that column, so with their own access token (the Data API, or a store bound to them reached around the app's guard) they could accept their own officer. Uploading an approval for the platform to check still works. |
+| No signed-in person may append an event of the platform's kinds: `officer_approval.approved`, `officer_approval.returned.<reason>`, `organisation.suspended`, `organisation.read_only`, `organisation.reinstated` | The app reads the emergency state and returned uploads from these events. The owner of a suspended organisation could append `organisation.reinstated` and reinstate it; an agent could suspend their own organisation. |
+
+`supabase/tests/99_review_store.sql` and `apps/compliance/src/server/officer-approval.postgres.test.ts` test both.
 
 ## Tests
 
@@ -80,8 +114,11 @@ The M2 schema was written before the use-cases existed. `20261209100000_store_al
 | `pnpm --filter @identlayer/db test` | The store contract on the local store and on the Postgres store (PGlite, every migration applied); the database rules below; memberships of a person. |
 | `IDENTLAYER_TEST_DATABASE_URL=postgres://<superuser>@127.0.0.1:<port>/postgres pnpm --filter @identlayer/db test` | The same, and again on a real Postgres server, with the migrations applied as the non-superuser `postgres` role, as on Supabase. The URL must be a throwaway server: the tests create and drop databases. `DB_TEST_KEEP=1 scripts/db-test.sh` leaves one running on port 54329 with superuser `supabase_admin`. |
 | `scripts/db-test.sh` | The SQL suite in `supabase/tests`, including the alignment migration. |
-| `pnpm --filter @identlayer/compliance test` | The auth provider, settings, session mapping and sign-up, against a fake Supabase Auth client. |
+| `pnpm --filter @identlayer/compliance test` | The auth provider (including the second factor), settings, session mapping and sign-up, against a fake Supabase Auth client; the fake provider and TOTP codes (RFC 6238 test values). On PGlite, and again on the server when `IDENTLAYER_TEST_DATABASE_URL` is set: accepting an officer approval through the real use-cases and system port (`src/server/officer-approval.postgres.test.ts`); use-cases on a store bound to the signed-in person, and an officer taken from sign-in through the second factor to that store (`src/server/auth/bound-store.postgres.test.ts`); sign-up (`sign-up.postgres.test.ts`, PGlite only). |
 | `e2e/store.spec.ts` (project `store`) | A production build in supabase mode: without auth keys sign-in says it is not set up, every surface fails closed, the link callback refuses; with `SUPABASE_DB_URL` the status page and a buyer link read Postgres. Steps at the top of the file. |
+| `e2e/second-factor.spec.ts` (project `second-factor`) | A production build in supabase mode with the fake sign-in provider and a throwaway Postgres: a wrong password and an unknown email get the same answer; an officer signs in, is sent to the second step, cannot see the console before it, sets up an authenticator app, gets a wrong code refused and lands on the console after the right one; a new session asks for the code; sign out ends the session; an agent goes straight to the workspace. At 390 and 1440. `scripts/store-e2e-setup.ts` makes the database and the made-up people. Steps at the top of the file. |
+
+`IDENTLAYER_TEST_DATABASE_URL` test runs share one template database per set of migrations (`identlayer_store_template_<hash>`), built once under an advisory lock, so parallel test files no longer rebuild it under each other. It stays on the throwaway server until the server is removed.
 
 ### What the database tests prove
 
@@ -95,10 +132,10 @@ On PGlite and on Postgres 16:
 
 ### What is not proven, and why
 
-- **Supabase Auth itself.** No hosted project is available. The provider is tested against a fake client that follows supabase-js's documented answers. That a real token carries `aal2` only after a verified second factor, the email templates, and the redirect allow-list are not tested.
+- **Supabase Auth itself.** No hosted project is available. The provider is tested against a fake client that follows supabase-js's documented answers, and the screens against the fake provider. That a real token carries `aal2` only after a verified second factor, that `challengeAndVerify` refreshes the session cookie through `@supabase/ssr` in a server action, the QR code image Supabase returns (supabase-js 2.120 returns it as a data address; the screen shows it as it is and encodes the SVG once, `src/components/account/qr.ts`, tested against that form only), the email templates, and the redirect allow-list are not tested.
 - **PGlite runs the migrations as a superuser.** It has one superuser, called `postgres`. Row-level security still applies to `authenticated`, which is what the tests check. The real-server run applies the migrations as a non-superuser with `BYPASSRLS`, as on Supabase, and passes the same tests.
 - **PostgREST.** The app talks to Postgres directly, not through PostgREST, so the PostgREST questions in `supabase/README.md` ("Not testable without a real Supabase project") still stand for anyone who uses the API keys against the REST endpoint.
-- **The app's use-cases on Postgres.** The contract covers the Store's own rules. The seed and the use-case tests run on the local store only, because the seed's ids are not uuids (next section).
+- **The app's use-cases on Postgres.** The contract covers the Store's own rules. The seed and most use-case tests run on the local store only, because the seed's ids are not uuids (next section). On Postgres, only these use-cases have run: sign-up, onboarding up to the officer upload, accepting an officer approval, a sample deal, and, on the store bound to the person, starting a deal, adding a party, sending a link, the agent's deal list, the officer's queue and recording a decision. Others may be refused by row-level security or the column grants when run as the person (for example a write of a column the person holds no grant for); each one needs its own run on the bound store.
 
 ## Differences between the two stores
 
@@ -117,9 +154,12 @@ The contract suite runs the same assertions on both, with these exceptions, each
 
 ## Not done
 
-- **Ids the app makes.** Fixed in the integration of M7 to M15: `newOrgId()` in `src/server/system-account.ts` now returns a plain uuid, and `approvedRowId()` in `packages/core/src/platform/account.ts` derives a uuid from the submission's id (name-based, from SHA-256). `src/server/auth/sign-up.postgres.test.ts` now passes. Accepting an officer approval on the Postgres store has no test of its own yet.
-- **Sign-in screens.** The server actions and the callback exist. `/sign-in` and `/sign-up` still show "not set up here yet" outside local mode; the forms that call `signInWithPasswordAction`, `sendMagicLinkAction` and `signUpWithSupabaseAction` are for the owner of those pages. There is no screen yet for enrolling or entering a second factor.
-- **Signed-in people on a store bound to them.** `buildUserCtx` (`src/server/ctx-factory.ts`) still wraps the bare store. Reports, filings, decisions and events already run as the caller under row-level security. Running the remaining collections as the caller too needs `ctx-factory.ts` to build `createPostgresStore(client, { identity })` per request.
+- **Sign-up screen.** `/sign-up` still shows "not set up here yet" outside local mode; the form that calls `signUpWithSupabaseAction` is not built. The fake provider cannot sign anyone up, so it would be tested against the fake Supabase client only.
+- **The officer named during onboarding** in supabase mode: `submitOfficerApproval` with a new person needs the accounts gateway, which still refuses (below). `src/server/officer-approval.postgres.test.ts` stands a uuid-making account in for it.
+- **Supplier checks, programme records and engagement entries on a bound store.** The officer's store is bound to them, and `authenticated` holds no insert on `risk_assessments.subject_ref`, so these writes are refused in supabase mode until a reviewed grant and policy per kind opens them.
+- **Squatting the acceptance id.** An owner writing straight to the database can upload a row whose id is the id the platform's acceptance of an earlier upload will use (`approvedRowId`), so that acceptance then fails. The app refuses it (`guardAccountRecords`); the database does not, because the id is a SHA-256 of the submission id. The platform can still accept the later upload.
+- **Removing a second factor, or recovering from a lost phone.** No screen and no flow. Who may reset another person's second factor is a decision for the owner.
+- **The managed desk on a bound store.** A managed officer working on a client gets a store bound to them like everyone else; row-level security lets an assigned managed officer read the client. No test runs the desk's use-cases on it yet.
 - **The accounts gateway** (`createSupabaseAccounts()` in `src/server/gateways/accounts.ts`) still refuses. Sign-up goes through `signUpWithSupabase` instead, and the onboarding steps that invite a person check for local mode.
 - **Storage** (`createSupabaseStorage()`) is still a seam.
 - **The status page** says "Local demo store" for the data store row in either mode (`system.json`, `status.dataStoreLocal`).

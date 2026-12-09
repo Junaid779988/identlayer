@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getContext } from '@/server/context'
 import { buyerFilePdfForDeveloper, UseCaseError } from '@/server/usecases'
+import { recordId } from '@/components/shell/record'
 
 /**
  * "Download PDF" for a developer. The use-case checks the share, recomputes
@@ -9,7 +10,7 @@ import { buyerFilePdfForDeveloper, UseCaseError } from '@/server/usecases'
  * that no longer matches its record is refused and the page says so.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const id = decodeURIComponent((await params).id)
+  const id = recordId((await params).id)
   try {
     const ctx = await getContext('developer')
     const pdf = await buyerFilePdfForDeveloper(ctx, { fileId: id })

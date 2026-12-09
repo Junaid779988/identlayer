@@ -1,0 +1,131 @@
+/**
+ * Sign-in and the second factor in `supabase` mode, end to end, on a
+ * production build, with the store on a throwaway Postgres and the fake
+ * sign-in provider (src/server/auth/fake-provider.ts) behind the same seam
+ * as Supabase Auth. No Supabase project is used.
+ *
+ * With a throwaway server on port 54419 (DB_TEST_PORT=54419 DB_TEST_KEEP=1 scripts/db-test.sh):
+ *
+ *   NEXT_DIST_DIR=.next-store node_modules/.bin/next build
+ *   E2E_PORT=3123 E2E_DATA_NAME=second-factor-e2e \
+ *   E2E_SERVER_COMMAND='STORE_E2E_ADMIN_URL=postgres://supabase_admin@127.0.0.1:54419/postgres STORE_E2E_DATABASE=identlayer_second_factor_e2e IDENTLAYER_FAKE_AUTH_FILE=.data/second-factor-e2e/fake-auth.json node_modules/.bin/jiti scripts/store-e2e-setup.ts && IDENTLAYER_DATA_MODE=supabase SUPABASE_DB_URL=postgres://supabase_admin@127.0.0.1:54419/identlayer_second_factor_e2e IDENTLAYER_FAKE_AUTH_FILE=.data/second-factor-e2e/fake-auth.json NEXT_DIST_DIR=.next-store node_modules/.bin/next start -p 3123' \
+ *   node_modules/.bin/playwright test --project=second-factor
+ *
+ * Create `.data/second-factor-e2e` first.
+ */
+import { expect, test, type Page } from '@playwright/test'
+import { STORE_E2E_PASSWORD, STORE_E2E_PEOPLE } from '../scripts/store-e2e-setup'
+import { totpCode } from '../src/server/auth/totp'
+import { REPORT_WORDS } from './helpers'
+
+async function noSideScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+}
+
+async function signIn(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/sign-in')
+  const form = page.getByTestId('sign-in-form')
+  await form.getByLabel('Work email').fill(email)
+  await form.getByLabel('Password').fill(password)
+  await form.getByRole('button', { name: 'Sign in' }).click()
+}
+
+/** The code for now, and the next one if the step is about to turn. */
+function codeFor(secret: string): string {
+  const now = Date.now()
+  return totpCode(secret, new Date(now % 30_000 > 25_000 ? now + 5_000 : now))
+}
+
+test.describe.configure({ mode: 'serial' })
+
+let secret = ''
+
+test('sign-in offers email and password, no demo people, and never says which half was wrong', async ({ page }) => {
+  for (const width of [390, 1440] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sign-in')
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+    await expect(page.getByTestId('sign-in-form')).toBeVisible()
+    await expect(page.getByTestId('sign-in-link-form')).toBeVisible()
+    await expect(page.locator('button[data-persona]')).toHaveCount(0)
+    await noSideScroll(page)
+  }
+  await signIn(page, STORE_E2E_PEOPLE.officer.email, 'not the password')
+  await expect(page.getByTestId('form-error')).toHaveText('These details did not work. Check them and try again.')
+  await signIn(page, 'nobody@demo-store.test', STORE_E2E_PASSWORD)
+  await expect(page.getByTestId('form-error')).toHaveText('These details did not work. Check them and try again.')
+})
+
+test('an officer sets up an authenticator app, then reaches the console with records from Postgres', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await signIn(page, STORE_E2E_PEOPLE.officer.email, STORE_E2E_PASSWORD)
+  await expect(page).toHaveURL(/\/auth\/second-factor$/)
+  await expect(page.getByTestId('second-factor')).toHaveAttribute('data-step', 'enrol')
+  await noSideScroll(page)
+
+  /* Before the second step, the console shows the calm page and nothing from inside it. */
+  const response = await page.goto('/console')
+  expect(await response?.text()).not.toMatch(REPORT_WORDS)
+  await expect(page.getByTestId('not-for-you')).toBeVisible()
+  await page.getByRole('link', { name: 'Enter your code' }).click()
+  await expect(page).toHaveURL(/\/auth\/second-factor$/)
+
+  await page.getByTestId('second-factor-start').click()
+  secret = (await page.getByTestId('second-factor-secret').innerText()).trim()
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/)
+  /* The QR code is shown as an image that loads (supabase-js returns it as a data address; the review found it wrapped twice). */
+  const qr = page.getByTestId('second-factor-qr')
+  await expect(qr).toBeVisible()
+  expect(await qr.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+  for (const width of [390, 1440] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByTestId('second-factor-enrolment')).toBeVisible()
+    await noSideScroll(page)
+  }
+  await page.setViewportSize({ width: 390, height: 900 })
+  const form = page.getByTestId('second-factor-form')
+  await form.getByLabel('Six digit code').fill('000000' === codeFor(secret) ? '111111' : '000000')
+  await form.getByRole('button', { name: 'Confirm code' }).click()
+  await expect(page.getByTestId('form-error')).toHaveText('This code did not work. Enter the six digits your app shows now.')
+  await form.getByLabel('Six digit code').fill(codeFor(secret))
+  await form.getByRole('button', { name: 'Confirm code' }).click()
+  await expect(page).toHaveURL(/\/console$/)
+  await expect(page.getByTestId('not-for-you')).toHaveCount(0)
+  await expect(page.locator('body')).toContainText('Demo Store Brokerage')
+  await page.goto('/auth/second-factor')
+  await expect(page.getByTestId('second-factor')).toHaveAttribute('data-step', 'done')
+})
+
+test('a new session asks for the code from the app already set up', async ({ page }) => {
+  expect(secret).not.toBe('')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, STORE_E2E_PEOPLE.officer.email, STORE_E2E_PASSWORD)
+  await expect(page).toHaveURL(/\/auth\/second-factor$/)
+  await expect(page.getByTestId('second-factor')).toHaveAttribute('data-step', 'verify')
+  for (const width of [390, 1440] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByTestId('second-factor-form')).toBeVisible()
+    await noSideScroll(page)
+  }
+  const form = page.getByTestId('second-factor-form')
+  await form.getByLabel('Six digit code').fill(codeFor(secret))
+  await form.getByRole('button', { name: 'Confirm code' }).click()
+  await expect(page).toHaveURL(/\/console$/)
+  await noSideScroll(page)
+
+  /* Sign out ends the session: the console sends the visitor to sign in again. */
+  await page.goto('/auth/second-factor')
+  await page.getByTestId('second-factor-sign-out').click()
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await page.goto('/console')
+  await expect(page).toHaveURL(/\/sign-in/)
+})
+
+test('an agent goes straight to the workspace, and the console stays closed to them', async ({ page }) => {
+  await signIn(page, STORE_E2E_PEOPLE.agent.email, STORE_E2E_PASSWORD)
+  await expect(page).toHaveURL(/\/app$/)
+  const response = await page.goto('/console')
+  expect(await response?.text()).not.toMatch(REPORT_WORDS)
+  await expect(page.getByRole('heading', { name: 'This area is for compliance officers' })).toBeVisible()
+})

@@ -22,6 +22,12 @@ export interface Table {
   orgColumn: string | null
   /** Store field name to column. `id` and `createdAt` are added for every table. */
   columns: Record<string, Column>
+  /**
+   * A column the database sets in the order rows are appended, which breaks a
+   * tie of equal `created_at` when the store lists rows. Without one the tie
+   * is broken by the (random) id. See supabase/migrations/20261209110000_append_order.sql.
+   */
+  appendOrder?: string
 }
 
 const uuid = (col: string): Column => ({ col, kind: 'uuid' })
@@ -153,15 +159,21 @@ export const TABLES = {
     verifiedBy: uuid('verified_by'),
     verifiedAt: ts('verified_at'),
   }),
-  riskAssessments: org('risk_assessments', {
-    subjectType: enumOf('subject_type', 'subject_kind'),
-    subjectId: uuid('subject_id'),
-    score: num('score'),
-    rating: enumOf('rating', 'risk_rating'),
-    factors: json('factors'),
-    engineVersion: text('engine_version'),
-    packVersion: text('pack_version'),
-  }),
+  /* Risk assessments, supplier files and programme records, read back in the order they were appended. */
+  riskAssessments: {
+    ...org('risk_assessments', {
+      /* deal, party, supplier_file or programme (20261209110000_append_order.sql). */
+      subjectType: text('subject_type'),
+      /* Read and filtered by subject_key; written to subject_id or subject_ref by the store. */
+      subjectId: text('subject_key'),
+      score: num('score'),
+      rating: text('rating'),
+      factors: json('factors'),
+      engineVersion: text('engine_version'),
+      packVersion: text('pack_version'),
+    }),
+    appendOrder: 'append_seq',
+  },
   enhancedChecks: org('enhanced_checks', {
     subjectType: enumOf('subject_type', 'subject_kind'),
     subjectId: uuid('subject_id'),

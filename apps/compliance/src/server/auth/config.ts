@@ -69,3 +69,51 @@ export function missingSupabaseSettings(env: Env = process.env): string[] {
   if (supabaseDatabaseUrl(env) === null) missing.push(SUPABASE_SETTINGS.dbUrl)
   return missing
 }
+
+/**
+ * The file of the fake sign-in provider (./fake-provider.ts), or null. Only
+ * for tests and local end to end runs: it is used only when
+ * IDENTLAYER_FAKE_AUTH_FILE is set, the Supabase Auth settings are not (real
+ * keys always win), and SUPABASE_DB_URL points at this computer.
+ */
+export function fakeAuthFileFrom(env: Env = process.env): string | null {
+  const file = read(env, 'IDENTLAYER_FAKE_AUTH_FILE')
+  if (file === null) return null
+  if (read(env, SUPABASE_SETTINGS.url) !== null || read(env, SUPABASE_SETTINGS.anonKey) !== null) return null
+  const db = supabaseDatabaseUrl(env)
+  if (db === null) return null
+  return databaseIsOnThisComputer(db) ? file : null
+}
+
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/**
+ * Whether every host the driver would connect to is this computer. Read the
+ * way postgres.js reads a connection string: the hosts after the last `@`
+ * of the address part, a comma-separated list, and a `host` or `hostaddr`
+ * in the query, which wins over the address part. An address with no host
+ * falls back to PGHOST, so it is refused.
+ */
+function databaseIsOnThisComputer(url: string): boolean {
+  const rest = url.slice(url.indexOf('://') + 3)
+  const end = rest.search(/[/?]/)
+  const authority = end === -1 ? rest : rest.slice(0, end)
+  const hostPart = authority.slice(authority.lastIndexOf('@') + 1)
+  let query: URLSearchParams
+  try {
+    query = new URL(`postgres://x${end === -1 ? '' : rest.slice(end)}`).searchParams
+  } catch {
+    return false
+  }
+  if (query.has('host') || query.has('hostaddr')) return false
+  const hosts = hostPart.split(',')
+  return hosts.every((entry) => {
+    const host = entry.startsWith('[') ? entry.slice(0, entry.indexOf(']') + 1) : entry.split(':')[0] ?? ''
+    return LOCAL_HOSTS.has(host.toLowerCase())
+  })
+}
+
+/** Whether sign-in can run in `supabase` mode: Supabase Auth's settings, or the fake provider on this computer. */
+export function signInServiceConfigured(env: Env = process.env): boolean {
+  return supabaseAuthConfig(env) !== null || fakeAuthFileFrom(env) !== null
+}

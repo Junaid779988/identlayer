@@ -212,12 +212,12 @@ export function ReuseStep({ view, copy, dates, children }: { view: Exclude<Reuse
         <ul className="flex flex-col gap-3">
           {[copy.offer.sharedResult, copy.offer.sharedDocuments].map((line) => (
             <li key={line} className="flex items-start gap-3">
-              <Check aria-hidden size={20} strokeWidth={1.75} className="mt-[2px] shrink-0 text-cleared-700" />
+              <Check aria-hidden size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cleared-700" />
               <span className="text-body text-ink">{line}</span>
             </li>
           ))}
           <li className="flex items-start gap-3">
-            <Minus aria-hidden size={20} strokeWidth={1.75} className="mt-[2px] shrink-0 text-ink-2" />
+            <Minus aria-hidden size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink-2" />
             <span className="text-body text-ink-2">{copy.offer.notShared}</span>
           </li>
         </ul>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getContext } from '@/server/context'
 import { officerApprovalDocumentForPlatform, UseCaseError } from '@/server/usecases'
+import { recordId } from '@/components/shell/record'
 
 /**
  * The uploaded officer approval, opened by the platform team for its check.
@@ -11,7 +12,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
   const { orgId, submissionId } = await params
   try {
     const ctx = await getContext('admin')
-    const document = await officerApprovalDocumentForPlatform(ctx, { orgId: decodeURIComponent(orgId), submissionId: decodeURIComponent(submissionId) })
+    const document = await officerApprovalDocumentForPlatform(ctx, { orgId: recordId(orgId), submissionId: recordId(submissionId) })
     return new NextResponse(Buffer.from(document.bytes), {
       headers: {
         'content-type': document.contentType,

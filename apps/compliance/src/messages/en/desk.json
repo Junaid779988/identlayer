@@ -4,7 +4,15 @@
     "queue": "Queue",
     "sectionDesk": "Managed service",
     "console": "Client console",
-    "reused": "Reused identities"
+    "reused": "Reused identities",
+    "sectionClient": "Client console",
+    "parties": "Party review",
+    "monitoring": "Monitoring",
+    "risk": "Risk assessment",
+    "policies": "Policies",
+    "training": "Training",
+    "inspection": "Inspection pack",
+    "audit": "Audit log"
   },
   "home": {
     "title": "Clients",
@@ -127,6 +135,22 @@
     "report_filed": "Recorded a report filing",
     "party_screened": "Screened a party",
     "risk_assessed": "Assessed a risk rating",
+    "funds_verified": "Verified a source of funds",
+    "enhanced_check_recorded": "Recorded an enhanced check",
+    "wealth_recorded": "Recorded a source of wealth",
+    "parties_rescreened": "Screened parties again",
+    "buyer_file_issued": "Issued a buyer file",
+    "buyer_file_shared": "Shared a buyer file",
+    "buyer_file_share_withdrawn": "Withdrew a buyer file share",
+    "buyer_file_downloaded": "Downloaded a buyer file",
+    "inspection_exported": "Exported an inspection pack",
+    "inspection_downloaded": "Downloaded an inspection pack",
+    "business_risk_saved": "Saved a business risk assessment draft",
+    "business_risk_signed_off": "Signed off the business risk assessment",
+    "policy_saved": "Saved a policy version",
+    "policy_approved": "Approved a policy",
+    "course_saved": "Saved a training course",
+    "training_recorded": "Recorded training",
     "line": "{name}, {when}"
   },
   "console": {
@@ -156,9 +180,6 @@
     "toQueue": "Go to the queue",
     "closedTitle": "This console is closed to you",
     "closed": "A client's console opens only to its named officer or approved deputy. Ask the named officer, or leave a hand-off note.",
-    "toClients": "Back to your clients",
-    "decisionBack": "Console home",
-    "partiesNoLink": "Party records open in the client's own console",
-    "openDeal": "Open the deal"
+    "toClients": "Back to your clients"
   }
 }

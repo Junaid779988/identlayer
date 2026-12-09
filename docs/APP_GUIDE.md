@@ -97,10 +97,12 @@ On a buyer link page use `runLinkAction(token, { revalidate }, (ctx) => useCase(
 ## Sessions and role gates
 
 - `src/server/access.ts` holds the rules as pure functions: `surfaceAllows`, `roleRequiresMfa`, `mfaSatisfied`, `gateFor`, `homePathFor`, `aalFromClaim`. Change who may open a surface there, and in `access.test.ts`.
-- `src/server/session.ts`: `getCaller()` and `requireRole(surface)`. Local mode reads the persona cookie `il_persona`. Supabase mode is a seam (`readSupabaseSession`).
+- `homePathFor` is the one rule for a person's home: where sign-in lands, and where "Go to my home" leads. A brokerage-type organisation whose sector has its own workspace goes there when it is open to it (`/dealer` and `/dealer/officer` for `ae.dpms`; `/provider` and `/provider/officer` for `ae.csp` and `ae.auditors`; officers and deputies to the officer page, everyone else to the staff page), and otherwise to `/app` or `/console`. It reads `sectorPackId` from the session (the organisation's first sector pack). Personas carry no home of their own. `access.test.ts` checks every persona's home, and every role's home in every demo organisation, is a built page.
+- `src/server/session.ts`: `getCaller()` and `requireRole(surface)`. Local mode reads the persona cookie `il_persona`. Supabase mode reads the Supabase session (`readSupabaseSession`, `src/server/auth`): the person and the assurance level from the sign-in provider, the membership from the database.
 - Every surface layout renders `<SurfaceFrame surface=... sections=...>`. It redirects a signed-out visitor to `/sign-in`, shows the calm "This area is for ..." page (`NotForYou`) for a wrong role, and otherwise renders the shell. This decides what is shown. It does not stop the page from rendering, so the page gates itself with `getPageContext` (see the top of this guide).
 - A surface nested in another (billing inside the workspace) renders `<NotForYou embedded />` from its page, so there is one `main` on the page.
-- Local mode: the cookie names one of the personas in `src/server/personas.ts` and nothing else. No value of it signs anyone in as a person of Demo Estates. Supabase mode throws `NotConfiguredError` until the seam is filled, so every gated page fails closed.
+- Local mode: the cookie names one of the personas in `src/server/personas.ts` and nothing else. No value of it signs anyone in as a person of Demo Estates. Supabase mode without sign-in settings throws `NotConfiguredError`, so every gated page fails closed. With them, `/sign-in` takes an email and password (or emails a link), and `pathAfterSignIn` (`src/server/access.ts`) sends every role that needs the second factor to `/auth/second-factor` first. A surface reached at `aal1` shows `NotForYou` with "Enter your code".
+- Supabase mode: a signed-in person's use-cases run on a store bound to them (`personBase()` in `src/server/context.ts`, `src/server/auth/bound-store.ts`): every read and write of a table as that person with their session's assurance level, under row-level security, wrapped by the same scoping as in local mode. Events are still appended as the service role (the database computes the chain); the app's guards decide what a person may append. The system port stays on the service role. Local mode is unchanged.
 
 | Surface | Path | Who |
 |---|---|---|
@@ -118,9 +120,39 @@ The sector workspaces built after M6 reuse these gates rather than adding surfac
 A `loading.tsx` starts the response with status 200 before the page can call `notFound()`, so an unknown id would get the not-found page with status 200. So no `loading.tsx` sits above a page for one record:
 
 - The console keeps its list pages and `loading.tsx` in `src/app/console/(main)` and its record pages (`decisions/[dealId]`, `inspection/[id]`, `matches/[partyId]/[reference]`, `parties/[id]`, `policies/[topic]`, `reports/[id]`, `risk/versions/[version]`, `training/[courseId]`) in `src/app/console/(detail)`. Addresses are unchanged.
-- The desk, admin, onboarding and provider surfaces keep their list pages and `loading.tsx` in a `(main)` group; their record pages (`/desk/clients/[orgId]`, `/desk/console/...`, `/admin/organisations/[id]`, `/onboarding/[step]`, `/provider/engagements/[id]`, `/provider/officer/[id]`) sit outside it.
-- `src/test/boundaries.test.ts` fails if a page that calls `notFound()` under a dynamic segment has a `loading.tsx` above it. Record pages have no route-level skeleton: they render when their data is read.
-- The workspace (`/app/deals/[id]`, `/app/parties/[id]`), the dealer pages and `/developer/files/[id]` show their own "not found" card with status 200 by design. They do not call `notFound()`.
+- The workspace, developer, dealer, desk, admin, onboarding and provider surfaces keep their list pages and `loading.tsx` in a `(main)` group (`src/app/app/(main)`, `src/app/developer/(main)`, `src/app/dealer/(sales)/(main)`, `src/app/dealer/officer/(main)`, and so on); their record pages (`/app/deals/[id]`, `/app/parties/[id]`, `/developer/files/[id]`, `/dealer/sales/[id]`, `/dealer/customers/[id]`, `/dealer/officer/sales/[id]`, `/dealer/officer/customers/[id]`, `/dealer/officer/suppliers/[id]`, `/desk/clients/[orgId]`, `/desk/console/...`, `/admin/organisations/[id]`, `/onboarding/[step]`, `/provider/engagements/[id]`, `/provider/officer/[id]`) sit outside it. Addresses are unchanged.
+- An unknown id and an id the viewer may not see get the same answer: `notFound()`, a real 404 with the shared not-found page. A use-case answers `not_found` alike for both, and `recordOrNull` (`src/components/shell/record.ts`) turns that (and a malformed id) into null for the page. No record page renders a "not found" card of its own.
+- Read the id from the address with `recordId(segment)` (same file), never `decodeURIComponent`: a segment such as `%25` reaches the page as `%`, decoding it again throws, and the answer would be a 500 instead of the 404 any other unknown id gets. `recordId` passes a broken escape on as it is and the use-case answers `not_found`. `src/test/boundaries.test.ts` fails if a page, route handler or console screen calls `decodeURIComponent`.
+- The route-level skeleton lives inside the page instead: after the `notFound()` check, the page hands the rest of its work to `<RecordSuspense>` (`src/components/shell/RecordSuspense.tsx`), which streams it under a shared skeleton. Never call `notFound()` inside it: by then the response has started.
+
+```tsx
+const view = await recordOrNull(partyForAgent(page.ctx, { partyId }))
+if (view === null) notFound()
+return <RecordSuspense>{async () => { const t = await getTranslations('workspace'); return <div>...</div> }}</RecordSuspense>
+```
+
+- `src/test/boundaries.test.ts` finds every page under a dynamic segment and fails if one sits under a `loading.tsx`, does not call `notFound()`, renders its own "not found" card, or lacks `<RecordSuspense>` after its last `notFound()`. The console and desk console record pages do the same through their shared screen (see below).
+
+### One set of console screens for the console and the desk
+
+The console's pages and the desk's client console show the same screens. The body of each one lives in `src/components/console/screens/<Name>Screen.tsx` and takes a `ConsoleScope` (`src/components/console/scope.ts`): the context the page already gated, the base path its links start from (`/console` or `/desk/console`), the banner to show on top (the desk's client banner, nothing on the console), the lists the surface has (a back link to a missing list goes to the console home) and the server actions its forms post to. The page does the rest:
+
+```tsx
+export default async function DeskPartyPage({ params }: { params: Promise<{ id: string }> }) {
+  const page = await getPageContext('desk', await deskClientInSession())
+  if (page === null) return null
+  const open = await openDeskConsole(page.ctx)          // named officer only; otherwise the calm "closed" page
+  if (open.scope === null) return open.unavailable
+  const render = await PartyScreen({ scope: open.scope, params: await params })  // reads the record
+  if (render === null) notFound()
+  return <RecordSuspense>{render}</RecordSuspense>                                  // renders under the skeleton
+}
+```
+
+- The console builds its scope with `consoleScope(ctx)` (`src/app/console/scope.ts`), the desk with `openDeskConsole(ctx)` (`src/app/desk/console/parts.tsx`). A screen never reads the session, never builds a context and never picks its surface.
+- A record screen reads its record and returns null for one the reader may not see, or a render function. The page answers `notFound()` for null and opens `<RecordSuspense>` with the render function, so the 404 comes before anything streams. A list screen renders in one call.
+- The desk's actions (`src/app/desk/console/actions.ts`) run in the client in the session and call the `desk*` use-cases, never the console's directly. A new form on a shared screen needs an entry in `ConsoleActions` and both an action on the console and one on the desk.
+- Links inside a screen start from `scope.base`. Shared parts take a base too: `matchHref`, `queueHref`, `PackRows`, `ExportForm`, `PolicyEditor`, `BuyerFilePanel`.
 
 ## Pages, shells and the rail
 
@@ -156,7 +188,7 @@ Webhook: `POST /api/webhooks/sumsub`. Logic in `src/server/webhooks/sumsub.ts`. 
 
 ## Data modes and the seed
 
-- `IDENTLAYER_DATA_MODE`: `local` (default) or `supabase` (seam: throws `NotConfiguredError`).
+- `IDENTLAYER_DATA_MODE`: `local` (default) or `supabase` (the Postgres store and Supabase Auth; throws `NotConfiguredError` without their settings, see `docs/SUPABASE.md`).
 - Local mode keeps everything in `.data` (or `IDENTLAYER_DATA_DIR`): `local.json`, `seed.json`, `outbox.json`, `simulator.json`, `uploads/`. It seeds itself on first use.
 - `pnpm --filter @identlayer/compliance seed:reset` deletes the data directory and seeds again. `IDENTLAYER_SEED_CLOCK` pins the seed's "today". The seed is deterministic for a given clock.
 - The seed (`src/server/seed.ts`) goes through the use-cases, so every row has its events. Demo people are in `src/server/personas.ts`. Names contain "Demo", references start with `DEMO-`.
@@ -169,16 +201,18 @@ Webhook: `POST /api/webhooks/sumsub`. Logic in `src/server/webhooks/sumsub.ts`. 
 | `pnpm --filter @identlayer/compliance test` | Vitest: use-cases, the review's tests (`src/server/review.test.ts`), seed, gates, gateways, webhook, messages, nav, boundaries |
 | `pnpm --filter @identlayer/compliance build` | Production build |
 | `E2E_PORT=3206 E2E_DATA_NAME=story-e2e E2E_SERVER_COMMAND='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p 3206' node_modules/.bin/playwright test --project=story` | One deal across every surface (`e2e/story.spec.ts`), against the build already made. Each surface's own spec (`link`, `console`, `workspace`, `files`, `account`) runs the same way; see the top of each file |
-| `pnpm --filter @identlayer/compliance e2e` | Playwright, `e2e/smoke.spec.ts` and `e2e/review.spec.ts`, against a production build on port 3217, local mode, fresh seed, own data directory. The review file fetches every rail path as each person outside compliance and searches the HTML and the router payload for report ids, types and wording |
-| Each surface's own spec (`link`, `console`, `workspace`, `files`, `account`, `story`, `inspection`, `desk`, `programme`, `api`, `site`, `reuse`, `csp-auditors`, `dealer`, `store`) | `E2E_PORT=<port> E2E_DATA_NAME=<name> E2E_SERVER_COMMAND='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p <port>' node_modules/.bin/playwright test --project=<name>`, against the build already made. The top of each spec gives its own variant: `link` adds its fixtures script, `desk` seeds with `IDENTLAYER_SEED_DESK_DEMO=1`, `reuse` starts a second server, `store` needs a Postgres server (see the top of `e2e/store.spec.ts`) |
+| `pnpm --filter @identlayer/compliance e2e` | Playwright, `e2e/smoke.spec.ts` and `e2e/review.spec.ts`, against a production build on port 3217, local mode, fresh seed, own data directory. The review file fetches every rail path as each person outside compliance and searches the HTML and the router payload for report ids, types and wording; it reads the report ids and the outbox from the run's own data directory (`E2E_DATA_NAME`) and fails if it finds no report id |
+| Each surface's own spec (`link`, `console`, `workspace`, `files`, `account`, `story`, `inspection`, `desk`, `programme`, `api`, `site`, `reuse`, `csp-auditors`, `dealer`, `store`, `second-factor`) | `E2E_PORT=<port> E2E_DATA_NAME=<name> E2E_SERVER_COMMAND='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p <port>' node_modules/.bin/playwright test --project=<name>`, against the build already made. The top of each spec gives its own variant: `link` adds its fixtures script, `desk` seeds with `IDENTLAYER_SEED_DESK_DEMO=1`, `reuse` starts a second server (`E2E_REUSE_OFF_URL` points the flag-off test at it when it is not on 3116), `store` and `second-factor` need a Postgres server (see the top of `e2e/store.spec.ts` and `e2e/second-factor.spec.ts`); `second-factor` uses the fake sign-in provider |
+| Build directories | Every run builds into its own `NEXT_DIST_DIR`. `next build` and `next typegen` rewrite `next-env.d.ts` to point at that directory: put it back to `.next` afterwards (`next typegen` with no `NEXT_DIST_DIR` refreshes `.next/types`), or `tsc` fails once the directory is deleted |
 | `MILESTONE=m3 pnpm --filter @identlayer/compliance screens` | Screenshots at 1440 and 390 into `docs/screens/m3/`. Add pages in `e2e/screens.spec.ts` |
+| `GALLERY=empty` or `GALLERY=filled` with `--project=gallery` | Screenshots of the M7 to M14 surfaces (inspection, programme, desk, API settings, reuse, dealer, provider) at 390 and 1440, scale 2, into `docs/screens/<surface>/`: the first screen of each page and its key sections, not one tall full page. A section named in the spec that is not on the page fails the run. `GALLERY_DIR` writes elsewhere, so a check run does not rewrite `docs/screens`. The empty run is on a fresh desk seed; the filled run adds `--project=programme --project=inspection` before it. See the top of `e2e/gallery.spec.ts` |
 
 ## Routes that exist
 
 | Route | Reads |
 |---|---|
 | `/` | `SECTOR_PACKS`, `PLANS` |
-| `/sign-in`, `/sign-up` | Demo personas (local mode) |
+| `/sign-in`, `/sign-up` | Demo personas (local mode); `signInWithPasswordAction`, `sendMagicLinkAction` (supabase mode, `/sign-in` only) |
 | `/l/[token]`, `POST /l/[token]/upload` | `getLinkContext`, `linkFlowView`, `giveLinkConsent`, `runIdentityCheck`, `declareOwner`, `declareSourceOfFunds`, `uploadLinkDocument`, `submitLinkFlow` |
 | `/app/deals`, `/app/deals/new`, `/app/deals/[id]`, `/app/parties`, `/app/parties/[id]`, `/app/team`, `/app/settings` | `agentWork`, `dealStatusForAgent`, `createDeal`, `addParty`, `issuePartyLink`, `recordPayment`, `workspaceTeam` |
 | `/console/queue`, `/console/matches`, `/console/matches/[partyId]/[reference]`, `/console/parties`, `/console/parties/[id]`, `/console/decisions`, `/console/decisions/[dealId]`, `/console/reports`, `/console/reports/[id]`, `/console/monitoring`, `/console/audit` | The console use-cases (`_console.ts` helpers) |
@@ -197,11 +231,13 @@ Webhook: `POST /api/webhooks/sumsub`. Logic in `src/server/webhooks/sumsub.ts`. 
 | `/console/inspection`, `/console/inspection/[id]`, `/console/inspection/[id]/zip`, `/console/inspection/[id]/pdf` (M7) | `inspectionPageForOfficer`, `exportInspectionPack`, `inspectionPackForOfficer`, `downloadInspectionPack`. Named officer or deputy only; the pack includes the business risk assessment, policies and training once they are held (`programmeRecordsHeld` in core). The independent audit is always listed as not held |
 | `/console/risk`, `/console/risk/versions/[version]`, `/console/policies`, `/console/policies/[topic]` (and its `save` and `document/[version]` route handlers), `/console/training`, `/console/training/[courseId]` (M8) | `businessRisk*`, `saveBusinessRiskDraft`, `signOffBusinessRisk`, `policiesForOfficer`, `policyForOfficer`, `savePolicyVersion`, `approvePolicy`, `policyDocumentForOfficer`, `trainingForOfficer`, `courseForOfficer`, `saveCourse`, `recordTrainingCompletion` |
 | `/desk`, `/desk/queue`, `/desk/clients/[orgId]`, `/desk/console`, `/desk/console/decisions/[dealId]`, `/desk/console/matches/[partyId]/[reference]`, `/desk/console/reports/[id]`, `/desk/console/reused` (M9, M10) | `deskConsole.ts`: `openDeskClient`, `deskConsole`, `deskRecordDecision`, `deskRecordMatchDecision`, `deskMarkReportReady`, `deskMarkReportFiled`, `deskRunScreening`, `deskAssessPartyRisk`, `deskServiceView`, `orderDeskQueue`. Every desk action is written to the desk's record |
+| `/desk/console/parties`, `/desk/console/parties/[id]` (and `files/[id]/pdf`), `/desk/console/monitoring`, `/desk/console/audit`, `/desk/console/inspection`, `/desk/console/inspection/[id]` (and its `zip` and `pdf` handlers), `/desk/console/risk`, `/desk/console/risk/versions/[version]`, `/desk/console/policies`, `/desk/console/policies/[topic]` (and its `save` and `document/[version]` handlers), `/desk/console/training`, `/desk/console/training/[courseId]` (M9, with M7 and M8) | The console's own read use-cases, through the shared screens, and the desk's work use-cases: `deskVerifySourceOfFunds`, `deskRecordEnhancedCheck`, `deskRecordSourceOfWealth`, `deskRescreenParties`, `deskIssueBuyerFile`, `deskShareBuyerFile`, `deskWithdrawBuyerFileShare`, `deskBuyerFilePdf`, `deskExportInspectionPack`, `deskDownloadInspectionPack`, `deskSaveBusinessRiskDraft`, `deskSignOffBusinessRisk`, `deskSavePolicyVersion`, `deskApprovePolicy`, `deskPolicyDocument`, `deskSaveCourse`, `deskRecordTrainingCompletion`. Each checks the officer is the client's named officer or approved deputy, runs the console's use-case (which writes the client's record, access log and officer-only events), then writes the desk's record |
 | `/l/[token]` reuse step, `/console/reused` (M10) | `reuseOfferForLink`, `shareReusedIdentity`, `withdrawReuseConsent`, `reusedIdentitiesForOfficer`. Behind the `reusableIdentity` flag (`src/config/flags.ts`), demo organisations only |
 | `/dealer`, `/dealer/sales/new`, `/dealer/sales/[id]`, `/dealer/customers`, `/dealer/customers/[id]`, `/dealer/officer`, `/dealer/officer/sales/[id]`, `/dealer/officer/customers`, `/dealer/officer/customers/[id]`, `/dealer/officer/suppliers`, `/dealer/officer/suppliers/[id]` (M12) | `dealerSales.ts`, `dealerOfficer.ts`, `dealerSuppliers.ts`. A sale is a deal row of sector `ae.dpms` (open question 87) |
 | `/provider`, `/provider/engagements/new`, `/provider/engagements/[id]`, `/provider/officer`, `/provider/officer/[id]` (M13) | `engagements.ts`, `engagementReview.ts`. An engagement is a deal row of sector `ae.csp` or `ae.auditors` (open question 88) |
 | `/app/settings/api`, `/app/settings/api/reference`, `/api/v1/*` (M14) | `apiKeys.ts`, `apiWebhooks.ts`, `apiDeals.ts`. Every `/api/v1` route goes through `serveOperation` (`src/server/api/serve.ts`): key, scope, rate limit, idempotency, then the use-case with an API context that acts as an agent on a masked store. `openapi.json`, the `[...rest]` not-found answer and the scheduler's `jobs/webhooks` (needs `IDENTLAYER_JOBS_SECRET`) are the only exceptions, each pinned in `src/test/boundaries.test.ts`. See `docs/API.md` |
 | `/auth/callback` (store work) | `src/server/auth/callback.ts`. Supabase mode only |
+| `/auth/second-factor` (store work) | `src/server/auth/second-factor.ts`, `startSecondFactorAction`, `verifySecondFactorAction`. Set up an authenticator app or enter its code. Supabase mode only |
 | `/design` | The style guide (owned by the design system work) |
 
 ## Routes still to build
@@ -263,7 +299,7 @@ Each has its rail item already. Use-cases marked "exists" are written and tested
 
 | Route | Use-cases |
 |---|---|
-| `/desk/console/...` for the console's party, monitoring, audit, inspection and programme pages | Not built. The desk console covers decisions, match calls, reports and reused identities; its pages are adapted copies of the console's, so a change to a console page does not reach the desk copy |
+| `/desk/console/decisions`, `/desk/console/matches`, `/desk/console/reports` (lists) | Not built. The client console reaches decisions, matches and reports from its queue; their back links go to the console home. Raising a report through the desk needs a `deskFlagSuspicion` |
 
 ### Platform admin
 
@@ -282,8 +318,8 @@ Each has its rail item already. Use-cases marked "exists" are written and tested
 
 | Seam | Where | Waiting on |
 |---|---|---|
-| Supabase store | `getSupabaseStore()` in `src/server/data.ts`: the Postgres store in `packages/db` on `SUPABASE_DB_URL`. Signed-in people still get the bare store wrapped by `scopeStoreToCaller` and `maskOfficerMaterial`; only reports, filings, decisions and event lists run as the caller under row-level security | A hosted project, open questions 19 and 20. See `docs/SUPABASE.md` |
-| Supabase sign-in and MFA | `readSupabaseSession()` in `src/server/session.ts` and `src/server/auth`: provider, session mapping, sign-up, `/auth/callback`. No sign-in or second-factor screens yet | A hosted project |
+| Supabase store | `getSupabaseStore()` in `src/server/data.ts`: the Postgres store in `packages/db` on `SUPABASE_DB_URL`. Signed-in people get a store bound to them (every statement as that person, with their session's assurance level, under row-level security), wrapped by `scopeStoreToCaller` and `maskOfficerMaterial`. Supplier files, programme records and engagement entries are stored (`20261209110000_append_order.sql`), but an officer on a bound store cannot yet write them (no grant on `subject_ref`). Only the platform accepts an officer approval or writes its own events (`20261209120000_platform_records.sql`). Only some use-cases have run on the bound store | A hosted project, open questions 19 and 20. See `docs/SUPABASE.md` |
+| Supabase sign-in and MFA | `readSupabaseSession()` in `src/server/session.ts` and `src/server/auth`: provider, session mapping, sign-up, `/auth/callback`, `/sign-in`, `/auth/second-factor`. Tested against a fake provider (`fake-provider.ts`) only. No sign-up screen in supabase mode, and no way to reset a lost second factor | A hosted project |
 | API store in Supabase | `getSupabaseApiStore()`: every API call answers 503 `not_configured` in supabase mode | Open question 75 |
 | Webhook job scheduler | `POST /api/v1/jobs/webhooks` exists; nothing calls it on a schedule | Open question 74 |
 | Sumsub reusable identity sharing | Not configured; only the simulator shares | Open questions 80 and 81 |

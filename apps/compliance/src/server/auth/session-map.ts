@@ -35,6 +35,7 @@ export function sessionUserFrom(user: AuthUser, membership: UserMembership): Ses
     displayName: displayNameFor(user),
     orgName: membership.orgName,
     aal: user.aal,
+    sectorPackId: membership.sectorPackId ?? null,
   }
 }
 

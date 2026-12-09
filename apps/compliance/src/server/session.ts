@@ -38,7 +38,7 @@ async function readLocalAccount(userId: string | undefined): Promise<SessionUser
   const [membership] = await store.memberships.list(account.orgId, { userId: account.userId })
   if (org === null || membership === undefined) return null
   /* Like a persona, a local account stands for someone who has passed the second factor. */
-  return { userId: account.userId, orgId: org.id, role: membership.role, orgType: org.type, displayName: account.displayName, orgName: org.name, aal: 'aal2' }
+  return { userId: account.userId, orgId: org.id, role: membership.role, orgType: org.type, displayName: account.displayName, orgName: org.name, aal: 'aal2', sectorPackId: org.sectorPackIds[0] ?? null }
 }
 
 async function readLocalSession(): Promise<SessionUser | null> {
@@ -58,6 +58,7 @@ async function readLocalSession(): Promise<SessionUser | null> {
     orgName: org.name,
     /* A demo persona stands for someone who has already passed the second factor. There is nothing to type. */
     aal: 'aal2',
+    sectorPackId: org.sectorPackIds[0] ?? null,
   }
 }
 

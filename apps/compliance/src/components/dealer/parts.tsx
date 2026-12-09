@@ -1,4 +1,4 @@
-import { EmptyState, ArcsIllustration, FilesIllustration, StatusPill, type Status } from '@identlayer/ui'
+import { EmptyState, ArcsIllustration, StatusPill, type Status } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import type { FrameSection } from '@/components/shell/SurfaceFrame'
@@ -99,19 +99,9 @@ export function NotAvailable({ t }: { t: DealerT }) {
   )
 }
 
-export function NotFound({ title, body, back, testId }: { title: string; body: string; back: ReactNode; testId: string }) {
-  return (
-    <div className="flex flex-col gap-8" data-testid={testId}>
-      {back}
-      <h1 className="text-section text-ink md:text-page">{title}</h1>
-      <EmptyState illustration={<FilesIllustration sector="saffron" />} message={body} />
-    </div>
-  )
-}
-
 export type Loaded<T> = { kind: 'ok'; data: T } | { kind: 'not_configured' } | { kind: 'not_found' }
 
-/** Runs a page's read. A workspace that is not open, or a record that is not there, becomes a calm page; anything else is the error page. */
+/** Runs a page's read. A workspace that is not open becomes a calm page, a record that is not there (or not this person's to see) a 404; anything else is the error page. */
 export async function load<T>(work: () => Promise<T>): Promise<Loaded<T>> {
   try {
     return { kind: 'ok', data: await work() }

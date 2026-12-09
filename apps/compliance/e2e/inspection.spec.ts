@@ -18,7 +18,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { verifyInspectionZip } from '../../../packages/core/src/platform/inspection'
-import { signInAs, type PersonaId } from './helpers'
+import { holdsDesktopLayout, signInAs, type PersonaId } from './helpers'
 
 /** Demo people the shared helper does not list, with the page each lands on (src/server/personas.ts). */
 const OTHER_HOMES = { 'dealer-sales': '/dealer', 'csp-staff': '/provider', 'dealer-officer': '/dealer/officer' } as const
@@ -130,6 +130,7 @@ test.describe('inspection pack', () => {
       await expect(heading(page)).toBeVisible()
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, route).toBeLessThanOrEqual(0)
+      await holdsDesktopLayout(page, route)
     }
   })
 

@@ -129,7 +129,21 @@ export const NAV = {
         { id: 'clients', href: '/desk', icon: 'clients', built: true },
         { id: 'queue', href: '/desk/queue', icon: 'queue', built: true },
         { id: 'console', href: '/desk/console', icon: 'console', built: true },
+      ],
+    }),
+    /* The client in hand's console (M9): the same screens as /console, for the client in the session. */
+    section({
+      id: 'sectionClient',
+      labelled: true,
+      items: [
+        { id: 'parties', href: '/desk/console/parties', icon: 'parties', built: true },
         { id: 'reused', href: '/desk/console/reused', icon: 'approvals', built: true },
+        { id: 'monitoring', href: '/desk/console/monitoring', icon: 'monitoring', built: true },
+        { id: 'risk', href: '/desk/console/risk', icon: 'risk', built: true },
+        { id: 'policies', href: '/desk/console/policies', icon: 'policies', built: true },
+        { id: 'training', href: '/desk/console/training', icon: 'training', built: true },
+        { id: 'inspection', href: '/desk/console/inspection', icon: 'inspection', built: true },
+        { id: 'audit', href: '/desk/console/audit', icon: 'audit', built: true },
       ],
     }),
   ],

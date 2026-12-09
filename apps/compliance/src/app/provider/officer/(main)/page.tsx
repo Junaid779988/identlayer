@@ -2,7 +2,7 @@ import { EmptyState, OverlapIllustration, PageHeader, RowCard, SummaryCard } fro
 import { Flag, ScanSearch } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
-import { RatingTag, SubjectStatus } from '@/components/console/parts'
+import { RatingTag, SubjectStatus, subjectStatus } from '@/components/console/parts'
 import { loadEngagementWorkspace, officerEngagementHref, sectorWords, serviceLabel, Tag, WorkspaceClosed } from '@/components/sectors/engagement'
 import { formatDate, formatNumber, plural } from '@/i18n/format'
 import { homePathFor } from '@/server/access'
@@ -36,7 +36,7 @@ export default async function OfficerEngagementsPage() {
         <ul className="flex flex-col gap-3" aria-label={t('officer.listLabel')} data-testid="officer-engagement-list">
           {view.engagements.map((row) => (
             <li key={row.engagementId}>
-              <RowCard asChild status={row.status === 'cleared' ? 'cleared' : row.status === 'declined' ? 'declined' : 'hold'}>
+              <RowCard asChild status={subjectStatus(row.status)}>
                 <NextLink href={officerEngagementHref(row.engagementId)} data-testid="officer-engagement-row">
                   <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
                     <div className="flex min-w-0 flex-col gap-1">

@@ -180,6 +180,11 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
         continue
       }
       if (column.kind === 'uuid' && !isUuid(value)) return null
+      if (name === 'riskAssessments' && field === 'subjectId') {
+        params.push(isUuid(value) ? String(value).toLowerCase() : String(value))
+        clauses.push(`subject_key = $${params.length}::text`)
+        continue
+      }
       if (name === 'shares' && field === 'consentEventId') {
         params.push(String(value))
         clauses.push(`coalesce(consent_event_hash, consent_event_id::text) = $${params.length}::text`)
@@ -201,7 +206,7 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     const clause = whereClause(name, orgId, where, params)
     if (clause === null) return []
     const table = TABLES[name] as Table
-    const rows = await run(who, (tx) => tx.query(`select ${selectList(name)} from public.${table.name} where ${clause} order by created_at, id`, params))
+    const rows = await run(who, (tx) => tx.query(`select ${selectList(name)} from public.${table.name} where ${clause} order by created_at, ${table.appendOrder ?? 'id'}`, params))
     return rows.map((row) => decodeRow<T>(name, row))
   }
 
@@ -212,7 +217,13 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
   }
 
   /** Column names and placeholders for an insert of `input`. */
-  function insertParts(name: TableName, orgId: string | null, input: AnyRow, params: SqlParam[], forced: AnyRow = {}, raw: RawColumns = []) {
+  /**
+   * `asPerson`: the insert runs as a signed-in person. An empty value is then
+   * left to the column's default rather than written, because a person holds
+   * insert rights only on the columns they may set (a party's risk rating or
+   * identity check reference is never theirs to write, even as null).
+   */
+  function insertParts(name: TableName, orgId: string | null, input: AnyRow, params: SqlParam[], forced: AnyRow = {}, raw: RawColumns = [], asPerson = false) {
     const table = TABLES[name] as Table
     const cols: string[] = []
     const values: string[] = []
@@ -226,9 +237,16 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     if (table.orgColumn !== null && orgId !== null) add(table.orgColumn, { col: table.orgColumn, kind: 'uuid' }, requireUuid(orgId, `${name}.orgId`))
     for (const [field, value] of Object.entries(rest)) {
       if (value === undefined || field === 'orgId' || field === 'createdAt') continue
+      if (asPerson && value === null) continue
       const column = (table.columns as Record<string, Column>)[field]
       if (column === undefined) continue
       if (column.kind === 'uuid' && value !== null) requireUuid(value, `${name}.${field}`)
+      if (name === 'riskAssessments' && field === 'subjectId') {
+        /* A deal or party is a row (subject_id). A supplier file or a programme record names its subject in text (subject_ref). */
+        if (isUuid(value)) add('subject_id', { col: 'subject_id', kind: 'uuid' }, String(value).toLowerCase())
+        else add('subject_ref', { col: 'subject_ref', kind: 'text' }, value)
+        continue
+      }
       if (name === 'shares' && field === 'consentEventId') {
         if (value === null) continue
         if (SHA256.test(String(value))) add('consent_event_hash', { col: 'consent_event_hash', kind: 'text' }, value)
@@ -253,7 +271,7 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
 
   async function insertRow<T>(who: DbIdentity, name: TableName, orgId: string | null, input: object, forced: AnyRow = {}, raw: RawColumns = []): Promise<T> {
     const params: SqlParam[] = []
-    const { cols, values } = insertParts(name, orgId, input as AnyRow, params, forced, raw)
+    const { cols, values } = insertParts(name, orgId, input as AnyRow, params, forced, raw, who.kind === 'user')
     const table = TABLES[name] as Table
     try {
       const [row] = await run(who, (tx) =>

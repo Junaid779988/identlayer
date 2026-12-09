@@ -21,7 +21,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import crypto from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { signInAs } from './helpers'
+import { holdsDesktopLayout, signInAs } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -313,6 +313,7 @@ for (const width of [390, 1440]) {
       await expect(page.locator('#main-content h1')).toBeVisible()
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, path).toBeLessThanOrEqual(0)
+      if (width === 1440) await holdsDesktopLayout(page, path)
     }
   })
 }

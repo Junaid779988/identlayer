@@ -25,6 +25,7 @@ import { getPageContext } from '@/server/context'
 import { engagementForOfficer, type OfficerEngagementView } from '@/server/usecases'
 import { engagementOutcomeForStaff } from '@identlayer/core'
 import { assessRiskAction, confirmControlAction, decideEngagementAction, flagEngagementSuspicionAction, recordRedFlagAction } from '../actions'
+import { RecordSuspense } from '@/components/shell/RecordSuspense'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,7 +43,7 @@ function Deadline({ t, deadline }: { t: SectorT; deadline: Route['deadline'] }) 
 /** One report the pack names: what it is, its deadline and where each is stated, and every other period the sources give. */
 function RouteCard({ t, route }: { t: SectorT; route: Route }) {
   return (
-    <li className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4 md:p-5" data-route={route.reportType}>
+    <li className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4" data-route={route.reportType}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-label text-ink">{route.name}</span>
         <Deadline t={t} deadline={route.deadline} />
@@ -95,360 +96,367 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
   const { id } = await params
   const view = await orNotFound(engagementForOfficer(page.ctx, { engagementId: id }))
   if (view === null) notFound()
-  const t = await sectorWords(workspace.packId)
-  const c = await getTranslations('console')
-  const errors = formErrors(c)
-  const engagementId = view.engagement.engagementId
-  const client = view.parties[0] ?? null
-  const rating = view.risk.assessment?.rating ?? null
-  const shownRating = rating === 'low' || rating === 'medium' || rating === 'high' ? rating : null
-  const proceedKind = view.proceed.rating === 'high' ? 'proceed_after_enhanced_checks' : 'proceed'
-  const proceedOpen = (view.proceed.officerMayChoose as readonly string[]).includes(proceedKind)
-  const finished = view.engagement.status === 'cleared' || view.engagement.status === 'declined'
 
   return (
-    <div className="flex flex-col gap-12" data-testid="officer-engagement" data-pack={workspace.packId}>
-      <div className="flex flex-col gap-4">
-        <Link asChild quiet className="self-start text-label">
-          <NextLink href="/provider/officer">{t('officer.back')}</NextLink>
-        </Link>
-        <PageHeader title={view.engagement.title} subtitle={serviceLabel(t, view.service.id)} action={<SubjectStatus t={c} status={view.engagement.status} size="md" />} />
-        <p className="flex max-w-reading items-start gap-2 text-label font-normal text-ink-2">
-          <Lock {...icon16} />
-          <span>{t('officer.officerOnly')}</span>
-        </p>
-        <p className="flex flex-wrap items-center gap-2 text-label font-normal text-ink-2">
-          {t('officer.staffView')} <OutcomePill t={t} outcome={engagementOutcomeForStaff(view.engagement.status)} />
-        </p>
-      </div>
+    <RecordSuspense>
+      {async () => {
+        const t = await sectorWords(workspace.packId)
+        const c = await getTranslations('console')
+        const errors = formErrors(c)
+        const engagementId = view.engagement.engagementId
+        const client = view.parties[0] ?? null
+        const rating = view.risk.assessment?.rating ?? null
+        const shownRating = rating === 'low' || rating === 'medium' || rating === 'high' ? rating : null
+        const proceedKind = view.proceed.rating === 'high' ? 'proceed_after_enhanced_checks' : 'proceed'
+        const proceedOpen = (view.proceed.officerMayChoose as readonly string[]).includes(proceedKind)
+        const finished = view.engagement.status === 'cleared' || view.engagement.status === 'declined'
 
-      <div className="grid gap-12 lg:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
-          <Section id="service" title={t('service.label')}>
-            <IndexCard tab={serviceLabel(t, view.service.id)} sector={view.sector}>
-              <div className="flex flex-col gap-3">
-                <p className="max-w-reading text-body text-ink">{view.service.text}</p>
-                <EngagementSource t={t} source={view.service.source} />
-              </div>
-            </IndexCard>
-          </Section>
+        return (
+          <div className="flex flex-col gap-12" data-testid="officer-engagement" data-pack={workspace.packId}>
+            <div className="flex flex-col gap-4">
+              <Link asChild quiet className="self-start text-label">
+                <NextLink href="/provider/officer">{t('officer.back')}</NextLink>
+              </Link>
+              <PageHeader title={view.engagement.title} subtitle={serviceLabel(t, view.service.id)} action={<SubjectStatus t={c} status={view.engagement.status} size="md" />} />
+              <p className="flex max-w-reading items-start gap-2 text-label font-normal text-ink-2">
+                <Lock {...icon16} />
+                <span>{t('officer.officerOnly')}</span>
+              </p>
+              <p className="flex flex-wrap items-center gap-2 text-label font-normal text-ink-2">
+                {t('officer.staffView')} <OutcomePill t={t} outcome={engagementOutcomeForStaff(view.engagement.status)} />
+              </p>
+            </div>
 
-          <Section id="parties" title={t('officer.partiesTitle')}>
-            <ul className="flex flex-col gap-3" data-testid="officer-parties">
-              {view.parties.map((party) => (
-                <li key={party.partyId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4">
-                  <div className="flex flex-col gap-1">
-                    <p className="text-label break-words text-ink">{party.name}</p>
-                    <p className="text-caption font-normal text-ink-2">
-                      {t(`kind.${party.kind}`)}
-                      {party.role === null ? null : ` · ${t.has(`role.${party.role}` as never) ? t(`role.${party.role}` as never) : party.role}`}
-                      {party.ownershipPercent === null ? null : ` · ${t('detail.ownership', { percent: formatNumber(party.ownershipPercent) })}`}
-                      {party.isNominee ? ` · ${t('detail.nominee')}` : null}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <IdentityTag t={t} identity={party.identity} />
-                    <ScreenedTag t={t} screened={party.screened} />
-                    <Tag tone={party.undecidedMatches > 0 ? 'hold' : 'plain'} icon={<CircleDashed {...icon16} />} data-testid="possible-matches">
-                      {t('officer.possibleMatches', plural(party.possibleMatches))}
-                    </Tag>
-                  </div>
-                  <Link asChild inline className="self-start text-label">
-                    <NextLink href={`/console/parties/${encodeURIComponent(party.partyId)}`}>{t('officer.openParty')}</NextLink>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Section>
-
-          <Section id="controls" title={t('officer.controlsTitle')} description={t('officer.controlsDescription')}>
-            {view.controls.length === 0 ? (
-              <p className="text-body text-ink-2">{t('officer.controlsEmpty')}</p>
-            ) : (
-              <ul className="flex flex-col gap-3" data-testid="controls">
-                {view.controls.map((control) => (
-                  <li key={control.id} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4" data-control={control.id}>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {control.confirmed === null ? (
-                        <Tag icon={<CircleDashed {...icon16} />}>{t('officer.notConfirmedYet')}</Tag>
-                      ) : (
-                        <Tag tone="cleared" icon={<CircleCheck {...icon16} />}>
-                          {t('officer.confirmed', { name: actorName(c, control.confirmed.by), date: formatDateTime(control.confirmed.at) })}
-                        </Tag>
-                      )}
-                      {control.strength === null ? null : <Tag icon={<CircleDashed {...icon16} />}>{t(`officer.strength.${control.strength}`)}</Tag>}
+            <div className="grid gap-12 lg:grid-cols-12">
+              <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+                <Section id="service" title={t('service.label')}>
+                  <IndexCard tab={serviceLabel(t, view.service.id)} sector={view.sector}>
+                    <div className="flex flex-col gap-3">
+                      <p className="max-w-reading text-body text-ink">{view.service.text}</p>
+                      <EngagementSource t={t} source={view.service.source} />
                     </div>
-                    <p className="max-w-reading text-body text-ink">{control.text}</p>
-                    <EngagementSource t={t} source={control.source} />
-                    {control.confirmed !== null ? <p className="max-w-reading text-label font-normal break-words text-ink-2">{control.confirmed.note}</p> : null}
-                    {control.confirmed === null && view.canDecide ? (
-                      <FormDisclosure label={t('officer.confirm')} plain>
-                        <OfficerForm
-                          action={confirmControlAction.bind(null, engagementId, control.id)}
-                          submit={t('officer.confirm')}
-                          submitting={t('officer.confirming')}
-                          done={t('officer.confirmDone')}
-                          errors={errors}
-                          buttonVariant="secondary"
-                          fields={[{ kind: 'textarea', name: 'note', label: t('officer.confirmNote'), required: t('officer.confirmNoteRequired'), rows: 3, maxLength: 4000 }]}
-                        />
-                      </FormDisclosure>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
+                  </IndexCard>
+                </Section>
 
-          <Section id="red-flags" title={t('officer.redFlagsTitle')} description={t('officer.redFlagsDescription')}>
-            {view.redFlags.recorded.length === 0 ? (
-              <p className="text-body text-ink-2" data-testid="red-flags-empty">{t('officer.recordedEmpty')}</p>
-            ) : (
-              <ul className="flex flex-col gap-3" data-testid="red-flags-recorded">
-                {view.redFlags.recorded.map((item) => (
-                  <li key={item.flagId} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-flag={item.flagId}>
-                    <p className="flex items-start gap-2 text-label text-ink">
-                      <Flag {...icon16} />
-                      <span className="break-words">{item.text}</span>
-                    </p>
-                    <EngagementSource t={t} source={item.source} />
-                    {item.entries.map((entry) => (
-                      <div key={entry.id} className="flex flex-col gap-1 border-s border-line ps-4">
-                        <p className="max-w-reading text-body break-words text-ink">{entry.note}</p>
-                        <p className="text-caption font-normal text-ink-2">{t('officer.recordedBy', { name: actorName(c, entry.by), date: formatDateTime(entry.at) })}</p>
-                      </div>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {view.canDecide ? (
-              <FormDisclosure label={t('officer.recordFlag')} testId="record-red-flag">
-                <OfficerForm
-                  testId="red-flag-form"
-                  action={recordRedFlagAction.bind(null, engagementId)}
-                  submit={t('officer.recordFlag')}
-                  submitting={t('officer.recordingFlag')}
-                  done={t('officer.flagDone')}
-                  errors={errors}
-                  fields={[
-                    {
-                      kind: 'select',
-                      name: 'flagId',
-                      label: t('officer.flagChoice'),
-                      placeholder: t('officer.flagChoicePlaceholder'),
-                      required: t('officer.flagRequired'),
-                      options: view.redFlags.groups.flatMap((group) => group.flags.map((flag) => ({ value: flag.id, label: `${group.group}: ${flag.text}` }))),
-                    },
-                    { kind: 'textarea', name: 'note', label: t('officer.flagNote'), required: t('officer.flagNoteRequired'), rows: 3, maxLength: 4000 },
-                  ]}
-                />
-              </FormDisclosure>
-            ) : null}
-            <details className="group">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-label text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
-            <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
-            {t('officer.allFlags')}</summary>
-              <div className="mt-4 flex flex-col gap-6">
-                {view.redFlags.groups.map((group) => (
-                  <div key={`${group.category}-${group.group}`} className="flex flex-col gap-2">
-                    <h3 className="text-label text-ink">{group.group}</h3>
-                    <ul className="flex flex-col gap-3">
-                      {group.flags.map((flag) => (
-                        <li key={flag.id} className="flex flex-col gap-1">
-                          <p className="max-w-reading text-body text-ink">{flag.text}</p>
-                          <EngagementSource t={t} source={flag.source} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </details>
-          </Section>
-
-          <Section id="risk" title={t('officer.riskTitle')} description={t('officer.riskDescription')}>
-            <div className="flex flex-col gap-4 rounded-index border border-line bg-canvas p-5 md:p-7" data-testid="risk">
-              <div className="flex flex-wrap items-center gap-3">
-                <RatingTag t={c} rating={shownRating} />
-                {view.risk.assessment === null ? null : <span className="text-caption font-normal text-ink-2">{t('officer.riskScore', { score: formatNumber(view.risk.assessment.score) })}</span>}
-              </div>
-              {view.risk.assessment === null ? (
-                <p className="text-body text-ink-2">{t('officer.riskNone')}</p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <h3 className="text-label text-ink">{t('officer.riskReasons')}</h3>
-                  <ul className="flex flex-col gap-3">
-                    {view.risk.assessment.reasons.map((reason, index) => (
-                      <li key={`${reason.reason}-${index}`} className="flex flex-col gap-1">
-                        <p className="flex flex-wrap items-center gap-2 text-body text-ink">
-                          <span>{reason.reason}</span>
-                          {reason.officerOnly ? <Tag icon={<Lock {...icon16} />}>{t('officer.officerOnlyReason')}</Tag> : null}
-                        </p>
-                        <SourceCite t={c} source={reason.source} />
+                <Section id="parties" title={t('officer.partiesTitle')}>
+                  <ul className="flex flex-col gap-3" data-testid="officer-parties">
+                    {view.parties.map((party) => (
+                      <li key={party.partyId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4">
+                        <div className="flex flex-col gap-1">
+                          <p className="text-label break-words text-ink">{party.name}</p>
+                          <p className="text-caption font-normal text-ink-2">
+                            {t(`kind.${party.kind}`)}
+                            {party.role === null ? null : ` · ${t.has(`role.${party.role}` as never) ? t(`role.${party.role}` as never) : party.role}`}
+                            {party.ownershipPercent === null ? null : ` · ${t('detail.ownership', { percent: formatNumber(party.ownershipPercent) })}`}
+                            {party.isNominee ? ` · ${t('detail.nominee')}` : null}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <IdentityTag t={t} identity={party.identity} />
+                          <ScreenedTag t={t} screened={party.screened} />
+                          <Tag tone={party.undecidedMatches > 0 ? 'hold' : 'plain'} icon={<CircleDashed {...icon16} />} data-testid="possible-matches">
+                            {t('officer.possibleMatches', plural(party.possibleMatches))}
+                          </Tag>
+                        </div>
+                        <Link asChild inline className="self-start text-label">
+                          <NextLink href={`/console/parties/${encodeURIComponent(party.partyId)}`}>{t('officer.openParty')}</NextLink>
+                        </Link>
                       </li>
                     ))}
                   </ul>
-                </div>
-              )}
-              {view.canPrepare && client !== null ? (
-                <FormDisclosure label={t('officer.assess')} plain testId="assess-risk">
-                  <OfficerForm
-                    action={assessRiskAction.bind(null, engagementId)}
-                    submit={t('officer.assess')}
-                    submitting={t('officer.assessing')}
-                    done={t('officer.assessDone')}
-                    errors={errors}
-                    buttonVariant="secondary"
-                    fields={[{ kind: 'checkboxes', name: 'observations', label: t('officer.observations'), options: view.risk.observations.map((item) => ({ value: item.code, label: item.reason })) }]}
-                  />
-                </FormDisclosure>
-              ) : null}
-            </div>
-            <details className="group">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-label text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
-            <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
-            {t('officer.factorsTitle')}</summary>
-              <ul className="mt-4 flex flex-col gap-3">
-                {view.risk.factors.map((factor) => (
-                  <li key={factor.id} className="flex flex-col gap-1">
-                    <p className="flex flex-wrap items-center gap-2 text-body text-ink">
-                      <span>{factor.reason}</span>
-                      {factor.officerOnly ? <Tag icon={<Lock {...icon16} />}>{t('officer.officerOnlyReason')}</Tag> : null}
-                    </p>
-                    <EngagementSource t={t} source={factor.source} />
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </Section>
+                </Section>
 
-          <Section id="decision" title={t('officer.decisionTitle')} description={t('officer.decisionBody')}>
-            {view.proceed.blockers.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <h3 className="text-label text-ink">{t('officer.blockers')}</h3>
-                <ul className="flex list-disc flex-col gap-1 ps-4 text-body text-ink-2">
-                  {view.proceed.blockers.map((blocker) => (
-                    <li key={blocker}>{blocker}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {view.decisions.length === 0 ? (
-              <p className="text-body text-ink-2">{t('officer.decisionsEmpty')}</p>
-            ) : (
-              <ol className="flex flex-col gap-3" data-testid="decision-history">
-                {view.decisions.map((row) => (
-                  <li key={row.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <StatusPill size="sm" status={DECISION_STATUS[row.decision as keyof typeof DECISION_STATUS] ?? 'progress'} label={c(`decisions.kind.${row.decision as keyof typeof DECISION_STATUS}`)} />
-                      <span className="text-caption font-normal text-ink-2">{c('decisions.by', { name: actorName(c, row.by), date: formatDateTime(row.at) })}</span>
+                <Section id="controls" title={t('officer.controlsTitle')} description={t('officer.controlsDescription')}>
+                  {view.controls.length === 0 ? (
+                    <p className="text-body text-ink-2">{t('officer.controlsEmpty')}</p>
+                  ) : (
+                    <ul className="flex flex-col gap-3" data-testid="controls">
+                      {view.controls.map((control) => (
+                        <li key={control.id} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4" data-control={control.id}>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {control.confirmed === null ? (
+                              <Tag icon={<CircleDashed {...icon16} />}>{t('officer.notConfirmedYet')}</Tag>
+                            ) : (
+                              <Tag tone="cleared" icon={<CircleCheck {...icon16} />}>
+                                {t('officer.confirmed', { name: actorName(c, control.confirmed.by), date: formatDateTime(control.confirmed.at) })}
+                              </Tag>
+                            )}
+                            {control.strength === null ? null : <Tag icon={<CircleDashed {...icon16} />}>{t(`officer.strength.${control.strength}`)}</Tag>}
+                          </div>
+                          <p className="max-w-reading text-body text-ink">{control.text}</p>
+                          <EngagementSource t={t} source={control.source} />
+                          {control.confirmed !== null ? <p className="max-w-reading text-label font-normal break-words text-ink-2">{control.confirmed.note}</p> : null}
+                          {control.confirmed === null && view.canDecide ? (
+                            <FormDisclosure label={t('officer.confirm')} plain>
+                              <OfficerForm
+                                action={confirmControlAction.bind(null, engagementId, control.id)}
+                                submit={t('officer.confirm')}
+                                submitting={t('officer.confirming')}
+                                done={t('officer.confirmDone')}
+                                errors={errors}
+                                buttonVariant="secondary"
+                                fields={[{ kind: 'textarea', name: 'note', label: t('officer.confirmNote'), required: t('officer.confirmNoteRequired'), rows: 3, maxLength: 4000 }]}
+                              />
+                            </FormDisclosure>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Section>
+
+                <Section id="red-flags" title={t('officer.redFlagsTitle')} description={t('officer.redFlagsDescription')}>
+                  {view.redFlags.recorded.length === 0 ? (
+                    <p className="text-body text-ink-2" data-testid="red-flags-empty">{t('officer.recordedEmpty')}</p>
+                  ) : (
+                    <ul className="flex flex-col gap-3" data-testid="red-flags-recorded">
+                      {view.redFlags.recorded.map((item) => (
+                        <li key={item.flagId} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-flag={item.flagId}>
+                          <p className="flex items-start gap-2 text-label text-ink">
+                            <Flag {...icon16} />
+                            <span className="break-words">{item.text}</span>
+                          </p>
+                          <EngagementSource t={t} source={item.source} />
+                          {item.entries.map((entry) => (
+                            <div key={entry.id} className="flex flex-col gap-1 border-s border-line ps-4">
+                              <p className="max-w-reading text-body break-words text-ink">{entry.note}</p>
+                              <p className="text-caption font-normal text-ink-2">{t('officer.recordedBy', { name: actorName(c, entry.by), date: formatDateTime(entry.at) })}</p>
+                            </div>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {view.canDecide ? (
+                    <FormDisclosure label={t('officer.recordFlag')} testId="record-red-flag">
+                      <OfficerForm
+                        testId="red-flag-form"
+                        action={recordRedFlagAction.bind(null, engagementId)}
+                        submit={t('officer.recordFlag')}
+                        submitting={t('officer.recordingFlag')}
+                        done={t('officer.flagDone')}
+                        errors={errors}
+                        fields={[
+                          {
+                            kind: 'select',
+                            name: 'flagId',
+                            label: t('officer.flagChoice'),
+                            placeholder: t('officer.flagChoicePlaceholder'),
+                            required: t('officer.flagRequired'),
+                            options: view.redFlags.groups.flatMap((group) => group.flags.map((flag) => ({ value: flag.id, label: `${group.group}: ${flag.text}` }))),
+                          },
+                          { kind: 'textarea', name: 'note', label: t('officer.flagNote'), required: t('officer.flagNoteRequired'), rows: 3, maxLength: 4000 },
+                        ]}
+                      />
+                    </FormDisclosure>
+                  ) : null}
+                  <details className="group">
+                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-label text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
+                  {t('officer.allFlags')}</summary>
+                    <div className="mt-4 flex flex-col gap-6">
+                      {view.redFlags.groups.map((group) => (
+                        <div key={`${group.category}-${group.group}`} className="flex flex-col gap-2">
+                          <h3 className="text-label text-ink">{group.group}</h3>
+                          <ul className="flex flex-col gap-3">
+                            {group.flags.map((flag) => (
+                              <li key={flag.id} className="flex flex-col gap-1">
+                                <p className="max-w-reading text-body text-ink">{flag.text}</p>
+                                <EngagementSource t={t} source={flag.source} />
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
                     </div>
-                    <p className="max-w-reading text-body break-words text-ink">{row.reason}</p>
-                  </li>
-                ))}
-              </ol>
-            )}
-            {view.canDecide && !finished ? (
-              <OfficerForm
-                testId="decision-form"
-                action={decideEngagementAction.bind(null, engagementId)}
-                card={{ title: c('decision.form.title'), description: t('officer.decisionBody') }}
-                submit={c('decision.form.submit')}
-                submitting={c('decision.form.submitting')}
-                done={c('decision.form.done')}
-                errors={errors}
-                fields={[
-                  {
-                    kind: 'radio',
-                    name: 'decision',
-                    label: c('decision.form.decision'),
-                    required: c('decision.form.decisionRequired'),
-                    options: [
-                      { value: proceedKind, label: c(`decisions.kind.${proceedKind}`), disabled: !proceedOpen },
-                      { value: 'decline', label: c('decisions.kind.decline') },
-                      { value: 'hold', label: c('decisions.kind.hold') },
-                    ],
-                  },
-                  { kind: 'textarea', name: 'reason', label: c('decision.form.reason'), hint: c('decision.form.reasonHint'), required: c('decision.form.reasonRequired'), maxLength: 8000 },
-                ]}
-              />
-            ) : null}
-          </Section>
+                  </details>
+                </Section>
 
-          <Section id="reporting" title={t('officer.reportingTitle')} description={t('officer.reportingDescription')}>
-            <div className="flex flex-col gap-4" data-testid="reporting">
-              <h3 className="text-label text-ink">{t('officer.raisedByOfficer')}</h3>
-              <ul className="flex flex-col gap-3">
-                {view.reporting.officerRaised.map((route) => (
-                  <RouteCard key={route.reportType} t={t} route={route} />
-                ))}
-              </ul>
-              {view.reporting.fromChecks.length > 0 ? (
-                <>
-                  <h3 className="text-label text-ink">{t('officer.fromChecks')}</h3>
-                  <ul className="flex flex-col gap-3">
-                    {view.reporting.fromChecks.map((route) => (
-                      <RouteCard key={route.reportType} t={t} route={route} />
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-              {view.reporting.carveOut === null ? null : (
-                <IndexCard tab={t('officer.carveOutTitle')} sector={view.sector} data-testid="carve-out">
-                  <div className="flex flex-col gap-3">
-                    {view.reporting.carveOut.statements.map((statement) => (
-                      <div key={statement.id} className="flex flex-col gap-1">
-                        <p className="max-w-reading text-body text-ink">{statement.text}</p>
-                        <EngagementSource t={t} source={statement.source} />
+                <Section id="risk" title={t('officer.riskTitle')} description={t('officer.riskDescription')}>
+                  <div className="flex flex-col gap-4 rounded-index border border-line bg-canvas p-6 md:p-7" data-testid="risk">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <RatingTag t={c} rating={shownRating} />
+                      {view.risk.assessment === null ? null : <span className="text-caption font-normal text-ink-2">{t('officer.riskScore', { score: formatNumber(view.risk.assessment.score) })}</span>}
+                    </div>
+                    {view.risk.assessment === null ? (
+                      <p className="text-body text-ink-2">{t('officer.riskNone')}</p>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        <h3 className="text-label text-ink">{t('officer.riskReasons')}</h3>
+                        <ul className="flex flex-col gap-3">
+                          {view.risk.assessment.reasons.map((reason, index) => (
+                            <li key={`${reason.reason}-${index}`} className="flex flex-col gap-1">
+                              <p className="flex flex-wrap items-center gap-2 text-body text-ink">
+                                <span>{reason.reason}</span>
+                                {reason.officerOnly ? <Tag icon={<Lock {...icon16} />}>{t('officer.officerOnlyReason')}</Tag> : null}
+                              </p>
+                              <SourceCite t={c} source={reason.source} />
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                    ))}
-                    <p className="text-label font-normal text-ink-2">{t('officer.carveOutNote', { number: String(view.reporting.carveOut.openQuestion) })}</p>
+                    )}
+                    {view.canPrepare && client !== null ? (
+                      <FormDisclosure label={t('officer.assess')} plain testId="assess-risk">
+                        <OfficerForm
+                          action={assessRiskAction.bind(null, engagementId)}
+                          submit={t('officer.assess')}
+                          submitting={t('officer.assessing')}
+                          done={t('officer.assessDone')}
+                          errors={errors}
+                          buttonVariant="secondary"
+                          fields={[{ kind: 'checkboxes', name: 'observations', label: t('officer.observations'), options: view.risk.observations.map((item) => ({ value: item.code, label: item.reason })) }]}
+                        />
+                      </FormDisclosure>
+                    ) : null}
                   </div>
-                </IndexCard>
-              )}
-              <h3 className="text-label text-ink">{t('officer.reportsTitle')}</h3>
-              {view.reporting.reports.length === 0 ? (
-                <p className="text-body text-ink-2">{t('officer.reportsEmpty')}</p>
-              ) : (
-                <ul className="flex flex-col gap-2" data-testid="engagement-reports">
-                  {view.reporting.reports.map((report) => (
-                    <li key={report.id}>
-                      <Link asChild inline className="text-label">
-                        <NextLink href={`/console/reports/${encodeURIComponent(report.id)}`}>
-                          {t('officer.reportStatus', { type: report.type, status: c(`reports.status.${report.status as 'draft'}`) })}
-                        </NextLink>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {view.canDecide && client !== null ? (
-                <FormDisclosure label={t('officer.raiseReport')} testId="raise-report">
-                  <OfficerForm
-                    action={flagEngagementSuspicionAction.bind(null, engagementId, client.partyId)}
-                    submit={t('officer.raiseReport')}
-                    submitting={t('officer.raisingReport')}
-                    done={t('officer.raiseDone')}
-                    errors={errors}
-                    fields={[
-                      { kind: 'radio', name: 'reportType', label: t('officer.reportType'), required: t('officer.reportTypeRequired'), options: view.reporting.officerRaised.map((route) => ({ value: route.reportType, label: route.name })) },
-                      { kind: 'textarea', name: 'reason', label: t('officer.reportReason'), required: t('officer.reportReasonRequired'), rows: 4, maxLength: 8000 },
-                    ]}
-                  />
-                </FormDisclosure>
-              ) : null}
-            </div>
-          </Section>
-        </div>
+                  <details className="group">
+                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-label text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
+                  {t('officer.factorsTitle')}</summary>
+                    <ul className="mt-4 flex flex-col gap-3">
+                      {view.risk.factors.map((factor) => (
+                        <li key={factor.id} className="flex flex-col gap-1">
+                          <p className="flex flex-wrap items-center gap-2 text-body text-ink">
+                            <span>{factor.reason}</span>
+                            {factor.officerOnly ? <Tag icon={<Lock {...icon16} />}>{t('officer.officerOnlyReason')}</Tag> : null}
+                          </p>
+                          <EngagementSource t={t} source={factor.source} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </Section>
 
-        <aside className="flex min-w-0 flex-col gap-4 lg:col-span-4" aria-labelledby="spine-title">
-          <h2 id="spine-title" className="text-card text-ink">
-            {t('officer.historyTitle')}
-          </h2>
-          <RecordSpine t={c} events={view.events} />
-        </aside>
-      </div>
-    </div>
+                <Section id="decision" title={t('officer.decisionTitle')} description={t('officer.decisionBody')}>
+                  {view.proceed.blockers.length > 0 ? (
+                    <div className="flex flex-col gap-2">
+                      <h3 className="text-label text-ink">{t('officer.blockers')}</h3>
+                      <ul className="flex list-disc flex-col gap-1 ps-4 text-body text-ink-2">
+                        {view.proceed.blockers.map((blocker) => (
+                          <li key={blocker}>{blocker}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  {view.decisions.length === 0 ? (
+                    <p className="text-body text-ink-2">{t('officer.decisionsEmpty')}</p>
+                  ) : (
+                    <ol className="flex flex-col gap-3" data-testid="decision-history">
+                      {view.decisions.map((row) => (
+                        <li key={row.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <StatusPill size="sm" status={DECISION_STATUS[row.decision as keyof typeof DECISION_STATUS] ?? 'progress'} label={c(`decisions.kind.${row.decision as keyof typeof DECISION_STATUS}`)} />
+                            <span className="text-caption font-normal text-ink-2">{c('decisions.by', { name: actorName(c, row.by), date: formatDateTime(row.at) })}</span>
+                          </div>
+                          <p className="max-w-reading text-body break-words text-ink">{row.reason}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {view.canDecide && !finished ? (
+                    <OfficerForm
+                      testId="decision-form"
+                      action={decideEngagementAction.bind(null, engagementId)}
+                      card={{ title: c('decision.form.title'), description: t('officer.decisionBody') }}
+                      submit={c('decision.form.submit')}
+                      submitting={c('decision.form.submitting')}
+                      done={c('decision.form.done')}
+                      errors={errors}
+                      fields={[
+                        {
+                          kind: 'radio',
+                          name: 'decision',
+                          label: c('decision.form.decision'),
+                          required: c('decision.form.decisionRequired'),
+                          options: [
+                            { value: proceedKind, label: c(`decisions.kind.${proceedKind}`), disabled: !proceedOpen },
+                            { value: 'decline', label: c('decisions.kind.decline') },
+                            { value: 'hold', label: c('decisions.kind.hold') },
+                          ],
+                        },
+                        { kind: 'textarea', name: 'reason', label: c('decision.form.reason'), hint: c('decision.form.reasonHint'), required: c('decision.form.reasonRequired'), maxLength: 8000 },
+                      ]}
+                    />
+                  ) : null}
+                </Section>
+
+                <Section id="reporting" title={t('officer.reportingTitle')} description={t('officer.reportingDescription')}>
+                  <div className="flex flex-col gap-4" data-testid="reporting">
+                    <h3 className="text-label text-ink">{t('officer.raisedByOfficer')}</h3>
+                    <ul className="flex flex-col gap-3">
+                      {view.reporting.officerRaised.map((route) => (
+                        <RouteCard key={route.reportType} t={t} route={route} />
+                      ))}
+                    </ul>
+                    {view.reporting.fromChecks.length > 0 ? (
+                      <>
+                        <h3 className="text-label text-ink">{t('officer.fromChecks')}</h3>
+                        <ul className="flex flex-col gap-3">
+                          {view.reporting.fromChecks.map((route) => (
+                            <RouteCard key={route.reportType} t={t} route={route} />
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                    {view.reporting.carveOut === null ? null : (
+                      <IndexCard tab={t('officer.carveOutTitle')} sector={view.sector} data-testid="carve-out">
+                        <div className="flex flex-col gap-3">
+                          {view.reporting.carveOut.statements.map((statement) => (
+                            <div key={statement.id} className="flex flex-col gap-1">
+                              <p className="max-w-reading text-body text-ink">{statement.text}</p>
+                              <EngagementSource t={t} source={statement.source} />
+                            </div>
+                          ))}
+                          <p className="text-label font-normal text-ink-2">{t('officer.carveOutNote', { number: String(view.reporting.carveOut.openQuestion) })}</p>
+                        </div>
+                      </IndexCard>
+                    )}
+                    <h3 className="text-label text-ink">{t('officer.reportsTitle')}</h3>
+                    {view.reporting.reports.length === 0 ? (
+                      <p className="text-body text-ink-2">{t('officer.reportsEmpty')}</p>
+                    ) : (
+                      <ul className="flex flex-col gap-2" data-testid="engagement-reports">
+                        {view.reporting.reports.map((report) => (
+                          <li key={report.id}>
+                            <Link asChild inline className="text-label">
+                              <NextLink href={`/console/reports/${encodeURIComponent(report.id)}`}>
+                                {t('officer.reportStatus', { type: report.type, status: c(`reports.status.${report.status as 'draft'}`) })}
+                              </NextLink>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {view.canDecide && client !== null ? (
+                      <FormDisclosure label={t('officer.raiseReport')} testId="raise-report">
+                        <OfficerForm
+                          action={flagEngagementSuspicionAction.bind(null, engagementId, client.partyId)}
+                          submit={t('officer.raiseReport')}
+                          submitting={t('officer.raisingReport')}
+                          done={t('officer.raiseDone')}
+                          errors={errors}
+                          fields={[
+                            { kind: 'radio', name: 'reportType', label: t('officer.reportType'), required: t('officer.reportTypeRequired'), options: view.reporting.officerRaised.map((route) => ({ value: route.reportType, label: route.name })) },
+                            { kind: 'textarea', name: 'reason', label: t('officer.reportReason'), required: t('officer.reportReasonRequired'), rows: 4, maxLength: 8000 },
+                          ]}
+                        />
+                      </FormDisclosure>
+                    ) : null}
+                  </div>
+                </Section>
+              </div>
+
+              <aside className="flex min-w-0 flex-col gap-4 lg:col-span-4" aria-labelledby="spine-title">
+                <h2 id="spine-title" className="text-card text-ink">
+                  {t('officer.historyTitle')}
+                </h2>
+                <RecordSpine t={c} events={view.events} />
+              </aside>
+            </div>
+          </div>
+        )
+      }}
+    </RecordSuspense>
   )
 }

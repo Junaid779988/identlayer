@@ -101,6 +101,16 @@ test.describe('every page', () => {
     })
   }
 
+  test('the site says the other sectors have demo workspaces, not offered yet, and never that their screens are not built', async ({ request }) => {
+    for (const route of ['/', '/coming-next']) {
+      const html = await (await request.get(route)).text()
+      expect(html, route).not.toMatch(/screens are not built|Their screens are not built|their screens are not built/i)
+    }
+    const html = await (await request.get('/coming-next')).text()
+    expect(html).toContain('demo workspaces exist for dealers, corporate service providers, and auditors and accountants')
+    expect(html).toContain('They are not offered yet')
+  })
+
   test('an unknown address answers 404 inside the site', async ({ page }) => {
     const response = await page.goto(MISSING)
     expect(response?.status()).toBe(404)

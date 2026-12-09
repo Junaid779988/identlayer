@@ -195,8 +195,6 @@
     "expandHash": "Show full fingerprint",
     "collapseHash": "Show short fingerprint",
     "readOnly": "You can read this deal. Changes are made by agents and admins.",
-    "notFoundTitle": "This deal is not available",
-    "notFoundBody": "It may belong to another agent, or the address is wrong.",
     "backToDeals": "Back to deals"
   },
   "link": {
@@ -293,9 +291,7 @@
     "dealsTitle": "Deals",
     "linkTitle": "Their link",
     "linkNone": "No link sent yet.",
-    "timelineTitle": "Timeline",
-    "notFoundTitle": "This party is not available",
-    "notFoundBody": "They may be on another agent's deal, or the address is wrong."
+    "timelineTitle": "Timeline"
   },
   "team": {
     "title": "Team",

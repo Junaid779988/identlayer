@@ -10,17 +10,39 @@ import { createServerClient } from '@supabase/ssr'
 import { membershipsForUser } from '@identlayer/db'
 import { cookies } from 'next/headers'
 import type { SessionUser } from '../access'
-import { supabaseAuthConfig, type Env } from './config'
+import { fakeAuthFileFrom, supabaseAuthConfig, type Env } from './config'
 import { getSupabaseSqlClient } from './database'
+import { createFakeAuthProvider, createFileFakeAuthBackend } from './fake-provider'
 import { createNotConfiguredAuthProvider, createSupabaseAuthProvider, type AuthProvider, type SupabaseAuthApi } from './provider'
 import { mapSession } from './session-map'
 
 /** The organisation a person in several chose last. Holds an id only, and only selects among their own memberships. */
 export const ORG_COOKIE = 'il_org'
 
+/** The fake provider's session (./fake-provider.ts). Never read when Supabase Auth is configured. */
+export const FAKE_SESSION_COOKIE = 'il_fake_session'
+
 export async function getAuthProvider(env: Env = process.env): Promise<AuthProvider> {
   const config = supabaseAuthConfig(env)
-  if (config === null) return createNotConfiguredAuthProvider()
+  if (config === null) {
+    const fakeFile = fakeAuthFileFrom(env)
+    if (fakeFile === null) return createNotConfiguredAuthProvider()
+    const jar = await cookies()
+    return createFakeAuthProvider({
+      backend: createFileFakeAuthBackend(fakeFile),
+      token: {
+        get: () => jar.get(FAKE_SESSION_COOKIE)?.value ?? null,
+        set(token) {
+          try {
+            if (token === null) jar.delete(FAKE_SESSION_COOKIE)
+            else jar.set(FAKE_SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', secure: env['NODE_ENV'] === 'production' && env['IDENTLAYER_INSECURE_COOKIES'] !== '1' })
+          } catch {
+            /* A server component cannot set cookies. Only server actions sign in and out. */
+          }
+        },
+      },
+    })
+  }
   const jar = await cookies()
   const client = createServerClient(config.url, config.anonKey, {
     cookies: {

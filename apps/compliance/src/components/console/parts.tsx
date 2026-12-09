@@ -53,8 +53,9 @@ export function countryName(value: string): string {
   }
 }
 
-export function matchHref(partyId: string, listEntryReference: string): string {
-  return `/console/matches/${encodeURIComponent(partyId)}/${encodeURIComponent(listEntryReference)}`
+/** A possible match's page. `base` is the console's own ('/console') or the desk's client console ('/desk/console'). */
+export function matchHref(partyId: string, listEntryReference: string, base = '/console'): string {
+  return `${base}/matches/${encodeURIComponent(partyId)}/${encodeURIComponent(listEntryReference)}`
 }
 
 /* Layout ---------------------------------------------------------------- */
@@ -129,11 +130,16 @@ export function RatingTag({ t, rating }: { t: ConsoleT; rating: 'low' | 'medium'
 
 const SUBJECT_STATUS: Record<string, Status> = { cleared: 'cleared', declined: 'declined', on_hold: 'hold' }
 
+/** The status a deal or party shows as, on its pill and on a row's dot. */
+export function subjectStatus(status: string): Status {
+  return SUBJECT_STATUS[status] ?? 'progress'
+}
+
 /** Where a deal or a party stands. */
 export function SubjectStatus({ t, status, size = 'sm' }: { t: ConsoleT; status: string; size?: 'sm' | 'md' }) {
   const known = ['open', 'on_hold', 'cleared', 'declined', 'invited', 'in_progress', 'submitted'] as const
   const key = (known as readonly string[]).includes(status) ? (status as (typeof known)[number]) : 'open'
-  return <StatusPill status={SUBJECT_STATUS[status] ?? 'progress'} label={t(`subjectStatus.${key}`)} size={size} />
+  return <StatusPill status={subjectStatus(status)} label={t(`subjectStatus.${key}`)} size={size} />
 }
 
 /* Deadline -------------------------------------------------------------- */
@@ -229,16 +235,16 @@ export function FilterLinks({ label, items }: { label: string; items: readonly {
 
 /* Queue ----------------------------------------------------------------- */
 
-export function queueHref(item: QueueItem): string {
+export function queueHref(item: QueueItem, base = '/console'): string {
   switch (item.kind) {
     case 'match_review':
-      return matchHref(item.partyId ?? '', item.listEntryReference)
+      return matchHref(item.partyId ?? '', item.listEntryReference, base)
     case 'report':
-      return `/console/reports/${encodeURIComponent(item.reportId)}`
+      return `${base}/reports/${encodeURIComponent(item.reportId)}`
     case 'decision_needed':
-      return `/console/decisions/${encodeURIComponent(item.dealId ?? '')}`
+      return `${base}/decisions/${encodeURIComponent(item.dealId ?? '')}`
     case 'identity_failed':
-      return `/console/parties/${encodeURIComponent(item.partyId ?? '')}`
+      return `${base}/parties/${encodeURIComponent(item.partyId ?? '')}`
   }
 }
 

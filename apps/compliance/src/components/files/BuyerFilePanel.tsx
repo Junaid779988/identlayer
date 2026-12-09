@@ -3,16 +3,17 @@ import { Download, FileClock, UserCheck, UserX } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
 import { formatDate, formatDateTime, plural } from '@/i18n/format'
-import { buyerFilesForParty, type Ctx } from '@/server/usecases'
-import { issueBuyerFileAction, shareBuyerFileAction, withdrawShareAction } from './actions'
+import type { ConsoleScope } from '@/components/console/scope'
+import { buyerFilesForParty } from '@/server/usecases'
 import { FileSection, Hash, IntactTag, RefusedTag } from './parts'
 
 /**
  * The buyer file on the console party page: issue it, share it with a
  * developer once the buyer has agreed, withdraw the sharing, and read the
- * access log. Self-contained: give it the page's context and the party id.
+ * access log. Self-contained: give it the console scope (the page's context,
+ * its base path and its actions) and the party id.
  *
- *   <BuyerFilePanel ctx={page.ctx} partyId={party.id} />
+ *   <BuyerFilePanel scope={scope} partyId={party.id} />
  *
  * It renders nothing for a reader who may not see officer material, so it is
  * safe to place on any console page.
@@ -20,8 +21,8 @@ import { FileSection, Hash, IntactTag, RefusedTag } from './parts'
 /** The newest reads shown on the panel; the rest stay in the record. */
 const ACCESS_ROWS = 10
 
-export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: string }) {
-  const view = await buyerFilesForParty(ctx, { partyId }).catch(() => null)
+export async function BuyerFilePanel({ scope, partyId }: { scope: ConsoleScope; partyId: string }) {
+  const view = await buyerFilesForParty(scope.ctx, { partyId }).catch(() => null)
   if (view === null) return null
   const t = await getTranslations('files')
   const errors: FormErrorWords = {
@@ -49,7 +50,7 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
 
         {view.isBuyer && view.cleared && view.canAct && view.dealId !== null ? (
           <OfficerForm
-            action={issueBuyerFileAction.bind(null, view.dealId, view.partyId)}
+            action={scope.actions.issueBuyerFile.bind(null, view.dealId, view.partyId)}
             fields={[]}
             card={{ title: t('panel.issueTitle'), description: t('panel.issueBody') }}
             submit={latest === undefined ? t('panel.issue') : t('panel.issueAgain')}
@@ -97,7 +98,7 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
 <RefusedTag>{t('panel.broken')}</RefusedTag>
                         )}
                         {version.hasPdf && version.intact ? (
-                          <Link href={`/app/files/${encodeURIComponent(version.fileId)}/pdf`} download={`${version.fileNumber}.pdf`} className="text-label" data-testid="officer-download">
+                          <Link href={scope.surface === 'desk' ? `${scope.base}/files/${encodeURIComponent(version.fileId)}/pdf` : `/app/files/${encodeURIComponent(version.fileId)}/pdf`} download={`${version.fileNumber}.pdf`} className="text-label" data-testid="officer-download">
                             <span className="inline-flex items-center gap-1">
                               <Download aria-hidden size={16} strokeWidth={1.75} />
                               {t('panel.download')}
@@ -124,7 +125,7 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
                               </div>
                               {share.withdrawnAt === null && view.canAct ? (
                                 <OfficerForm
-                                  action={withdrawShareAction.bind(null, share.shareId, view.partyId)}
+                                  action={scope.actions.withdrawShare.bind(null, share.shareId, view.partyId)}
                                   fields={[]}
                                   submit={t('panel.withdraw')}
                                   submitting={t('panel.withdrawing')}
@@ -145,7 +146,7 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
                         <p className="text-body text-ink-2">{t('panel.noDevelopers')}</p>
                       ) : open.length > 0 ? (
                         <OfficerForm
-                          action={shareBuyerFileAction.bind(null, version.fileId, view.partyId)}
+                          action={scope.actions.shareBuyerFile.bind(null, version.fileId, view.partyId)}
                           fields={[
                             {
                               kind: 'select',

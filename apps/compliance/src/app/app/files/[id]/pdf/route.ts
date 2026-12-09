@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getContext } from '@/server/context'
 import { buyerFilePdfForOfficer, UseCaseError } from '@/server/usecases'
 import words from '@/messages/en/files.json'
+import { recordId } from '@/components/shell/record'
 
 /**
  * "Download PDF" for the brokerage's own officers, from the console party
@@ -9,7 +10,7 @@ import words from '@/messages/en/files.json'
  * are checked against their records first; a changed one is refused.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const id = decodeURIComponent((await params).id)
+  const id = recordId((await params).id)
   try {
     const ctx = await getContext('console')
     const pdf = await buyerFilePdfForOfficer(ctx, { fileId: id })

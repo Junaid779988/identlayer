@@ -1,0 +1,86 @@
+/**
+ * Prepares a throwaway Postgres database for the supabase-mode end to end
+ * specs (e2e/store.spec.ts, e2e/second-factor.spec.ts). Never point it at a
+ * Supabase project: it drops and creates a database.
+ *
+ *   STORE_E2E_ADMIN_URL   superuser connection to a throwaway server on this
+ *                         computer, for example the one `DB_TEST_KEEP=1
+ *                         scripts/db-test.sh` leaves running
+ *   STORE_E2E_DATABASE    the database to create from the migrations (replaced)
+ *   IDENTLAYER_FAKE_AUTH_FILE  optional: also write the demo people below to
+ *                         the fake sign-in provider's file, and add them and
+ *                         their brokerage to the database
+ *
+ * Prints the SUPABASE_DB_URL to start the app with.
+ */
+import fs from 'node:fs'
+import { approvedRowId } from '@identlayer/core'
+import { createPostgresStore } from '@identlayer/db'
+import { createPostgresClient } from '@identlayer/db/driver'
+import { createMigratedDatabase } from '@identlayer/db/testing'
+import type { FakeAuthState } from '../src/server/auth/fake-provider'
+
+/** The made-up people the second-factor spec signs in as. The password is not a secret: it opens a throwaway database on this computer only. */
+export const STORE_E2E_PASSWORD = 'demo password for a throwaway database'
+export const STORE_E2E_ORG = 'a1b2c3d4-0000-4000-8000-00000000e2e1'
+export const STORE_E2E_PEOPLE = {
+  officer: { id: 'a1b2c3d4-0000-4000-8000-00000000e2e2', email: 'officer@demo-store.test', displayName: 'Demo Store Officer', role: 'officer' },
+  agent: { id: 'a1b2c3d4-0000-4000-8000-00000000e2e3', email: 'agent@demo-store.test', displayName: 'Demo Store Agent', role: 'agent' },
+} as const
+const SUBMISSION = 'a1b2c3d4-0000-4000-8000-00000000e2e4'
+
+function required(name: string): string {
+  const value = process.env[name]
+  if (value === undefined || value.trim() === '') throw new Error(`Set ${name}`)
+  return value.trim()
+}
+
+async function main(): Promise<void> {
+  const adminUrl = required('STORE_E2E_ADMIN_URL')
+  const host = new URL(adminUrl).hostname
+  if (host !== '127.0.0.1' && host !== 'localhost') throw new Error('STORE_E2E_ADMIN_URL must be a server on this computer')
+  const url = await createMigratedDatabase(adminUrl, required('STORE_E2E_DATABASE'))
+  const fakeFile = process.env['IDENTLAYER_FAKE_AUTH_FILE']
+  if (fakeFile !== undefined && fakeFile.trim() !== '') {
+    const client = createPostgresClient(url, { max: 1 })
+    try {
+      const people = Object.values(STORE_E2E_PEOPLE)
+      await client.transaction(async (tx) => {
+        for (const person of people) await tx.query(`insert into auth.users (id) values ($1::uuid)`, [person.id])
+      })
+      const store = createPostgresStore(client)
+      await store.organisations.insert({
+        id: STORE_E2E_ORG,
+        type: 'brokerage',
+        name: 'Demo Store Brokerage',
+        slug: 'demo-store-brokerage',
+        tradeLicenceNumber: 'DEMO-TL-E2E1',
+        licensingAuthority: 'Demo Licensing Authority',
+        jurisdictionKind: 'mainland',
+        goamlOrgReference: null,
+        branding: {},
+        sectorPackIds: ['ae.real_estate'],
+        plan: null,
+      })
+      for (const person of people) await store.memberships.insert(STORE_E2E_ORG, { userId: person.id, role: person.role, mfaRequired: person.role !== 'agent' })
+      const approval = { userId: STORE_E2E_PEOPLE.officer.id, kind: 'officer' as const, outsourced: false, moetApprovalReference: 'DEMO-MOET-E2E1', documentPath: `uploads/${STORE_E2E_ORG}/officer/demo.pdf` }
+      await store.officerApprovals.append(STORE_E2E_ORG, { id: SUBMISSION, ...approval, approvedAt: null })
+      await store.officerApprovals.append(STORE_E2E_ORG, { id: approvedRowId(SUBMISSION), ...approval, approvedAt: new Date().toISOString() })
+    } finally {
+      await client.close()
+    }
+    const state: FakeAuthState = {
+      users: Object.values(STORE_E2E_PEOPLE).map((person) => ({ id: person.id, email: person.email, password: STORE_E2E_PASSWORD, displayName: person.displayName, totp: null })),
+      sessions: {},
+    }
+    fs.writeFileSync(fakeFile, JSON.stringify(state, null, 2), 'utf8')
+  }
+  console.log(url)
+}
+
+if (process.argv[1]?.endsWith('store-e2e-setup.ts')) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error)
+    process.exit(1)
+  })
+}

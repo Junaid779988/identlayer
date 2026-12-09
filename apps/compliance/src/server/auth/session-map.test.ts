@@ -21,7 +21,13 @@ describe('mapping a Supabase session to a membership', () => {
       displayName: 'Sara Demo',
       orgName: 'Demo Realty',
       aal: 'aal1',
+      sectorPackId: null,
     })
+  })
+
+  it('carries the organisation sector, so a sector workspace is the person home', () => {
+    const provider: UserMembership = { ...realty, orgName: 'Demo Corporate Services', sectorPackId: 'ae.csp' }
+    expect(mapSession(user, [provider])?.sectorPackId).toBe('ae.csp')
   })
 
   it('works in the chosen organisation, else the oldest, and ignores a choice the person has no membership in', () => {

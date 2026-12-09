@@ -46,8 +46,22 @@ export interface SupabaseAuthApi {
   getUser(): Promise<{ data: { user: ProviderUser | null }; error: ProviderError | null }>
   signOut(): Promise<{ error: ProviderError | null }>
   mfa: {
-    getAuthenticatorAssuranceLevel(): Promise<{ data: { currentLevel: string | null } | null; error: ProviderError | null }>
+    getAuthenticatorAssuranceLevel(): Promise<{ data: { currentLevel: string | null; nextLevel?: string | null } | null; error: ProviderError | null }>
+    /** Every factor of the signed-in person: `all` holds verified and unverified ones, `totp` only verified ones. */
+    listFactors(): Promise<{ data: { all: ProviderFactor[]; totp: ProviderFactor[] } | null; error: ProviderError | null }>
+    enroll(params: { factorType: 'totp'; friendlyName?: string }): Promise<{
+      data: { id: string; type: string; totp: { qr_code: string; secret: string; uri: string } } | null
+      error: ProviderError | null
+    }>
+    challengeAndVerify(params: { factorId: string; code: string }): Promise<{ data: unknown; error: ProviderError | null }>
+    unenroll(params: { factorId: string }): Promise<{ data: unknown; error: ProviderError | null }>
   }
+}
+
+export interface ProviderFactor {
+  id: string
+  factor_type: string
+  status: string
 }
 
 /* What the app sees */
@@ -60,7 +74,24 @@ export interface AuthUser {
   aal: 'aal1' | 'aal2'
 }
 
-export type AuthRefusal = 'invalid_credentials' | 'email_not_confirmed' | 'already_registered' | 'weak_password' | 'rate_limited' | 'unavailable'
+export type AuthRefusal = 'invalid_credentials' | 'email_not_confirmed' | 'already_registered' | 'weak_password' | 'rate_limited' | 'invalid_code' | 'unavailable'
+
+/**
+ * Where a signed-in person stands with the second factor (an authenticator
+ * app, TOTP):
+ *  - `done`: this session has passed it (`aal2`);
+ *  - `verify`: they have an authenticator app and this session has not used it yet;
+ *  - `enrol`: they have none yet.
+ */
+export type SecondFactorStep = 'done' | 'verify' | 'enrol'
+
+/** A new authenticator app waiting for its first code. The factor id is the person's own; the secret is shown once, to them. */
+export interface TotpEnrolment {
+  factorId: string
+  /** The QR code as supabase-js returns it: a data address of an SVG image (`data:image/svg+xml;utf-8,<svg ...>`). */
+  qrCode: string
+  secret: string
+}
 
 export type AuthResult<T = { userId: string }> = ({ ok: true } & T) | { ok: false; reason: AuthRefusal }
 
@@ -75,6 +106,16 @@ export interface AuthProvider {
   exchangeCode(code: string): Promise<AuthResult>
   /** The person signed in on this request, checked with Supabase Auth (never only the cookie), or null. */
   currentUser(): Promise<AuthUser | null>
+  /** The second factor step for the signed-in person, or null when nobody is signed in. */
+  secondFactorStep(): Promise<SecondFactorStep | null>
+  /** Starts a new authenticator app. Refused when the person already has one: they verify with it instead. */
+  startTotpEnrolment(): Promise<AuthResult<TotpEnrolment>>
+  /**
+   * Checks a six digit code. With `factorId`, finishes the enrolment of that
+   * factor (it must be one of the person's own); without, uses their verified
+   * authenticator app. On success the session is at `aal2`.
+   */
+  verifyTotp(code: string, factorId?: string): Promise<AuthResult<object>>
   signOut(): Promise<void>
 }
 
@@ -82,7 +123,18 @@ export function createNotConfiguredAuthProvider(): AuthProvider {
   const refuse = async (): Promise<never> => {
     throw new NotConfiguredError('Supabase sign-in')
   }
-  return { mode: 'not_configured', signInWithPassword: refuse, signUp: refuse, sendMagicLink: refuse, exchangeCode: refuse, currentUser: refuse, signOut: refuse }
+  return {
+    mode: 'not_configured',
+    signInWithPassword: refuse,
+    signUp: refuse,
+    sendMagicLink: refuse,
+    exchangeCode: refuse,
+    currentUser: refuse,
+    secondFactorStep: refuse,
+    startTotpEnrolment: refuse,
+    verifyTotp: refuse,
+    signOut: refuse,
+  }
 }
 
 /** Supabase Auth's error codes, in the app's few words. Unknown codes are "unavailable", never a guess. */
@@ -103,6 +155,12 @@ function displayNameOf(user: ProviderUser): string | null {
 }
 
 const normalise = (email: string): string => email.trim().toLowerCase()
+
+/** Six digits, as an authenticator app shows them. Spaces a person typed are ignored. */
+export function normaliseCode(code: string): string | null {
+  const digits = code.replace(/\s+/g, '')
+  return /^\d{6}$/.test(digits) ? digits : null
+}
 
 export function createSupabaseAuthProvider(auth: SupabaseAuthApi): AuthProvider {
   return {
@@ -157,6 +215,45 @@ export function createSupabaseAuthProvider(auth: SupabaseAuthApi): AuthProvider 
         displayName: displayNameOf(data.user),
         aal: aalFromClaim(level.error === null ? level.data?.currentLevel : null),
       }
+    },
+
+    async secondFactorStep() {
+      const { data, error } = await auth.getUser()
+      if (error !== null || data.user === null) return null
+      const level = await auth.mfa.getAuthenticatorAssuranceLevel()
+      if (level.error === null && aalFromClaim(level.data?.currentLevel) === 'aal2') return 'done'
+      const factors = await auth.mfa.listFactors()
+      if (factors.error !== null || factors.data === null) return 'enrol'
+      return factors.data.totp.some((factor) => factor.status === 'verified') ? 'verify' : 'enrol'
+    },
+
+    async startTotpEnrolment() {
+      const factors = await auth.mfa.listFactors()
+      if (factors.error !== null || factors.data === null) return { ok: false, reason: refusalFor(factors.error ?? { message: 'no factors' }) === 'rate_limited' ? 'rate_limited' : 'unavailable' }
+      if (factors.data.totp.some((factor) => factor.status === 'verified')) return { ok: false, reason: 'already_registered' }
+      /* An enrolment that was started and never finished is removed first, so the new one is the only one waiting. */
+      for (const factor of factors.data.all) {
+        if (factor.factor_type === 'totp' && factor.status !== 'verified') await auth.mfa.unenroll({ factorId: factor.id })
+      }
+      const { data, error } = await auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Authenticator app' })
+      if (error !== null || data === null) return { ok: false, reason: error !== null && refusalFor(error) === 'rate_limited' ? 'rate_limited' : 'unavailable' }
+      return { ok: true, factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret }
+    },
+
+    async verifyTotp(code, factorId) {
+      const digits = normaliseCode(code)
+      if (digits === null) return { ok: false, reason: 'invalid_code' }
+      const factors = await auth.mfa.listFactors()
+      if (factors.error !== null || factors.data === null) return { ok: false, reason: 'unavailable' }
+      /* Only a factor of the person's own, never an id taken on trust. */
+      const factor =
+        factorId === undefined
+          ? factors.data.totp.find((item) => item.status === 'verified')
+          : factors.data.all.find((item) => item.id === factorId && item.factor_type === 'totp')
+      if (factor === undefined) return { ok: false, reason: 'invalid_code' }
+      const { error } = await auth.mfa.challengeAndVerify({ factorId: factor.id, code: digits })
+      if (error !== null) return { ok: false, reason: refusalFor(error) === 'rate_limited' ? 'rate_limited' : 'invalid_code' }
+      return { ok: true }
     },
 
     async signOut() {

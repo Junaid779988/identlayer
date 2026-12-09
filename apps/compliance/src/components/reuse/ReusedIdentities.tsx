@@ -51,7 +51,7 @@ export function ReusedIdentities({ view, t, ct, c, decisionHref, screenAction, a
 
       {!view.flagOn ? (
         <p className="flex max-w-reading items-start gap-3 rounded-floating bg-mist p-4 text-label font-normal text-ink-2" data-testid="reuse-flag-off">
-          <Info aria-hidden size={20} strokeWidth={1.75} className="mt-[2px] shrink-0" />
+          <Info aria-hidden size={20} strokeWidth={1.75} className="mt-0.5 shrink-0" />
           {t('officer.flagOff')}
         </p>
       ) : null}

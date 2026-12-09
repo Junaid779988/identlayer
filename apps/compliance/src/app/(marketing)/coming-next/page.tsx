@@ -1,7 +1,7 @@
 /**
  * /coming-next (docs/site/v2/DIRECTION.md, sections 9 and 10.7): the three
- * kinds of business whose rules are written into identlayer and whose screens
- * are not built. Replaces the three /sectors/* pages, which redirect (308) to
+ * kinds of business whose rules are written into identlayer, each with a
+ * demo-only workspace and none offered yet. Replaces the three /sectors/* pages, which redirect (308) to
  * the anchors here (next.config.ts). What is coming next is read from
  * src/config/availability.ts, never from a pack's status.
  *

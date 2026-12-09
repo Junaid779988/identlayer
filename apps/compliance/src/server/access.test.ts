@@ -1,12 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import { aalFromClaim, gateFor, homePathFor, mfaSatisfied, roleRequiresMfa, surfaceAllows, SURFACES, type SessionUser, type SurfaceId } from './access'
+import fs from 'node:fs'
+import path from 'node:path'
 import { DEMO_ORGS, PERSONAS, type PersonaId } from './personas'
 
 function user(id: PersonaId, aal: 'aal1' | 'aal2' = 'aal2'): SessionUser {
   const persona = PERSONAS.find((item) => item.id === id)
   const org = Object.values(DEMO_ORGS).find((item) => item.id === persona?.orgId)
   if (!persona || !org) throw new Error(id)
-  return { userId: persona.userId, orgId: org.id, role: persona.role, orgType: org.type, displayName: persona.displayName, orgName: org.name, aal }
+  return { userId: persona.userId, orgId: org.id, role: persona.role, orgType: org.type, displayName: persona.displayName, orgName: org.name, aal, sectorPackId: org.packs[0] ?? null }
+}
+
+/** The page.tsx that answers an address, looking through route groups, or null. Dynamic segments are not followed: a home is never one. */
+const appDir = path.resolve(import.meta.dirname, '../app')
+function pageFor(address: string, dir: string = appDir, segments: string[] = address.split('/').filter(Boolean)): string | null {
+  const entries = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []
+  if (segments.length === 0 && entries.some((entry) => entry.isFile() && entry.name === 'page.tsx')) return path.join(dir, 'page.tsx')
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    if (/^\(.*\)$/.test(entry.name)) {
+      const found = pageFor(address, path.join(dir, entry.name), segments)
+      if (found !== null) return found
+    } else if (segments.length > 0 && entry.name === segments[0]) {
+      const found = pageFor(address, path.join(dir, entry.name), segments.slice(1))
+      if (found !== null) return found
+    }
+  }
+  return null
 }
 
 /** Which surfaces each demo person may open. Anything not listed must be refused. */
@@ -69,20 +89,64 @@ describe('surface gates', () => {
       'developer-member': '/developer',
       'managed-officer': '/desk',
       'platform-admin': '/admin',
-      /* homePathFor knows surfaces only. A dealer persona's sign-in lands on its `home` instead (personas.ts). */
-      'dealer-officer': '/console',
-      'dealer-sales': '/app',
-      'csp-officer': '/console',
-      'csp-staff': '/app',
-      'auditors-officer': '/console',
-      'auditors-staff': '/app',
+      /* The sector workspaces (M12, M13) are homes of their own, inside the workspace and console surfaces. */
+      'dealer-officer': '/dealer/officer',
+      'dealer-sales': '/dealer',
+      'csp-officer': '/provider/officer',
+      'csp-staff': '/provider',
+      'auditors-officer': '/provider/officer',
+      'auditors-staff': '/provider',
     })
     /* Home is always a surface the person may open. */
+    const SURFACE_OF: [string, SurfaceId][] = [
+      ['/dealer/officer', 'console'],
+      ['/provider/officer', 'console'],
+      ['/dealer', 'workspace'],
+      ['/provider', 'workspace'],
+      ['/app', 'workspace'],
+      ['/console', 'console'],
+      ['/developer', 'developer'],
+      ['/desk', 'desk'],
+      ['/admin', 'admin'],
+    ]
     for (const persona of PERSONAS) {
       const home = homePathFor(user(persona.id))
-      const surface = ({ '/app': 'workspace', '/console': 'console', '/developer': 'developer', '/desk': 'desk', '/admin': 'admin' } as const)[home]
+      const surface = SURFACE_OF.find(([prefix]) => home === prefix)?.[1]
       expect(surface && gateFor(surface, user(persona.id)).ok, persona.id).toBe(true)
     }
+  })
+
+  it("resolves every persona's home, and every role's home in every kind of organisation, to a built page", () => {
+    const problems: string[] = []
+    const check = (label: string, home: string) => {
+      const page = pageFor(home)
+      if (page === null) problems.push(`${label}: ${home} has no page`)
+      else if (/<PlannedPage\b/.test(fs.readFileSync(page, 'utf8'))) problems.push(`${label}: ${home} is the "not built yet" page`)
+    }
+    for (const persona of PERSONAS) check(persona.id, homePathFor(user(persona.id)))
+    const ROLES = ['owner', 'admin', 'officer', 'deputy_officer', 'agent', 'viewer'] as const
+    for (const org of Object.values(DEMO_ORGS)) {
+      for (const role of ROLES) check(`${org.name} ${role}`, homePathFor({ role, orgType: org.type, orgId: org.id, sectorPackId: org.packs[0] ?? null }))
+    }
+    expect(problems).toEqual([])
+    /* The check itself finds a page through route groups, and refuses an address with none. */
+    expect(pageFor('/provider/officer')).not.toBeNull()
+    expect(pageFor('/no-such-home')).toBeNull()
+  })
+
+  it('sends a sector workspace that is not open to the organisation to the brokerage surfaces, never to a closed page', () => {
+    /* A customer organisation (not a demo one) in a sector whose workspace is demo only. */
+    expect(homePathFor({ role: 'agent', orgType: 'brokerage', orgId: 'org-0001', sectorPackId: 'ae.dpms' })).toBe('/app')
+    expect(homePathFor({ role: 'officer', orgType: 'brokerage', orgId: 'org-0001', sectorPackId: 'ae.csp' })).toBe('/console')
+    /* No sector known (a session that does not carry one) keeps the surface's home. */
+    expect(homePathFor({ role: 'officer', orgType: 'brokerage', orgId: 'org-demo-gold' })).toBe('/console')
+  })
+
+  it('signs each persona in to the same home the rest of the app sends them to', () => {
+    /* One rule: personas carry no home of their own (personas.ts). session-actions.ts redirects to homePathFor. */
+    for (const persona of PERSONAS) expect('home' in persona, persona.id).toBe(false)
+    const actions = fs.readFileSync(path.resolve(import.meta.dirname, 'session-actions.ts'), 'utf8')
+    expect(actions).toMatch(/redirect\(homePathFor\(/)
   })
 })
 

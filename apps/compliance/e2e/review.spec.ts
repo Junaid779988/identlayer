@@ -8,7 +8,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { seedInfo, signInAs, type PersonaId } from './helpers'
 
-const DATA_DIR = path.resolve(import.meta.dirname, '..', '.data', 'e2e')
+/* This run's own data directory, the one its server was seeded into (E2E_DATA_NAME, as in playwright.config.ts and seedInfo). */
+const DATA_DIR = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'e2e')
 
 /** Every path a rail can lead to, on every surface, plus a few with another organisation's ids in them. */
 function paths(): string[] {
@@ -31,6 +32,9 @@ function paths(): string[] {
     /* Added by the integration of M7 to M15: the reuse page, API settings and the desk's client console. */
     '/console/reused', '/app/settings/api', '/app/settings/api/reference', '/desk/console', '/desk/console/reused',
     `/desk/console/decisions/${deals['creekVista']}`,
+    /* Added with the desk's shared console screens (M9): the client console's party, monitoring, audit, inspection and programme pages. */
+    '/desk/console/parties', `/desk/console/parties/${parties['creekVistaBuyer']}`, '/desk/console/monitoring', '/desk/console/audit',
+    '/desk/console/inspection', '/desk/console/risk', '/desk/console/policies', '/desk/console/policies/sanctions', '/desk/console/training',
   ]
 }
 
@@ -64,6 +68,8 @@ function reportIds(): string[] {
     }
   }
   walk(data, '')
+  /* The seed holds reports. With none found, the checks below would pass without checking anything. */
+  expect(found.length, `report ids in ${DATA_DIR}`).toBeGreaterThan(0)
   return found
 }
 

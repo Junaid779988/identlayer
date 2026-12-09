@@ -274,7 +274,7 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
       jurisdictionKind: details.kind,
       goamlOrgReference: details.goaml,
       branding: { logoPath: null, accentColour: details.accent },
-      sectorPackIds: details.packs,
+      sectorPackIds: [...org.packs],
       plan: details.plan,
     })
     await systemEvent(org.id, 'organisation', org.id, 'organisation.created', 'Organisation created', { type: org.type })

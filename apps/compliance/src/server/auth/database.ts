@@ -8,6 +8,7 @@ import { createPostgresStore, type SqlClient } from '@identlayer/db'
 import { createPostgresClient } from '@identlayer/db/driver'
 import type { Store } from '@identlayer/core'
 import { NotConfiguredError } from '../gateways/types'
+import { storeBoundToPerson, type BoundPerson } from './bound-store'
 import { supabaseDatabaseUrl, type Env } from './config'
 
 const slot = globalThis as unknown as { __identlayerSql?: SqlClient; __identlayerSupabaseStore?: Store }
@@ -25,4 +26,13 @@ export function getSupabaseSqlClient(env: Env = process.env): SqlClient {
 export function getSupabaseBareStore(env: Env = process.env): Store {
   slot.__identlayerSupabaseStore ??= createPostgresStore(getSupabaseSqlClient(env))
   return slot.__identlayerSupabaseStore
+}
+
+/**
+ * The store for one signed-in person in `supabase` mode: every statement runs
+ * as them under row-level security, with the assurance level of their session
+ * (./bound-store.ts). Built per request; the connection pool is shared.
+ */
+export function getSupabasePersonStore(person: BoundPerson, env: Env = process.env): Store {
+  return storeBoundToPerson(getSupabaseSqlClient(env), person)
 }

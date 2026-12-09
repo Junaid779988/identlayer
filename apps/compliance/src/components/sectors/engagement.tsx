@@ -71,7 +71,8 @@ export async function WorkspaceClosed({ home }: { home: string }) {
 
 /* Status ----------------------------------------------------------------- */
 
-const OUTCOME_STATUS: Record<'with_compliance' | 'cleared' | 'declined', Status> = { with_compliance: 'hold', cleared: 'cleared', declined: 'declined' }
+/** The status an outcome shows as, on the pill and on a row's dot. "With compliance" is in progress, as on the workspace and the dealer. */
+export const OUTCOME_STATUS: Record<'with_compliance' | 'cleared' | 'declined', Status> = { with_compliance: 'progress', cleared: 'cleared', declined: 'declined' }
 
 /** The only three outcomes staff are told. */
 export function OutcomePill({ t, outcome, size = 'sm' }: { t: SectorT; outcome: 'with_compliance' | 'cleared' | 'declined'; size?: 'sm' | 'md' }) {

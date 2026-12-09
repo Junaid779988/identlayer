@@ -280,7 +280,7 @@
       "footer": "This file shows which checks were done and who decided. It does not show what any check found."
     },
     "now": {
-      "body": "identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, their screens are not built yet. In each of them, the decision on a buyer and the filing of a report stay with your compliance officer."
+      "body": "identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, and demo workspaces exist for each of them, but they are not offered yet. In each of them, the decision on a buyer and the filing of a report stay with your compliance officer."
     }
   },
   "realEstate": {
@@ -422,10 +422,10 @@
   "comingNext": {
     "meta": {
       "title": "Coming next | identlayer",
-      "description": "Dealers in precious metals and stones, corporate service providers, and auditors and accountants. Their rules are written into identlayer; their screens are not built yet."
+      "description": "Dealers in precious metals and stones, corporate service providers, and auditors and accountants. Demo workspaces exist for each of them. They are not offered yet."
     },
     "title": "Three more kinds of business come next.",
-    "lede": "Their rules are written into identlayer. Their screens are not built, and we do not publish a date.",
+    "lede": "Their rules are written into identlayer, and demo workspaces exist for dealers, corporate service providers, and auditors and accountants. They are not offered yet, and we do not publish a date.",
     "listLabel": "The three kinds of business",
     "sectors": {
       "dpms": {

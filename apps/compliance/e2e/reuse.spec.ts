@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { signInAs } from './helpers'
+import { holdsDesktopLayout, signInAs } from './helpers'
 
 /* The flag-off server. E2E_REUSE_OFF_URL lets a reviewer run the flag-off test against its own server on its own port. */
 const OFF = process.env['E2E_REUSE_OFF_URL'] ?? 'http://localhost:3116'
@@ -117,6 +117,7 @@ test('Demo Estates’ officer sees the identity marked as reused with its date, 
   await expect(item.getByTestId('reused-outstanding')).toContainText('Assess the risk')
   await expect(item.getByTestId('reused-outstanding')).toContainText('Record a decision')
   await fits(page, 1440)
+  await holdsDesktopLayout(page)
   /* None of Demo Realty's work came with the share. */
   expect(await (await page.request.get('/desk/console/reused')).text()).not.toMatch(REALTY_MATERIAL)
 

@@ -15,6 +15,7 @@ import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows,
 import { headers } from 'next/headers'
 import type { SessionUser, SurfaceId } from './access'
 import { READ_ONLY_REFUSAL } from './account-store'
+import { getSupabasePersonStore } from './auth/database'
 import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import { getStore } from './data'
 import { baseUrl, dataMode } from './env'
@@ -30,6 +31,18 @@ async function base(): Promise<CtxBase> {
 }
 
 /**
+ * The base for a signed-in person. In `supabase` mode their store is bound to
+ * them: every statement runs as that person, with their session's assurance
+ * level, under row-level security (./auth/bound-store.ts). The system port
+ * stays on the server's own identity. Local mode is unchanged.
+ */
+async function personBase(user: SessionUser): Promise<CtxBase> {
+  const shared = await base()
+  if (dataMode() !== 'supabase') return shared
+  return { ...shared, store: getSupabasePersonStore({ userId: user.userId, aal: user.aal }) }
+}
+
+/**
  * The context for a signed-in person on a surface, for server actions
  * (through runAction). Pages use getPageContext() below. `orgId` is for the managed
  * desk, where an officer works on a client: the scoped store refuses any
@@ -40,7 +53,7 @@ export async function getContext(surface: SurfaceId, options: { orgId?: string }
   if (!gate.ok) throw new UseCaseError('not_permitted', 'Not permitted')
   const { userId, orgId, role, orgType } = gate.user
   /* Only the desk works on another organisation. Every other surface is the person's own, whatever was passed. */
-  const ctx = buildUserCtx(await base(), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined)
+  const ctx = buildUserCtx(await personBase(gate.user), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined)
   await refuseInEmergency(ctx, 'write')
   return ctx
 }
@@ -85,7 +98,7 @@ export async function getPageContext(surface: SurfaceId, options: { orgId?: stri
   if (!gate.ok) return null
   const { userId, orgId, role, orgType } = gate.user
   try {
-    const ctx = buildUserCtx(await base(), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined)
+    const ctx = buildUserCtx(await personBase(gate.user), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined)
     await refuseInEmergency(ctx, 'read')
     return { ctx, user: gate.user }
   } catch (error) {

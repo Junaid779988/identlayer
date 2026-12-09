@@ -40,7 +40,8 @@
     "goHome": "Go to my home",
     "switchPerson": "Sign in as someone else",
     "mfaTitle": "One more step to open this area",
-    "mfaBody": "This area needs a second sign-in step. Sign in again and enter the code from your authenticator app."
+    "mfaBody": "This area needs a second sign-in step. Enter the code from your authenticator app.",
+    "mfaAction": "Enter your code"
   },
   "planned": {
     "title": "{page} is not built yet",

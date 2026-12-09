@@ -1,8 +1,33 @@
 import { Button, EmptyState, OverlapIllustration } from '@identlayer/ui'
 import NextLink from 'next/link'
+import { getTranslations } from 'next-intl/server'
+import type { ReactNode } from 'react'
+import type { ConsoleScope } from '@/components/console/scope'
 import { ClientBanner, type DeskT } from '@/components/desk/parts'
 import { deskConsoleClient, UseCaseError, type Ctx, type DeskConsoleClient } from '@/server/usecases'
-import { closeDeskClientAction } from './actions'
+import {
+  closeDeskClientAction,
+  deskApprovePolicyAction,
+  deskAssessPartyRiskAction,
+  deskAssessReusedPartyAction,
+  deskExportInspectionPackAction,
+  deskIssueBuyerFileAction,
+  deskMarkReportFiledAction,
+  deskMarkReportReadyAction,
+  deskRecordDecisionAction,
+  deskRecordEnhancedCheckAction,
+  deskRecordMatchDecisionAction,
+  deskRecordSourceOfWealthAction,
+  deskRecordTrainingAction,
+  deskRescreenAction,
+  deskSaveBraDraftAction,
+  deskSaveCourseAction,
+  deskScreenReusedPartyAction,
+  deskShareBuyerFileAction,
+  deskSignOffBraAction,
+  deskVerifySourceOfFundsAction,
+  deskWithdrawShareAction,
+} from './actions'
 
 export type ConsoleGate = { state: 'open'; client: DeskConsoleClient } | { state: 'none' | 'closed' }
 
@@ -41,4 +66,50 @@ export function ConsoleUnavailable({ t, state }: { t: DeskT; state: 'none' | 'cl
 
 export function Banner({ t, client }: { t: DeskT; client: DeskConsoleClient }) {
   return <ClientBanner t={t} client={client} backAction={closeDeskClientAction} />
+}
+
+/**
+ * The client console's way into the shared console screens: the client in
+ * the session, the desk's base path, the client banner on top, and the
+ * desk's actions, each of which runs in the client in the session and goes
+ * through the desk's use-cases. When no client is open, or the open one is
+ * closed to this officer, the page shows `unavailable` and reads nothing.
+ */
+export async function openDeskConsole(ctx: Ctx): Promise<{ scope: ConsoleScope; client: DeskConsoleClient } | { scope: null; unavailable: ReactNode }> {
+  const t = await getTranslations('desk')
+  const gate = await consoleGate(ctx)
+  if (gate.state !== 'open') return { scope: null, unavailable: <ConsoleUnavailable t={t} state={gate.state} /> }
+  return {
+    client: gate.client,
+    scope: {
+      ctx,
+      surface: 'desk',
+      base: '/desk/console',
+      banner: <Banner t={t} client={gate.client} />,
+      lists: ['parties', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'],
+      home: { href: '/desk/console', label: t('console.home') },
+      actions: {
+        recordDecision: deskRecordDecisionAction,
+        recordMatchDecision: deskRecordMatchDecisionAction,
+        markReportReady: deskMarkReportReadyAction,
+        markReportFiled: deskMarkReportFiledAction,
+        verifySourceOfFunds: deskVerifySourceOfFundsAction,
+        recordEnhancedCheck: deskRecordEnhancedCheckAction,
+        recordSourceOfWealth: deskRecordSourceOfWealthAction,
+        assessPartyRisk: deskAssessPartyRiskAction,
+        issueBuyerFile: deskIssueBuyerFileAction,
+        shareBuyerFile: deskShareBuyerFileAction,
+        withdrawShare: deskWithdrawShareAction,
+        screenReusedParty: deskScreenReusedPartyAction,
+        assessReusedParty: deskAssessReusedPartyAction,
+        rescreen: deskRescreenAction,
+        exportInspectionPack: deskExportInspectionPackAction,
+        saveBraDraft: deskSaveBraDraftAction,
+        signOffBra: deskSignOffBraAction,
+        approvePolicy: deskApprovePolicyAction,
+        saveCourse: deskSaveCourseAction,
+        recordTraining: deskRecordTrainingAction,
+      },
+    },
+  }
 }

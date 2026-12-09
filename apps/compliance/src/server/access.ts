@@ -2,7 +2,8 @@
  * Who may open which surface, and when multi-factor sign-in is required.
  * Pure functions: no cookies, no store, no Next. session.ts applies them.
  */
-import type { OrgType, Role } from '@identlayer/core'
+import type { OrgType, Role, SectorPackId } from '@identlayer/core'
+import { workspaceOpenFor } from '../config/availability'
 
 export const SURFACES = ['workspace', 'console', 'developer', 'desk', 'admin', 'billing'] as const
 export type SurfaceId = (typeof SURFACES)[number]
@@ -19,6 +20,11 @@ export interface SessionUser {
    * was used. In `supabase` mode it is the `aal` claim of the session token.
    */
   aal: 'aal1' | 'aal2'
+  /**
+   * The organisation's sector pack (its first `sectorPackIds` entry), when the
+   * session knows it. It decides the home of a sector workspace (homePathFor).
+   */
+  sectorPackId?: string | null
 }
 
 /** Roles per organisation type that may open each surface (brief, sections 4 and 5). */
@@ -63,18 +69,49 @@ export function gateFor(surface: SurfaceId, user: SessionUser | null): Gate {
   return { ok: true, user }
 }
 
-/** Where a person lands after sign-in: the surface their work happens on. */
-export function homePathFor(user: Pick<SessionUser, 'role' | 'orgType'>): string {
+/**
+ * The sector workspaces built after M6, each inside the workspace and console
+ * surfaces: staff work at `staff`, the officer, deputy and owner at `officer`
+ * (an owner reads there and cannot decide, as on the console).
+ */
+const SECTOR_HOMES: Partial<Record<SectorPackId, { staff: string; officer: string }>> = {
+  'ae.dpms': { staff: '/dealer', officer: '/dealer/officer' },
+  'ae.csp': { staff: '/provider', officer: '/provider/officer' },
+  'ae.auditors': { staff: '/provider', officer: '/provider/officer' },
+}
+
+/**
+ * Where a person lands after sign-in, and where "go home" leads: the page
+ * their work happens on. A brokerage-type organisation in a sector with its
+ * own workspace goes there, when that workspace is open to it; otherwise to
+ * the brokerage surfaces. Every result is a built page (access.test.ts).
+ */
+export function homePathFor(user: Pick<SessionUser, 'role' | 'orgType'> & { orgId?: string; sectorPackId?: string | null }): string {
   if (user.orgType === 'developer') return '/developer'
   if (user.orgType === 'managed_service') return '/desk'
   if (user.orgType === 'platform') return '/admin'
-  return user.role === 'officer' || user.role === 'deputy_officer' ? '/console' : '/app'
+  const decides = user.role === 'officer' || user.role === 'deputy_officer'
+  const sector = user.sectorPackId ?? null
+  const sectorHome = sector === null ? undefined : SECTOR_HOMES[sector as SectorPackId]
+  if (sectorHome !== undefined && user.orgId !== undefined && workspaceOpenFor(sector as SectorPackId, user.orgId)) {
+    return decides ? sectorHome.officer : sectorHome.staff
+  }
+  return decides ? '/console' : '/app'
 }
 
 /**
  * Parse the `aal` claim of a session token. Anything but `aal2` counts as a
  * single factor, so a missing or odd claim never unlocks a privileged role.
  */
+/** Where the second factor is asked for: sign-in sends a person there when their role needs it and this session has not passed it. */
+export const SECOND_FACTOR_PATH = '/auth/second-factor'
+
+/** Where a person goes right after signing in: the second factor first when their role needs it, otherwise home. */
+export function pathAfterSignIn(user: (Pick<SessionUser, 'role' | 'orgType' | 'aal'> & { orgId?: string; sectorPackId?: string | null }) | null): string {
+  if (user === null) return '/sign-in?link=no_membership'
+  return mfaSatisfied(user) ? homePathFor(user) : SECOND_FACTOR_PATH
+}
+
 export function aalFromClaim(claim: unknown): 'aal1' | 'aal2' {
   return claim === 'aal2' ? 'aal2' : 'aal1'
 }

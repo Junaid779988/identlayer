@@ -1,7 +1,7 @@
 import { Button, Link } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
-import { homePathFor, type SessionUser, type SurfaceId } from '../../server/access'
+import { homePathFor, SECOND_FACTOR_PATH, type SessionUser, type SurfaceId } from '../../server/access'
 import { BrandMark } from '../BrandMark'
 
 /**
@@ -36,9 +36,15 @@ export async function NotForYou({
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-4">
-        <Button asChild>
-          <NextLink href={homePathFor(user)}>{t('notForYou.goHome')}</NextLink>
-        </Button>
+        {reason === 'mfa_required' ? (
+          <Button asChild>
+            <NextLink href={SECOND_FACTOR_PATH}>{t('notForYou.mfaAction')}</NextLink>
+          </Button>
+        ) : (
+          <Button asChild>
+            <NextLink href={homePathFor(user)}>{t('notForYou.goHome')}</NextLink>
+          </Button>
+        )}
         <Link asChild>
           <NextLink href="/sign-in">{t('notForYou.switchPerson')}</NextLink>
         </Link>

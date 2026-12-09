@@ -6,7 +6,7 @@
  * to go to is never taken from the request.
  */
 import 'server-only'
-import { homePathFor } from '../access'
+import { pathAfterSignIn } from '../access'
 import { dataMode } from '../env'
 import { getAuthProvider, readSupabaseSessionUser } from './supabase-session'
 
@@ -18,7 +18,7 @@ export async function finishSignInFromLink(code: string | null): Promise<string>
     const result = await auth.exchangeCode(code)
     if (!result.ok) return '/sign-in?link=failed'
     const user = await readSupabaseSessionUser()
-    return user === null ? '/sign-in?link=no_membership' : homePathFor(user)
+    return pathAfterSignIn(user)
   } catch {
     return '/sign-in?link=failed'
   }

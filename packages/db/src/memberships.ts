@@ -20,6 +20,8 @@ export interface UserMembership {
   orgType: OrgType
   orgName: string
   createdAt: string
+  /** The organisation's first sector pack, which decides the home of a sector workspace. Null when it has none. */
+  sectorPackId?: string | null
 }
 
 export async function membershipsForUser(client: SqlClient, userId: string): Promise<UserMembership[]> {
@@ -38,7 +40,7 @@ export async function membershipsForUser(client: SqlClient, userId: string): Pro
   const orgIds = own.map((row) => String(row['orgId']))
   const orgs = await client.transaction(async (tx) => {
     await tx.query(`select set_config('request.jwt.claims', $1::text, true), set_config('role', 'service_role', true)`, [JSON.stringify({ role: 'service_role' })])
-    return tx.query(`select id::text as id, type::text as type, name from public.organisations where id = any(array(select jsonb_array_elements_text($1::text::jsonb))::uuid[])`, [
+    return tx.query(`select id::text as id, type::text as type, name, sector_pack_ids[1] as "sectorPackId" from public.organisations where id = any(array(select jsonb_array_elements_text($1::text::jsonb))::uuid[])`, [
       JSON.stringify(orgIds),
     ])
   })
@@ -54,6 +56,7 @@ export async function membershipsForUser(client: SqlClient, userId: string): Pro
       orgType: String(org['type']) as OrgType,
       orgName: String(org['name']),
       createdAt: String(row['createdAt']),
+      sectorPackId: org['sectorPackId'] === null || org['sectorPackId'] === undefined ? null : String(org['sectorPackId']),
     })
   }
   return found

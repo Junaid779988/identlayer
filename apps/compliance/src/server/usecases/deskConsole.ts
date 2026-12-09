@@ -28,6 +28,15 @@ import { queueForOfficer, type QueueItem } from './queueForOfficer'
 import { recordDecision, type RecordDecisionInput } from './recordDecision'
 import { recordMatchDecision, type RecordMatchDecisionInput } from './recordMatchDecision'
 import { runScreening, type RunScreeningInput } from './runScreening'
+import { approvePolicy, policyDocumentForOfficer, savePolicyVersion, type ApprovePolicyInput, type PolicyDocumentInput, type SavePolicyVersionInput } from './policies'
+import { buyerFilePdfForOfficer, issueBuyerFile, shareBuyerFile, withdrawBuyerFileShare, type BuyerFilePdfInput, type IssueBuyerFileInput, type ShareBuyerFileInput, type WithdrawBuyerFileShareInput } from './buyerFiles'
+import { downloadInspectionPack, exportInspectionPack, type ExportInspectionPackInput, type InspectionPackDownloadInput } from './inspection'
+import { rescreenParties } from './monitoringForOfficer'
+import { recordEnhancedCheck, type RecordEnhancedCheckInput } from './recordEnhancedCheck'
+import { saveBusinessRiskDraft, signOffBusinessRisk, type SaveBusinessRiskDraftInput, type SignOffBusinessRiskInput } from './businessRisk'
+import { submitSourceOfFunds, type SubmitSourceOfFundsInput } from './submitSourceOfFunds'
+import { recordTrainingCompletion, saveCourse, type RecordTrainingCompletionInput, type SaveCourseInput } from './training'
+import { verifySourceOfFunds, type VerifySourceOfFundsInput } from './verifySourceOfFunds'
 
 /** A managed officer or deputy: the only people at the desk who work on a client's file. */
 function requireDeskOfficer(ctx: Ctx): UserActor {
@@ -71,6 +80,22 @@ export const DESK_ACTIONS = {
   report_filed: 'Report filing recorded through the desk',
   party_screened: 'Party screened through the desk',
   risk_assessed: 'Risk assessed through the desk',
+  funds_verified: 'Source of funds verified through the desk',
+  enhanced_check_recorded: 'Enhanced check recorded through the desk',
+  wealth_recorded: 'Source of wealth recorded through the desk',
+  parties_rescreened: 'Parties screened again through the desk',
+  buyer_file_issued: 'Buyer file issued through the desk',
+  buyer_file_shared: 'Buyer file shared through the desk',
+  buyer_file_share_withdrawn: 'Buyer file sharing withdrawn through the desk',
+  buyer_file_downloaded: 'Buyer file downloaded through the desk',
+  inspection_exported: 'Inspection pack exported through the desk',
+  inspection_downloaded: 'Inspection pack downloaded through the desk',
+  business_risk_saved: 'Business risk assessment draft saved through the desk',
+  business_risk_signed_off: 'Business risk assessment signed off through the desk',
+  policy_saved: 'Policy version saved through the desk',
+  policy_approved: 'Policy approved through the desk',
+  course_saved: 'Training course saved through the desk',
+  training_recorded: 'Training recorded through the desk',
 } as const
 export type DeskAction = keyof typeof DESK_ACTIONS
 
@@ -235,6 +260,118 @@ export async function deskAssessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput)
   const result = await assessPartyRisk(ctx, input)
   await logDeskAction(ctx, user, client.orgId, 'risk_assessed', { type: 'party', id: typeof input.partyId === 'string' ? input.partyId : '' })
   return result
+}
+
+/*
+ * The rest of the client console: parties, monitoring, inspection and the
+ * compliance programme. Each one checks that the officer is still the
+ * client's named officer or approved deputy, runs the console's own use-case
+ * (which checks again and writes the client's record, access log included),
+ * and only after it succeeds writes the desk's record. A refusal writes
+ * nothing on either record.
+ */
+async function throughDesk<T>(ctx: Ctx, action: DeskAction, work: () => Promise<T>, subject: (result: T) => { type: string; id: string } | null): Promise<T> {
+  const { user, client } = await requireDeskClient(ctx)
+  const result = await work()
+  await logDeskAction(ctx, user, client.orgId, action, subject(result))
+  return result
+}
+
+const idOf = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+/** "Verify source of funds" on a party in the client console. A recorded judgement: verifySourceOfFunds asks for the named officer. */
+export async function deskVerifySourceOfFunds(ctx: Ctx, input: VerifySourceOfFundsInput) {
+  return throughDesk(ctx, 'funds_verified', () => verifySourceOfFunds(ctx, input), () => ({ type: 'source_of_funds', id: idOf(input.sourceOfFundsId) }))
+}
+
+/** "Record enhanced check" on a party in the client console. */
+export async function deskRecordEnhancedCheck(ctx: Ctx, input: RecordEnhancedCheckInput) {
+  return throughDesk(ctx, 'enhanced_check_recorded', () => recordEnhancedCheck(ctx, input), () => ({ type: idOf(input.subjectType), id: idOf(input.subjectId) }))
+}
+
+/** "Record source of wealth" on a party in the client console. Only a declaration of wealth: funds come from the party's own link. */
+export async function deskRecordSourceOfWealth(ctx: Ctx, input: SubmitSourceOfFundsInput) {
+  return throughDesk(ctx, 'wealth_recorded', () => submitSourceOfFunds(ctx, { ...input, kind: 'wealth' }), () => ({ type: 'party', id: idOf(input.partyId) }))
+}
+
+/** "Screen again" on the client's monitoring page. It decides nothing. */
+export async function deskRescreenParties(ctx: Ctx) {
+  return throughDesk(ctx, 'parties_rescreened', () => rescreenParties(ctx), () => null)
+}
+
+/** "Issue buyer file" on a party in the client console. */
+export async function deskIssueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
+  return throughDesk(ctx, 'buyer_file_issued', () => issueBuyerFile(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+}
+
+/** "Share with developer" in the client console. shareBuyerFile asks for the named officer. */
+export async function deskShareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
+  return throughDesk(ctx, 'buyer_file_shared', () => shareBuyerFile(ctx, input), () => ({ type: 'file', id: idOf(input.fileId) }))
+}
+
+/** "Withdraw sharing" in the client console. */
+export async function deskWithdrawBuyerFileShare(ctx: Ctx, input: WithdrawBuyerFileShareInput) {
+  return throughDesk(ctx, 'buyer_file_share_withdrawn', () => withdrawBuyerFileShare(ctx, input), () => ({ type: 'file_share', id: idOf(input.shareId) }))
+}
+
+/** "Download PDF" of a buyer file in the client console. */
+export async function deskBuyerFilePdf(ctx: Ctx, input: BuyerFilePdfInput) {
+  return throughDesk(ctx, 'buyer_file_downloaded', () => buyerFilePdfForOfficer(ctx, input), () => ({ type: 'file', id: idOf(input.fileId) }))
+}
+
+/**
+ * "Export inspection pack" for the client in hand. exportInspectionPack asks
+ * for the client's named officer or deputy, builds the pack from the client's
+ * records only, and writes its officer-only event and access log row in the
+ * client's record. The desk's record gets the pack id, never its contents.
+ */
+export async function deskExportInspectionPack(ctx: Ctx, input: ExportInspectionPackInput) {
+  return throughDesk(ctx, 'inspection_exported', () => exportInspectionPack(ctx, input), (result) => ({ type: 'inspection_pack', id: result.packId }))
+}
+
+/** A pack's ZIP or PDF index for the client in hand. The integrity check and the client's access log row are downloadInspectionPack's own. */
+export async function deskDownloadInspectionPack(ctx: Ctx, input: InspectionPackDownloadInput) {
+  return throughDesk(ctx, 'inspection_downloaded', () => downloadInspectionPack(ctx, input), () => ({ type: 'inspection_pack', id: idOf(input.packId) }))
+}
+
+/** "Save draft" of the client's business risk assessment. */
+export async function deskSaveBusinessRiskDraft(ctx: Ctx, input: SaveBusinessRiskDraftInput) {
+  return throughDesk(ctx, 'business_risk_saved', () => saveBusinessRiskDraft(ctx, input), (result) => ({ type: 'business_risk', id: result.revisionId }))
+}
+
+/** "Sign off" the client's business risk assessment. signOffBusinessRisk asks for the named officer. */
+export async function deskSignOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRiskInput) {
+  return throughDesk(ctx, 'business_risk_signed_off', () => signOffBusinessRisk(ctx, input), () => ({ type: 'business_risk', id: idOf(input.revisionId) }))
+}
+
+/**
+ * A new version of one of the client's policies, from the policy save route.
+ * The route passes a reader for its form: the body (up to 10 MB) is read only
+ * once the officer is checked as the client's named officer or deputy.
+ */
+export async function deskSavePolicyVersion(ctx: Ctx, input: SavePolicyVersionInput | (() => Promise<SavePolicyVersionInput>)) {
+  return throughDesk(ctx, 'policy_saved', async () => savePolicyVersion(ctx, typeof input === 'function' ? await input() : input), (result) => ({ type: 'policy', id: result.versionId }))
+}
+
+/** "Approve policy" for the client. approvePolicy asks for the named officer. */
+export async function deskApprovePolicy(ctx: Ctx, input: ApprovePolicyInput) {
+  return throughDesk(ctx, 'policy_approved', () => approvePolicy(ctx, input), () => ({ type: 'policy', id: idOf(input.versionId) }))
+}
+
+/** One version of a client's policy PDF. A read, so nothing is logged; it opens only to the named officer, like the rest of the client console. */
+export async function deskPolicyDocument(ctx: Ctx, input: PolicyDocumentInput) {
+  await requireDeskClient(ctx)
+  return policyDocumentForOfficer(ctx, input)
+}
+
+/** "Save course" in the client's training register. */
+export async function deskSaveCourse(ctx: Ctx, input: SaveCourseInput) {
+  return throughDesk(ctx, 'course_saved', () => saveCourse(ctx, input), (result) => ({ type: 'course', id: result.courseId }))
+}
+
+/** "Record training" for people at the client. */
+export async function deskRecordTrainingCompletion(ctx: Ctx, input: RecordTrainingCompletionInput) {
+  return throughDesk(ctx, 'training_recorded', () => recordTrainingCompletion(ctx, input), () => ({ type: 'course', id: idOf(input.courseId) }))
 }
 
 /* The desk's view of its clients ------------------------------------------- */

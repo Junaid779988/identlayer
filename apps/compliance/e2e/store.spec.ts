@@ -10,10 +10,10 @@
  *    available" page.
  *
  * It needs a Postgres server with a migrated, empty database. With the
- * throwaway server of scripts/db-test.sh (DB_TEST_KEEP=1, port 54418) and the
- * template database the packages/db tests build (IDENTLAYER_TEST_DATABASE_URL):
+ * throwaway server of scripts/db-test.sh (DB_TEST_KEEP=1, port 54418),
+ * scripts/store-e2e-setup.ts makes one from the migrations:
  *
- *   psql -h 127.0.0.1 -p 54418 -U supabase_admin -d postgres -c 'create database identlayer_store_e2e template identlayer_store_template'
+ *   STORE_E2E_ADMIN_URL=postgres://supabase_admin@127.0.0.1:54418/postgres STORE_E2E_DATABASE=identlayer_store_e2e node_modules/.bin/jiti scripts/store-e2e-setup.ts
  *   NEXT_DIST_DIR=.next-store node_modules/.bin/next build
  *   E2E_PORT=3118 E2E_DATA_NAME=store-e2e \
  *   E2E_SERVER_COMMAND='IDENTLAYER_DATA_MODE=supabase SUPABASE_DB_URL=postgres://supabase_admin@127.0.0.1:54418/identlayer_store_e2e NEXT_DIST_DIR=.next-store node_modules/.bin/next start -p 3118' \
@@ -73,6 +73,9 @@ test.describe('the store on Postgres', () => {
     const rows = page.getByTestId('status-rows')
     await expect(rows).toBeVisible()
     await expect(rows).not.toContainText('Needs attention')
+    /* It names the store it really runs on (it said "Local demo store" in this mode once). */
+    await expect(rows).toContainText('Supabase database with')
+    await expect(rows).not.toContainText('Local demo store')
   })
 
   test('a buyer link that does not exist is looked up and answered calmly', async ({ page }) => {

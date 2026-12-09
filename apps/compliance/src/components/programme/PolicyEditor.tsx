@@ -56,6 +56,7 @@ type Missing = Partial<Record<'title' | 'owner' | 'reviewDue' | 'body' | 'docume
  */
 export function PolicyEditor({
   topicId,
+  base = '/console',
   basedOnVersionId,
   start,
   members,
@@ -63,6 +64,8 @@ export function PolicyEditor({
   errors,
 }: {
   topicId: string
+  /** '/console' or '/desk/console': where the save route is. */
+  base?: string
   basedOnVersionId: string | null
   start: PolicyEditorStart
   members: readonly { value: string; label: string }[]
@@ -109,7 +112,7 @@ export function PolicyEditor({
     else form.set('keep', 'yes')
     setPending(true)
     try {
-      const response = await fetch(`/console/policies/${topicId}/save`, { method: 'POST', body: form })
+      const response = await fetch(`${base}/policies/${topicId}/save`, { method: 'POST', body: form })
       const result = (await response.json()) as ActionResult<unknown>
       if (result.ok) {
         toast({ title: words.done })

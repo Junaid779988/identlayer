@@ -2,7 +2,7 @@ import { Button, EmptyState, OverlapIllustration, PageHeader, RowCard, SummaryCa
 import { Plus } from 'lucide-react'
 import NextLink from 'next/link'
 import { formatDate, formatNumber } from '@/i18n/format'
-import { engagementHref, loadEngagementWorkspace, OutcomePill, sectorWords, serviceLabel, StepTag, WorkspaceClosed } from '@/components/sectors/engagement'
+import { engagementHref, loadEngagementWorkspace, OUTCOME_STATUS, OutcomePill, sectorWords, serviceLabel, StepTag, WorkspaceClosed } from '@/components/sectors/engagement'
 import { homePathFor } from '@/server/access'
 import { getPageContext } from '@/server/context'
 import { engagementsForStaff } from '@/server/usecases'
@@ -48,7 +48,7 @@ export default async function EngagementsPage() {
         <ul className="flex flex-col gap-3" aria-label={t('list.listLabel')} data-testid="engagement-list">
           {view.engagements.map((item) => (
             <li key={item.engagementId}>
-              <RowCard asChild status={item.outcome === 'cleared' ? 'cleared' : item.outcome === 'declined' ? 'declined' : 'hold'} statusLabel={t(`outcome.${item.outcome}`)}>
+              <RowCard asChild status={OUTCOME_STATUS[item.outcome]} statusLabel={t(`outcome.${item.outcome}`)}>
                 <NextLink href={engagementHref(item.engagementId)} data-testid="engagement-row">
                   <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
                     <div className="flex min-w-0 flex-col gap-1">

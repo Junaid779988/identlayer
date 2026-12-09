@@ -106,11 +106,82 @@ describe('pages under a surface', () => {
     const loadings = ui.filter((file) => /\/loading\.tsx$/.test(rel(file))).map((file) => path.dirname(rel(file)))
     const routeDir = (dir: string): string => dir.replace(/\/\([^)]*\)/g, '')
     const recordPages = pages.filter((file) => /\/\[[^\].]+\]\//.test(rel(file)) && /\bnotFound\(\)/.test(fs.readFileSync(file, 'utf8')))
-    expect(recordPages.length).toBeGreaterThanOrEqual(12)
+    expect(recordPages.length).toBeGreaterThanOrEqual(24)
     const problems = recordPages.filter((file) => loadings.some((dir) => rel(file).startsWith(`${dir}/`))).map(rel)
     expect(problems).toEqual([])
     /* And every list page that had a loading state still has one. */
-    for (const surface of ['app/console', 'app/desk', 'app/admin', 'app/onboarding']) expect(loadings.some((dir) => routeDir(dir) === surface), surface).toBe(true)
+    for (const surface of ['app/console', 'app/desk', 'app/admin', 'app/onboarding', 'app/app', 'app/developer', 'app/dealer', 'app/dealer/officer', 'app/provider', 'app/provider/officer']) {
+      expect(loadings.some((dir) => routeDir(dir) === surface), surface).toBe(true)
+    }
+  })
+
+  /*
+   * Every page for one record under a surface: a page under a dynamic segment.
+   * Each one answers an unknown id, and an id the viewer may not see, with
+   * notFound(): a real 404, the same for both, so a record outside a person's
+   * reach looks exactly like one that does not exist.
+   */
+  const recordPages = pages.map(rel).filter((name) => /\/\[[^\].]+\]\//.test(name))
+  /* The surfaces that used to answer with a "not found" card of their own and status 200. Each must stay covered. */
+  const FORMER_SOFT_404 = [
+    'app/app/deals/[id]/page.tsx',
+    'app/app/parties/[id]/page.tsx',
+    'app/developer/files/[id]/page.tsx',
+    'app/dealer/(sales)/sales/[id]/page.tsx',
+    'app/dealer/(sales)/customers/[id]/page.tsx',
+    'app/dealer/officer/sales/[id]/page.tsx',
+    'app/dealer/officer/customers/[id]/page.tsx',
+    'app/dealer/officer/suppliers/[id]/page.tsx',
+  ]
+
+  it('finds every record page, the former soft 404s among them', () => {
+    expect(recordPages.length).toBeGreaterThanOrEqual(24)
+    for (const name of FORMER_SOFT_404) expect(recordPages, name).toContain(name)
+    for (const dir of ['app/app/', 'app/developer/', 'app/dealer/', 'app/console/', 'app/desk/', 'app/admin/', 'app/onboarding/', 'app/provider/']) {
+      expect(recordPages.some((name) => name.startsWith(dir)), dir).toBe(true)
+    }
+  })
+
+  it('every record page answers a missing or hidden record with notFound(), never a "not found" card of its own', () => {
+    const problems: string[] = []
+    for (const name of recordPages) {
+      const text = fs.readFileSync(path.join(src, name), 'utf8')
+      if (!/\bnotFound\(\)/.test(text)) problems.push(`${name} does not call notFound()`)
+      /* The old soft 404s: a card of the page's own with status 200. */
+      if (/data-testid="[a-z-]*not-found"|testId="[a-z-]*not-found"|file-not-available|<NotFound\b/.test(text)) problems.push(`${name} renders its own "not found" card`)
+    }
+    expect(problems).toEqual([])
+    const loadings = ui.filter((file) => /\/loading\.tsx$/.test(rel(file))).map((file) => path.dirname(rel(file)))
+    expect(recordPages.filter((name) => loadings.some((dir) => name.startsWith(`${dir}/`)))).toEqual([])
+  })
+
+  it('every record page streams its body under a skeleton, after the notFound() check', () => {
+    /*
+     * RecordSuspense (components/shell/RecordSuspense.tsx) is the route-level
+     * skeleton these pages lost with their loading.tsx. The console and desk
+     * console record pages hand their body to a shared screen
+     * (components/console/screens): the screen reads the record and returns
+     * null or a render function, and the page opens the boundary after its
+     * notFound(), like every other record page.
+     */
+    const problems: string[] = []
+    for (const name of recordPages) {
+      const text = fs.readFileSync(path.join(src, name), 'utf8')
+      const lastNotFound = text.lastIndexOf('notFound()')
+      const suspense = text.indexOf('<RecordSuspense')
+      if (suspense === -1) problems.push(`${name} has no <RecordSuspense>`)
+      else if (suspense < lastNotFound) problems.push(`${name} opens <RecordSuspense> before its last notFound()`)
+    }
+    expect(problems).toEqual([])
+    const wrapper = fs.readFileSync(path.join(src, 'components/shell/RecordSuspense.tsx'), 'utf8')
+    expect(wrapper).toMatch(/<Suspense fallback=\{<RecordSkeleton/)
+  })
+
+  it('read a record id from the address through recordId(), so a broken escape is a 404 and not an error page', () => {
+    /* decodeURIComponent throws on "%E0%A4%A": a 500 where an unknown id must answer 404 (components/shell/record.ts). */
+    const readers = ui.filter((file) => /^(app\/|components\/console\/screens\/)/.test(rel(file)) && /\.(ts|tsx)$/.test(file))
+    const problems = readers.filter((file) => /\bdecodeURIComponent\(/.test(fs.readFileSync(file, 'utf8'))).map(rel)
+    expect(problems).toEqual([])
   })
 
   it('the buyer link and the public file check read through their own gate and a use-case', () => {

@@ -16,7 +16,7 @@ type Base = {
   defaultValue?: string
 }
 export type AccountFieldSpec =
-  | (Base & { kind: 'text'; type?: 'text' | 'email'; mono?: boolean; maxLength?: number; autoComplete?: string })
+  | (Base & { kind: 'text'; type?: 'text' | 'email' | 'password'; mono?: boolean; maxLength?: number; autoComplete?: string; inputMode?: 'numeric' })
   | (Base & { kind: 'textarea'; rows?: number; maxLength?: number })
   | (Base & { kind: 'radio'; options: { value: string; label: string; hint?: string; disabled?: boolean }[] })
   | (Base & { kind: 'select'; options: { value: string; label: string }[]; placeholder: string })
@@ -36,6 +36,10 @@ export type AccountFormProps = {
   errors: AccountErrorWords
   /** Where to go after it worked. Leave out to stay and reload the data. */
   next?: string
+  /** Go where the action says (`data.next`, an address on this site), for sign-in, where the server decides. */
+  followNext?: boolean
+  /** Values sent with every submit that the person does not type, such as the factor being set up. Never trusted by the server. */
+  hidden?: AccountValues
   /** Clear the fields after it worked, for forms that add one thing at a time. */
   resetOnDone?: boolean
   /** A second button beside the submit button, for example "Back". */
@@ -54,7 +58,7 @@ function initial(fields: readonly AccountFieldSpec[]): AccountValues {
  * a refusal in the screen's own words, says what changed, then moves on or
  * reloads. It holds no copy: a client component gets its words as props.
  */
-export function AccountForm({ action, fields, submit, submitting, done, errors, next, resetOnDone, secondary, testId, className }: AccountFormProps) {
+export function AccountForm({ action, fields, submit, submitting, done, errors, next, followNext, hidden, resetOnDone, secondary, testId, className }: AccountFormProps) {
   const formId = useId()
   const router = useRouter()
   const { toast } = useToast()
@@ -82,11 +86,13 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
     if (Object.keys(problems).length > 0) return
     setPending(true)
     try {
-      const result = await action(values)
+      const result = await action({ ...values, ...hidden })
       if (result.ok) {
         toast({ title: done })
         if (resetOnDone) setValues(initial(fields))
-        if (next !== undefined) router.push(next)
+        const told = followNext === true ? nextFrom(result.data) : null
+        if (told !== null) router.push(told)
+        else if (next !== undefined) router.push(next)
         else router.refresh()
       } else {
         setFailure({ message: errors[result.code as keyof AccountErrorWords] ?? errors.error, details: result.code === 'blocked' ? result.details : [] })
@@ -107,7 +113,16 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
           case 'text':
             return (
               <Field key={field.name} {...shared}>
-                <Input name={field.name} type={field.type ?? 'text'} value={value} mono={field.mono} maxLength={field.maxLength} autoComplete={field.autoComplete ?? 'off'} onChange={(change) => set(field.name, change.target.value)} />
+                <Input
+                  name={field.name}
+                  type={field.type ?? 'text'}
+                  value={value}
+                  mono={field.mono}
+                  maxLength={field.maxLength}
+                  inputMode={field.inputMode}
+                  autoComplete={field.autoComplete ?? 'off'}
+                  onChange={(change) => set(field.name, change.target.value)}
+                />
               </Field>
             )
           case 'textarea':
@@ -139,6 +154,12 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
       </div>
     </form>
   )
+}
+
+/** An address on this site from an action's answer, or null. Never another site. */
+function nextFrom(data: unknown): string | null {
+  const next = typeof data === 'object' && data !== null ? (data as { next?: unknown }).next : undefined
+  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : null
 }
 
 /** A refusal, in the screen's words, with the use-case's reasons when it was blocked. */

@@ -66,8 +66,12 @@ export default defineConfig({
     { name: 'dealer', testMatch: /dealer\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the supabase data mode with no keys, and the store on a real Postgres. See the top of e2e/store.spec.ts. */
     { name: 'store', testMatch: /store\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: sign-in and the second factor in supabase mode, with the fake sign-in provider and a throwaway Postgres. See the top of e2e/second-factor.spec.ts. */
+    { name: 'second-factor', testMatch: /second-factor\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */
+    { name: 'gallery', testMatch: /gallery\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
     command: process.env['E2E_SERVER_COMMAND'] ?? `node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next build && node_modules/.bin/next start -p ${E2E_PORT}`,

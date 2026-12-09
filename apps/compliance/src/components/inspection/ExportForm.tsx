@@ -50,6 +50,7 @@ type Choice = { value: string; label: string }
 export function ExportForm({
   words,
   action,
+  base = '/console',
   today,
   defaultFrom,
   deals,
@@ -57,6 +58,8 @@ export function ExportForm({
 }: {
   words: ExportFormWords
   action: (input: ExportFormInput) => Promise<ActionResult<{ packId: string }>>
+  /** '/console' or '/desk/console': where the new pack's preview opens. */
+  base?: string
   today: string
   defaultFrom: string
   deals: readonly Choice[]
@@ -91,7 +94,7 @@ export function ExportForm({
       const result = await action({ from, to, scope, dealIds: scope === 'selected' ? dealIds : [], partyIds: scope === 'selected' ? partyIds : [] })
       if (result.ok) {
         toast({ title: words.done })
-        router.push(`/console/inspection/${encodeURIComponent(result.data.packId)}`)
+        router.push(`${base}/inspection/${encodeURIComponent(result.data.packId)}`)
         return
       }
       setFailure(words.errors[result.code as keyof ExportFormWords['errors']] ?? words.errors.error)

@@ -34,13 +34,16 @@ begin
 end
 $$;
 
--- The writable columns of a table, for statements built on the fly.
+-- The writable columns of a table, for statements built on the fly. Neither a
+-- generated column nor an identity the database always sets (append_seq,
+-- 20261209110000_append_order.sql) can be written.
 create function tests.columns_of(p_table text) returns text
 language sql stable
 as $$
   select string_agg(quote_ident(column_name), ', ' order by ordinal_position)
   from information_schema.columns
   where table_schema = 'public' and table_name = p_table and is_generated = 'NEVER'
+    and coalesce(identity_generation, '') <> 'ALWAYS'
 $$;
 
 grant execute on all functions in schema tests to public;

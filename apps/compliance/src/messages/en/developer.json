@@ -62,8 +62,6 @@
     "publicCheck": "Public check for this file",
     "refusedTitle": "This file cannot be shown",
     "refused": "Its contents no longer match the record made when it was issued, so nothing from it is shown. Ask {brokerage} to issue it again.",
-    "notFoundTitle": "This file is not available to you",
-    "notFound": "It may never have been shared with you, or the broker may have withdrawn sharing. Ask the broker if you expected to see it.",
     "nameNotOnRecord": "Name not on record",
     "title": "Buyer file {fileNumber}"
   },

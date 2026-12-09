@@ -105,9 +105,7 @@
         "reference": "Invoice or receipt number",
         "recorded": "Recorded"
       },
-      "timelineTitle": "Record",
-      "notFoundTitle": "Sale not found",
-      "notFoundBody": "This sale does not exist, or it is not one you can open."
+      "timelineTitle": "Record"
     },
     "customers": {
       "title": "Customers",
@@ -117,9 +115,7 @@
     },
     "customer": {
       "back": "Back to customers",
-      "salesTitle": "Sales",
-      "notFoundTitle": "Customer not found",
-      "notFoundBody": "This customer does not exist, or is not on a sale you can open."
+      "salesTitle": "Sales"
     },
     "next": {
       "add_buyer": "Add the customer",
@@ -225,9 +221,7 @@
       "flagSubmit": "Raise suspicion",
       "flagSubmitting": "Raising suspicion",
       "flagDone": "Suspicion recorded",
-      "reportType": "Report type",
-      "notFoundTitle": "Sale not found",
-      "notFoundBody": "This sale does not exist in this organisation."
+      "reportType": "Report type"
     },
     "form": {
       "decision": "Decision",
@@ -258,9 +252,7 @@
       "matchesEmpty": "No possible matches.",
       "matchDecided": "Decided",
       "matchOpen": "Waiting for review",
-      "salesTitle": "Sales",
-      "notFoundTitle": "Customer not found",
-      "notFoundBody": "This customer does not exist in this organisation."
+      "salesTitle": "Sales"
     },
     "risk": {
       "title": "Risk",
@@ -357,9 +349,7 @@
       "riskTitle": "Supplier risk",
       "decisionsTitle": "Decisions",
       "decisionsEmpty": "No decision yet.",
-      "decideTitle": "Record decision on this supplier",
-      "notFoundTitle": "Supplier not found",
-      "notFoundBody": "This supplier has no file in this organisation."
+      "decideTitle": "Record decision on this supplier"
     },
     "goldForm": {
       "large_scale_mined": "Mined, large scale",

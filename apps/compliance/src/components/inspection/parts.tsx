@@ -112,7 +112,7 @@ export function RefusalCard({ t, reason }: { t: InspectionT; reason: 'not_named_
 
 /* Exported packs ------------------------------------------------------------ */
 
-export function PackRows({ t, packs }: { t: InspectionT; packs: readonly InspectionPackSummary[] }) {
+export function PackRows({ t, packs, base = '/console' }: { t: InspectionT; packs: readonly InspectionPackSummary[]; base?: string }) {
   return (
     <ul className="flex flex-col gap-3" data-testid="inspection-packs">
       {packs.map((pack) => {
@@ -134,7 +134,7 @@ export function PackRows({ t, packs }: { t: InspectionT; packs: readonly Inspect
               <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
                 <StatusPill size="sm" status={pack.intact ? 'cleared' : 'declined'} label={pack.intact ? t('history.intact') : t('history.changed')} />
                 <Link asChild className="text-label">
-                  <NextLink href={`/console/inspection/${encodeURIComponent(pack.packId)}`}>
+                  <NextLink href={`${base}/inspection/${encodeURIComponent(pack.packId)}`}>
                     {t('history.open')}
                     <span className="sr-only">, {t('history.openAbout', { period })}</span>
                   </NextLink>

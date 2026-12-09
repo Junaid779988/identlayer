@@ -9,10 +9,11 @@
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { toActionResult, type ActionResult } from '../action-result'
-import { homePathFor } from '../access'
+import { pathAfterSignIn } from '../access'
 import { getSignUpDeps } from '../context'
 import { baseUrl, dataMode } from '../env'
 import { UseCaseError } from '../usecases/_ctx'
+import type { TotpEnrolment } from './provider'
 import { getAuthProvider, readSupabaseSessionUser } from './supabase-session'
 import { signUpWithSupabase } from './sign-up'
 
@@ -44,9 +45,42 @@ export async function signInWithPasswordAction(values: Record<string, string>): 
       if (result.reason === 'email_not_confirmed') throw new UseCaseError('blocked', 'Confirm your email first. The link is in the email we sent.')
       throw new UseCaseError('not_permitted', 'These details did not work.')
     }
-    const user = await readSupabaseSessionUser()
-    return { next: user === null ? '/sign-in' : homePathFor(user) }
+    /* A role that needs the second factor goes there first; the gate would refuse every officer surface at aal1 anyway. */
+    return { next: pathAfterSignIn(await readSupabaseSessionUser()) }
   }, log('sign-in'))
+}
+
+/** "Set up an authenticator app": starts a new one for the signed-in person and returns what they scan. */
+export async function startSecondFactorAction(): Promise<ActionResult<TotpEnrolment>> {
+  return toActionResult(async () => {
+    const auth = await provider()
+    const result = await auth.startTotpEnrolment()
+    if (!result.ok) {
+      if (result.reason === 'invalid_credentials') throw new UseCaseError('not_permitted', 'Sign in first.')
+      if (result.reason === 'already_registered') throw new UseCaseError('conflict', 'You already have an authenticator app. Enter its code.')
+      if (result.reason === 'rate_limited') throw new UseCaseError('blocked', 'Too many tries. Wait a minute and try again.')
+      throw new UseCaseError('not_configured', 'The second factor is not available right now')
+    }
+    return { factorId: result.factorId, qrCode: result.qrCode, secret: result.secret }
+  }, log('second factor enrolment'))
+}
+
+/**
+ * "Confirm code": checks the six digit code. `factorId` is only for finishing
+ * an enrolment, and the provider accepts it only if it is the person's own.
+ * On success the person goes home.
+ */
+export async function verifySecondFactorAction(values: Record<string, string>): Promise<ActionResult<{ next: string }>> {
+  return toActionResult(async () => {
+    const auth = await provider()
+    const factorId = text(values['factorId']).trim()
+    const result = await auth.verifyTotp(text(values['code']), factorId.length > 0 ? factorId : undefined)
+    if (!result.ok) {
+      if (result.reason === 'rate_limited') throw new UseCaseError('blocked', 'Too many tries. Wait a minute and try again.')
+      throw new UseCaseError('invalid_input', 'This code did not work. Enter the six digits your app shows now.', ['code'])
+    }
+    return { next: pathAfterSignIn(await readSupabaseSessionUser()) }
+  }, log('second factor'))
 }
 
 /** "Email me a sign-in link". Answers the same whether or not the address has an account. */

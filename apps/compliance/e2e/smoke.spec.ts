@@ -55,6 +55,18 @@ test.describe('role gates', () => {
     }
   })
 
+  test('"go home" from a surface that is not theirs leads each sector persona to their own workspace', async ({ page }) => {
+    for (const persona of ['dealer-sales', 'dealer-officer', 'csp-staff', 'csp-officer', 'auditors-staff', 'auditors-officer'] as const) {
+      await signInAs(page, persona)
+      await page.goto('/desk')
+      await expect(page.getByTestId('not-for-you'), persona).toBeVisible()
+      await page.getByRole('link', { name: 'Go to my home' }).click()
+      await page.waitForURL((url) => url.pathname === PERSONA_HOMES[persona])
+      await expect(page.locator('#main-content h1'), persona).toBeVisible()
+      await expect(page.getByTestId('not-for-you'), persona).toHaveCount(0)
+    }
+  })
+
   test('a developer cannot open a brokerage workspace', async ({ page }) => {
     await signInAs(page, 'developer-owner')
     await page.goto('/app')
@@ -133,6 +145,81 @@ test.describe('what each surface shows', () => {
       expect(response?.status(), path).toBe(404)
       await expect(page.getByTestId('not-found'), path).toBeVisible()
     }
+  })
+
+  test('a record page on the workspace, developer and dealer surfaces answers 404 for an unknown id or one the viewer may not see', async ({ page }) => {
+    const { deals } = seedInfo()
+    const missing = async (path: string) => {
+      const response = await page.goto(path)
+      expect(response?.status(), path).toBe(404)
+      await expect(page.getByTestId('not-found'), path).toBeVisible()
+      return page.locator('body').innerText()
+    }
+    await signInAs(page, 'agent-2')
+    /* Another agent's deal and another brokerage's deal read exactly like one that does not exist. */
+    const unknown = await missing('/app/deals/DEMO-nope')
+    for (const id of [deals['creekVista'], deals['estates']]) {
+      expect(await missing(`/app/deals/${id}`)).toBe(unknown)
+    }
+    expect(await missing('/app/parties/DEMO-nope')).toBe(unknown)
+    /* Parties: one on another agent's deal, one in another brokerage, a dealer's gold supplier. */
+    const more = seedInfo() as unknown as { parties: Record<string, string>; dealer: Record<string, string>; engagements: { csp: { engagementId: string; clientPartyId: string } } }
+    for (const id of [more.parties['creekVistaBuyer'], more.parties['highRiskBuyer'], more.dealer['supplier']]) expect(await missing(`/app/parties/${id}`)).toBe(unknown)
+    for (const id of [more.dealer['saleCash'], more.engagements.csp.engagementId]) expect(await missing(`/app/deals/${id}`)).toBe(unknown)
+    await signInAs(page, 'developer-owner')
+    expect(await missing('/developer/files/DEMO-nope')).toBe(unknown)
+    await signInAs(page, 'dealer-sales')
+    for (const path of ['/dealer/sales/DEMO-nope', `/dealer/sales/${deals['marinaGate']}`, '/dealer/customers/DEMO-nope']) expect(await missing(path)).toBe(unknown)
+    /* A gold supplier is not a customer, and a brokerage's buyer is not this dealer's. */
+    for (const path of [`/dealer/customers/${more.dealer['supplier']}`, `/dealer/customers/${more.parties['creekVistaBuyer']}`, `/dealer/sales/${more.engagements.csp.engagementId}`]) expect(await missing(path)).toBe(unknown)
+    await signInAs(page, 'dealer-officer')
+    for (const path of ['/dealer/officer/sales/DEMO-nope', `/dealer/officer/sales/${deals['marinaGate']}`, '/dealer/officer/customers/DEMO-nope', '/dealer/officer/suppliers/DEMO-nope']) {
+      expect(await missing(path)).toBe(unknown)
+    }
+    /* A supplier opened as a customer, another organisation's party opened as a supplier. */
+    for (const path of [`/dealer/officer/customers/${more.dealer['supplier']}`, `/dealer/officer/suppliers/${more.parties['creekVistaBuyer']}`, `/dealer/officer/suppliers/${more.engagements.csp.clientPartyId}`]) {
+      expect(await missing(path)).toBe(unknown)
+    }
+    await signInAs(page, 'csp-staff')
+    expect(await missing(`/provider/engagements/${more.dealer['saleCash']}`)).toBe(unknown)
+  })
+
+  test('a record address that is not even well formed is the same 404, not an error page', async ({ page }) => {
+    /* "%25" arrives as "%", a broken percent escape: decoding it again throws. It must read like any other unknown id. */
+    const BAD = '%25'
+    const missing = async (path: string) => {
+      const response = await page.goto(path)
+      expect(response?.status(), path).toBe(404)
+      await expect(page.getByTestId('not-found'), path).toBeVisible()
+      return page.locator('body').innerText()
+    }
+    await signInAs(page, 'agent')
+    const unknown = await missing('/app/deals/DEMO-nope')
+    for (const path of [`/app/deals/${BAD}`, `/app/parties/${BAD}`]) expect(await missing(path)).toBe(unknown)
+    expect((await page.request.get(`/app/files/${BAD}/pdf`)).status()).toBe(404)
+    await signInAs(page, 'developer-owner')
+    expect(await missing(`/developer/files/${BAD}`)).toBe(unknown)
+    expect((await page.request.get(`/developer/files/${BAD}/pdf`)).status()).toBe(404)
+    await signInAs(page, 'dealer-sales')
+    for (const path of [`/dealer/sales/${BAD}`, `/dealer/customers/${BAD}`]) expect(await missing(path)).toBe(unknown)
+    await signInAs(page, 'dealer-officer')
+    for (const path of [`/dealer/officer/sales/${BAD}`, `/dealer/officer/customers/${BAD}`, `/dealer/officer/suppliers/${BAD}`]) expect(await missing(path)).toBe(unknown)
+    await signInAs(page, 'officer')
+    for (const path of [`/console/parties/${BAD}`, `/console/decisions/${BAD}`, `/console/reports/${BAD}`, `/console/inspection/${BAD}`, `/console/matches/${BAD}/${BAD}`]) await missing(path)
+    expect((await page.request.get(`/console/inspection/${BAD}/pdf`)).status()).toBe(404)
+    await signInAs(page, 'managed-officer')
+    await missing(`/desk/clients/${BAD}`)
+    await signInAs(page, 'platform-admin')
+    await missing(`/admin/organisations/${BAD}`)
+  })
+
+  test('a record page that exists still renders, under its skeleton boundary, with status 200', async ({ page }) => {
+    const { deals } = seedInfo()
+    await signInAs(page, 'agent')
+    const response = await page.goto(`/app/deals/${deals['creekVista']}`)
+    expect(response?.status()).toBe(200)
+    await expect(page.getByTestId('deal-page')).toBeVisible()
+    await expect(page.getByTestId('record-loading')).toHaveCount(0)
   })
 
   test('the command palette opens with Ctrl+K and goes to a page', async ({ page }) => {

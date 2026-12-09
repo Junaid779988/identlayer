@@ -1,4 +1,4 @@
-import type { EventRecord } from '@identlayer/core'
+import { BRA_DIMENSION_IDS, emptyBra, sha256Hex, verifyInspectionZip, type EventRecord } from '@identlayer/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { deskServiceTargetFor } from '../../config/desk'
 import { seededHarness, TEST_BASE_URL, TEST_CLOCK, type Harness } from '../../test/harness'
@@ -16,7 +16,32 @@ import {
   deskQueue,
   deskRecordDecision,
   deskAssessPartyRisk,
+  deskApprovePolicy,
+  deskBuyerFilePdf,
+  deskDownloadInspectionPack,
+  deskExportInspectionPack,
+  deskIssueBuyerFile,
+  deskPolicyDocument,
+  deskRecordEnhancedCheck,
   deskRecordMatchDecision,
+  deskRecordSourceOfWealth,
+  deskRecordTrainingCompletion,
+  deskRescreenParties,
+  deskSaveBusinessRiskDraft,
+  deskSaveCourse,
+  deskSavePolicyVersion,
+  deskShareBuyerFile,
+  deskSignOffBusinessRisk,
+  deskVerifySourceOfFunds,
+  deskWithdrawBuyerFileShare,
+  exportInspectionPack,
+  inspectionPackForOfficer,
+  issueBuyerFile,
+  saveBusinessRiskDraft,
+  saveCourse,
+  savePolicyVersion,
+  shareBuyerFile,
+  trainingForOfficer,
   deskRunScreening,
   deskServiceView,
   openDeskClient,
@@ -170,6 +195,213 @@ describe('preparing work through the desk (reused identities)', () => {
     expect(await code(deskRunScreening(h.as('managed-officer'), { partyId: party }))).toBe('not_found')
     expect((await eventsOf(h, REALTY)).length).toBe(before)
     expect((await eventsOf(h, DESK)).some((event) => event.subjectId === REALTY)).toBe(false)
+  })
+})
+
+/** Access log rows of an organisation for one file, read from the bare store. */
+async function accessRows(h: Harness, orgId: string, fileId: string) {
+  return h.host.store.accessLog.list(orgId, { fileId })
+}
+
+const PERIOD = { from: '2026-11-01', to: '2026-12-09' }
+
+describe('the inspection pack through the desk (M7 in M9)', () => {
+  it('lets the named managed officer export and download the client pack, with the same checks, access log rows and officer-only events', async () => {
+    const ctx = h.as('managed-officer', ESTATES)
+    const exported = await deskExportInspectionPack(ctx, { ...PERIOD, scope: 'all' })
+    expect(exported.rootHash).toMatch(/^[0-9a-f]{64}$/)
+
+    /* The pack is the client's: its own name, its own deals, none of Demo Realty's. */
+    const view = await inspectionPackForOfficer(ctx, { packId: exported.packId })
+    expect(view.intact).toBe(true)
+    expect(view.index?.organisation.name).toBe('Demo Estates')
+    expect(view.index?.exportedBy.name).toBe('Fatima Demo')
+    expect(view.index?.deals.every((deal) => deal.community !== 'Creek Vista')).toBe(true)
+
+    const zip = await deskDownloadInspectionPack(ctx, { packId: exported.packId, format: 'zip' })
+    expect(sha256Hex(zip.bytes)).toBe(exported.zipSha256)
+    expect(await verifyInspectionZip(zip.bytes, { expectedRootHash: exported.rootHash })).toEqual({ ok: true, rootHash: exported.rootHash })
+    const pdf = await deskDownloadInspectionPack(ctx, { packId: exported.packId, format: 'pdf' })
+    expect(pdf.contentType).toBe('application/pdf')
+
+    /* In the client's record: one export and two downloads, officer-only, by the managed officer, each with an access log row. */
+    const client = (await eventsOf(h, ESTATES)).filter((event) => event.kind.startsWith('inspection.'))
+    expect(client.map((event) => event.kind)).toEqual(['inspection.exported', 'inspection.downloaded', 'inspection.downloaded'])
+    expect(client.every((event) => event.officerOnly && event.actor === FATIMA)).toBe(true)
+    expect(await accessRows(h, ESTATES, exported.packId)).toHaveLength(3)
+
+    /* On the desk's record: what was done and the pack id, never its contents. */
+    const desk = (await eventsOf(h, DESK)).filter((event) => event.kind.startsWith('desk.inspection_'))
+    expect(desk.map((event) => event.kind)).toEqual(['desk.inspection_exported', 'desk.inspection_downloaded', 'desk.inspection_downloaded'])
+    expect(desk.every((event) => event.officerOnly && event.actor === FATIMA && event.subjectType === 'client' && event.subjectId === ESTATES)).toBe(true)
+    expect(desk.map((event) => event.summary)).toEqual(['Inspection pack exported through the desk', 'Inspection pack downloaded through the desk', 'Inspection pack downloaded through the desk'])
+    expect((await deskConsole(ctx)).activity[0]).toMatchObject({ action: 'inspection_downloaded', officerName: 'Fatima Demo' })
+  })
+
+  it('refuses a managed officer who is assigned but not named, and writes nothing on either record', async () => {
+    const realtyPack = await exportInspectionPack(h.as('officer'), { ...PERIOD, scope: 'all' })
+    const assisting = h.as('managed-officer', REALTY)
+    const before = (await eventsOf(h, REALTY)).length
+    expect(await code(deskExportInspectionPack(assisting, { ...PERIOD, scope: 'all' }))).toBe('not_permitted')
+    expect(await code(deskDownloadInspectionPack(assisting, { packId: realtyPack.packId, format: 'zip' }))).toBe('not_permitted')
+    expect(await code(deskDownloadInspectionPack(assisting, { packId: realtyPack.packId, format: 'pdf' }))).toBe('not_permitted')
+    /* The desk owner and an officer with no client open get nothing either. */
+    expect(await code(deskExportInspectionPack(h.asUser('user-demo-desk-owner', ESTATES), { ...PERIOD, scope: 'all' }))).toBe('not_permitted')
+    expect(await code(deskExportInspectionPack(h.as('managed-officer'), { ...PERIOD, scope: 'all' }))).toBe('not_found')
+    expect((await eventsOf(h, REALTY)).length).toBe(before)
+    expect(await accessRows(h, REALTY, realtyPack.packId)).toHaveLength(1)
+    expect((await eventsOf(h, DESK)).some((event) => event.kind.startsWith('desk.inspection_'))).toBe(false)
+  })
+
+  it('never crosses organisations: another client pack is not there, whoever asks', async () => {
+    const realtyPack = await exportInspectionPack(h.as('officer'), { ...PERIOD, scope: 'all' })
+    const estates = h.as('managed-officer', ESTATES)
+    const estatesPack = await deskExportInspectionPack(estates, { ...PERIOD, scope: 'all' })
+    const deskBefore = (await eventsOf(h, DESK)).length
+    for (const format of ['zip', 'pdf'] as const) {
+      expect(await code(deskDownloadInspectionPack(estates, { packId: realtyPack.packId, format }))).toBe('not_found')
+    }
+    expect(await code(() => inspectionPackForOfficer(estates, { packId: realtyPack.packId }))).toBe('not_found')
+    expect(await code(() => inspectionPackForOfficer(h.as('officer'), { packId: estatesPack.packId }))).toBe('not_found')
+    /* A refusal writes nothing: no access log row at either organisation, nothing on the desk record. */
+    expect(await accessRows(h, REALTY, realtyPack.packId)).toHaveLength(1)
+    expect(await accessRows(h, ESTATES, realtyPack.packId)).toHaveLength(0)
+    expect((await eventsOf(h, DESK)).length).toBe(deskBefore)
+  })
+})
+
+describe('the rest of the client console through the desk', () => {
+  it('runs the compliance programme for the client, each step in the client record and on the desk record', async () => {
+    const ctx = h.as('managed-officer', ESTATES)
+    const content = emptyBra()
+    content.methodology = 'Demo methodology.'
+    content.appetite = 'medium'
+    content.nationalAssessment = 'Demo reading of the national assessment.'
+    for (const id of BRA_DIMENSION_IDS) content.dimensions[id] = { likelihood: 'medium', impact: 'high', evidence: '', controls: 'Demo controls.', controlStrength: 'strong', residual: 'medium', rationale: '' }
+    content.overall = 'medium'
+    const draft = await deskSaveBusinessRiskDraft(ctx, { content, basedOnRevisionId: null })
+    await deskSignOffBusinessRisk(ctx, { revisionId: draft.revisionId, reviewDue: '2027-12-09', seniorManagement: { name: 'Khalid Demo', role: 'Owner', approvedOn: '2026-12-09' } })
+    const pdf = new TextEncoder().encode('%PDF-1.4\n% Demo policy\n%%EOF\n')
+    const policy = await deskSavePolicyVersion(ctx, { topicId: 'sanctions', title: 'Demo sanctions policy', ownerUserId: 'user-demo-estates-owner', reviewDue: '2027-12-01', document: { contentType: 'application/pdf', bytes: pdf }, basedOnVersionId: null })
+    await deskApprovePolicy(ctx, { topicId: 'sanctions', versionId: policy.versionId })
+    expect(sha256Hex((await deskPolicyDocument(ctx, { topicId: 'sanctions', version: 1 })).bytes)).toBe(sha256Hex(pdf))
+    const { courseId } = await deskSaveCourse(ctx, { courseId: null, title: 'Demo induction', content: ['red_flags'], roles: ['agent'], dueBy: '2027-01-31', repeatMonths: 12 })
+    await deskRecordTrainingCompletion(ctx, { courseId, userIds: ['user-demo-estates-agent'], completedOn: '2026-12-08', evidence: 'Attendance sheet DEMO-ATT-1' })
+    expect((await trainingForOfficer(ctx)).courses[0]).toMatchObject({ title: 'Demo induction' })
+
+    /* The pack the desk exports now holds the client's programme. */
+    const exported = await deskExportInspectionPack(ctx, { ...PERIOD, scope: 'all' })
+    expect((await inspectionPackForOfficer(ctx, { packId: exported.packId })).index?.notHeld.map((record) => record.id)).toEqual(['independent_audit'])
+
+    const kinds = (await eventsOf(h, DESK)).filter((event) => event.subjectId === ESTATES).map((event) => event.kind)
+    expect(kinds).toEqual(
+      expect.arrayContaining(['desk.business_risk_saved', 'desk.business_risk_signed_off', 'desk.policy_saved', 'desk.policy_approved', 'desk.course_saved', 'desk.training_recorded', 'desk.inspection_exported']),
+    )
+    /* None of it reaches Demo Realty's record, and the work stays in Demo Estates' own. */
+    expect((await eventsOf(h, REALTY)).some((event) => event.actor === FATIMA)).toBe(false)
+  })
+
+  it('prepares and decides on a party and screens again, logged on the desk record', async () => {
+    const ctx = h.as('managed-officer', ESTATES)
+    const party = (await dealForDecision(ctx, { dealId: h.seed.deals.estates })).partyDetail[0]?.partyId
+    if (party === undefined) throw new Error('The seed should leave a party on the Demo Estates deal')
+    await deskRecordEnhancedCheck(ctx, { subjectType: 'party', subjectId: party, measure: 'Demo measure', finding: 'Demo finding' })
+    await deskRecordSourceOfWealth(ctx, { partyId: party, dealId: h.seed.deals.estates, kind: 'funds', sourceType: 'salary', description: 'Demo salary over ten years.' })
+    const wealth = (await h.host.store.sourceOfFunds.list(ESTATES, { partyId: party })).filter((row) => row.kind === 'wealth')
+    expect(wealth).toHaveLength(1)
+    await deskVerifySourceOfFunds(ctx, { sourceOfFundsId: wealth[0]?.id ?? '', note: 'Demo note: checked against the documents.' })
+    await deskRescreenParties(ctx)
+    const kinds = (await eventsOf(h, DESK)).filter((event) => event.subjectId === ESTATES).map((event) => event.kind)
+    expect(kinds).toEqual(expect.arrayContaining(['desk.enhanced_check_recorded', 'desk.wealth_recorded', 'desk.funds_verified', 'desk.parties_rescreened']))
+  })
+
+  it('refuses every new desk action to an officer who only assists, and writes nothing', async () => {
+    const ctx = () => h.as('managed-officer', REALTY)
+    const party = h.seed.parties.demoHoldings
+    const deal = h.seed.deals.highRisk
+    const before = (await eventsOf(h, REALTY)).length
+    const calls: Record<string, () => Promise<unknown>> = {
+      enhanced: () => deskRecordEnhancedCheck(ctx(), { subjectType: 'party', subjectId: party, measure: 'Demo', finding: 'Demo' }),
+      wealth: () => deskRecordSourceOfWealth(ctx(), { partyId: party, dealId: deal, sourceType: 'salary', description: 'Demo' }),
+      verify: () => deskVerifySourceOfFunds(ctx(), { sourceOfFundsId: 'any', note: 'Demo' }),
+      rescreen: () => deskRescreenParties(ctx()),
+      issue: () => deskIssueBuyerFile(ctx(), { dealId: deal, partyId: party }),
+      share: () => deskShareBuyerFile(ctx(), { fileId: 'any', toOrgId: DEMO_ORGS.developments.id }),
+      withdraw: () => deskWithdrawBuyerFileShare(ctx(), { shareId: 'any' }),
+      pdf: () => deskBuyerFilePdf(ctx(), { fileId: 'any' }),
+      braDraft: () => deskSaveBusinessRiskDraft(ctx(), { content: emptyBra(), basedOnRevisionId: null }),
+      braSignOff: () => deskSignOffBusinessRisk(ctx(), { revisionId: 'any', reviewDue: '2027-12-09', seniorManagement: { name: 'Demo', role: 'Owner', approvedOn: '2026-12-09' } }),
+      policySave: () => deskSavePolicyVersion(ctx(), { topicId: 'sanctions', title: 'Demo', ownerUserId: 'user-demo-officer', reviewDue: '2027-12-01', body: 'Demo', basedOnVersionId: null }),
+      policyApprove: () => deskApprovePolicy(ctx(), { topicId: 'sanctions', versionId: 'any' }),
+      policyDocument: () => deskPolicyDocument(ctx(), { topicId: 'sanctions', version: 1 }),
+      course: () => deskSaveCourse(ctx(), { courseId: null, title: 'Demo', content: ['red_flags'], roles: ['agent'], dueBy: null, repeatMonths: null }),
+      training: () => deskRecordTrainingCompletion(ctx(), { courseId: 'any', userIds: ['user-demo-agent'], completedOn: '2026-12-08', evidence: 'Demo' }),
+    }
+    for (const [name, call] of Object.entries(calls)) expect(await code(call), name).toBe('not_permitted')
+    expect((await eventsOf(h, REALTY)).length).toBe(before)
+    expect((await eventsOf(h, DESK)).some((event) => event.subjectId === REALTY)).toBe(false)
+  })
+})
+
+describe('no crossing of organisations through the desk', () => {
+  it('reaches none of another organisation records by id from the client console, and writes nothing anywhere', async () => {
+    /* Demo Realty's own officer makes one of everything the desk could name by id. */
+    const realty = h.as('officer')
+    const pack = await exportInspectionPack(realty, { ...PERIOD, scope: 'all' })
+    const bra = await saveBusinessRiskDraft(realty, { content: emptyBra(), basedOnRevisionId: null })
+    const policy = await savePolicyVersion(realty, { topicId: 'sanctions', title: 'Demo Realty policy', ownerUserId: 'user-demo-officer', reviewDue: '2027-12-01', body: 'Demo policy', basedOnVersionId: null })
+    const course = await saveCourse(realty, { courseId: null, title: 'Demo Realty course', content: ['red_flags'], roles: ['agent'], dueBy: null, repeatMonths: null })
+    const buyer = (await h.host.store.dealParties.list(REALTY, { dealId: h.seed.deals.cleared, side: 'buyer' }))[0]?.partyId ?? ''
+    const file = await issueBuyerFile(realty, { dealId: h.seed.deals.cleared, partyId: buyer })
+    const { share } = await shareBuyerFile(realty, { fileId: file.file.id, toOrgId: DEMO_ORGS.developments.id })
+    const funds = (await h.host.store.sourceOfFunds.list(REALTY, {}))[0]?.id ?? ''
+    expect(funds).not.toBe('')
+    const party = h.seed.parties.demoHoldings
+    const before = { realty: (await eventsOf(h, REALTY)).length, estates: (await eventsOf(h, ESTATES)).length, desk: (await eventsOf(h, DESK)).length }
+
+    /* The named officer of Demo Estates, in Demo Estates' console, names each of them. */
+    const ctx = () => h.as('managed-officer', ESTATES)
+    const calls: Record<string, () => Promise<unknown>> = {
+      zip: () => deskDownloadInspectionPack(ctx(), { packId: pack.packId, format: 'zip' }),
+      pdf: () => deskDownloadInspectionPack(ctx(), { packId: pack.packId, format: 'pdf' }),
+      braSignOff: () => deskSignOffBusinessRisk(ctx(), { revisionId: bra.revisionId, reviewDue: '2027-12-09', seniorManagement: { name: 'Demo', role: 'Owner', approvedOn: '2026-12-09' } }),
+      policyApprove: () => deskApprovePolicy(ctx(), { topicId: 'sanctions', versionId: policy.versionId }),
+      courseEdit: () => deskSaveCourse(ctx(), { courseId: course.courseId, title: 'Demo', content: ['red_flags'], roles: ['agent'], dueBy: null, repeatMonths: null }),
+      training: () => deskRecordTrainingCompletion(ctx(), { courseId: course.courseId, userIds: ['user-demo-agent'], completedOn: '2026-12-08', evidence: 'Demo' }),
+      filePdf: () => deskBuyerFilePdf(ctx(), { fileId: file.file.id }),
+      fileShare: () => deskShareBuyerFile(ctx(), { fileId: file.file.id, toOrgId: DEMO_ORGS.developments.id }),
+      shareWithdraw: () => deskWithdrawBuyerFileShare(ctx(), { shareId: share.id }),
+      issue: () => deskIssueBuyerFile(ctx(), { dealId: h.seed.deals.cleared, partyId: buyer }),
+      enhanced: () => deskRecordEnhancedCheck(ctx(), { subjectType: 'party', subjectId: party, measure: 'Demo', finding: 'Demo' }),
+      wealth: () => deskRecordSourceOfWealth(ctx(), { partyId: party, dealId: null, sourceType: 'salary', description: 'Demo' }),
+      verify: () => deskVerifySourceOfFunds(ctx(), { sourceOfFundsId: funds, note: 'Demo note' }),
+      screen: () => deskRunScreening(ctx(), { partyId: party }),
+      risk: () => deskAssessPartyRisk(ctx(), { partyId: party, dealId: null }),
+      decision: () => deskRecordDecision(ctx(), { subjectType: 'party', subjectId: party, decision: 'proceed', reason: 'Demo reason' }),
+    }
+    for (const [name, call] of Object.entries(calls)) expect(['not_found', 'conflict', 'invalid_input'], name).toContain(await code(call))
+    expect(await code(deskPolicyDocument(ctx(), { topicId: 'sanctions', version: 1 }))).toBe('not_found')
+    expect({ realty: (await eventsOf(h, REALTY)).length, estates: (await eventsOf(h, ESTATES)).length, desk: (await eventsOf(h, DESK)).length }).toEqual(before)
+    expect(await accessRows(h, REALTY, pack.packId)).toHaveLength(1)
+  })
+})
+
+describe('the policy upload through the desk', () => {
+  it('reads the form only after the officer is checked as the client named officer', async () => {
+    let read = 0
+    const form = async () => {
+      read += 1
+      return { topicId: 'sanctions' as const, title: 'Demo', ownerUserId: 'user-demo-estates-owner', reviewDue: '2027-12-01', body: 'Demo policy', basedOnVersionId: null }
+    }
+    /* An officer who only assists, the desk owner and an officer with no client open: refused before the body is read. */
+    expect(await code(deskSavePolicyVersion(h.as('managed-officer', REALTY), form))).toBe('not_permitted')
+    expect(await code(deskSavePolicyVersion(h.asUser('user-demo-desk-owner', ESTATES), form))).toBe('not_permitted')
+    expect(await code(deskSavePolicyVersion(h.as('managed-officer'), form))).toBe('not_found')
+    expect(read).toBe(0)
+    /* The named officer: read once, saved, logged on the desk record. */
+    expect(await deskSavePolicyVersion(h.as('managed-officer', ESTATES), form)).toMatchObject({ version: 1 })
+    expect(read).toBe(1)
+    expect((await eventsOf(h, DESK)).filter((event) => event.kind === 'desk.policy_saved')).toHaveLength(1)
   })
 })
 

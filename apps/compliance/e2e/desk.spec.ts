@@ -16,11 +16,21 @@
  *  - Decisions recorded through the desk carry the managed officer's name.
  *  - A desk staff member who is not an officer for a client cannot open its
  *    console, even with the session cookie written by hand.
+ *  - The client console has the console's party, monitoring, audit,
+ *    inspection and programme pages, the same screens as /console, with
+ *    every link kept inside the desk.
+ *  - The named managed officer exports and downloads the client's inspection
+ *    pack through the desk (M7), with the integrity check and the access log.
+ *    A pack never crosses organisations, and an officer who only assists gets
+ *    none.
+ *  - Every page holds at 390 and 1440 px.
  */
+import { createHash } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { signInAs } from './helpers'
+import { verifyInspectionZip } from '../../../packages/core/src/platform/inspection'
+import { holdsDesktopLayout, signInAs } from './helpers'
 
 const ESTATES = 'org-demo-estates'
 const REALTY = 'org-demo-realty'
@@ -28,7 +38,7 @@ const OFFICER = 'Fatima Demo'
 /* Demo Realty's deals and parties. None of it may reach the managed officer, who only assists there. */
 const REALTY_DATA = /Marina Gate|Creek Vista|Palm Court|Harbour Row|Demo Holdings|Demo Buyer (Haddad|Volkov|Lin|Okafor)|Demo Gardens/
 
-function seed(): { deals: Record<string, string> } {
+function seed(): { deals: Record<string, string>; parties: Record<string, string> } {
   const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'desk-e2e', 'seed.json')
   return JSON.parse(fs.readFileSync(file, 'utf8')) as ReturnType<typeof seed>
 }
@@ -36,6 +46,38 @@ function seed(): { deals: Record<string, string> } {
 /** Signs the person out and keeps every other cookie, so a desk cookie left behind is still sent. */
 async function signOut(page: Page) {
   await page.context().clearCookies({ name: 'il_persona' })
+}
+
+/** The client console's list pages added with the shared console screens. */
+const CLIENT_PAGES = ['/desk/console/parties', '/desk/console/monitoring', '/desk/console/risk', '/desk/console/policies', '/desk/console/training', '/desk/console/inspection', '/desk/console/audit']
+
+/** Packs exported in this run, shared between the tests below (the run is serial, one worker). */
+const packs: { estates: string | null; realty: string | null } = { estates: null, realty: null }
+
+/** "Open console" on Demo Estates from the clients page. */
+async function openEstates(page: Page) {
+  await page.goto('/desk', { waitUntil: 'networkidle' })
+  await page.locator('[data-testid="clients"] li[data-client="Demo Estates"]').getByTestId('open-console').getByRole('button').click()
+  await page.waitForURL('**/desk/console')
+}
+
+/** Exports a pack for 1 November to 9 December from the inspection page in view, and returns its id. */
+async function exportPack(page: Page, base: '/console' | '/desk/console'): Promise<string> {
+  await page.goto(`${base}/inspection`, { waitUntil: 'networkidle' })
+  const form = page.getByTestId('inspection-export').filter({ visible: true })
+  await form.getByLabel('From', { exact: true }).fill('2026-11-01')
+  await form.getByLabel('To', { exact: true }).fill('2026-12-09')
+  await form.getByRole('button', { name: 'Export inspection pack' }).click()
+  await page.waitForURL((url) => url.pathname.startsWith(`${base}/inspection/`) && !url.pathname.slice(`${base}/inspection/`.length).includes('/'))
+  return decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
+}
+
+async function fitsDesktop(page: Page, url: string) {
+  await page.goto(url, { waitUntil: 'networkidle' })
+  await expect(page.locator('#main-content h1').first()).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, `${url} overflows by ${overflow}px`).toBeLessThanOrEqual(0)
+  await holdsDesktopLayout(page, url)
 }
 
 async function fitsPhone(page: Page, url: string) {
@@ -130,7 +172,7 @@ test('a desk officer who is not the named officer for a client cannot open its c
   const deal = seed().deals['highRisk'] ?? ''
   expect(deal).not.toBe('')
   await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
-  for (const url of ['/desk/console', '/desk/console/reused', `/desk/console/decisions/${deal}`]) {
+  for (const url of ['/desk/console', '/desk/console/reused', `/desk/console/decisions/${deal}`, ...CLIENT_PAGES]) {
     await page.goto(url, { waitUntil: 'networkidle' })
     await expect(page.getByTestId('console-closed')).toBeVisible()
     await expect(page.getByTestId('client-banner')).toHaveCount(0)
@@ -177,4 +219,181 @@ test('the desk fits a 390px phone and the queue is reachable by keyboard', async
   await expect(page.getByTestId('client-banner')).toBeVisible()
   await fitsPhone(page, page.url().replace(/^https?:\/\/[^/]+/, ''))
   await fitsPhone(page, '/desk/console')
+})
+
+test('the client console has the console screens for the client in hand, with every link kept inside the desk', async ({ page }) => {
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+  /* The rail leads to each of them. */
+  for (const url of CLIENT_PAGES) await expect(page.locator(`nav a[href="${url}"]`).first(), url).toBeAttached()
+
+  for (const url of CLIENT_PAGES) {
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('client-banner'), url).toContainText('Demo Estates')
+    await expect(page.locator('#main-content h1').first(), url).toBeVisible()
+    const hrefs = await page.locator('#main-content a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
+    expect(hrefs.filter((href) => /^\/(console|app)(\/|$)/.test(href)), url).toEqual([])
+    expect(await (await page.request.get(url)).text(), url).not.toMatch(REALTY_DATA)
+  }
+
+  /* A party of the client, from the party list, on the same screen as the console's. */
+  await page.goto('/desk/console/parties', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('parties')).toContainText('Demo Buyer Estates')
+  await page.locator('[data-testid="parties"] li').first().getByRole('link').click()
+  await page.waitForURL(/\/desk\/console\/parties\/[^/]+$/)
+  await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  const partyLinks = await page.locator('#main-content a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
+  expect(partyLinks.filter((href) => /^\/(console|app)(\/|$)/.test(href))).toEqual([])
+
+  /* A policy topic, and a record that is not there answers 404. */
+  await page.goto('/desk/console/policies', { waitUntil: 'networkidle' })
+  await page.locator('#main-content a[href^="/desk/console/policies/"]').first().click()
+  await page.waitForURL(/\/desk\/console\/policies\/[a-z_]+$/)
+  await expect(page.getByTestId('client-banner')).toBeVisible()
+  for (const url of ['/desk/console/parties/nope', '/desk/console/inspection/nope', '/desk/console/policies/nope', '/desk/console/training/nope', '/desk/console/risk/versions/9']) {
+    expect((await page.request.get(url)).status(), url).toBe(404)
+  }
+})
+
+test('the named managed officer exports and downloads the client inspection pack through the desk', async ({ page }) => {
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+  const packId = await exportPack(page, '/desk/console')
+  packs.estates = packId
+  await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  await expect(page.locator('#main-content h1').first()).toHaveText('Pack for 1 November 2026 to 9 December 2026')
+  expect(await (await page.request.get(page.url())).text()).not.toMatch(REALTY_DATA)
+  const rootHash = (await page.getByTestId('inspection-root-hash').textContent())?.trim() ?? ''
+  expect(rootHash).toMatch(/^[0-9a-f]{64}$/)
+  const base = `/desk/console/inspection/${encodeURIComponent(packId)}`
+  await expect(page.getByTestId('inspection-download-zip')).toHaveAttribute('href', `${base}/zip`)
+  await expect(page.getByTestId('inspection-download-pdf')).toHaveAttribute('href', `${base}/pdf`)
+
+  /* The ZIP verifies against the root hash recorded at export; the PDF index is a PDF. */
+  const zip = await page.request.get(`${base}/zip`)
+  expect(zip.status()).toBe(200)
+  expect(zip.headers()['content-type']).toBe('application/zip')
+  expect(zip.headers()['cache-control']).toContain('no-store')
+  const bytes = new Uint8Array(await zip.body())
+  const verified = await verifyInspectionZip(bytes, { expectedRootHash: rootHash })
+  expect(verified.ok, verified.ok ? '' : verified.reason).toBe(true)
+  const pdf = await page.request.get(`${base}/pdf`)
+  expect(pdf.status()).toBe(200)
+  expect(Buffer.from(await pdf.body()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
+
+  /* The client's access log has the export and both downloads, under the managed officer's name. */
+  await page.goto(base, { waitUntil: 'networkidle' })
+  const access = page.getByTestId('inspection-access').locator('li')
+  await expect(access).toHaveCount(3)
+  await expect(page.getByTestId('inspection-access')).toContainText(OFFICER)
+  await expect(page.getByTestId('inspection-zip-hash')).toHaveText(createHash('sha256').update(bytes).digest('hex'))
+
+  /* Listed on the client's inspection page, and written to the desk's record. */
+  await page.goto('/desk/console/inspection', { waitUntil: 'networkidle' })
+  await expect(page.locator(`[data-testid="inspection-packs"] li[data-pack="${packId}"][data-intact="yes"]`)).toHaveCount(1)
+  await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('desk-activity')).toContainText('Exported an inspection pack')
+  await expect(page.getByTestId('desk-activity')).toContainText('Downloaded an inspection pack')
+})
+
+test('a pack never crosses organisations, and an officer who only assists gets none', async ({ page, context }) => {
+  expect(packs.estates).not.toBeNull()
+  const estatesPack = encodeURIComponent(packs.estates ?? '')
+
+  /* Demo Realty's own officer exports a Demo Realty pack. */
+  await signInAs(page, 'officer')
+  packs.realty = await exportPack(page, '/console')
+  const realtyPack = encodeURIComponent(packs.realty)
+  /* Demo Estates' pack is not there for Demo Realty, on either surface. */
+  for (const url of [`/console/inspection/${estatesPack}`, `/console/inspection/${estatesPack}/zip`, `/console/inspection/${estatesPack}/pdf`, `/desk/console/inspection/${estatesPack}/zip`]) {
+    expect((await page.request.get(url)).status(), url).toBe(404)
+  }
+
+  /* The managed officer, in Demo Estates' console, gets nothing of Demo Realty's pack. */
+  await signOut(page)
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+  for (const url of [`/desk/console/inspection/${realtyPack}`, `/desk/console/inspection/${realtyPack}/zip`, `/desk/console/inspection/${realtyPack}/pdf`]) {
+    const response = await page.request.get(url)
+    expect(response.status(), url).toBe(404)
+    expect(await response.text(), url).not.toMatch(REALTY_DATA)
+  }
+
+  /* With Demo Realty written into the session by hand: assisting only, so the console stays closed and no pack comes out. */
+  await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
+  await page.goto('/desk/console/inspection', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('console-closed')).toBeVisible()
+  await expect(page.getByTestId('inspection-export')).toHaveCount(0)
+  for (const url of [`/desk/console/inspection/${realtyPack}`, `/desk/console/inspection/${realtyPack}/zip`, `/desk/console/inspection/${realtyPack}/pdf`]) {
+    const response = await page.request.get(url)
+    expect(response.status() === 404 || /console-closed/.test(await response.text()), url).toBe(true)
+    expect(response.headers()['content-type'] ?? '', url).not.toMatch(/zip|pdf/)
+  }
+
+  /* No refused request wrote to Demo Realty's access log: only its own export is there. */
+  await signOut(page)
+  await signInAs(page, 'officer')
+  await page.goto(`/console/inspection/${realtyPack}`, { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('inspection-access').locator('li')).toHaveCount(1)
+})
+
+test('records of another organisation answer 404 in the client console, by any address', async ({ page }) => {
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+  const { deals, parties } = seed()
+  const realtyDeal = deals['highRisk'] ?? ''
+  const realtyParty = parties['demoHoldings'] ?? ''
+  expect(realtyDeal).not.toBe('')
+  expect(realtyParty).not.toBe('')
+  for (const url of [`/desk/console/decisions/${realtyDeal}`, `/desk/console/parties/${realtyParty}`, `/desk/console/files/${realtyParty}/pdf`]) {
+    const response = await page.request.get(url)
+    expect(response.status(), url).toBe(404)
+    expect(await response.text(), url).not.toMatch(REALTY_DATA)
+  }
+})
+
+test('a policy upload through the desk saves only for the named officer, and only in the client in hand', async ({ page, context }) => {
+  const form = (title: string) => ({ multipart: { title, ownerUserId: 'user-demo-estates-owner', reviewDue: '2027-12-01', body: 'Demo policy text.', basedOnVersionId: '' } })
+  await signInAs(page, 'managed-officer')
+
+  /* Demo Realty written into the session by hand: the officer only assists there, so nothing is saved. */
+  await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
+  const refused = (await (await page.request.post('/desk/console/policies/record_keeping/save', form('Demo refused policy'))).json()) as { ok: boolean; code?: string }
+  expect(refused).toMatchObject({ ok: false, code: 'not_permitted' })
+
+  /* Demo Estates, opened from the desk: saved in Demo Estates' record and logged on the desk's. */
+  await openEstates(page)
+  const saved = (await (await page.request.post('/desk/console/policies/record_keeping/save', form('Demo desk policy'))).json()) as { ok: boolean }
+  expect(saved.ok).toBe(true)
+  await page.goto('/desk/console/policies/record_keeping', { waitUntil: 'networkidle' })
+  await expect(page.locator('#main-content')).toContainText('Demo desk policy')
+  await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('desk-activity')).toContainText('Saved a policy version')
+
+  /* Demo Realty's own officer finds neither policy. */
+  await signOut(page)
+  await signInAs(page, 'officer')
+  const realty = await (await page.request.get('/console/policies/record_keeping')).text()
+  expect(realty).not.toMatch(/Demo (refused|desk) policy/)
+})
+
+test('the client console screens hold at 390 and 1440 px', async ({ page }) => {
+  test.setTimeout(120_000)
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+  await page.goto('/desk/console/parties', { waitUntil: 'networkidle' })
+  const party = (await page.locator('[data-testid="parties"] li a').first().getAttribute('href')) ?? ''
+  await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  /* The record pages reached from the client's queue: a report and a match when the queue has them, and the client's deal. */
+  const fromQueue = await page.locator('[data-testid="console-queue"] a[href^="/desk/console/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
+  const report = fromQueue.find((href) => href.startsWith('/desk/console/reports/'))
+  const match = fromQueue.find((href) => href.startsWith('/desk/console/matches/'))
+  expect(report).toBeDefined()
+  const urls = ['/desk/console', ...CLIENT_PAGES, party, '/desk/console/policies/sanctions', '/desk/console/reused', `/desk/console/decisions/${seed().deals['estates'] ?? ''}`, report ?? '']
+  if (match !== undefined) urls.push(match)
+  if (packs.estates !== null) urls.push(`/desk/console/inspection/${encodeURIComponent(packs.estates)}`)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const url of urls) await fitsDesktop(page, url)
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const url of urls) await fitsPhone(page, url)
 })

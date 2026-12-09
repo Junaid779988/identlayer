@@ -587,7 +587,8 @@
       "referenceRequired": "Enter the reference",
       "date": "Day you filed",
       "dateRequired": "Enter the day you filed"
-    }
+    },
+    "openDeal": "Open the deal"
   },
   "monitoring": {
     "title": "Monitoring",

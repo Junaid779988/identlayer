@@ -15,6 +15,7 @@ import { getPageContext } from '@/server/context'
 import { getCaller } from '@/server/session'
 import { onboardingForOwner, UseCaseError, type OnboardingView } from '@/server/usecases'
 import { addSampleDealAction, chooseSectorAction, choosePlanAction, completeOnboardingAction, finishTeamAction, inviteAction, saveOrganisationAction } from '../actions'
+import { RecordSuspense } from '@/components/shell/RecordSuspense'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,32 +67,39 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
 
   const index = ONBOARDING_STEPS.indexOf(step)
   if (index > ONBOARDING_STEPS.indexOf(view.progress.next)) redirect(`/onboarding/${view.progress.next}`)
-  const previous = index > 0 ? ONBOARDING_STEPS[index - 1] : undefined
-  const back =
-    previous === undefined ? undefined : (
-      <Button asChild variant="quiet" icon={<ArrowLeft aria-hidden size={20} strokeWidth={1.75} />}>
-        <NextLink href={`/onboarding/${previous}`}>{t('common.back')}</NextLink>
-      </Button>
-    )
 
   return (
-    <div className="flex flex-col gap-12" data-step={step}>
-      <div className="flex flex-col gap-6">
-        <p className="text-label text-ink-2">{t('frame.title', { org: view.organisation.name })}</p>
-        <Stepper
-          steps={ONBOARDING_STEPS.map((id) => ({ id, label: t(`steps.${id}`) }))}
-          current={index}
-          label={t('frame.progress')}
-          positionLabel={t('frame.position', { step: String(Math.min(index + 1, ONBOARDING_STEPS.length)), total: String(ONBOARDING_STEPS.length) })}
-          doneLabel={t('frame.done')}
-        />
-      </div>
-      <StepBody step={step} view={view} t={t} back={back} />
-      <p className="flex items-center gap-2 text-caption text-ink-2">
-        <Info aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
-        {t('frame.resume')}
-      </p>
-    </div>
+    <RecordSuspense>
+      {async () => {
+        const previous = index > 0 ? ONBOARDING_STEPS[index - 1] : undefined
+        const back =
+          previous === undefined ? undefined : (
+            <Button asChild variant="quiet" icon={<ArrowLeft aria-hidden size={20} strokeWidth={1.75} />}>
+              <NextLink href={`/onboarding/${previous}`}>{t('common.back')}</NextLink>
+            </Button>
+          )
+
+        return (
+          <div className="flex flex-col gap-12" data-step={step}>
+            <div className="flex flex-col gap-6">
+              <p className="text-label text-ink-2">{t('frame.title', { org: view.organisation.name })}</p>
+              <Stepper
+                steps={ONBOARDING_STEPS.map((id) => ({ id, label: t(`steps.${id}`) }))}
+                current={index}
+                label={t('frame.progress')}
+                positionLabel={t('frame.position', { step: String(Math.min(index + 1, ONBOARDING_STEPS.length)), total: String(ONBOARDING_STEPS.length) })}
+                doneLabel={t('frame.done')}
+              />
+            </div>
+            <StepBody step={step} view={view} t={t} back={back} />
+            <p className="flex items-center gap-2 text-caption text-ink-2">
+              <Info aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+              {t('frame.resume')}
+            </p>
+          </div>
+        )
+      }}
+    </RecordSuspense>
   )
 }
 

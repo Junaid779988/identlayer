@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getContext } from '@/server/context'
 import { downloadInspectionPack, UseCaseError } from '@/server/usecases'
 import words from '@/messages/en/inspection.json'
+import { recordId } from '@/components/shell/record'
 
 /**
  * Download of an inspection pack's PDF index. Only the named officer or
@@ -9,7 +10,7 @@ import words from '@/messages/en/inspection.json'
  * reveal that a pack exists. A pack that no longer matches its record is refused.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const id = decodeURIComponent((await params).id)
+  const id = recordId((await params).id)
   try {
     const ctx = await getContext('console')
     const file = await downloadInspectionPack(ctx, { packId: id, format: 'pdf' })

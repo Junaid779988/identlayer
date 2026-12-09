@@ -18,7 +18,7 @@
  *    route or download a policy document.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { signInAs } from './helpers'
+import { holdsDesktopLayout, signInAs } from './helpers'
 
 const FACTORS = ['customers', 'countries', 'products_services', 'transactions', 'delivery_channels', 'proliferation_financing', 'new_technologies'] as const
 const state: { courseId: string | null } = { courseId: null }
@@ -146,6 +146,10 @@ test.describe('training', () => {
     await expect(team.locator('[data-member="user-demo-agent"] [data-training-status]')).toHaveAttribute('data-training-status', 'outstanding')
     await expect(team.locator('[data-member="user-demo-viewer"]')).toContainText('not confirmed')
     await expect(team.locator('[data-member="user-demo-viewer"] [data-training-status]')).toHaveText('Not confirmed')
+    /* Not confirmed is no status: the row's dot is neutral, not the green of complete. */
+    const viewerDot = team.locator('[data-member="user-demo-viewer"] + span')
+    await expect(viewerDot).toHaveClass(/bg-ink-3/)
+    await expect(viewerDot).not.toHaveClass(/bg-cleared-500/)
     await page.waitForLoadState('networkidle')
 
     const form = shown(page, 'course-form')
@@ -160,6 +164,9 @@ test.describe('training', () => {
 
     await page.goto(`/console/training/${state.courseId}`)
     await page.waitForLoadState('networkidle')
+    /* A person whose training is not confirmed has no status: a neutral dot, never the green of complete. */
+    const notConfirmedDots = await shown(page, 'course-people').locator('[data-member]:has([data-training-status="not_required"]) + span').evaluateAll((dots) => dots.map((dot) => dot.className))
+    for (const dot of notConfirmedDots) expect(dot).toContain('bg-ink-3')
     const record = shown(page, 'record-form')
     await record.getByRole('checkbox', { name: /^Demo Agent/ }).click()
     await record.locator('input[name="completedOn"]').fill('2026-12-01')
@@ -185,6 +192,7 @@ test.describe('layout', () => {
         await expect(heading(page)).toBeVisible()
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(overflow, `${route} at ${width}`).toBeLessThanOrEqual(0)
+        if (width === 1440) await holdsDesktopLayout(page, route)
       }
     }
   })

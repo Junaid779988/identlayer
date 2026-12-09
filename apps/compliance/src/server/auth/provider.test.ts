@@ -30,10 +30,34 @@ function fakeAuth(overrides: Partial<SupabaseAuthApi> = {}, calls: Array<[string
       calls.push(['signOut', null])
       return ok
     },
-    mfa: {
-      async getAuthenticatorAssuranceLevel() {
-        return { data: { currentLevel: 'aal2' }, error: null }
-      },
+    mfa: baseMfa(),
+    ...overrides,
+  }
+}
+
+const VERIFIED = { id: 'factor-verified', factor_type: 'totp', status: 'verified' }
+const UNVERIFIED = { id: 'factor-unverified', factor_type: 'totp', status: 'unverified' }
+
+/** supabase-js's mfa slice: a session at aal2 and no factors, unless a test says otherwise. */
+function baseMfa(overrides: Partial<SupabaseAuthApi['mfa']> = {}, calls: Array<[string, unknown]> = []): SupabaseAuthApi['mfa'] {
+  return {
+    async getAuthenticatorAssuranceLevel() {
+      return { data: { currentLevel: 'aal2' }, error: null }
+    },
+    async listFactors() {
+      return { data: { all: [], totp: [] }, error: null }
+    },
+    async enroll(params) {
+      calls.push(['enroll', params])
+      return { data: { id: 'factor-new', type: 'totp', totp: { qr_code: 'data:image/svg+xml;utf-8,<svg/>', secret: 'DEMOSECRET', uri: 'otpauth://totp/demo' } }, error: null }
+    },
+    async challengeAndVerify(params) {
+      calls.push(['challengeAndVerify', params])
+      return { data: {}, error: null }
+    },
+    async unenroll(params) {
+      calls.push(['unenroll', params])
+      return { data: {}, error: null }
     },
     ...overrides,
   }
@@ -105,9 +129,9 @@ describe('the Supabase provider', () => {
   it('reads the current user and the assurance level from Supabase, not from a claim the browser sent', async () => {
     const auth = createSupabaseAuthProvider(fakeAuth())
     expect(await auth.currentUser()).toEqual({ userId: USER.id, email: USER.email, displayName: 'Sara Demo', aal: 'aal2' })
-    const single = createSupabaseAuthProvider(fakeAuth({ mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }) } }))
+    const single = createSupabaseAuthProvider(fakeAuth({ mfa: baseMfa({ getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }) }) }))
     expect((await single.currentUser())?.aal).toBe('aal1')
-    const broken = createSupabaseAuthProvider(fakeAuth({ mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal2' }, error: { message: 'x' } }) } }))
+    const broken = createSupabaseAuthProvider(fakeAuth({ mfa: baseMfa({ getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal2' }, error: { message: 'x' } }) }) }))
     expect((await broken.currentUser())?.aal).toBe('aal1')
     const signedOut = createSupabaseAuthProvider(fakeAuth({ getUser: async () => ({ data: { user: null }, error: { message: 'Auth session missing', status: 401 } }) }))
     expect(await signedOut.currentUser()).toBeNull()
@@ -119,5 +143,56 @@ describe('the Supabase provider', () => {
     expect(refusalFor({ message: 'x', code: 'weak_password' })).toBe('weak_password')
     expect(refusalFor({ message: 'x', code: 'over_request_rate_limit' })).toBe('rate_limited')
     expect(refusalFor({ message: 'x', code: 'something_new', status: 500 })).toBe('unavailable')
+  })
+})
+
+describe('the second factor with Supabase Auth', () => {
+  const aal1 = { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }) }
+
+  it('says which step a session is at', async () => {
+    expect(await createSupabaseAuthProvider(fakeAuth()).secondFactorStep()).toBe('done')
+    expect(await createSupabaseAuthProvider(fakeAuth({ mfa: baseMfa(aal1) })).secondFactorStep()).toBe('enrol')
+    const withApp = baseMfa({ ...aal1, listFactors: async () => ({ data: { all: [VERIFIED], totp: [VERIFIED] }, error: null }) })
+    expect(await createSupabaseAuthProvider(fakeAuth({ mfa: withApp })).secondFactorStep()).toBe('verify')
+    const signedOut = createSupabaseAuthProvider(fakeAuth({ getUser: async () => ({ data: { user: null }, error: { message: 'Auth session missing', status: 401 } }) }))
+    expect(await signedOut.secondFactorStep()).toBeNull()
+  })
+
+  it('starts an authenticator app, removing one left half set up, and refuses a second one', async () => {
+    const calls: Array<[string, unknown]> = []
+    const half = baseMfa({ ...aal1, listFactors: async () => ({ data: { all: [UNVERIFIED], totp: [] }, error: null }) }, calls)
+    expect(await createSupabaseAuthProvider(fakeAuth({ mfa: half })).startTotpEnrolment()).toEqual({ ok: true, factorId: 'factor-new', qrCode: 'data:image/svg+xml;utf-8,<svg/>', secret: 'DEMOSECRET' })
+    expect(calls).toEqual([
+      ['unenroll', { factorId: UNVERIFIED.id }],
+      ['enroll', { factorType: 'totp', friendlyName: 'Authenticator app' }],
+    ])
+    const done = baseMfa({ listFactors: async () => ({ data: { all: [VERIFIED], totp: [VERIFIED] }, error: null }) })
+    expect(await createSupabaseAuthProvider(fakeAuth({ mfa: done })).startTotpEnrolment()).toEqual({ ok: false, reason: 'already_registered' })
+  })
+
+  it('checks a code only against a factor of the person, and never calls Supabase for a malformed code', async () => {
+    const calls: Array<[string, unknown]> = []
+    const mfa = baseMfa({ ...aal1, listFactors: async () => ({ data: { all: [VERIFIED, UNVERIFIED], totp: [VERIFIED] }, error: null }) }, calls)
+    const auth = createSupabaseAuthProvider(fakeAuth({ mfa }))
+    expect(await auth.verifyTotp('12 34 56')).toEqual({ ok: true })
+    expect(await auth.verifyTotp('654321', UNVERIFIED.id)).toEqual({ ok: true })
+    expect(await auth.verifyTotp('123456', 'someone-elses-factor')).toEqual({ ok: false, reason: 'invalid_code' })
+    expect(await auth.verifyTotp('12345')).toEqual({ ok: false, reason: 'invalid_code' })
+    expect(await auth.verifyTotp('abcdef')).toEqual({ ok: false, reason: 'invalid_code' })
+    expect(calls).toEqual([
+      ['challengeAndVerify', { factorId: VERIFIED.id, code: '123456' }],
+      ['challengeAndVerify', { factorId: UNVERIFIED.id, code: '654321' }],
+    ])
+    const wrong = baseMfa({ listFactors: async () => ({ data: { all: [VERIFIED], totp: [VERIFIED] }, error: null }), challengeAndVerify: async () => ({ data: null, error: { message: 'Invalid TOTP code entered', code: 'mfa_verification_failed', status: 422 } }) })
+    expect(await createSupabaseAuthProvider(fakeAuth({ mfa: wrong })).verifyTotp('123456')).toEqual({ ok: false, reason: 'invalid_code' })
+    const limited = baseMfa({ listFactors: async () => ({ data: { all: [VERIFIED], totp: [VERIFIED] }, error: null }), challengeAndVerify: async () => ({ data: null, error: { message: 'Too many', status: 429 } }) })
+    expect(await createSupabaseAuthProvider(fakeAuth({ mfa: limited })).verifyTotp('123456')).toEqual({ ok: false, reason: 'rate_limited' })
+  })
+
+  it('refuses every second factor call without keys', async () => {
+    const auth = createNotConfiguredAuthProvider()
+    await expect(auth.secondFactorStep()).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(auth.startTotpEnrolment()).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(auth.verifyTotp('123456')).rejects.toBeInstanceOf(NotConfiguredError)
   })
 })

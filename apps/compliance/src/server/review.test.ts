@@ -61,6 +61,18 @@ import {
   startVerification,
   submitSourceOfFunds,
   uploadPartyDocument,
+  deskApprovePolicy,
+  deskBuyerFilePdf,
+  deskDownloadInspectionPack,
+  deskExportInspectionPack,
+  deskPolicyDocument,
+  deskRecordEnhancedCheck,
+  deskRecordTrainingCompletion,
+  deskRescreenParties,
+  deskSaveBusinessRiskDraft,
+  deskSavePolicyVersion,
+  deskVerifySourceOfFunds,
+  exportInspectionPack,
   UPLOAD_MAX_BYTES,
   UseCaseError,
   verifySourceOfFunds,
@@ -280,6 +292,47 @@ describe('context and organisation isolation', () => {
     await h.host.store.managedAssignments.insert(DESK, { clientOrgId: ESTATES, userId: 'user-demo-desk-owner', namedAsOfficer: false })
     const clients = await clientsForDesk(h.asUser('user-demo-desk-owner'))
     expect(clients).toEqual([expect.objectContaining({ orgId: ESTATES, waiting: null, urgent: null })])
+  })
+
+  it('opens the rest of the desk client console (M9) to the client named officer only, and a pack never crosses organisations', async () => {
+    /* Demo Estates names the managed officer; Demo Realty only has them assist. */
+    await h.host.store.managedAssignments.insert(DESK, { clientOrgId: REALTY, userId: 'user-demo-managed-officer', namedAsOfficer: false })
+    const realtyPack = await exportInspectionPack(h.as('officer'), { from: '2026-11-01', to: '2026-12-09', scope: 'all' })
+    const party = h.seed.parties.palmCourtBuyer
+    const everyDeskCall = (ctx: Ctx): Record<string, () => Promise<unknown>> => ({
+      export: () => deskExportInspectionPack(ctx, { from: '2026-11-01', to: '2026-12-09', scope: 'all' }),
+      zip: () => deskDownloadInspectionPack(ctx, { packId: realtyPack.packId, format: 'zip' }),
+      pdf: () => deskDownloadInspectionPack(ctx, { packId: realtyPack.packId, format: 'pdf' }),
+      enhanced: () => deskRecordEnhancedCheck(ctx, { subjectType: 'party', subjectId: party, measure: 'x', finding: 'x' }),
+      verify: () => deskVerifySourceOfFunds(ctx, { sourceOfFundsId: 'any', note: 'x' }),
+      rescreen: () => deskRescreenParties(ctx),
+      file: () => deskBuyerFilePdf(ctx, { fileId: 'any' }),
+      bra: () => deskSaveBusinessRiskDraft(ctx, { content: {} as never, basedOnRevisionId: null }),
+      policy: () => deskSavePolicyVersion(ctx, { topicId: 'sanctions', title: 'x', ownerUserId: 'user-demo-officer', reviewDue: '2027-12-01', body: 'x', basedOnVersionId: null }),
+      approve: () => deskApprovePolicy(ctx, { topicId: 'sanctions', versionId: 'any' }),
+      document: () => deskPolicyDocument(ctx, { topicId: 'sanctions', version: 1 }),
+      training: () => deskRecordTrainingCompletion(ctx, { courseId: 'any', userIds: ['user-demo-agent'], completedOn: '2026-12-08', evidence: 'x' }),
+    })
+    const before = { realty: (await h.host.store.events.list({ userId: 'review', orgId: REALTY, role: 'officer', orgType: 'brokerage' }, REALTY)).length, access: (await h.host.store.accessLog.list(REALTY)).length }
+    const people: Record<string, Ctx> = {
+      'Demo Realty officer': h.as('officer'),
+      'Demo Realty deputy': h.as('deputy'),
+      'Demo Realty owner': h.as('owner'),
+      'Demo Realty agent': h.as('agent'),
+      'Demo Realty viewer': h.as('viewer'),
+      developer: h.as('developer-owner'),
+      'managed officer, assisting only': h.as('managed-officer', REALTY),
+      'managed officer, no client open': h.as('managed-officer'),
+      'desk owner': h.asUser('user-demo-desk-owner'),
+    }
+    for (const [who, ctx] of Object.entries(people)) {
+      for (const [name, call] of Object.entries(everyDeskCall(ctx))) expect(await code(call), `${who} ${name}`).toMatch(/not_permitted|not_found/)
+    }
+    /* The managed officer named at Demo Estates cannot reach Demo Realty's pack from there either. */
+    const named = everyDeskCall(h.as('managed-officer', ESTATES))
+    for (const name of ['zip', 'pdf'] as const) expect(await code(named[name] as () => Promise<unknown>), name).toBe('not_found')
+    expect((await h.host.store.events.list({ userId: 'review', orgId: REALTY, role: 'officer', orgType: 'brokerage' }, REALTY)).length).toBe(before.realty)
+    expect((await h.host.store.accessLog.list(REALTY)).length).toBe(before.access)
   })
 })
 

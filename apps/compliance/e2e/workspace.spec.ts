@@ -239,12 +239,13 @@ test.describe('no tipping off in the workspace', () => {
     }
   })
 
-  test('another agent, or another brokerage, gets "not available" for a deal, with nothing of it', async ({ page }) => {
+  test('another agent, or another brokerage, gets the same 404 as for a deal that does not exist, with nothing of it', async ({ page }) => {
     const { deals } = seed()
     await signInAs(page, 'agent-2')
     for (const dealId of [deals.creekVista, deals.estates, 'DEMO-nope']) {
-      await page.goto(`/app/deals/${dealId}`)
-      await expect(shown(page, 'deal-not-found')).toBeVisible()
+      const response = await page.goto(`/app/deals/${dealId}`)
+      expect(response?.status(), dealId).toBe(404)
+      await expect(shown(page, 'not-found')).toBeVisible()
       const sent = await everythingSentTo(page, `/app/deals/${dealId}`)
       expect(sent).not.toMatch(/Creek Vista|Demo Buyer Rahman|Demo Bay/)
     }
@@ -415,7 +416,6 @@ test.describe('screenshots', () => {
       { name: 'deals-empty-search', path: '/app/deals?q=nothing-like-this', persona: 'agent' },
       { name: 'deals-new', path: '/app/deals/new', persona: 'agent' },
       { name: 'deal', path: `/app/deals/${deals.creekVista}`, persona: 'agent' },
-      { name: 'deal-not-available', path: `/app/deals/${deals.creekVista}`, persona: 'agent-2' },
       { name: 'deal-viewer', path: `/app/deals/${deals.palmCourt}`, persona: 'viewer' },
       { name: 'parties', path: '/app/parties', persona: 'agent' },
       { name: 'party', path: `/app/parties/${parties.creekVistaBuyer}`, persona: 'agent' },
