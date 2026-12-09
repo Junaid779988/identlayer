@@ -3,7 +3,7 @@ import { emit, parse, partyFor, requireWriter, type Ctx } from './_ctx'
 
 export const startVerificationInput = z.object({
   partyId: z.string().min(1),
-  lang: z.enum(['en', 'ar']).default('en'),
+  lang: z.enum(['en']).default('en'),
 })
 export type StartVerificationInput = z.input<typeof startVerificationInput>
 

@@ -13,7 +13,7 @@ export const recordConsentInput = z.object({
   kind: z.enum(CONSENT_KINDS),
   /** Which wording the party saw, so the record shows what they agreed to. */
   textVersion: z.string().trim().min(1).max(40),
-  locale: z.enum(['en', 'ar']),
+  locale: z.enum(['en']),
   accepted: z.literal(true),
 })
 export type RecordConsentInput = z.input<typeof recordConsentInput>

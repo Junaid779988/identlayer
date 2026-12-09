@@ -16,7 +16,7 @@ export interface StartCheckInput {
   partyKind: PartyKind
   riskTier: RiskTier
   /** ISO 639-1 language for the hosted flow. */
-  lang: 'en' | 'ar'
+  lang: 'en'
   /** The provider's applicant id from an earlier start, so a second start does not create a second applicant. */
   existingReference?: string | null
 }

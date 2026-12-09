@@ -134,12 +134,11 @@ describe('party links', () => {
   it('emails the link through the email gateway when an address is given', async () => {
     const { deal, party } = await freshDeal()
     const before = (await h.gateways.email.list()).length
-    const link = await issuePartyLink(h.as('agent'), { partyId: party.id, dealId: deal.id, email: 'demo.buyer@example.test', locale: 'ar' })
+    const link = await issuePartyLink(h.as('agent'), { partyId: party.id, dealId: deal.id, email: 'demo.buyer@example.test' })
     const sent = (await h.gateways.email.list()).slice(before)
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({ to: 'demo.buyer@example.test', tag: 'party_link' })
     expect(sent[0]?.text).toContain(link.url)
-    expect(link.url).toContain('/ar/l/')
   })
 
   it('lets a link holder act for their own party only', async () => {

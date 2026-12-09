@@ -15,7 +15,6 @@ export const addOwnerInput = z.object({
   residenceCountry: z.string().trim().length(2).toUpperCase().nullable().default(null),
   nationalityCountry: z.string().trim().length(2).toUpperCase().nullable().default(null),
   email: z.email().optional(),
-  locale: z.enum(['en', 'ar']).default('en'),
 })
 export type AddOwnerInput = z.input<typeof addOwnerInput>
 
@@ -56,7 +55,7 @@ export async function addOwner(ctx: Ctx, input: AddOwnerInput) {
   })
   const ownerLink =
     data.kind === 'individual'
-      ? await issuePartyLink(ctx, { partyId: owner.id, dealId: data.dealId, locale: data.locale, ...(data.email ? { email: data.email } : {}) })
+      ? await issuePartyLink(ctx, { partyId: owner.id, dealId: data.dealId, ...(data.email ? { email: data.email } : {}) })
       : null
   return { owner, partyLink: link, ownerLink }
 }
