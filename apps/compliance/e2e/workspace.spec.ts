@@ -75,6 +75,8 @@ async function visitAndCollect(page: Page, route: string): Promise<string> {
   const listener = (response: import('@playwright/test').Response) => {
     const type = response.request().resourceType()
     const contentType = response.headers()['content-type'] ?? ''
+    /* The dev server's own error overlay asks for source frames of the app's code. That is tooling, not something the app sends to a person. */
+    if (new URL(response.url()).pathname.startsWith('/__nextjs')) return
     if (type === 'document' || type === 'fetch' || contentType.includes('text/x-component') || contentType.includes('json')) bodies.push(response.text().catch(() => ''))
   }
   page.on('response', listener)
@@ -85,9 +87,15 @@ async function visitAndCollect(page: Page, route: string): Promise<string> {
   return (await Promise.all(bodies)).join('\n')
 }
 
+/** The words around the first hit, so a failure says what leaked rather than printing the whole page. */
+function around(text: string, pattern: RegExp): string | null {
+  const hit = pattern.exec(text)
+  return hit === null ? null : text.slice(Math.max(0, hit.index - 80), hit.index + hit[0].length + 80)
+}
+
 function assertNothingLeaks(text: string, where: string) {
-  expect(text, `${where} names a report type`).not.toMatch(REPORT_TYPES)
-  expect(text, `${where} uses report, match or risk wording`).not.toMatch(FORBIDDEN)
+  expect(around(text, REPORT_TYPES), `${where} names a report type`).toBeNull()
+  expect(around(text, FORBIDDEN), `${where} uses report, match or risk wording`).toBeNull()
   for (const id of reportIds()) expect(text.includes(`"${id}"`), `${where} holds report id ${id}`).toBe(false)
 }
 

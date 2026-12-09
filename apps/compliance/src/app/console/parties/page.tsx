@@ -33,7 +33,7 @@ export default async function PartiesPage() {
                   {party.matchesWaiting > 0 ? <p className="text-caption font-normal text-ink-2">{t('parties.matchesWaiting', plural(party.matchesWaiting))}</p> : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-3 md:justify-end">
-                  <StatusPill size="sm" status={IDENTITY_STATUS[party.identity]} label={t(`identity.state.${party.identity}`)} />
+                  <StatusPill size="sm" status={IDENTITY_STATUS[party.identity]} label={t(`identity.listState.${party.identity}`)} />
                   <RatingTag t={t} rating={party.rating} />
                   <SubjectStatus t={t} status={party.status} />
                   <Link asChild className="text-label">

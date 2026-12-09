@@ -163,6 +163,11 @@ describe('party review', () => {
     expect(view.identity.checks[0]?.simulated).toBe(true)
     expect(view.funds[0]).toMatchObject({ kind: 'funds', verifiedBy: { kind: 'person', name: 'Sara Demo' } })
     expect(view.screenings.some((row) => row.list.kind === 'pack')).toBe(true)
+    /* The pack's lists were screened by the simulated provider, the demo list here: each row says which. */
+    for (const row of view.screenings) {
+      if (row.list.kind === 'pack') expect(row).toMatchObject({ byProvider: true, simulated: true })
+      if (row.list.kind === 'demo') expect(row).toMatchObject({ byProvider: false, simulated: false })
+    }
     expect(view.enhanced).toMatchObject({ required: true, recorded: [] })
     expect(view.enhanced.rule?.source.kind).toBe('confirmed')
     expect(view.enhanced.measures).toEqual([expect.objectContaining({ checkId: 'source_of_wealth', done: false })])

@@ -226,6 +226,12 @@
       "failed": "Did not pass",
       "pending": "In progress",
       "not_started": "Not started"
+    },
+    "listState": {
+      "passed": "Identity passed",
+      "failed": "Identity did not pass",
+      "pending": "Identity in progress",
+      "not_started": "Identity not started"
     }
   },
   "party": {
@@ -261,7 +267,7 @@
     "verified": "Checked",
     "notVerified": "Not checked yet",
     "documents": "{count, plural, =0 {No documents} one {One document} other {{n} documents}}",
-    "verifiedBy": "Checked by {name} on {date}",
+    "verifiedBy": "Checked by {name} on {date}.",
     "kind": {
       "funds": "Source of funds",
       "wealth": "Source of wealth"
@@ -297,6 +303,8 @@
     "body": "Every screening is kept with the list version it ran against.",
     "none": "This party has not been screened yet.",
     "clear": "No match",
+    "byProvider": "Run by the identity check provider",
+    "ownList": "Run here against the list version on record",
     "possible": "{count, plural, one {One possible match} other {{n} possible matches}}",
     "match": "{party}: {list}, {entry}"
   },
@@ -414,6 +422,7 @@
       "blocked": "Not ready to proceed. See what stands in the way.",
       "blocked_for_good": "This cannot proceed."
     },
+    "blockedCount": "{count, plural, one {Not ready to proceed. One thing stands in the way.} other {Not ready to proceed. {n} things stand in the way.}}",
     "kind": {
       "proceed": "Proceed",
       "proceed_after_enhanced_checks": "Proceed after enhanced checks",

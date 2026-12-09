@@ -109,23 +109,28 @@ export interface AgentDealFile {
 
 const OFFICER_ROLES = new Set(['officer', 'deputy_officer'])
 
-async function latestLink(ctx: Ctx, partyId: string): Promise<LinkRow | null> {
+async function partyLinks(ctx: Ctx, partyId: string): Promise<LinkRow[]> {
   const links = await ctx.store.links.list(ctx.orgId, { partyId })
-  return [...links].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0] ?? null
+  return [...links].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
 }
 
-/** Handed in through the link. Any state an officer set later counts as handed in, so a hold reads the same as no hold. */
-function handedIn(party: PartyRow | null): boolean {
-  return party !== null && party.status !== 'invited' && party.status !== 'in_progress'
+/**
+ * Handed in: the party submitted through one of their links (the link is then
+ * marked used). This reads the party's own act only, never the party's status,
+ * because an officer can set that status (a hold, a decline) before the party
+ * hands in, and the agent must not see the party move when that happens.
+ */
+function handedIn(links: readonly LinkRow[]): boolean {
+  return links.some((link) => link.usedAt !== null)
 }
 
 async function partyCard(ctx: Ctx, progress: AgentPartyProgress): Promise<AgentPartyCard> {
-  const party = await ctx.store.parties.get(ctx.orgId, progress.partyId)
-  const link = await latestLink(ctx, progress.partyId)
+  const links = await partyLinks(ctx, progress.partyId)
+  const link = links[0] ?? null
   const now = ctx.now.toISOString()
   const stage = agentPartyStage({
     steps: progress.steps,
-    handedIn: handedIn(party),
+    handedIn: handedIn(links),
     latestLink: link === null ? null : { expiresAt: link.expiresAt, usedAt: link.usedAt },
     now,
   })

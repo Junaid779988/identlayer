@@ -113,7 +113,8 @@ export interface OfficerPartyView {
   missing: { checkId: string; text: string; source: SourceView }[]
   toAssess: { checkId: string; text: string; source: SourceView }[]
   funds: { id: string; kind: 'funds' | 'wealth'; sourceType: string; description: string; documents: number; verifiedAt: string | null; verifiedBy: ActorView | null; at: string }[]
-  screenings: { id: string; list: ListLabel; result: 'clear' | 'possible_match'; matches: number; listVersionHash: string; at: string }[]
+  /** `byProvider`: run by the identity check provider, not against a list version held here. `simulated`: that provider is the demo simulator. */
+  screenings: { id: string; list: ListLabel; result: 'clear' | 'possible_match'; matches: number; listVersionHash: string; at: string; byProvider: boolean; simulated: boolean }[]
   matches: MatchSummary[]
   risk: {
     rating: RiskRating
@@ -186,6 +187,7 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
   const ownershipCheck = pack.requiredChecks[party.kind].find((check) => check.spec.kind === 'beneficial_ownership')
   const thresholdPercent = ownershipCheck?.spec.kind === 'beneficial_ownership' ? ownershipCheck.spec.thresholdPercent : null
 
+  const ownLists = new Set((await ctx.gateways.lists.snapshots()).map((snapshot) => snapshot.listId))
   const assessments = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id }))
   const latest = assessments[0]
   const rating = ratingOf(latest?.rating)
@@ -215,14 +217,19 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
       verifiedBy: row.verifiedBy === null ? null : actorView(row.verifiedBy),
       at: row.createdAt,
     })),
-    screenings: newestFirst(await ctx.store.screenings.list(ctx.orgId, { partyId: party.id })).map((row) => ({
-      id: row.id,
-      list: listLabel(pack, row.listId),
-      result: row.matches.length > 0 ? 'possible_match' : 'clear',
-      matches: row.matches.length,
-      listVersionHash: row.listVersionHash,
-      at: row.createdAt,
-    })),
+    screenings: newestFirst(await ctx.store.screenings.list(ctx.orgId, { partyId: party.id })).map((row) => {
+      const byProvider = !ownLists.has(row.listId)
+      return {
+        id: row.id,
+        list: listLabel(pack, row.listId),
+        result: row.matches.length > 0 ? ('possible_match' as const) : ('clear' as const),
+        matches: row.matches.length,
+        listVersionHash: row.listVersionHash,
+        at: row.createdAt,
+        byProvider,
+        simulated: byProvider && ctx.gateways.identity.simulated,
+      }
+    }),
     matches: await matchSummariesFor(ctx, graph.parties.map((node) => node.id)),
     risk:
       latest === undefined || rating === null

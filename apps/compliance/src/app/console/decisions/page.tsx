@@ -35,8 +35,11 @@ export default async function DecisionsPage() {
                         <p className="text-label text-ink">{dealTitle(t, c, item.deal)}</p>
                         <p className="text-body text-ink-2">{item.parties.map((party) => party.name).join(', ') || t('decisions.noParties')}</p>
                         <p className="text-caption font-normal text-ink-2">
-                          {item.ready ? t(`decisions.recommendation.${item.recommendation}`) : t('decisions.notReady')}
-                          {item.ready && item.blockers > 0 ? ` ${t('item.decision_blockers', plural(item.blockers))}` : ''}
+                          {!item.ready
+                            ? t('decisions.notReady')
+                            : item.recommendation === 'blocked' && item.blockers > 0
+                              ? t('decisions.blockedCount', plural(item.blockers))
+                              : t(`decisions.recommendation.${item.recommendation}`)}
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-3 md:justify-end">

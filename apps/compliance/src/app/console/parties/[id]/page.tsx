@@ -162,7 +162,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
                           </div>
                           <p className="max-w-reading text-body break-words text-ink-2">{row.description}</p>
                           <p className="text-caption font-normal text-ink-2">
-                            {t('funds.documents', plural(row.documents))}
+                            {t('funds.documents', plural(row.documents))}.
                             {row.verifiedAt && row.verifiedBy ? ` ${t('funds.verifiedBy', { name: actorName(t, row.verifiedBy), date: formatDate(row.verifiedAt) })}` : ''}
                           </p>
                         </div>
@@ -195,7 +195,10 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
                   <li key={row.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-center md:justify-between md:gap-6">
                     <div className="flex min-w-0 flex-col gap-1">
                       <p className="text-label text-ink">{listName(t, row.list)}</p>
-                      <p className="text-caption font-normal text-ink-2">{formatDateTime(row.at)}</p>
+                      <p className="text-caption font-normal text-ink-2">
+                        {formatDateTime(row.at)}. {row.byProvider ? t('screening.byProvider') : t('screening.ownList')}
+                      </p>
+                      {row.simulated ? <Tag className="self-start" icon={<FlaskConical aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{c('simulated')}</Tag> : null}
                     </div>
                     <StatusPill size="sm" className="shrink-0 self-start" status={row.result === 'clear' ? 'cleared' : 'hold'} label={row.result === 'clear' ? t('screening.clear') : t('screening.possible', plural(row.matches))} />
                   </li>

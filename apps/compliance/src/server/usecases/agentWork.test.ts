@@ -191,6 +191,19 @@ describe('parties for the agent', () => {
     expect(novak.party.stage).toBe('with_compliance')
   })
 
+  it('reads the same after an officer holds or declines a party who has not handed in yet', async () => {
+    /* Palm Court's buyer has an open link and steps left. An officer acting before they hand in must not move them to "with compliance". */
+    const party = h.seed.parties.palmCourtBuyer
+    const before = await partyForAgent(h.as('agent-2'), { partyId: party })
+    const list = (await partiesForAgent(h.as('agent-2'))).parties.find((row) => row.partyId === party)
+    expect(before.party.stage).toBe('with_party')
+    await recordDecision(h.as('officer'), { subjectType: 'party', subjectId: party, decision: 'hold', reason: 'Demo reason: a possible match to look at.' })
+    expect(await partyForAgent(h.as('agent-2'), { partyId: party })).toEqual(before)
+    expect((await partiesForAgent(h.as('agent-2'))).parties.find((row) => row.partyId === party)).toEqual(list)
+    await recordDecision(h.as('officer'), { subjectType: 'party', subjectId: party, decision: 'decline', reason: 'Demo reason: declined for a test.' })
+    expect((await partyForAgent(h.as('agent-2'), { partyId: party })).party).toEqual(before.party)
+  })
+
   it('answers not found for a party on someone else deal', async () => {
     expect(await code(() => partyForAgent(h.as('agent'), { partyId: h.seed.parties.palmCourtBuyer }))).toBe('not_found')
     expect(await code(() => partyForAgent(h.as('agent'), { partyId: 'DEMO-none' }))).toBe('not_found')

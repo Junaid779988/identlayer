@@ -15,7 +15,7 @@ export type AgentStepValue = 'done' | 'open' | 'try_again' | 'not_needed'
 
 export interface AgentPartyFacts {
   steps: { identity: AgentStepValue; owners: AgentStepValue; sourceOfFunds: AgentStepValue; screening: AgentStepValue }
-  /** True once the party has handed their checks in through the link. Any later state an officer set counts as handed in. */
+  /** True once the party has handed their checks in through their link. Read from the party's own act, never from a status an officer can set. */
   handedIn: boolean
   /** The newest link for this party, or null when none was ever sent. */
   latestLink: { expiresAt: string; usedAt: string | null } | null
