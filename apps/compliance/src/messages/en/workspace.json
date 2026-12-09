@@ -333,7 +333,20 @@
     "invited": "Invitation sent",
     "invitationsTitle": "Invitations sent",
     "invitation": "{role}, sent {date}",
-    "readOnly": "Only the owner or an admin can invite people and change roles."
+    "readOnly": "Only the owner or an admin can invite people and change roles.",
+    "resets": {
+      "title": "Second factor resets",
+      "description": "People who lost their authenticator app ask for a reset when they sign in. Another owner approves it. Their app is removed and they set up a new one at their next sign-in. You cannot approve your own request.",
+      "requested": "{role}, asked on {date}",
+      "approve": "Approve reset",
+      "approving": "Approving reset",
+      "approved": "Reset approved. They set up a new app at their next sign-in.",
+      "ownRequest": "Another owner needs to approve this.",
+      "notHere": "No owner here can approve this reset.",
+      "errors": {
+        "not_configured": "Resets are not available on this server. Nothing was changed."
+      }
+    }
   },
   "settings": {
     "title": "Settings",

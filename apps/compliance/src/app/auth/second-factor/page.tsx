@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { AccountForm, type AccountErrorWords } from '@/components/account/AccountForm'
 import { Note } from '@/components/account/parts'
 import { SecondFactorEnrolment } from '@/components/account/SecondFactorEnrolment'
-import { signOutSupabaseAction, startSecondFactorAction, verifySecondFactorAction } from '@/server/auth/actions'
+import { requestSecondFactorResetAction, signOutSupabaseAction, startSecondFactorAction, verifySecondFactorAction } from '@/server/auth/actions'
 import { secondFactorView } from '@/server/auth/second-factor'
 
 export const dynamic = 'force-dynamic'
@@ -85,6 +85,35 @@ export default async function SecondFactorPage() {
             { kind: 'text', name: 'code', label: t('secondFactor.code'), hint: t('secondFactor.codeHint'), required: t('secondFactor.required'), maxLength: 7, mono: true, inputMode: 'numeric', autoComplete: 'one-time-code' },
           ]}
         />
+      ) : null}
+
+      {view.state === 'verify' ? (
+        <section aria-labelledby="lost-title" className="flex flex-col gap-4" data-testid="second-factor-lost">
+          <div className="flex flex-col gap-1">
+            <h2 id="lost-title" className="text-card text-ink">
+              {t('secondFactor.lost.title')}
+            </h2>
+            <p className="max-w-reading text-body text-ink-2">{t('secondFactor.lost.body')}</p>
+          </div>
+          <AccountForm
+            testId="second-factor-reset-form"
+            submitVariant="secondary"
+            action={requestSecondFactorResetAction}
+            submit={t('secondFactor.lost.submit')}
+            submitting={t('secondFactor.lost.submitting')}
+            done={t('secondFactor.lost.done')}
+            errors={{
+              invalid_input: t('secondFactor.lost.errors.invalid_input'),
+              not_permitted: t('secondFactor.lost.errors.not_permitted'),
+              not_found: t('secondFactor.lost.errors.not_found'),
+              blocked: t('secondFactor.lost.errors.blocked'),
+              conflict: t('secondFactor.lost.errors.conflict'),
+              not_configured: t('secondFactor.lost.errors.not_configured'),
+              error: t('secondFactor.lost.errors.error'),
+            }}
+            fields={[]}
+          />
+        </section>
       ) : null}
 
       {view.state === 'enrol' ? (

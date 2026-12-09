@@ -1,23 +1,12 @@
-import { Button, EmptyState, OrbitIllustration } from '@identlayer/ui'
-import { getTranslations } from 'next-intl/server'
-import NextLink from 'next/link'
-import { BrandMark } from '@/components/BrandMark'
+import { CalmNotFound, callerForNotFound, FramedNotFound } from '@/components/shell/NotFound'
 
+/**
+ * The 404 for an address outside every surface. Signed out, it stays the calm
+ * page with the brand and a way to the home page. Signed in, it gets the quiet
+ * signed-in frame and leads to the person's own home. A surface's own 404
+ * (its not-found.tsx) keeps the rail instead.
+ */
 export default async function NotFound() {
-  const t = await getTranslations('system')
-  return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-mist px-6 py-16 text-center text-ink" data-testid="not-found">
-      <BrandMark />
-      <h1 className="text-section">{t('notFound.title')}</h1>
-      <EmptyState
-        illustration={<OrbitIllustration />}
-        message={t('notFound.body')}
-        action={
-          <Button asChild>
-            <NextLink href="/">{t('notFound.home')}</NextLink>
-          </Button>
-        }
-      />
-    </main>
-  )
+  const user = await callerForNotFound()
+  return user === null ? <CalmNotFound /> : <FramedNotFound user={user} />
 }

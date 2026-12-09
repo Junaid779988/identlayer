@@ -21,7 +21,7 @@ import { getStore } from './data'
 import { baseUrl, dataMode } from './env'
 import { getGateways, getOutbox, type StoredEmail } from './gateways'
 import { requireRole } from './session'
-import { createSystemPort } from './system'
+import { createSystemPort, type SystemPort } from './system'
 import { SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookDeps } from './webhooks/sumsub'
 import { localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput } from './usecases'
 
@@ -222,4 +222,10 @@ export async function getLocalAccounts(): Promise<Array<{ userId: string; displa
 export async function localAccountExists(userId: string): Promise<boolean> {
   if (dataMode() !== 'local' || !userId.startsWith('user-local-')) return false
   return (await getGateways().accounts.get(userId)) !== null
+}
+
+/** For "I lost my authenticator app" on the second-factor page (requestSecondFactorResetAction). */
+export async function getSecondFactorResetDeps(): Promise<{ system: Pick<SystemPort, 'requestSecondFactorReset'>; now: Date }> {
+  const shared = await base()
+  return { system: shared.system ?? createSystemPort(shared.store), now: shared.now }
 }

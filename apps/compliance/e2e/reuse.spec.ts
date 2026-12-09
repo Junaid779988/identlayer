@@ -47,6 +47,53 @@ async function openEstatesConsole(page: Page) {
   await page.waitForURL('**/desk/console')
 }
 
+/*
+ * Screenshots of the buyer's reuse step, every state, at 390 and 1440 wide and
+ * scale 2, into docs/screens/reuse/l-token-*.png. Off unless REUSE_SCREENS
+ * names the folder. It shares the identity, so it runs alone on a fresh seed
+ * (the flag-off server is not needed):
+ *
+ *   REUSE_SCREENS=../../docs/screens/reuse E2E_PORT=3115 E2E_DATA_NAME=reuse-e2e NEXT_DIST_DIR=.next-reuse \
+ *   E2E_SERVER_COMMAND='export IDENTLAYER_SEED_REUSE_DEMO=1; node_modules/.bin/jiti scripts/seed-reset.ts && IDENTLAYER_FLAG_REUSABLE_IDENTITY=demo node_modules/.bin/next start -p 3115' \
+ *   node_modules/.bin/playwright test --project=reuse --grep screenshots
+ */
+test('screenshots of the reuse step', async ({ browser }) => {
+  const folder = process.env['REUSE_SCREENS']
+  test.skip(folder === undefined || folder === '', 'Set REUSE_SCREENS to take the screenshots')
+  const out = path.resolve(folder ?? '')
+  fs.mkdirSync(out, { recursive: true })
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
+  const page = await context.newPage()
+  /* Both widths of each state from the one page: the step moves on only once both are taken. */
+  const shot = async (name: string) => {
+    for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await fits(page, width)
+      const file = path.join(out, `${name}-${String(width)}.png`)
+      await page.screenshot({ path: file, fullPage: true, animations: 'disabled', caret: 'hide' })
+      expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+    }
+  }
+  await page.goto(`/l/${seed().reuse.token}`, { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('reuse-offer')).toHaveAttribute('data-ready', 'true')
+  await shot('l-token')
+  await page.getByRole('button', { name: 'Use my verified identity' }).click()
+  await expect(page.getByTestId('reuse-consent')).toBeVisible()
+  await shot('l-token-consent')
+  await page.getByRole('button', { name: 'Agree and share' }).click()
+  await expect(page.getByTestId('link-problem')).toBeVisible()
+  await shot('l-token-consent-missing')
+  await page.getByRole('checkbox', { name: 'I agree that identlayer shares my verified identity with Demo Estates' }).click()
+  await page.getByRole('button', { name: 'Agree and share' }).click()
+  await expect(page.getByTestId('reuse-done')).toBeVisible()
+  await shot('l-token-done')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('reuse-shared')).toHaveAttribute('data-ready', 'true')
+  await shot('l-token-shared')
+  await context.close()
+})
+
 test('the reuse step fits a phone and is reachable by keyboard', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/l/${seed().reuse.token}`, { waitUntil: 'networkidle' })

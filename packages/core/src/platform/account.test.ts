@@ -50,6 +50,18 @@ describe('officerApprovalState', () => {
     expect(officerMayDecide(state)).toBe(true)
   })
 
+  it('is approved when the approval row carries the same time as its upload and is listed first', () => {
+    /* PGlite's clock counts in milliseconds and the Postgres store breaks a tie of equal times by the random id. */
+    const at = '2026-12-09T08:00:00.000Z'
+    const upload = row({ id: 's1', createdAt: at })
+    const approval = row({ id: approvedRowId('s1'), createdAt: at, approvedAt: at })
+    for (const rows of [[upload, approval], [approval, upload]]) {
+      const state = officerApprovalState(rows)
+      expect(state).toMatchObject({ status: 'approved', submissionId: 's1' })
+      expect(officerMayDecide(state)).toBe(true)
+    }
+  })
+
   it('is returned with its reason, and a new upload waits again', () => {
     const first = row({ id: 's1', createdAt: '2026-12-09T08:00:00.000Z' })
     const returned = officerApprovalState([first], [{ submissionId: 's1', reason: 'not_signed', at: '2026-12-09T09:00:00.000Z' }])

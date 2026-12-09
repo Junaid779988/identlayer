@@ -257,10 +257,12 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     }
     for (const [col, column, value] of raw) add(col, column, value)
     if (name === 'files') {
-      /* The schema keeps what a file is about. A Store row says it through its kind: an inspection pack is about the organisation, a buyer file about a party or a deal. */
+      /* The schema keeps what a file is about. A Store row says it through its kind: an inspection pack is about the organisation, a buyer file's PDF about the buyer file, a buyer file about a party or a deal. */
       cols.push('subject_type')
       if (rest['kind'] === 'inspection_pack') {
         values.push(`'organisation'::public.file_subject_kind`)
+      } else if (rest['kind'] === 'buyer_file_pdf') {
+        values.push(`'file'::public.file_subject_kind`)
       } else {
         params.push(isUuid(rest['subjectId']) ? String(rest['subjectId']) : null)
         values.push(`(case when exists (select 1 from public.parties p where p.id = $${params.length}::text::uuid) then 'party' else 'deal' end)::public.file_subject_kind`)

@@ -8,6 +8,7 @@ import {
   deskApprovePolicy,
   deskAssessPartyRisk,
   deskExportInspectionPack,
+  deskFlagSuspicion,
   deskIssueBuyerFile,
   deskMarkReportFiled,
   deskMarkReportReady,
@@ -50,26 +51,49 @@ async function inClient<T>(revalidate: readonly string[], work: (ctx: Ctx) => Pr
   return runAction({ surface: 'desk', orgId: session.orgId, revalidate: [...PATHS, ...revalidate] }, work)
 }
 
+const REPORT_PATHS = ['/desk/console/reports']
+
 /** "Record decision" on a deal in the client console. */
 export async function deskRecordDecisionAction(dealId: string, values: FormValues) {
-  return inClient([`/desk/console/decisions/${encodeURIComponent(dealId)}`], (ctx) =>
+  return inClient(['/desk/console/decisions', `/desk/console/decisions/${encodeURIComponent(dealId)}`], (ctx) =>
     deskRecordDecision(ctx, { subjectType: 'deal', subjectId: dealId, decision: text(values['decision']) as never, reason: text(values['reason']) }),
   )
 }
 
 /** "Record decision" on a possible match in the client console. */
 export async function deskRecordMatchDecisionAction(partyId: string, listEntryReference: string, dealId: string | null, values: FormValues) {
-  return inClient([], (ctx) => deskRecordMatchDecision(ctx, { partyId, listEntryReference, dealId, decision: text(values['decision']) as never, reason: text(values['reason']) }))
+  return inClient(['/desk/console/matches', ...REPORT_PATHS, ...PARTY_PATHS], (ctx) => deskRecordMatchDecision(ctx, { partyId, listEntryReference, dealId, decision: text(values['decision']) as never, reason: text(values['reason']) }))
+}
+
+/**
+ * "Raise a report" in the client console: the named officer flags a
+ * suspicion about one of the client's deals or parties. The subject is one
+ * choice in the form, `deal:<id>` or `party:<id>`; the use-case looks it up
+ * in the client in the session and refuses an officer who only assists.
+ */
+export async function deskRaiseReportAction(values: FormValues) {
+  return inClient(REPORT_PATHS, (ctx) => {
+    const subject = text(values['subject'])
+    const cut = subject.indexOf(':')
+    const kind = cut < 0 ? '' : subject.slice(0, cut)
+    const id = cut < 0 ? '' : subject.slice(cut + 1)
+    return deskFlagSuspicion(ctx, {
+      reportType: text(values['reportType']) as never,
+      dealId: kind === 'deal' && id !== '' ? id : null,
+      partyId: kind === 'party' && id !== '' ? id : null,
+      reason: text(values['reason']),
+    })
+  })
 }
 
 /** "Mark ready to file" in the client console. */
 export async function deskMarkReportReadyAction(reportId: string, _values: FormValues) {
-  return inClient([`/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportReady(ctx, { reportId }))
+  return inClient([...REPORT_PATHS, `/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportReady(ctx, { reportId }))
 }
 
 /** "Record filing" in the client console. */
 export async function deskMarkReportFiledAction(reportId: string, values: FormValues) {
-  return inClient([`/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportFiled(ctx, { reportId, goamlReference: text(values['goamlReference']), filedOn: text(values['filedOn']) }))
+  return inClient([...REPORT_PATHS, `/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportFiled(ctx, { reportId, goamlReference: text(values['goamlReference']), filedOn: text(values['filedOn']) }))
 }
 
 /* Parties ------------------------------------------------------------------ */

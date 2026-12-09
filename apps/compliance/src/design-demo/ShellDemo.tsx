@@ -22,7 +22,7 @@ import { Briefcase, Building2, FileText, Gavel, House, Plus, ScrollText, Users }
 import { useState } from 'react'
 import { QUEUE, type QueueItem } from './data'
 import { messages as t } from './messages'
-import { Grid, Section, Sub } from './parts'
+import { Grid, Section, Specimen, Sub } from './parts'
 import { QueueRow } from './QueueRow'
 
 const icon = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
@@ -162,17 +162,41 @@ export function ShellDemo() {
         </AppShell>
       </div>
 
+      <Sub title={s.emptyHeading} note={s.emptyNote}>
+        <Grid className="gap-y-8">
+          <Specimen label={s.emptyRegular} className="items-stretch lg:col-span-7">
+            <div className="rounded-index border border-line bg-canvas" data-testid="empty-regular">
+              <EmptyState
+                illustration={<FilesIllustration />}
+                message={s.empty.deals}
+                action={<Button icon={<Plus {...icon} />}>{t.action.newDeal}</Button>}
+              />
+            </div>
+          </Specimen>
+          <Specimen label={s.emptyCompact} className="items-stretch lg:col-span-5">
+            {/* Compact sits under a section's own heading, so the button stays close to it. */}
+            <section className="flex flex-col gap-2 rounded-index border border-line bg-canvas p-7" aria-labelledby="design-empty-compact" data-testid="empty-compact">
+              <h4 id="design-empty-compact" className="text-card text-ink">
+                {s.compactSection.title}
+              </h4>
+              <p className="text-label font-normal text-ink-2">{s.compactSection.note}</p>
+              <EmptyState
+                density="compact"
+                illustration={<ArcsIllustration size={120} />}
+                message={s.empty.endpoints}
+                action={
+                  <Button variant="secondary" icon={<Plus {...icon} />}>
+                    {s.compactSection.action}
+                  </Button>
+                }
+              />
+            </section>
+          </Specimen>
+        </Grid>
+      </Sub>
+
       <Grid className="gap-y-12">
-        <Sub title={s.emptyHeading} note={s.emptyNote} className="lg:col-span-7">
-          <div className="rounded-index border border-line bg-canvas">
-            <EmptyState
-              illustration={<FilesIllustration />}
-              message={s.empty.deals}
-              action={<Button icon={<Plus {...icon} />}>{t.action.newDeal}</Button>}
-            />
-          </div>
-        </Sub>
-        <Sub title={s.illustrations} note={s.illustrationsNote} className="lg:col-span-5">
+        <Sub title={s.illustrations} note={s.illustrationsNote} className="lg:col-span-12">
           <div className="flex flex-wrap items-end gap-4">
             {(
               [

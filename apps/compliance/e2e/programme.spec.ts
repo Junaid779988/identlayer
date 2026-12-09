@@ -45,6 +45,10 @@ test.describe('business risk assessment', () => {
     await page.waitForLoadState('networkidle')
     await expect(heading(page)).toHaveText('Business risk assessment')
     await expect(shown(page, 'risk-status')).toContainText('Not started')
+    /* Not started is no status: the neutral treatment, not the orange of a hold. */
+    await expect(shown(page, 'risk-status').locator('[data-status="not-started"]')).toBeVisible()
+    await expect(shown(page, 'risk-status').locator('[data-status="hold"]')).toHaveCount(0)
+    await expect(shown(page, 'risk-status')).not.toHaveClass(/bg-hold-50/)
 
     const builder = shown(page, 'bra-builder')
     await builder.locator('textarea[name="methodology"]').fill('Demo method: likelihood and impact on a three by three matrix, then controls.')

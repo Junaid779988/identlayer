@@ -3,15 +3,17 @@ import { ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { formatDate, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { ASSIGNABLE_ROLES, teamForOrg } from '@/server/usecases'
+import { ASSIGNABLE_ROLES, secondFactorResetsForOwner, teamForOrg, type SecondFactorResetView } from '@/server/usecases'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { FormDisclosure, formErrors, ReadOnlyNote, Section } from '@/components/workspace/parts'
-import { changeRoleAction, inviteMemberAction } from './actions'
+import { approveSecondFactorResetAction, changeRoleAction, inviteMemberAction } from './actions'
 
 export default async function TeamPage() {
   const page = await getPageContext('workspace')
   if (page === null) return null
   const team = await teamForOrg(page.ctx)
+  /* Only an owner sees and approves second factor resets. */
+  const resets: SecondFactorResetView[] = page.user.role === 'owner' ? (await secondFactorResetsForOwner(page.ctx)).requests : []
   const t = await getTranslations('workspace')
   const errors = formErrors(t)
   const roleOptions = ASSIGNABLE_ROLES.map((role) => ({ value: role, label: t(`team.role.${role}`) }))
@@ -78,6 +80,40 @@ export default async function TeamPage() {
           })}
         </ul>
       </Section>
+
+      {resets.length > 0 ? (
+        <Section id="second-factor-resets" title={t('team.resets.title')} description={t('team.resets.description')}>
+          <ul className="flex flex-col gap-3" data-testid="second-factor-resets">
+            {resets.map((request) => {
+              const name = request.name ?? t('team.unnamed')
+              return (
+                <li key={request.membershipId}>
+                  <RowCard className="flex flex-col gap-3" data-testid="second-factor-reset">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-body font-medium text-ink">{name}</span>
+                      <span className="text-label font-normal text-ink-2">{t('team.resets.requested', { role: t(`team.role.${request.role}`), date: formatDate(request.requestedAt) })}</span>
+                    </div>
+                    {request.mayApprove ? (
+                      <OfficerForm
+                        testId={`approve-reset-${request.membershipId}`}
+                        action={approveSecondFactorResetAction.bind(null, request.membershipId)}
+                        fields={[]}
+                        submit={t('team.resets.approve')}
+                        submitting={t('team.resets.approving')}
+                        done={t('team.resets.approved')}
+                        errors={{ ...errors, not_configured: t('team.resets.errors.not_configured') }}
+                        buttonVariant="secondary"
+                      />
+                    ) : (
+                      <p className="text-label font-normal text-ink-2">{request.approvableHere ? t('team.resets.ownRequest') : t('team.resets.notHere')}</p>
+                    )}
+                  </RowCard>
+                </li>
+              )
+            })}
+          </ul>
+        </Section>
+      ) : null}
 
       {team.canManage ? (
         <Section id="invite" title={t('team.inviteTitle')} description={t('team.inviteDescription')}>

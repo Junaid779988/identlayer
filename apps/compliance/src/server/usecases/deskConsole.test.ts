@@ -20,6 +20,7 @@ import {
   deskBuyerFilePdf,
   deskDownloadInspectionPack,
   deskExportInspectionPack,
+  deskFlagSuspicion,
   deskIssueBuyerFile,
   deskPolicyDocument,
   deskRecordEnhancedCheck,
@@ -46,6 +47,7 @@ import {
   deskServiceView,
   openDeskClient,
   queueForOfficer,
+  reportsForOfficer,
   UseCaseError,
 } from './index'
 
@@ -167,6 +169,125 @@ describe('work through the desk', () => {
     const ctx = h.as('managed-officer', ESTATES)
     expect(await code(deskRecordDecision(ctx, { subjectType: 'deal', subjectId: h.seed.deals.estates, decision: 'proceed', reason: 'Demo reason' }))).toBe('blocked')
     expect((await eventsOf(h, DESK)).some((event) => event.kind === 'desk.decision_recorded')).toBe(false)
+  })
+})
+
+describe('raising a report through the desk', () => {
+  const GROUNDS = 'Demo grounds: the buyer would not say where the deposit came from.'
+
+  it('drafts a report in the client record as the named managed officer, officer-only, and logs it on the desk without the grounds', async () => {
+    const ctx = h.as('managed-officer', ESTATES)
+    const dealId = h.seed.deals.estates
+    const before = (await h.host.store.reports.list({ userId: FATIMA, orgId: DESK, role: 'officer', orgType: 'managed_service' }, ESTATES)).length
+    const raised = await deskFlagSuspicion(ctx, { reportType: 'STR', dealId, reason: GROUNDS })
+
+    const reports = await h.host.store.reports.list({ userId: FATIMA, orgId: DESK, role: 'officer', orgType: 'managed_service' }, ESTATES)
+    expect(reports).toHaveLength(before + 1)
+    expect(reports.find((report) => report.id === raised.reportId)).toMatchObject({ type: 'STR', dealId, status: 'draft' })
+    expect((await reportsForOfficer(ctx)).drafts.map((report) => report.id)).toContain(raised.reportId)
+
+    const clientEvent = (await eventsOf(h, ESTATES)).filter((event) => event.kind === 'report.draft_created').at(-1)
+    expect(clientEvent).toMatchObject({ actor: FATIMA, subjectType: 'report', subjectId: raised.reportId, officerOnly: true })
+
+    const deskEvents = (await eventsOf(h, DESK)).filter((event) => event.kind === 'desk.report_raised')
+    expect(deskEvents).toHaveLength(1)
+    expect(deskEvents[0]).toMatchObject({ actor: FATIMA, subjectType: 'client', subjectId: ESTATES, officerOnly: true })
+    expect(JSON.stringify(deskEvents)).not.toMatch(/deposit|Demo grounds/)
+    expect((await deskConsole(ctx)).activity[0]).toMatchObject({ action: 'report_raised', officerName: 'Fatima Demo', isYou: true })
+  })
+
+  it('raises one about a party of the client as well', async () => {
+    const ctx = h.as('managed-officer', ESTATES)
+    const party = (await h.host.store.parties.list(ESTATES))[0]
+    if (!party) throw new Error('The seed should have a party at Demo Estates')
+    const raised = await deskFlagSuspicion(ctx, { reportType: 'SAR', partyId: party.id, reason: GROUNDS })
+    expect((await reportsForOfficer(ctx)).drafts.find((report) => report.id === raised.reportId)).toMatchObject({ type: 'SAR' })
+  })
+
+  it('refuses an officer who only assists, the desk owner, anyone outside the desk and no client open, and writes nothing on any record', async () => {
+    const realtyBefore = (await eventsOf(h, REALTY)).length
+    const estatesBefore = (await eventsOf(h, ESTATES)).length
+    const deskBefore = (await eventsOf(h, DESK)).length
+    const reportsBefore = (await h.host.store.reports.list({ userId: 'review', orgId: REALTY, role: 'officer', orgType: 'brokerage' }, REALTY)).length
+    const realtyInput = { reportType: 'STR' as const, dealId: h.seed.deals.highRisk, reason: GROUNDS }
+    expect(await code(deskFlagSuspicion(h.as('managed-officer', REALTY), realtyInput))).toBe('not_permitted')
+    expect(await code(deskFlagSuspicion(h.as('managed-officer'), realtyInput))).toBe('not_found')
+    expect(await code(deskFlagSuspicion(h.as('managed-officer', DEMO_ORGS.developments.id), realtyInput))).toBe('not_found')
+    expect(await code(deskFlagSuspicion(h.asUser('user-demo-desk-owner', ESTATES), { ...realtyInput, dealId: h.seed.deals.estates }))).toBe('not_permitted')
+    for (const persona of ['officer', 'deputy', 'owner', 'agent', 'viewer', 'developer-owner', 'platform-admin'] as const) {
+      expect(await code(deskFlagSuspicion(h.as(persona), realtyInput)), persona).toBe('not_permitted')
+    }
+    expect((await eventsOf(h, REALTY)).length).toBe(realtyBefore)
+    expect((await eventsOf(h, ESTATES)).length).toBe(estatesBefore)
+    expect((await eventsOf(h, DESK)).length).toBe(deskBefore)
+    expect((await h.host.store.reports.list({ userId: 'review', orgId: REALTY, role: 'officer', orgType: 'brokerage' }, REALTY)).length).toBe(reportsBefore)
+  })
+
+  it('reaches no deal or party of another organisation from the client in hand, and checks the input before writing', async () => {
+    const ctx = h.as('managed-officer', ESTATES)
+    const deskBefore = (await eventsOf(h, DESK)).length
+    const realtyBefore = (await eventsOf(h, REALTY)).length
+    expect(await code(deskFlagSuspicion(ctx, { reportType: 'STR', dealId: h.seed.deals.highRisk, reason: GROUNDS }))).toBe('not_found')
+    expect(await code(deskFlagSuspicion(ctx, { reportType: 'STR', partyId: h.seed.parties.demoHoldings, reason: GROUNDS }))).toBe('not_found')
+    expect(await code(deskFlagSuspicion(ctx, { reportType: 'STR', reason: GROUNDS }))).toBe('invalid_input')
+    expect(await code(deskFlagSuspicion(ctx, { reportType: 'STR', dealId: h.seed.deals.estates, reason: ' ' }))).toBe('invalid_input')
+    expect(await code(deskFlagSuspicion(ctx, { reportType: 'REAR' as never, dealId: h.seed.deals.estates, reason: GROUNDS }))).toBe('invalid_input')
+    expect((await eventsOf(h, DESK)).length).toBe(deskBefore)
+    expect((await eventsOf(h, REALTY)).length).toBe(realtyBefore)
+  })
+})
+
+describe('the desk activity lines and report material', () => {
+  it('shows report lines to the named officer only: an officer who only assists sees the rest and no gap', async () => {
+    const ctx = h.as('managed-officer', ESTATES)
+    const report = (await queueForOfficer(ctx)).find((item) => item.kind === 'report')
+    if (report?.kind !== 'report') throw new Error('The seed should leave a report draft at Demo Estates')
+    await deskRecordDecision(ctx, { subjectType: 'deal', subjectId: h.seed.deals.estates, decision: 'hold', reason: 'Demo reason: waiting.' })
+    const raised = await deskFlagSuspicion(ctx, { reportType: 'STR', dealId: h.seed.deals.estates, reason: 'Demo grounds.' })
+    await deskMarkReportReady(ctx, { reportId: raised.reportId })
+    await deskMarkReportFiled(ctx, { reportId: raised.reportId, goamlReference: 'DEMO-GOAML-REF-2', filedOn: '2026-12-09' })
+
+    const named = (await deskClientService(h.as('managed-officer'), { orgId: ESTATES })).activity.map((row) => row.action)
+    expect(named).toEqual(expect.arrayContaining(['report_raised', 'report_marked_ready', 'report_filed', 'decision_recorded']))
+
+    /* The same officer, now only assisting at Demo Estates: the desk's lines about reports are gone, the rest stay. */
+    const [assignment] = await h.host.store.managedAssignments.list(DESK, { clientOrgId: ESTATES, userId: FATIMA })
+    if (!assignment) throw new Error('The seed names the managed officer for Demo Estates')
+    await h.host.store.managedAssignments.update(DESK, assignment.id, { namedAsOfficer: false })
+    const assisting = await deskClientService(h.as('managed-officer'), { orgId: ESTATES })
+    expect(assisting.activity.map((row) => row.action)).toEqual(named.filter((action) => !['report_raised', 'report_marked_ready', 'report_filed'].includes(action)))
+    expect(assisting.activity.map((row) => row.action)).toContain('decision_recorded')
+    const text = JSON.stringify(assisting)
+    expect(text).not.toMatch(/report|suspici|filing|STR|SAR|goaml/i)
+    expect(text).not.toContain(raised.reportId)
+    expect(text).not.toContain(report.reportId)
+  })
+
+  it('gives an officer who only assists no time that moves when a report is drafted, made ready or filed', async () => {
+    const [assignment] = await h.host.store.managedAssignments.list(DESK, { clientOrgId: ESTATES, userId: FATIMA })
+    if (!assignment) throw new Error('The seed names the managed officer for Demo Estates')
+    const naming = (named: boolean) => h.host.store.managedAssignments.update(DESK, assignment.id, { namedAsOfficer: named })
+    const seen = async () => {
+      const one = (await deskClientService(h.as('managed-officer'), { orgId: ESTATES })).service.lastActivityAt
+      const row = (await deskServiceView(h.as('managed-officer'))).find((service) => service.orgId === ESTATES)
+      return { one, all: row?.lastActivityAt ?? null }
+    }
+
+    await naming(false)
+    const before = await seen()
+    await naming(true)
+    const clock = h.now
+    h.now = new Date(clock.getTime() + 3 * 60 * 60 * 1000)
+    const raised = await deskFlagSuspicion(h.as('managed-officer', ESTATES), { reportType: 'STR', dealId: h.seed.deals.estates, reason: 'Demo grounds.' })
+    h.now = new Date(clock.getTime() + 4 * 60 * 60 * 1000)
+    await deskMarkReportReady(h.as('managed-officer', ESTATES), { reportId: raised.reportId })
+    h.now = new Date(clock.getTime() + 5 * 60 * 60 * 1000)
+    await deskMarkReportFiled(h.as('managed-officer', ESTATES), { reportId: raised.reportId, goamlReference: 'DEMO-GOAML-REF-3', filedOn: '2026-12-09' })
+    /* The named officer sees the work as the latest activity. */
+    expect((await seen()).one).toBe(h.now.toISOString())
+
+    await naming(false)
+    expect(await seen()).toEqual(before)
   })
 })
 

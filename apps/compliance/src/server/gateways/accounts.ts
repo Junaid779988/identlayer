@@ -7,13 +7,15 @@
  * local mode holds made-up data on one computer. The demo personas are not
  * accounts and are never listed here.
  *
- * Supabase mode: Supabase Auth owns accounts and profiles. Until that seam is
- * filled every call throws NotConfiguredError, so sign-up fails closed.
+ * Supabase mode: Supabase Auth owns accounts and profiles
+ * (../auth/accounts.ts). Without the service role key (or the fake sign-in
+ * provider in tests) every call throws NotConfiguredError, so naming a new
+ * person fails closed.
  */
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { NotConfiguredError, type AccountRecord, type AccountsGateway, type NewAccount } from './types'
+import { AccountExistsError, NotConfiguredError, type AccountRecord, type AccountsGateway, type NewAccount } from './types'
 
 /** The id a new local account gets. `user-local-` keeps it apart from the seeded `user-demo-` people. */
 export function newLocalUserId(): string {
@@ -26,10 +28,13 @@ function store(read: () => AccountRecord[], write: (rows: AccountRecord[]) => vo
     async create(input: NewAccount) {
       const rows = read()
       const email = input.email.trim().toLowerCase()
-      if (rows.some((row) => row.email === email)) throw new Error('An account with this email already exists')
+      if (rows.some((row) => row.email === email)) throw new AccountExistsError()
       const record: AccountRecord = { userId: newLocalUserId(), orgId: input.orgId, displayName: input.displayName.trim(), email, createdAt: now().toISOString() }
       write([...rows, record])
       return record
+    },
+    async resetSecondFactor() {
+      throw new NotConfiguredError('A second factor (local accounts have none)')
     },
     async get(userId) {
       return read().find((row) => row.userId === userId) ?? null
@@ -71,10 +76,10 @@ export function createMemoryAccounts(now: () => Date = () => new Date()): Accoun
   )
 }
 
-/** Seam for Supabase Auth. */
+/** Supabase mode without the settings the admin API needs: every call refuses. */
 export function createSupabaseAccounts(): AccountsGateway {
   const refuse = async (): Promise<never> => {
     throw new NotConfiguredError('Sign-up (Supabase Auth)')
   }
-  return { mode: 'not_configured', create: refuse, get: refuse, findByEmail: refuse, list: refuse }
+  return { mode: 'not_configured', create: refuse, get: refuse, findByEmail: refuse, list: refuse, resetSecondFactor: refuse }
 }

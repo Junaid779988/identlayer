@@ -10,6 +10,7 @@ import { createServerClient } from '@supabase/ssr'
 import { membershipsForUser } from '@identlayer/db'
 import { cookies } from 'next/headers'
 import type { SessionUser } from '../access'
+import { insertFakeAuthUser } from './accounts-production'
 import { fakeAuthFileFrom, supabaseAuthConfig, type Env } from './config'
 import { getSupabaseSqlClient } from './database'
 import { createFakeAuthProvider, createFileFakeAuthBackend } from './fake-provider'
@@ -30,6 +31,7 @@ export async function getAuthProvider(env: Env = process.env): Promise<AuthProvi
     const jar = await cookies()
     return createFakeAuthProvider({
       backend: createFileFakeAuthBackend(fakeFile),
+      createAuthUser: insertFakeAuthUser,
       token: {
         get: () => jar.get(FAKE_SESSION_COOKIE)?.value ?? null,
         set(token) {

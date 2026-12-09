@@ -69,7 +69,8 @@ async function packVersion(ctx: Ctx): Promise<string> {
  */
 export async function appendProgramme(ctx: Ctx, record: ProgrammeRecord, event: { kind: string; summary: string; subjectId: string }): Promise<string> {
   const row = await ctx.store.riskAssessments.append(ctx.orgId, programmeRow(record, await packVersion(ctx)))
-  await emit(ctx, { subjectType: 'programme', subjectId: event.subjectId, kind: event.kind, summary: event.summary, payload: { recordId: row.id, record }, officerOnly: true })
+  /* The event is about the record itself: an event's subject is a row id (a uuid on Postgres), and `business` or `policy:<topic>` is not one. The programme subject travels in the payload. */
+  await emit(ctx, { subjectType: 'programme', subjectId: row.id, kind: event.kind, summary: event.summary, payload: { recordId: row.id, subject: event.subjectId, record }, officerOnly: true })
   return row.id
 }
 

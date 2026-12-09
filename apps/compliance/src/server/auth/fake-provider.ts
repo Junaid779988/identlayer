@@ -12,10 +12,12 @@
  * What it does, in the provider's words: a password sign-in starts a session
  * at `aal1`; an authenticator app is enrolled with a real TOTP secret and
  * checked with real codes (./totp.ts); a verified code lifts the session to
- * `aal2`. Sign-up, magic links and code exchange answer "unavailable" or
- * "these details did not work": they need Supabase Auth.
+ * `aal2`. Sign-up makes a person when the caller gives it a way to add them
+ * to the database's auth.users, and needs no email confirmation. Magic links
+ * and code exchange answer "unavailable" or "these details did not work":
+ * they need Supabase Auth.
  */
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AuthProvider, AuthUser, SecondFactorStep } from './provider'
@@ -84,8 +86,14 @@ function same(a: string, b: string): boolean {
 /** The QR image stands in for Supabase's, in the same form supabase-js returns (a data address of an SVG): it says what it is and holds no secret. */
 const FAKE_QR = 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#fff"/><rect x="8" y="8" width="144" height="144" fill="none" stroke="#000" stroke-width="4"/><text x="80" y="86" font-size="14" text-anchor="middle" font-family="sans-serif">Test only</text></svg>'
 
-export function createFakeAuthProvider(options: { backend: FakeAuthBackend; token: FakeSessionToken; now?: () => Date }): AuthProvider {
-  const { backend, token } = options
+export function createFakeAuthProvider(options: {
+  backend: FakeAuthBackend
+  token: FakeSessionToken
+  now?: () => Date
+  /** Adds a new person to the database's auth.users, as Supabase Auth would. Without it, sign-up answers "unavailable". */
+  createAuthUser?: (userId: string, email: string) => Promise<void>
+}): AuthProvider {
+  const { backend, token, createAuthUser } = options
   const now = options.now ?? (() => new Date())
 
   function session(): { state: FakeAuthState; key: string; userId: string; aal: 'aal1' | 'aal2'; user: FakeAuthUser } | null {
@@ -105,7 +113,8 @@ export function createFakeAuthProvider(options: { backend: FakeAuthBackend; toke
     async signInWithPassword(email, password) {
       const state = backend.read()
       const user = state.users.find((item) => item.email === email.trim().toLowerCase())
-      if (user === undefined || !same(user.password, password)) return { ok: false, reason: 'invalid_credentials' }
+      /* An invited person has no password yet, and an empty one never matches. */
+      if (user === undefined || user.password.length === 0 || !same(user.password, password)) return { ok: false, reason: 'invalid_credentials' }
       const key = randomBytes(24).toString('base64url')
       state.sessions[key] = { userId: user.id, aal: 'aal1' }
       backend.write(state)
@@ -113,8 +122,17 @@ export function createFakeAuthProvider(options: { backend: FakeAuthBackend; toke
       return { ok: true, userId: user.id }
     },
 
-    async signUp() {
-      return { ok: false, reason: 'unavailable' }
+    async signUp({ email, password, displayName }) {
+      if (createAuthUser === undefined) return { ok: false, reason: 'unavailable' }
+      const state = backend.read()
+      const address = email.trim().toLowerCase()
+      if (state.users.some((item) => item.email === address)) return { ok: false, reason: 'already_registered' }
+      if (password.length < 12) return { ok: false, reason: 'weak_password' }
+      const user: FakeAuthUser = { id: randomUUID(), email: address, password, displayName: displayName.trim(), totp: null }
+      await createAuthUser(user.id, address)
+      backend.write({ ...state, users: [...state.users, user] })
+      /* No confirmation email here: the person signs in straight away. Supabase Auth with confirmation on asks for it first. */
+      return { ok: true, userId: user.id, needsConfirmation: false }
     },
 
     async sendMagicLink() {

@@ -214,30 +214,40 @@ export function AppShell({
       <aside
         data-collapsed={collapsed ? '' : undefined}
         className={cx(
-          'sticky top-0 hidden h-dvh shrink-0 flex-col gap-6 overflow-x-hidden overflow-y-auto border-e border-line bg-mist py-6 md:flex',
+          'sticky top-0 hidden h-dvh shrink-0 flex-col gap-6 overflow-hidden border-e border-line bg-mist py-6 md:flex',
           'transition-[width] duration-200 ease-out motion-reduce:transition-none',
           collapsed ? 'w-[var(--rail-collapsed)] px-3' : 'w-[var(--rail)] px-4',
         )}
       >
         {collapsed ? (
-          <div className="flex flex-col items-center gap-2">
+          <div className="flex shrink-0 flex-col items-center gap-2">
             {brandCollapsed}
             <IconButton label={labels.expand} aria-expanded={false} onClick={() => setCollapsed(false)}>
               <ToggleIcon aria-hidden size={20} strokeWidth={1.75} />
             </IconButton>
           </div>
         ) : (
-          <div className="flex h-10 items-center justify-between gap-2 ps-3">
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 ps-3">
             <div className="min-w-0">{brand}</div>
             <IconButton label={labels.collapse} aria-expanded onClick={() => setCollapsed(true)}>
               <ToggleIcon aria-hidden size={20} strokeWidth={1.75} />
             </IconButton>
           </div>
         )}
-        <nav aria-label={labels.navigation} className="flex-1">
+        {/*
+          On a short screen only the nav scrolls: the brand above it and the
+          footer below it (search, the person, sign out) stay in view. The
+          nav's padding, taken back by its negative margin, leaves room for
+          the 2px focus ring and its 2px offset inside the scrolling box.
+        */}
+        <nav aria-label={labels.navigation} className="-mx-1 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 py-1" data-rail-nav="">
           <Rail sections={sections} collapsed={collapsed} linkComponent={linkComponent} />
         </nav>
-        {collapsed ? railFooterCollapsed : railFooter}
+        {railFooter !== undefined || railFooterCollapsed !== undefined ? (
+          <div className="shrink-0" data-rail-footer="">
+            {collapsed ? railFooterCollapsed : railFooter}
+          </div>
+        ) : null}
       </aside>
 
       <main id={MAIN_ID} tabIndex={-1} className="min-w-0 flex-1 px-[var(--page-pad)] pt-8 pb-16 outline-none md:pt-12">

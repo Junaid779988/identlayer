@@ -1,4 +1,4 @@
-import { EmptyState, FilesIllustration, PageHeader, RowCard, type Status } from '@identlayer/ui'
+import { EmptyState, FilesIllustration, PageHeader, RowCard, StatusPill, type Status } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { formatNumber, plural } from '@/i18n/format'
@@ -18,7 +18,7 @@ export default async function DealerSuppliersPage() {
   const loaded = await load(() => suppliersForOfficer(page.ctx))
   if (loaded.kind !== 'ok') return <NotAvailable t={t} />
   const { suppliers, mayPrepare } = loaded.data
-  const status = (item: (typeof suppliers)[number]): Status => (item.couldNotComplete > 0 ? 'hold' : item.open === 0 ? 'cleared' : 'progress')
+  const status = (item: (typeof suppliers)[number]): Extract<Status, 'cleared' | 'hold' | 'progress'> => (item.couldNotComplete > 0 ? 'hold' : item.open === 0 ? 'cleared' : 'progress')
 
   return (
     <div className="flex flex-col gap-12" data-testid="dealer-suppliers">
@@ -30,7 +30,7 @@ export default async function DealerSuppliersPage() {
         <ul className="flex flex-col gap-3" data-testid="supplier-list">
           {suppliers.map((item) => (
             <li key={item.supplierId}>
-              <RowCard asChild status={status(item)} statusLabel={t('officer.suppliers.progress', { settled: formatNumber(item.settled), total: formatNumber(item.total) })}>
+              <RowCard asChild status={status(item)} statusLabel={t(`officer.suppliers.state.${status(item)}`)}>
                 <NextLink href={supplierHref(item.supplierId)} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                   <span className="flex min-w-0 flex-col gap-1">
                     <span className="text-body font-medium text-ink">{item.name}</span>
@@ -39,8 +39,10 @@ export default async function DealerSuppliersPage() {
                       {item.country !== null ? `, ${countryName(item.country)}` : ''}
                     </span>
                   </span>
-                  <span className="flex flex-col gap-1 sm:items-end">
-                    <span className="text-label text-ink">{t('officer.suppliers.progress', { settled: formatNumber(item.settled), total: formatNumber(item.total) })}</span>
+                  {/* Status is an icon and words, never the dot alone. */}
+                  <span className="flex flex-col items-start gap-2 sm:items-end">
+                    <StatusPill size="sm" status={status(item)} label={t(`officer.suppliers.state.${status(item)}`)} />
+                    <span className="text-label font-normal text-ink-2">{t('officer.suppliers.progress', { settled: formatNumber(item.settled), total: formatNumber(item.total) })}</span>
                     {item.couldNotComplete > 0 ? <span className="text-label font-normal text-ink-2">{t('officer.suppliers.couldNotComplete', plural(item.couldNotComplete))}</span> : null}
                   </span>
                 </NextLink>

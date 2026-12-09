@@ -8,7 +8,7 @@ import { recordMatchDecisionAction } from './(main)/matches/actions'
 import { rescreenAction } from './(main)/monitoring/actions'
 import { assessPartyRiskAction, recordEnhancedCheckAction, recordSourceOfWealthAction, verifySourceOfFundsAction } from './(main)/parties/actions'
 import { approvePolicyAction } from './(main)/policies/actions'
-import { markReportFiledAction, markReportReadyAction } from './(main)/reports/actions'
+import { markReportFiledAction, markReportReadyAction, raiseReportAction } from './(main)/reports/actions'
 import { assessReusedPartyAction, screenReusedPartyAction } from './(main)/reused/actions'
 import { saveBraDraftAction, signOffBraAction } from './(main)/risk/actions'
 import { recordTrainingAction, saveCourseAction } from './(main)/training/actions'
@@ -26,6 +26,7 @@ export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
     actions: {
       recordDecision: recordDecisionAction,
       recordMatchDecision: recordMatchDecisionAction,
+      raiseReport: raiseReportAction,
       markReportReady: markReportReadyAction,
       markReportFiled: markReportFiledAction,
       verifySourceOfFunds: verifySourceOfFundsAction,

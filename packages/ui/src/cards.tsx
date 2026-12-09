@@ -96,9 +96,10 @@ export function IndexCard({
 
 /* Summary card ---------------------------------------------------------- */
 
-export type SummaryTone = Sector | Status
+/** `neutral` is for a fact that has not started yet: canvas on the mist page, so it reads as no status rather than as a hold. */
+export type SummaryTone = Sector | Status | 'neutral'
 
-const summaryTint: Record<SummaryTone, string> = { ...sectorTint, ...statusTint }
+const summaryTint: Record<SummaryTone, string> = { ...sectorTint, ...statusTint, neutral: 'bg-canvas text-ink' }
 
 export type SummaryCardProps = Omit<ComponentPropsWithRef<'div'>, 'title'> & {
   tone?: SummaryTone

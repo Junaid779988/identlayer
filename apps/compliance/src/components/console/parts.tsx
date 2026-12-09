@@ -1,11 +1,12 @@
 import { DeadlineChip, FileSpine, Link, RowCard, StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
-import { BookOpenText, CircleHelp, SignalHigh, SignalLow, SignalMedium } from 'lucide-react'
+import { BookOpenText, CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
 import { formatDate, formatDateTime, plural } from '@/i18n/format'
 import type { ActorView, DeadlineView, DealRef, ListLabel, QueueItem, SourceView } from '@/server/usecases'
 import type { FormErrorWords } from './OfficerForm'
+import { LevelIcon } from '@/components/shell/LevelIcon'
 
 export type ConsoleT = Awaited<ReturnType<typeof getTranslations<'console'>>>
 export type CommonT = Awaited<ReturnType<typeof getTranslations<'common'>>>
@@ -112,15 +113,13 @@ export function Tag({ icon, children, tone = 'plain', className, ...rest }: { ic
 
 /* Rating ---------------------------------------------------------------- */
 
-const RATING_ICON = { low: SignalLow, medium: SignalMedium, high: SignalHigh } as const
 const RATING_TONE = { low: 'cleared', medium: 'hold', high: 'declined' } as const
 
 /** A risk rating as icon plus words. It is the engine's recommendation, not a decision. */
 export function RatingTag({ t, rating }: { t: ConsoleT; rating: 'low' | 'medium' | 'high' | null }) {
   if (rating === null) return <Tag icon={<CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('rating.notAssessed')}</Tag>
-  const Icon = RATING_ICON[rating]
   return (
-    <Tag tone={RATING_TONE[rating]} data-testid={`rating-${rating}`} icon={<Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+    <Tag tone={RATING_TONE[rating]} data-testid={`rating-${rating}`} icon={<LevelIcon level={rating} size={16} className="shrink-0" />}>
       {t('rating.tag', { rating: t(`rating.${rating}`) })}
     </Tag>
   )

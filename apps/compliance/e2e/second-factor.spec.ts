@@ -129,3 +129,57 @@ test('an agent goes straight to the workspace, and the console stays closed to t
   expect(await response?.text()).not.toMatch(REPORT_WORDS)
   await expect(page.getByRole('heading', { name: 'This area is for compliance officers' })).toBeVisible()
 })
+
+test('sign-up asks for name, email, password and brokerage, and creates the organisation', async ({ page }) => {
+  for (const width of [390, 1440] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sign-up')
+    await expect(page.getByRole('heading', { level: 1, name: 'Create your organisation' })).toBeVisible()
+    const form = page.getByTestId('sign-up-form')
+    await expect(form.getByLabel('Password')).toHaveAttribute('type', 'password')
+    await noSideScroll(page)
+    if (process.env['SECOND_FACTOR_SHOTS']) await page.screenshot({ path: `${process.env['SECOND_FACTOR_SHOTS']}/sign-up-${width}.png`, fullPage: true })
+  }
+  const form = page.getByTestId('sign-up-form')
+  await form.getByLabel('Your name').fill('Demo Sign Up Owner')
+  await form.getByLabel('Work email').fill('owner@demo-signup.test')
+  await form.getByLabel('Password').fill('a long demo password')
+  await form.getByLabel('Brokerage name').fill('Demo Sign Up Brokerage')
+  await form.getByRole('button', { name: 'Create organisation' }).click()
+  await expect(page.getByText('Organisation created. Confirm your email if we sent you a link, then sign in.').first()).toBeVisible()
+  /* The same email again is refused. */
+  await page.goto('/sign-up')
+  const again = page.getByTestId('sign-up-form')
+  await again.getByLabel('Your name').fill('Demo Sign Up Again')
+  await again.getByLabel('Work email').fill('owner@demo-signup.test')
+  await again.getByLabel('Password').fill('a long demo password')
+  await again.getByLabel('Brokerage name').fill('Demo Sign Up Brokerage Two')
+  await again.getByRole('button', { name: 'Create organisation' }).click()
+  await expect(page.getByTestId('form-error')).toBeVisible()
+})
+
+test('someone who lost their app asks for a reset from the second step, once', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, STORE_E2E_PEOPLE.officer.email, STORE_E2E_PASSWORD)
+  await expect(page).toHaveURL(/\/auth\/second-factor$/)
+  const lost = page.getByTestId('second-factor-lost')
+  for (const width of [390, 1440] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(lost.getByRole('heading', { name: 'Lost your authenticator app?' })).toBeVisible()
+    await noSideScroll(page)
+    if (process.env['SECOND_FACTOR_SHOTS']) await page.screenshot({ path: `${process.env['SECOND_FACTOR_SHOTS']}/lost-${width}.png`, fullPage: true })
+  }
+  /* One main action on the page: confirming the code. Asking for a reset is the quieter one. */
+  await expect(page.getByRole('button', { name: 'Confirm code' })).toHaveAttribute('data-variant', 'primary')
+  await expect(lost.getByRole('button', { name: 'Ask for a reset' })).toHaveAttribute('data-variant', 'secondary')
+  await lost.getByRole('button', { name: 'Ask for a reset' }).click()
+  await expect(page.getByText('Request sent. An owner of your organisation needs to approve it.').first()).toBeVisible()
+  /* The request alone opens nothing: the console still needs the code. */
+  const response = await page.goto('/console')
+  expect(await response?.text()).not.toMatch(REPORT_WORDS)
+  await expect(page.getByTestId('not-for-you')).toBeVisible()
+  /* Asking again does not add a second request. */
+  await page.goto('/auth/second-factor')
+  await page.getByTestId('second-factor-lost').getByRole('button', { name: 'Ask for a reset' }).click()
+  await expect(page.getByTestId('form-error')).toHaveText('A request is already waiting for an owner.')
+})

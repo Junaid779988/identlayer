@@ -44,6 +44,8 @@ export type AccountFormProps = {
   resetOnDone?: boolean
   /** A second button beside the submit button, for example "Back". */
   secondary?: ReactNode
+  /** The submit button's weight. Secondary for a form that is not the page's main action. */
+  submitVariant?: 'primary' | 'secondary'
   testId?: string
   className?: string
 }
@@ -58,7 +60,7 @@ function initial(fields: readonly AccountFieldSpec[]): AccountValues {
  * a refusal in the screen's own words, says what changed, then moves on or
  * reloads. It holds no copy: a client component gets its words as props.
  */
-export function AccountForm({ action, fields, submit, submitting, done, errors, next, followNext, hidden, resetOnDone, secondary, testId, className }: AccountFormProps) {
+export function AccountForm({ action, fields, submit, submitting, done, errors, next, followNext, hidden, resetOnDone, secondary, submitVariant = 'primary', testId, className }: AccountFormProps) {
   const formId = useId()
   const router = useRouter()
   const { toast } = useToast()
@@ -147,7 +149,7 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
       })}
       {failure !== null ? <FormFailure message={failure.message} details={failure.details} /> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" loading={pending} loadingLabel={submitting}>
+        <Button type="submit" variant={submitVariant} loading={pending} loadingLabel={submitting}>
           {submit}
         </Button>
         {secondary}

@@ -1,5 +1,5 @@
 import { EmptyState, Link, PageHeader, RowCard, StatusPill, SummaryCard, TabsIllustration, type Status } from '@identlayer/ui'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, CircleDashed } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -125,9 +125,12 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
         ? t('risk.subtitle.signed', { version: String(view.current.version) })
         : t('risk.subtitle.signedWithDraft', { version: String(view.current.version) })
 
-  const status =
+  /* Nothing started yet is no status at all: the neutral card and a dashed circle, not the orange of a hold. */
+  const status: { tone: Status | 'neutral'; label: string } =
     view.current === null
-      ? { tone: 'hold' as Status, label: view.draft === null ? t('risk.summary.statusNone') : t('risk.summary.statusDraft') }
+      ? view.draft === null
+        ? { tone: 'neutral', label: t('risk.summary.statusNone') }
+        : { tone: 'hold' as Status, label: t('risk.summary.statusDraft') }
       : view.review === 'overdue'
         ? { tone: 'declined' as Status, label: t('risk.summary.statusOverdue') }
         : view.review === 'due_soon'
@@ -152,7 +155,14 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
       <div className="grid gap-6 md:grid-cols-12">
         <SummaryCard className="md:col-span-6" tone={status.tone} label={t('risk.summary.status')} data-testid="risk-status">
           <div className="flex flex-col items-start gap-2">
-            <StatusPill status={status.tone} label={status.label} />
+            {status.tone === 'neutral' ? (
+              <span className="inline-flex h-8 max-w-full items-center gap-2 rounded-full bg-mist ps-2 pe-3 text-label whitespace-nowrap text-ink-2" data-status="not-started">
+                <CircleDashed aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
+                <span className="truncate">{status.label}</span>
+              </span>
+            ) : (
+              <StatusPill status={status.tone} label={status.label} />
+            )}
             {view.current !== null ? <p className="text-label font-normal">{t('risk.summary.versionNote', { version: String(view.current.version) })}</p> : null}
           </div>
         </SummaryCard>

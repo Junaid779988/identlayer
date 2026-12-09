@@ -26,6 +26,8 @@ type Result = Promise<ActionResult<unknown>>
 export interface ConsoleActions {
   recordDecision: (dealId: string, values: FormValues) => Result
   recordMatchDecision: (partyId: string, listEntryReference: string, dealId: string | null, values: FormValues) => Result
+  /** "Raise a report": the subject is `deal:<id>` or `party:<id>` in the form's values. */
+  raiseReport: (values: FormValues) => Result
   markReportReady: (reportId: string, values: FormValues) => Result
   markReportFiled: (reportId: string, values: FormValues) => Result
   verifySourceOfFunds: (sourceOfFundsId: string, values: FormValues) => Result

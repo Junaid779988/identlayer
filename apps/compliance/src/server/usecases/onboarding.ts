@@ -33,6 +33,7 @@ import { createDeal } from './createDeal'
 import { addParty } from './addParty'
 import { officerApprovalForOrg, type OfficerApprovalView } from './officerApproval'
 import { UPLOAD_MAX_BYTES, UPLOAD_TYPES, type UploadContentType } from './uploadPartyDocument'
+import { AccountExistsError } from '../gateways/types'
 
 /** Onboarding is the owner's work: they sign up, and they answer for the organisation's setup. */
 function requireOwner(ctx: Ctx): UserActor {
@@ -132,8 +133,14 @@ export async function onboardingNextStep(ctx: Ctx): Promise<OnboardingStep | nul
 }
 
 async function displayName(ctx: Ctx, userId: string): Promise<string | null> {
-  if (ctx.gateways.accounts.mode !== 'local') return null
-  return (await ctx.gateways.accounts.get(userId))?.displayName ?? null
+  if (ctx.gateways.accounts.mode === 'not_configured') return null
+  try {
+    const name = (await ctx.gateways.accounts.get(userId))?.displayName ?? ''
+    return name.length > 0 ? name : null
+  } catch {
+    /* A name is only shown; without it the step still reads as done. */
+    return null
+  }
 }
 
 async function requireStepOpen(ctx: Ctx, user: UserActor, step: OnboardingStep) {
@@ -207,9 +214,13 @@ export function officerDocumentPrefix(orgId: string): string {
  * of them. The upload waits for the platform's check; until it passes, no
  * one in the organisation can record a decision.
  *
- * A new officer gets a membership as `officer`. In local mode they also get
- * an account on this computer so the demo can sign in as them. With the
- * Supabase seam empty, naming a new person is `not_configured`.
+ * A new officer gets a membership as `officer`, written through the store
+ * (in supabase mode, the store bound to the owner, under row-level security).
+ * The person comes from the accounts gateway: in local mode an account on
+ * this computer so the demo can sign in as them; in supabase mode an
+ * invitation from Supabase Auth. Either way an email that already has an
+ * account is refused and nothing is written. Without either, naming a new
+ * person is `not_configured`.
  */
 export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprovalInput) {
   const user = requireOwner(ctx)
@@ -229,11 +240,16 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
     if (state.approval.officerUserId === null) throw new UseCaseError('invalid_input', 'Name the compliance officer first', ['officer'])
     officerUserId = state.approval.officerUserId
   } else {
-    if (ctx.gateways.accounts.mode !== 'local') throw new UseCaseError('not_configured', 'Inviting the officer needs sign-up to be configured')
-    if ((await ctx.gateways.accounts.findByEmail(data.officer.email)) !== null) {
-      throw new UseCaseError('conflict', 'Someone with this email already has an account. Use another email.', ['email'])
-    }
-    const account = await ctx.gateways.accounts.create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email })
+    if (ctx.gateways.accounts.mode === 'not_configured') throw new UseCaseError('not_configured', 'Inviting the officer needs sign-up to be configured')
+    const taken = () => new UseCaseError('conflict', 'Someone with this email already has an account. Use another email.', ['email'])
+    if ((await ctx.gateways.accounts.findByEmail(data.officer.email)) !== null) throw taken()
+    /* Local mode: an account on this computer. Supabase mode: Supabase Auth invites them by email; the link lands on /auth/callback. */
+    const account = await ctx.gateways.accounts
+      .create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
+      .catch((error: unknown) => {
+        if (error instanceof AccountExistsError) throw taken()
+        throw error
+      })
     const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: 'officer', mfaRequired: true })
     await emit(ctx, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', summary: 'Member added', payload: { role: 'officer' } })
     officerUserId = account.userId

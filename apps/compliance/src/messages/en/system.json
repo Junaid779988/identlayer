@@ -2,7 +2,12 @@
   "notFound": {
     "title": "We cannot find that page",
     "body": "The address may be wrong, or the page may have moved.",
-    "home": "Go to the home page"
+    "home": "Go to the home page",
+    "myHome": "Go to my home"
+  },
+  "badAddress": {
+    "title": "We cannot read that address",
+    "body": "Part of the address is not written in a form we can read. Check that it was copied in full, or start again from the link below."
   },
   "error": {
     "title": "Something went wrong on our side",

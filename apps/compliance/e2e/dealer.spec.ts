@@ -166,6 +166,15 @@ test.describe('gold supplier files', () => {
     await signInAs(page, 'dealer-officer')
     await page.goto('/dealer/officer/suppliers')
     await expect(shown(page, 'supplier-list')).toBeVisible()
+    /* Status is an icon plus words on every row, never the dot alone. */
+    const rows = shown(page, 'supplier-list').locator(':scope > li')
+    expect(await rows.count()).toBeGreaterThan(0)
+    for (const row of await rows.all()) {
+      const pill = row.locator('[data-status]')
+      await expect(pill).toHaveCount(1)
+      await expect(pill.locator('svg')).toBeVisible()
+      await expect(pill).toHaveText(/\S/)
+    }
     await page.getByRole('link', { name: /Demo Refining Supplies FZE/ }).click()
     await expect(shown(page, 'dealer-supplier')).toBeVisible()
 

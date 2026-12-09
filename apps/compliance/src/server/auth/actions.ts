@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { toActionResult, type ActionResult } from '../action-result'
 import { pathAfterSignIn } from '../access'
-import { getSignUpDeps } from '../context'
+import { getSecondFactorResetDeps, getSignUpDeps } from '../context'
 import { baseUrl, dataMode } from '../env'
 import { UseCaseError } from '../usecases/_ctx'
 import type { TotpEnrolment } from './provider'
@@ -114,4 +114,26 @@ export async function signOutSupabaseAction(): Promise<void> {
     if (auth.mode === 'supabase') await auth.signOut()
   }
   redirect('/sign-in')
+}
+
+/**
+ * "I lost my authenticator app": records a request to reset this person's
+ * second factor in the organisation they are signed in to. Nothing is reset
+ * here: another owner, past their own second factor, approves it on the team
+ * page (approveSecondFactorReset). Only a person who has an app set up and
+ * has not passed it in this session may ask.
+ */
+export async function requestSecondFactorResetAction(): Promise<ActionResult<{ requested: 'recorded' }>> {
+  return toActionResult(async () => {
+    const auth = await provider()
+    if ((await auth.secondFactorStep()) !== 'verify') throw new UseCaseError('not_permitted', 'Not permitted')
+    const user = await readSupabaseSessionUser()
+    if (user === null || user.orgId === '') throw new UseCaseError('not_permitted', 'Not permitted')
+    const deps = await getSecondFactorResetDeps()
+    const result = await deps.system.requestSecondFactorReset({ orgId: user.orgId, userId: user.userId, at: deps.now })
+    if (result === 'not_member') throw new UseCaseError('not_permitted', 'Not permitted')
+    /* Nothing new was sent: say a request already waits, not "Request sent". */
+    if (result === 'waiting') throw new UseCaseError('conflict', 'A request is already waiting for an owner')
+    return { requested: result }
+  }, log('second factor reset request'))
 }

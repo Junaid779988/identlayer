@@ -1,10 +1,11 @@
 import { StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
-import { ChevronDown, CircleHelp, SignalHigh, SignalLow, SignalMedium } from 'lucide-react'
+import { ChevronDown, CircleHelp } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { SourceCite, Tag, type ConsoleT } from '@/components/console/parts'
 import type { FormErrorWords } from '@/components/console/OfficerForm'
 import { plural } from '@/i18n/format'
+import { LevelIcon } from '@/components/shell/LevelIcon'
 import type { ActorView, SourceView } from '@/server/usecases'
 
 export type ProgrammeT = Awaited<ReturnType<typeof getTranslations<'programme'>>>
@@ -65,15 +66,13 @@ export function NotConfirmed({ children, ...rest }: { children: ReactNode; 'data
 
 /* Ratings ----------------------------------------------------------------- */
 
-const LEVEL_ICON = { low: SignalLow, medium: SignalMedium, high: SignalHigh } as const
 const LEVEL_TONE = { low: 'cleared', medium: 'hold', high: 'declined' } as const
 
 /** A business risk rating, icon plus words. */
 export function LevelTag({ t, level }: { t: ProgrammeT; level: 'low' | 'medium' | 'high' | null }) {
   if (level === null) return <Tag icon={<CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('shared.notRated')}</Tag>
-  const Icon = LEVEL_ICON[level]
   return (
-    <Tag tone={LEVEL_TONE[level]} data-testid={`level-${level}`} icon={<Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+    <Tag tone={LEVEL_TONE[level]} data-testid={`level-${level}`} icon={<LevelIcon level={level} size={16} className="shrink-0" />}>
       {t('shared.levelTag', { level: t(`shared.level.${level}`) })}
     </Tag>
   )
@@ -81,10 +80,9 @@ export function LevelTag({ t, level }: { t: ProgrammeT; level: 'low' | 'medium' 
 
 /** The same rating, large, for a summary card: words first, the icon beside them. */
 export function LevelHeadline({ t, level }: { t: ProgrammeT; level: 'low' | 'medium' | 'high' }) {
-  const Icon = LEVEL_ICON[level]
   return (
     <p className="flex items-center gap-2 text-card" data-testid={`level-${level}`}>
-      <Icon aria-hidden size={24} strokeWidth={1.75} className="shrink-0" />
+      <LevelIcon level={level} size={24} className="shrink-0" />
       {t('shared.levelTag', { level: t(`shared.level.${level}`) })}
     </p>
   )

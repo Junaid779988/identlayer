@@ -65,6 +65,8 @@ import {
   deskBuyerFilePdf,
   deskDownloadInspectionPack,
   deskExportInspectionPack,
+  deskFlagSuspicion,
+  deskClientService,
   deskPolicyDocument,
   deskRecordEnhancedCheck,
   deskRecordTrainingCompletion,
@@ -312,6 +314,7 @@ describe('context and organisation isolation', () => {
       approve: () => deskApprovePolicy(ctx, { topicId: 'sanctions', versionId: 'any' }),
       document: () => deskPolicyDocument(ctx, { topicId: 'sanctions', version: 1 }),
       training: () => deskRecordTrainingCompletion(ctx, { courseId: 'any', userIds: ['user-demo-agent'], completedOn: '2026-12-08', evidence: 'x' }),
+      raise: () => deskFlagSuspicion(ctx, { reportType: 'STR', dealId: h.seed.deals.highRisk, reason: 'Demo refusal sweep grounds' }),
     })
     const before = { realty: (await h.host.store.events.list({ userId: 'review', orgId: REALTY, role: 'officer', orgType: 'brokerage' }, REALTY)).length, access: (await h.host.store.accessLog.list(REALTY)).length }
     const people: Record<string, Ctx> = {
@@ -333,6 +336,9 @@ describe('context and organisation isolation', () => {
     for (const name of ['zip', 'pdf'] as const) expect(await code(named[name] as () => Promise<unknown>), name).toBe('not_found')
     expect((await h.host.store.events.list({ userId: 'review', orgId: REALTY, role: 'officer', orgType: 'brokerage' }, REALTY)).length).toBe(before.realty)
     expect((await h.host.store.accessLog.list(REALTY)).length).toBe(before.access)
+    const realtyReports = await reportsOf(h.as('officer'))
+    expect(realtyReports.length).toBeGreaterThan(0)
+    expect(realtyReports.filter((report) => JSON.stringify(report).includes('Demo refusal sweep grounds'))).toEqual([])
   })
 })
 
@@ -502,6 +508,44 @@ describe('no tipping off, for everyone outside compliance', () => {
 
     /* Every email anyone was sent. */
     await check('outbox', await h.gateways.email.list())
+  })
+
+  /*
+   * Added with the desk's reports list: a report drafted through the desk
+   * reaches no agent or viewer of the client, and the desk's activity lines
+   * about reports reach no one at the desk who is not named for the client.
+   */
+  it('gives the client staff and an officer who only assists nothing about a report raised through the desk', async () => {
+    const ESTATES_ORG = DEMO_ORGS.estates.id
+    const named = h.as('managed-officer', ESTATES_ORG)
+    const raised = await deskFlagSuspicion(named, { reportType: 'SAR', dealId: h.seed.deals.estates, reason: 'Demo grounds for the desk sweep' })
+    const ids = (await named.store.reports.list(named.caller as never, ESTATES_ORG)).map((report) => report.id)
+    expect(ids).toContain(raised.reportId)
+    async function checkHere(name: string, value: unknown) {
+      const text = JSON.stringify(value) ?? ''
+      for (const id of ids) expect(text, `${name} holds a report id`).not.toContain(`"${id}"`)
+      expect(text, `${name} names a report type`).not.toMatch(REPORT_TYPES)
+      expect(text, `${name} uses report wording`).not.toMatch(REPORT_WORDS)
+    }
+    const agent = () => h.asUser('user-demo-estates-agent')
+    await checkHere('estates agent dealsForAgent', await dealsForAgent(agent()))
+    await checkHere('estates agent dealStatusForAgent', await dealStatusForAgent(agent(), { dealId: h.seed.deals.estates }).catch((error: unknown) => (error as UseCaseError).code))
+    await checkHere('estates agent events', await agent().store.events.list(agent().caller as never, ESTATES_ORG))
+    await checkHere('estates agent reports', await agent().store.reports.list(agent().caller as never, ESTATES_ORG))
+    await checkHere('estates agent desk events', await agent().store.events.list(agent().caller as never, DESK))
+
+    /* Named, the managed officer sees the line for the report they raised. */
+    const asNamed = await deskClientService(h.as('managed-officer'), { orgId: ESTATES_ORG })
+    expect(asNamed.activity.map((line) => line.action)).toContain('report_raised')
+
+    /* The managed officer, no longer named at Demo Estates and only assisting there. */
+    const [assignment] = await h.host.store.managedAssignments.list(DESK, { clientOrgId: ESTATES_ORG, userId: 'user-demo-managed-officer' })
+    if (!assignment) throw new Error('The seed names the managed officer for Demo Estates')
+    await h.host.store.managedAssignments.update(DESK, assignment.id, { namedAsOfficer: false })
+    const assisting = await deskClientService(h.as('managed-officer'), { orgId: ESTATES_ORG })
+    for (const action of ['report_raised', 'report_marked_ready', 'report_filed']) expect(assisting.activity.map((line) => line.action)).not.toContain(action)
+    await checkHere('assisting officer deskClientService', assisting)
+    expect(await code(() => deskFlagSuspicion(h.as('managed-officer', ESTATES_ORG), { reportType: 'STR', dealId: h.seed.deals.estates, reason: 'x' }))).toBe('not_permitted')
   })
 
   /*

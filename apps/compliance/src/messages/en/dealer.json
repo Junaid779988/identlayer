@@ -295,6 +295,11 @@
       "country": "Country",
       "countryHint": "Two letters, for example CH.",
       "progress": "{settled} of {total} checks recorded",
+      "state": {
+        "cleared": "Every check recorded",
+        "progress": "Checks open",
+        "hold": "Needs attention"
+      },
       "couldNotComplete": "{count, plural, one {{n} check could not be completed} other {{n} checks could not be completed}}",
       "notConfirmedNote": "Some parts of the sourcing rules are not confirmed yet. Each supplier file says which."
     },

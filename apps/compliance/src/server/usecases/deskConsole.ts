@@ -21,6 +21,7 @@ import { deskServiceTargetFor } from '../../config/desk'
 import { demoDisplayName } from '../personas'
 import { emit, notFound, notPermitted, parse, requireUser, storeCaller, today, type Ctx, type UserActor } from './_ctx'
 import { assessPartyRisk, type AssessPartyRiskInput } from './assessPartyRisk'
+import { flagSuspicion, type FlagSuspicionInput } from './flagSuspicion'
 import { markReportFiled, type MarkReportFiledInput } from './markReportFiled'
 import { markReportReady, type MarkReportReadyInput } from './markReportReady'
 import { officerApprovalForOrg } from './officerApproval'
@@ -76,6 +77,7 @@ export const DESK_ACTIONS = {
   console_opened: 'Client console opened from the desk',
   decision_recorded: 'Decision recorded through the desk',
   match_decision_recorded: 'Match decision recorded through the desk',
+  report_raised: 'Report drafted through the desk after a suspicion was flagged',
   report_marked_ready: 'Report marked ready to file through the desk',
   report_filed: 'Report filing recorded through the desk',
   party_screened: 'Party screened through the desk',
@@ -98,6 +100,16 @@ export const DESK_ACTIONS = {
   training_recorded: 'Training recorded through the desk',
 } as const
 export type DeskAction = keyof typeof DESK_ACTIONS
+
+/**
+ * Desk actions that are report material: that a report was drafted, made
+ * ready or filed for a client. Only the client's named officer or approved
+ * deputy sees these lines. An officer who only assists at the client, like
+ * everyone else outside the named officer's circle, never learns from the
+ * desk's activity that a report exists or is being considered (open question
+ * 101 asks the owner whether assisting officers should see the rest).
+ */
+export const DESK_REPORT_ACTIONS: ReadonlySet<DeskAction> = new Set<DeskAction>(['report_raised', 'report_marked_ready', 'report_filed'])
 
 async function logDeskAction(ctx: Ctx, user: UserActor, clientOrgId: string, action: DeskAction, subject: { type: string; id: string } | null) {
   await emit(deskCtx(ctx, user), {
@@ -159,13 +171,15 @@ export interface DeskActivity {
 }
 
 /** What the desk has done on a client, newest first. Read from the desk's own record. */
-async function activityFor(ctx: Ctx, user: UserActor, clientOrgId: string, limit = 20): Promise<DeskActivity[]> {
+async function activityFor(ctx: Ctx, user: UserActor, clientOrgId: string, namedAsOfficer: boolean, limit = 20): Promise<DeskActivity[]> {
   const desk = deskCtx(ctx, user)
   const events = (await desk.store.events.list(storeCaller(desk), user.orgId, { subjectType: 'client', subjectId: clientOrgId })) as EventRecord[]
   /* Newest first. Two things done in the same moment keep the order they were written in, the later one first. */
   return events
     .map((event, order) => ({ event, order }))
     .filter(({ event }) => event.kind.startsWith('desk.') && Object.hasOwn(DESK_ACTIONS, event.kind.slice(5)))
+    /* Report lines are filtered here, in the use-case, before the limit: someone not named gets no report line, and no gap where one was. */
+    .filter(({ event }) => namedAsOfficer || !DESK_REPORT_ACTIONS.has(event.kind.slice(5) as DeskAction))
     .sort((a, b) => (a.event.at < b.event.at ? 1 : a.event.at > b.event.at ? -1 : b.order - a.order))
     .slice(0, limit)
     .map(({ event, order }) => ({
@@ -177,10 +191,16 @@ async function activityFor(ctx: Ctx, user: UserActor, clientOrgId: string, limit
     }))
 }
 
-/** When anything last happened on the client's own record. A time only: nothing about what it was. */
-async function lastActivityAt(clientCtx: Ctx): Promise<string[]> {
+/**
+ * When anything last happened on the client's own record. A time only:
+ * nothing about what it was. For an officer who only assists, officer-only
+ * events (a report drafted, made ready or filed, a match decision) are left
+ * out, so the time does not move when report work is done and tell them that
+ * a report exists (open question 101).
+ */
+async function lastActivityAt(clientCtx: Ctx, namedAsOfficer: boolean): Promise<string[]> {
   const events = (await clientCtx.store.events.list(storeCaller(clientCtx), clientCtx.orgId)) as EventRecord[]
-  return events.map((event) => event.at)
+  return events.filter((event) => namedAsOfficer || event.officerOnly !== true).map((event) => event.at)
 }
 
 function summarise(ctx: Ctx, clientOrgId: string, queue: readonly QueueItem[], activity: readonly string[]): DeskServiceSummary {
@@ -203,8 +223,8 @@ export async function deskConsole(ctx: Ctx): Promise<DeskConsoleView> {
     client: { ...client, officerName: demoDisplayName(user.userId) },
     officerApproved: (await officerApprovalForOrg(ctx)).mayDecide,
     queue,
-    service: summarise(ctx, client.orgId, queue, await lastActivityAt(ctx)),
-    activity: await activityFor(ctx, user, client.orgId),
+    service: summarise(ctx, client.orgId, queue, await lastActivityAt(ctx, true)),
+    activity: await activityFor(ctx, user, client.orgId, true),
   }
 }
 
@@ -224,6 +244,23 @@ export async function deskRecordMatchDecision(ctx: Ctx, input: RecordMatchDecisi
   await recordMatchDecision(ctx, input)
   await logDeskAction(ctx, user, client.orgId, 'match_decision_recorded', { type: 'party', id: typeof input.partyId === 'string' ? input.partyId : '' })
   return { recorded: true as const }
+}
+
+/**
+ * "Raise a report" in the client console: the managed officer flags a
+ * suspicion and a draft STR or SAR is created in the client's record. Only
+ * the client's named officer or approved deputy may: requireDeskClient
+ * refuses an officer who only assists, and flagSuspicion checks the named
+ * officer and the officer approval again. The draft and its event are
+ * officer-only in the client's record (flagSuspicion's own); the desk's
+ * record gets an officer-only line with the report id, never the grounds.
+ * A refusal writes nothing on either record.
+ */
+export async function deskFlagSuspicion(ctx: Ctx, input: FlagSuspicionInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  const result = await flagSuspicion(ctx, input)
+  await logDeskAction(ctx, user, client.orgId, 'report_raised', { type: 'report', id: result.report.id })
+  return { reportId: result.report.id }
 }
 
 /** "Mark ready to file" in the client console. */
@@ -394,7 +431,7 @@ export interface DeskClientService {
 /** One client's service, as this officer may see it. */
 async function serviceFor(ctx: Ctx, user: UserActor, clientOrgId: string, name: string, namedAsOfficer: boolean): Promise<DeskClientService> {
   const clientCtx: Ctx = { ...ctx, orgId: clientOrgId }
-  const activity = await lastActivityAt(clientCtx)
+  const activity = await lastActivityAt(clientCtx, namedAsOfficer)
   if (namedAsOfficer) {
     const summary = summarise(ctx, clientOrgId, await queueForOfficer(clientCtx), activity)
     return { orgId: clientOrgId, name, namedAsOfficer, open: summary.open, overdue: summary.overdue, urgent: summary.urgent, notConfirmed: summary.notConfirmed, lastActivityAt: summary.lastActivityAt, target: summary.target }
@@ -430,7 +467,7 @@ export async function deskClientService(ctx: Ctx, input: z.input<typeof deskClie
   if (assignment === null) throw notFound()
   const org = await ctx.store.organisations.get(data.orgId)
   if (org === null) throw notFound()
-  return { service: await serviceFor(ctx, user, org.id, org.name, assignment.namedAsOfficer), activity: await activityFor(ctx, user, org.id) }
+  return { service: await serviceFor(ctx, user, org.id, org.name, assignment.namedAsOfficer), activity: await activityFor(ctx, user, org.id, assignment.namedAsOfficer) }
 }
 
 /** Ordering shared with the cross-client queue: by deadline, with items whose deadline is not confirmed after every dated one. */

@@ -13,10 +13,14 @@ import {
   EMERGENCY_EVENT,
   emergencyStateFrom,
   hashCanonical,
+  mayRequestReset,
   officerApprovalState,
   OFFICER_APPROVAL_EVENT,
   parseReturnEventKind,
   returnEventKind,
+  SECOND_FACTOR_RESET_EVENT,
+  SECOND_FACTOR_RESET_SUBJECT,
+  secondFactorResets,
   type Caller,
   type OfficerApprovalReturnReason,
   type OfficerApprovalState,
@@ -77,6 +81,19 @@ export interface AccountSystemPort {
   usageByOrganisation(period: { from: string; to: string }): Promise<OrganisationUsage[]>
   emergencyState(orgId: string): Promise<OrganisationEmergencyState>
   setEmergencyState(input: { orgId: string; state: OrganisationEmergencyState; actorUserId: string; at: Date; reasonHash: string }): Promise<'recorded' | 'not_found' | 'unchanged'>
+  /**
+   * A signed-in person asks for their own lost second factor to be reset. The
+   * caller passes the person from their own session, never from a form. Only
+   * records the request; another owner approves it (approveSecondFactorReset).
+   */
+  requestSecondFactorReset(input: { orgId: string; userId: string; at: Date }): Promise<'recorded' | 'waiting' | 'not_member'>
+  /**
+   * Every organisation the person holds a membership in, of any kind
+   * (brokerage, managed service, developer, platform). A second factor belongs
+   * to the person's account, not to one organisation, so a reset approved in
+   * one reaches every other (approveSecondFactorReset reads this).
+   */
+  organisationsOfPerson(userId: string): Promise<string[]>
 }
 
 const PLATFORM_KINDS = /^(organisation\.|officer_approval\.|membership\.added|onboarding\.|plan\.)/
@@ -159,6 +176,29 @@ export function createAccountSystem(store: Store): AccountSystemPort {
     })
 
   return {
+    async requestSecondFactorReset({ orgId, userId, at }) {
+      const members = await store.memberships.list(orgId)
+      const own = members.find((member) => member.userId === userId)
+      if (own === undefined) return 'not_member'
+      /* Read the chain as an owner of the organisation, who sees every event of it. */
+      const org = await store.organisations.get(orgId)
+      const reader = members.find((member) => member.role === 'owner') ?? own
+      if (org === null) return 'not_member'
+      const events = await store.events.list({ userId: reader.userId, orgId, role: reader.role, orgType: org.type }, orgId, { subjectType: SECOND_FACTOR_RESET_SUBJECT })
+      const existing = secondFactorResets(events, at).find((request) => request.membershipId === own.id)
+      if (!mayRequestReset(existing)) return 'waiting'
+      await event(orgId, { subjectType: SECOND_FACTOR_RESET_SUBJECT, subjectId: own.id, kind: SECOND_FACTOR_RESET_EVENT.requested, actor: userId, summary: 'Second factor reset requested', payload: { membershipId: own.id }, at })
+      return 'recorded'
+    },
+
+    async organisationsOfPerson(userId) {
+      const found: string[] = []
+      for (const org of await store.organisations.list()) {
+        if ((await store.memberships.list(org.id, { userId })).length > 0) found.push(org.id)
+      }
+      return found
+    },
+
     async createOrganisation({ name, at }) {
       const id = newOrgId()
       await store.organisations.insert({

@@ -19,6 +19,10 @@
  *  - The client console has the console's party, monitoring, audit,
  *    inspection and programme pages, the same screens as /console, with
  *    every link kept inside the desk.
+ *  - The client console has the decisions, matches and reports lists. The
+ *    named managed officer raises a report from the reports list; it is
+ *    drafted in the client's record and logged on the desk's. An officer who
+ *    only assists gets no list and no form.
  *  - The named managed officer exports and downloads the client's inspection
  *    pack through the desk (M7), with the integrity check and the access log.
  *    A pack never crosses organisations, and an officer who only assists gets
@@ -48,8 +52,8 @@ async function signOut(page: Page) {
   await page.context().clearCookies({ name: 'il_persona' })
 }
 
-/** The client console's list pages added with the shared console screens. */
-const CLIENT_PAGES = ['/desk/console/parties', '/desk/console/monitoring', '/desk/console/risk', '/desk/console/policies', '/desk/console/training', '/desk/console/inspection', '/desk/console/audit']
+/** The client console's list pages added with the shared console screens, and the decisions, matches and reports lists. */
+const CLIENT_PAGES = ['/desk/console/decisions', '/desk/console/matches', '/desk/console/reports', '/desk/console/parties', '/desk/console/monitoring', '/desk/console/risk', '/desk/console/policies', '/desk/console/training', '/desk/console/inspection', '/desk/console/audit']
 
 /** Packs exported in this run, shared between the tests below (the run is serial, one worker). */
 const packs: { estates: string | null; realty: string | null } = { estates: null, realty: null }
@@ -189,9 +193,9 @@ test('a desk officer who is not the named officer for a client cannot open its c
   for (const persona of ['officer', 'deputy', 'owner', 'agent', 'viewer', 'developer-owner', 'platform-admin'] as const) {
     await signOut(page)
     await signInAs(page, persona)
-    for (const url of ['/desk', '/desk/console', '/desk/console/reused', `/desk/console/decisions/${seed().deals['estates'] ?? ''}`, '/desk/queue', `/desk/clients/${ESTATES}`]) {
+    for (const url of ['/desk', '/desk/console', '/desk/console/reused', '/desk/console/reports', '/desk/console/decisions', '/desk/console/matches', `/desk/console/decisions/${seed().deals['estates'] ?? ''}`, '/desk/queue', `/desk/clients/${ESTATES}`]) {
       const body = await (await page.request.get(url)).text()
-      expect(body, `${persona} ${url}`).not.toMatch(/data-testid="client-banner"|Demo Bay|Demo Buyer Estates|Report to prepare|Recorded through the desk/)
+      expect(body, `${persona} ${url}`).not.toMatch(/data-testid="client-banner"|Demo Bay|Demo Buyer Estates|Report to prepare|Recorded through the desk|raise-report-form|Demo desk grounds/)
     }
   }
 })
@@ -253,6 +257,68 @@ test('the client console has the console screens for the client in hand, with ev
   for (const url of ['/desk/console/parties/nope', '/desk/console/inspection/nope', '/desk/console/policies/nope', '/desk/console/training/nope', '/desk/console/risk/versions/9']) {
     expect((await page.request.get(url)).status(), url).toBe(404)
   }
+})
+
+test('the named managed officer raises a report from the client reports list, and an officer who only assists cannot', async ({ page, context }) => {
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+
+  /* The decisions and matches lists, with every record link kept in the desk. */
+  await page.goto('/desk/console/decisions', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  await expect(page.getByRole('heading', { level: 1, name: 'Decisions' })).toBeVisible()
+  await page.goto('/desk/console/matches', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  await expect(page.getByRole('heading', { level: 1, name: 'Match review' })).toBeVisible()
+
+  /* The reports list: drafts of Demo Estates only, and the form to raise one. */
+  await page.goto('/desk/console/reports', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  const drafts = Number((await page.getByTestId('count-drafts').innerText()).match(/\d+/)?.[0] ?? '0')
+  const form = page.getByTestId('raise-report-form')
+  await expect(form).toBeVisible()
+  await form.getByRole('radio').first().check()
+  await form.getByRole('combobox').click()
+  await page.getByRole('option', { name: /^Deal: / }).first().click()
+  await form.getByLabel('Your grounds').fill('Demo desk grounds: the buyer changed the payer twice.')
+  await page.getByRole('button', { name: 'Create draft' }).click()
+  await expect(page.getByText('Draft created').first()).toBeVisible()
+  await page.goto('/desk/console/reports', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('count-drafts')).toContainText(String(drafts + 1))
+  const reportLinks = await page.locator('[data-testid="report-drafts"] a').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
+  expect(reportLinks.length).toBe(drafts + 1)
+  expect(reportLinks.every((href) => href.startsWith('/desk/console/reports/'))).toBe(true)
+  expect(await (await page.request.get('/desk/console/reports')).text()).not.toMatch(REALTY_DATA)
+
+  /* A report page leads back to the desk's reports list, not the console home. */
+  await page.goto(reportLinks[0] ?? '', { waitUntil: 'networkidle' })
+  await expect(page.locator('#main-content a[href="/desk/console/reports"]').first()).toBeAttached()
+
+  /* The desk's record has the line, under the officer's name, on the console home and the client page. */
+  await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('desk-activity')).toContainText('Drafted a report after flagging a suspicion')
+  await page.goto(`/desk/clients/${ESTATES}`, { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('desk-activity')).toContainText('Drafted a report after flagging a suspicion')
+  await expect(page.getByTestId('desk-activity')).toContainText(OFFICER)
+
+  /* Demo Realty written into the session by hand: the officer only assists there, so no list and no form. */
+  await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
+  for (const url of ['/desk/console/reports', '/desk/console/decisions', '/desk/console/matches']) {
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('console-closed'), url).toBeVisible()
+    await expect(page.getByTestId('raise-report-form'), url).toHaveCount(0)
+    const body = await (await page.request.get(url)).text()
+    expect(body, url).not.toMatch(REALTY_DATA)
+    expect(body, url).not.toMatch(/raise-report-form|report-drafts|Demo desk grounds/)
+  }
+  /* The client page of a client the officer only assists at shows no line about a report. */
+  const realtyPage = await (await page.request.get(`/desk/clients/${REALTY}`)).text()
+  expect(realtyPage).not.toMatch(/Drafted a report|Marked a report|Recorded a report filing|Demo desk grounds/)
+
+  /* Demo Realty's own officer finds no trace of the draft. */
+  await signOut(page)
+  await signInAs(page, 'officer')
+  expect(await (await page.request.get('/console/reports')).text()).not.toMatch(/Demo desk grounds/)
 })
 
 test('the named managed officer exports and downloads the client inspection pack through the desk', async ({ page }) => {

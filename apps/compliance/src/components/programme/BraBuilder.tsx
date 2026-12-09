@@ -3,11 +3,12 @@
 import type { BraContent, BraDimensionEntry, BraDimensionId, ControlStrength, RiskLevel } from '@identlayer/core/platform/programme-matrix'
 import { braGaps, isOverride, outsideAppetite, suggestInherent, suggestOverall, suggestResidual } from '@identlayer/core/platform/programme-matrix'
 import { Button, Field, RadioGroup, Textarea, cx, useToast } from '@identlayer/ui'
-import { Check, CircleAlert, Lightbulb, SignalHigh, SignalLow, SignalMedium, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, Lightbulb, TriangleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { ActionResult } from '@/server/action-result'
 import type { FormErrorWords } from '@/components/console/OfficerForm'
+import { LevelIcon } from '@/components/shell/LevelIcon'
 
 export interface BraBuilderWords {
   level: Record<RiskLevel, string>
@@ -68,16 +69,14 @@ export interface BraSuggestionLine {
 
 export type SaveDraft = (input: { content: BraContent; basedOnRevisionId: string | null }) => Promise<ActionResult<{ revisionId: string; version: number; saved: boolean }>>
 
-const LEVEL_ICON = { low: SignalLow, medium: SignalMedium, high: SignalHigh } as const
 const LEVELS: readonly RiskLevel[] = ['low', 'medium', 'high']
 const STRENGTHS: readonly ControlStrength[] = ['strong', 'adequate', 'weak']
 
 function SuggestedLevel({ words, level, label }: { words: BraBuilderWords; level: RiskLevel | null; label: string }) {
   if (level === null) return <p className="text-caption font-normal text-ink-2">{words.factor.suggestedNone}</p>
-  const Icon = LEVEL_ICON[level]
   return (
     <p className="flex items-center gap-1 text-caption text-ink-2" data-suggested={level}>
-      <Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      <LevelIcon level={level} size={16} className="shrink-0" />
       <span>{label}</span>
     </p>
   )

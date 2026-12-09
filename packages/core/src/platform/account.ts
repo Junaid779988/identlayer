@@ -86,11 +86,6 @@ const NONE: OfficerApprovalState = {
   returnedAt: null,
 }
 
-function byCreated<T extends { createdAt: string }>(rows: readonly T[]): T[] {
-  /* A stable sort keeps the store's order for rows written in the same millisecond. */
-  return rows.map((row, index) => ({ row, index })).sort((a, b) => (a.row.createdAt === b.row.createdAt ? a.index - b.index : a.row.createdAt < b.row.createdAt ? -1 : 1)).map((item) => item.row)
-}
-
 /**
  * Where the organisation stands with its compliance officer. Only rows of
  * kind `officer` count; a deputy does not replace the officer (DG-085).
@@ -101,8 +96,27 @@ function byCreated<T extends { createdAt: string }>(rows: readonly T[]): T[] {
  *  - A row without it is an upload waiting for the check, or `returned` when
  *    a return was recorded for it.
  */
+/**
+ * Officer rows in the order they were written. Two rows can carry the same
+ * time (a database clock that counts in milliseconds, or one transaction), and
+ * a store may then list them in any order (the Postgres store breaks the tie by
+ * the random id). An approval always follows the submission it approves, so on
+ * a tie the approval row (`approvedRowId` of the submission) goes after it.
+ */
+function officerRowsInOrder(rows: readonly OfficerApprovalRow[]): OfficerApprovalRow[] {
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      if (a.row.createdAt !== b.row.createdAt) return a.row.createdAt < b.row.createdAt ? -1 : 1
+      if (b.row.approvedAt !== null && a.row.approvedAt === null && approvedRowId(a.row.id) === b.row.id) return -1
+      if (a.row.approvedAt !== null && b.row.approvedAt === null && approvedRowId(b.row.id) === a.row.id) return 1
+      return a.index - b.index
+    })
+    .map((item) => item.row)
+}
+
 export function officerApprovalState(rows: readonly OfficerApprovalRow[], returns: readonly OfficerApprovalReturn[] = []): OfficerApprovalState {
-  const officerRows = byCreated(rows.filter((row) => row.kind === 'officer'))
+  const officerRows = officerRowsInOrder(rows.filter((row) => row.kind === 'officer'))
   const latest = officerRows[officerRows.length - 1]
   if (latest === undefined) return NONE
   if (latest.approvedAt !== null) {

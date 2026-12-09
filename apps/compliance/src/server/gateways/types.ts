@@ -183,15 +183,39 @@ export interface NewAccount {
   orgId: string
   displayName: string
   email: string
+  /** Supabase mode: where the invitation email's link lands (the app's /auth/callback). */
+  redirectTo?: string
+}
+
+/** The email already has an account. Nothing was created. */
+export class AccountExistsError extends Error {
+  constructor() {
+    super('An account with this email already exists')
+    this.name = 'AccountExistsError'
+  }
 }
 
 export interface AccountsGateway {
-  /** `local`: accounts in the data directory, no passwords. `not_configured`: the Supabase Auth seam. */
-  mode: 'local' | 'not_configured'
+  /**
+   * `local`: accounts in the data directory, no passwords. `supabase`: Supabase
+   * Auth's admin API (an invitation by email), or the fake sign-in provider in
+   * tests. `not_configured`: neither, so every call refuses.
+   */
+  mode: 'local' | 'supabase' | 'not_configured'
+  /** Throws AccountExistsError when the email already has an account. */
   create(input: NewAccount): Promise<AccountRecord>
+  /** In supabase mode `orgId` is empty: the membership rows say where a person belongs. */
   get(userId: string): Promise<AccountRecord | null>
+  /** Null in supabase mode, where an address cannot be looked up: create refuses a taken one instead. */
   findByEmail(email: string): Promise<AccountRecord | null>
   list(): Promise<AccountRecord[]>
+  /**
+   * Removes the person's authenticator app, so they set up a new one at their
+   * next sign-in. Called only by approveSecondFactorReset, after another owner
+   * approved the person's own request. Refuses outside supabase mode, where
+   * nobody has a second factor to lose.
+   */
+  resetSecondFactor(userId: string): Promise<'removed' | 'none'>
 }
 
 /* All of them -------------------------------------------------------------- */

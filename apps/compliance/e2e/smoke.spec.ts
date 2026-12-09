@@ -149,11 +149,12 @@ test.describe('what each surface shows', () => {
 
   test('a record page on the workspace, developer and dealer surfaces answers 404 for an unknown id or one the viewer may not see', async ({ page }) => {
     const { deals } = seedInfo()
+    /* The 404 keeps each surface's rail, so the page around it differs by person; what is in the page's main area must not. */
     const missing = async (path: string) => {
       const response = await page.goto(path)
       expect(response?.status(), path).toBe(404)
       await expect(page.getByTestId('not-found'), path).toBeVisible()
-      return page.locator('body').innerText()
+      return page.locator('#main-content').innerText()
     }
     await signInAs(page, 'agent-2')
     /* Another agent's deal and another brokerage's deal read exactly like one that does not exist. */
@@ -191,7 +192,7 @@ test.describe('what each surface shows', () => {
       const response = await page.goto(path)
       expect(response?.status(), path).toBe(404)
       await expect(page.getByTestId('not-found'), path).toBeVisible()
-      return page.locator('body').innerText()
+      return page.locator('#main-content').innerText()
     }
     await signInAs(page, 'agent')
     const unknown = await missing('/app/deals/DEMO-nope')
@@ -211,6 +212,118 @@ test.describe('what each surface shows', () => {
     await missing(`/desk/clients/${BAD}`)
     await signInAs(page, 'platform-admin')
     await missing(`/admin/organisations/${BAD}`)
+  })
+
+  test('a signed-in 404 keeps the frame and leads to the person\'s own home', async ({ page }) => {
+    const cases: [PersonaId, string][] = [
+      ['officer', '/console/parties/nope'],
+      ['agent', '/app/deals/DEMO-nope'],
+      ['developer-owner', '/developer/files/DEMO-nope'],
+      ['dealer-sales', '/dealer/sales/DEMO-nope'],
+      ['dealer-officer', '/dealer/officer/suppliers/DEMO-nope'],
+      ['csp-staff', '/provider/engagements/DEMO-nope'],
+      ['managed-officer', '/desk/clients/nope'],
+      ['platform-admin', '/admin/organisations/nope'],
+    ]
+    for (const [persona, path] of cases) {
+      await signInAs(page, persona)
+      const response = await page.goto(path)
+      expect(response?.status(), path).toBe(404)
+      await expect(page.getByTestId('not-found'), path).toBeVisible()
+      /* Inside the surface: the rail is there, and the one action is the person's own home. */
+      await expect(page.getByRole('navigation', { name: 'Main' }), path).toBeVisible()
+      await expect(page.getByTestId('not-found-home'), path).toHaveText('Go to my home')
+      await expect(page.getByTestId('not-found-home'), path).toHaveAttribute('href', PERSONA_HOMES[persona])
+      await expect(page.locator('h1'), path).toHaveCount(1)
+    }
+  })
+
+  test('an unknown address inside a surface is framed; outside every surface it is the calm site 404', async ({ page }) => {
+    /* Outside every surface: the marketing site's own 404, calm, signed in or not. */
+    for (const signedIn of [false, true]) {
+      if (signedIn) await signInAs(page, 'dealer-sales')
+      const response = await page.goto('/no-such-page')
+      expect(response?.status()).toBe(404)
+      await expect(page.getByTestId('not-found')).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+    }
+    /* Inside a surface, for the person it is for: the rail stays and the way out is their own home. */
+    const cases: [PersonaId, string][] = [
+      ['dealer-sales', '/dealer/no-such-page'],
+      ['dealer-officer', '/dealer/officer/no-such-page'],
+      ['csp-staff', '/provider/no-such-page'],
+      ['agent', '/app/no/such/page'],
+      ['officer', '/console/no-such-page'],
+      ['developer-owner', '/developer/no-such-page'],
+      ['managed-officer', '/desk/no-such-page'],
+      ['platform-admin', '/admin/no-such-page'],
+    ]
+    for (const [persona, path] of cases) {
+      await signInAs(page, persona)
+      const response = await page.goto(path)
+      expect(response?.status(), path).toBe(404)
+      await expect(page.getByRole('navigation', { name: 'Main' }), path).toBeVisible()
+      await expect(page.getByTestId('not-found-home'), path).toHaveAttribute('href', PERSONA_HOMES[persona])
+    }
+    await page.getByTestId('not-found-home').click()
+    await expect(page).toHaveURL(/\/admin$/)
+    /* Someone the surface is not for still gets the calm "This area is for" page, not a 404 that would say more. */
+    await signInAs(page, 'agent')
+    await page.goto('/console/no-such-page')
+    await expect(page.getByTestId('not-for-you')).toBeVisible()
+    await expect(page.getByTestId('not-found')).toHaveCount(0)
+    /* And a signed-out visitor is sent to sign in, as on every other address of a surface. */
+    await page.context().clearCookies()
+    await page.goto('/console/no-such-page')
+    await expect(page).toHaveURL(/\/sign-in$/)
+  })
+
+  test('an address Next cannot decode gets our own calm page with status 400, not a 500', async ({ page }) => {
+    const BROKEN = '%E0%A4%A'
+    for (const path of [`/${BROKEN}`, `/app/deals/${BROKEN}`, `/console/parties/${BROKEN}`, '/%']) {
+      const response = await page.goto(path)
+      expect(response?.status(), path).toBe(400)
+      await expect(page.getByTestId('bad-address'), path).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 }), path).toHaveText('We cannot read that address')
+      await expect(page.getByTestId('error-page'), path).toHaveCount(0)
+    }
+    /* A well formed escape is untouched: it is an ordinary 404. */
+    expect((await page.goto('/no%20such%20page'))?.status()).toBe(404)
+    await expect(page.getByTestId('not-found')).toBeVisible()
+    await signInAs(page, 'agent')
+    expect((await page.goto(`/app/deals/${BROKEN}`))?.status()).toBe(400)
+    await expect(page.getByTestId('not-found-frame')).toBeVisible()
+    await expect(page.getByTestId('not-found-home')).toHaveAttribute('href', '/app')
+    /* Route handlers are covered by the same rule. */
+    expect((await page.request.get(`/app/files/${BROKEN}/pdf`)).status()).toBe(400)
+    /* The public API answers in its own JSON error shape, not with a page. */
+    const api = await page.request.get(`/api/v1/deals/${BROKEN}`)
+    expect(api.status()).toBe(400)
+    expect(api.headers()['content-type']).toMatch(/^application\/json/)
+    expect(((await api.json()) as { error: { code: string } }).error.code).toBe('invalid_request')
+  })
+
+  test('on a 1440 by 900 screen the rail\'s nav scrolls inside, and search and sign out stay in view', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    for (const persona of ['officer', 'managed-officer'] as const) {
+      await signInAs(page, persona)
+      const rail = page.locator('aside')
+      const search = rail.getByRole('button', { name: 'Search' })
+      const signOut = rail.getByRole('button', { name: 'Sign out' })
+      for (const control of [search, signOut]) {
+        await expect(control, persona).toBeInViewport({ ratio: 1 })
+      }
+      /* The page itself does not move the rail: the aside is as tall as the window, never taller. */
+      const asideHeight = await rail.evaluate((element) => element.getBoundingClientRect().height)
+      expect(asideHeight, persona).toBeLessThanOrEqual(900)
+      /* The last rail item is reached by scrolling the nav, and the footer is still in view after. */
+      const nav = rail.getByRole('navigation', { name: 'Main' })
+      const last = nav.getByRole('link').last()
+      await last.scrollIntoViewIfNeeded()
+      await expect(last, persona).toBeInViewport({ ratio: 1 })
+      await expect(search, persona).toBeInViewport({ ratio: 1 })
+      await expect(signOut, persona).toBeInViewport({ ratio: 1 })
+    }
   })
 
   test('a record page that exists still renders, under its skeleton boundary, with status 200', async ({ page }) => {
@@ -258,6 +371,10 @@ test.describe('public pages', () => {
     const response = await page.goto('/design')
     expect(response?.status()).toBe(200)
     await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
+    /* Both densities of the empty state are on show. */
+    await expect(page.getByTestId('empty-regular')).toBeVisible()
+    await expect(page.getByTestId('empty-compact')).toBeVisible()
+    await expect(page.getByTestId('empty-compact')).toContainText('No endpoints yet')
     expect(errors).toEqual([])
   })
 

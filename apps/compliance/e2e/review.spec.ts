@@ -35,6 +35,9 @@ function paths(): string[] {
     /* Added with the desk's shared console screens (M9): the client console's party, monitoring, audit, inspection and programme pages. */
     '/desk/console/parties', `/desk/console/parties/${parties['creekVistaBuyer']}`, '/desk/console/monitoring', '/desk/console/audit',
     '/desk/console/inspection', '/desk/console/risk', '/desk/console/policies', '/desk/console/policies/sanctions', '/desk/console/training',
+    /* Added with the desk's decisions, matches and reports lists and "Raise a report" through the desk. */
+    '/desk/console/decisions', '/desk/console/matches', '/desk/console/reports', `/desk/console/reports/${deals['creekVista']}`,
+    `/desk/console/matches/${parties['palmCourtBuyer']}/DEMO-LIST-0001`, '/desk/clients/org-demo-estates',
   ]
 }
 

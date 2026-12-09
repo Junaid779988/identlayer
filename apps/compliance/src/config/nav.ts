@@ -136,7 +136,10 @@ export const NAV = {
       id: 'sectionClient',
       labelled: true,
       items: [
+        { id: 'matches', href: '/desk/console/matches', icon: 'matches', built: true },
         { id: 'parties', href: '/desk/console/parties', icon: 'parties', built: true },
+        { id: 'decisions', href: '/desk/console/decisions', icon: 'decisions', built: true },
+        { id: 'reports', href: '/desk/console/reports', icon: 'reports', built: true },
         { id: 'reused', href: '/desk/console/reused', icon: 'approvals', built: true },
         { id: 'monitoring', href: '/desk/console/monitoring', icon: 'monitoring', built: true },
         { id: 'risk', href: '/desk/console/risk', icon: 'risk', built: true },
@@ -174,21 +177,6 @@ export const NAV = {
 export function navItemFor(surface: ShellSurface, path: string): { id: string; href: string; built: boolean } | null {
   for (const group of NAV[surface]) for (const item of group.items) if (item.href === path) return item
   return null
-}
-
-/**
- * The paths each surface's catch-all route may serve: the rail items not
- * built yet. The catch-all exports these with `dynamicParams = false`, so any
- * other path is refused with a real 404 before rendering starts. (A surface's
- * loading.tsx starts streaming first, after which notFound() can only answer
- * 200.)
- */
-export function plannedRestParams(surface: ShellSurface): { rest: string[] }[] {
-  const base = SURFACE_BASE[surface]
-  return NAV[surface]
-    .flatMap((group) => group.items as readonly { href: string; built: boolean }[])
-    .filter((item) => !item.built && item.href.startsWith(`${base}/`))
-    .map((item) => ({ rest: item.href.slice(base.length + 1).split('/') }))
 }
 
 /**

@@ -86,3 +86,26 @@ describe('the fake sign-in provider', () => {
     expect(await auth.exchangeCode('a1b2c3d4-e5f6-7890')).toEqual({ ok: false, reason: 'invalid_credentials' })
   })
 })
+
+describe('sign-up on the fake sign-in provider', () => {
+  it('creates a person in the database and in its own file, and refuses a taken address or a short password', async () => {
+    const backend = createMemoryFakeAuthBackend({ users: [PERSON], sessions: {} })
+    const added: string[] = []
+    const auth = createFakeAuthProvider({ backend, token: cookie(), createAuthUser: async (id) => void added.push(id) })
+    const created = await auth.signUp({ email: ' New@Demo-Fake.test ', password: 'another long demo password', displayName: ' Demo New Owner ', redirectTo: 'https://demo.invalid/auth/callback' })
+    if (!created.ok) throw new Error('refused')
+    expect(created.needsConfirmation).toBe(false)
+    expect(added).toEqual([created.userId])
+    expect(backend.read().users.find((user) => user.id === created.userId)).toMatchObject({ email: 'new@demo-fake.test', displayName: 'Demo New Owner', totp: null })
+    expect(await auth.signUp({ email: 'officer@demo-fake.test', password: 'another long demo password', displayName: 'Demo', redirectTo: '' })).toEqual({ ok: false, reason: 'already_registered' })
+    expect(await auth.signUp({ email: 'short@demo-fake.test', password: 'short', displayName: 'Demo', redirectTo: '' })).toEqual({ ok: false, reason: 'weak_password' })
+    expect(added).toHaveLength(1)
+  })
+
+  it('is unavailable without a database to add people to, and nobody signs in with an empty password', async () => {
+    const backend = createMemoryFakeAuthBackend({ users: [{ ...PERSON, password: '' }], sessions: {} })
+    const auth = createFakeAuthProvider({ backend, token: cookie() })
+    expect(await auth.signUp({ email: 'x@demo-fake.test', password: 'another long demo password', displayName: 'Demo', redirectTo: '' })).toEqual({ ok: false, reason: 'unavailable' })
+    expect((await auth.signInWithPassword(PERSON.email, '')).ok).toBe(false)
+  })
+})
