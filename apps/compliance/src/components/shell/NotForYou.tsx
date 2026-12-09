@@ -1,0 +1,33 @@
+import { Button, Link } from '@identlayer/ui'
+import { getTranslations } from 'next-intl/server'
+import NextLink from 'next/link'
+import { homePathFor, type SessionUser, type SurfaceId } from '../../server/access'
+import { BrandMark } from '../BrandMark'
+
+/**
+ * The calm page a signed-in person sees when a surface is not theirs. It
+ * names who the area is for and points them home. It never says what the
+ * area contains.
+ */
+export async function NotForYou({ surface, user, reason }: { surface: SurfaceId; user: SessionUser; reason: 'wrong_role' | 'mfa_required' }) {
+  const t = await getTranslations('common')
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-mist px-6 py-16 text-center text-ink" data-testid="not-for-you">
+      <BrandMark />
+      <div className="flex max-w-[52ch] flex-col gap-3">
+        <h1 className="text-section">{reason === 'mfa_required' ? t('notForYou.mfaTitle') : t(`notForYou.${surface}`)}</h1>
+        <p className="text-body text-ink-2">
+          {reason === 'mfa_required' ? t('notForYou.mfaBody') : t('notForYou.body', { name: user.displayName, org: user.orgName })}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-4">
+        <Button asChild>
+          <NextLink href={homePathFor(user)}>{t('notForYou.goHome')}</NextLink>
+        </Button>
+        <Link asChild>
+          <NextLink href="/sign-in">{t('notForYou.switchPerson')}</NextLink>
+        </Link>
+      </div>
+    </main>
+  )
+}

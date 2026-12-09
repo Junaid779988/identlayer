@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { NextIntlClientProvider } from 'next-intl'
+import { getLocale } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import '@fontsource-variable/readex-pro'
 import '@fontsource/ibm-plex-mono/400.css'
@@ -10,10 +12,14 @@ export const metadata: Metadata = {
   description: 'Compliance for UAE real estate brokers, built on the rules the Ministry enforces.',
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+/** English only. The language comes from src/i18n/request.ts, so there is one place that names it. */
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const locale = await getLocale()
   return (
-    <html lang="en" dir="ltr">
-      <body>{children}</body>
+    <html lang={locale} dir="ltr">
+      <body>
+        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+      </body>
     </html>
   )
 }

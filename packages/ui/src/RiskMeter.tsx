@@ -26,7 +26,7 @@ export type RiskReason = {
 
 export type RiskMeterProps = {
   level: RiskLevel
-  /** Names for the three segments, in the reader's language. */
+  /** Names for the three segments. */
   labels: Record<RiskLevel, string>
   /** Names the meter for assistive technology, for example "Risk: medium". */
   summary: string

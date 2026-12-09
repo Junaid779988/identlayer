@@ -1,0 +1,33 @@
+import { EmptyState, Link, OrbitIllustration, PageHeader } from '@identlayer/ui'
+import { getTranslations } from 'next-intl/server'
+import NextLink from 'next/link'
+import { notFound } from 'next/navigation'
+import { navItemFor, SURFACE_BASE, type ShellSurface } from '../../config/nav'
+
+/**
+ * Served by each surface's catch-all route. A path that is in the rail but
+ * not built yet gets a plain "not built yet" page, so the rail never leads to
+ * a 404. Any other path is a real 404.
+ */
+export async function PlannedPage({ surface, rest }: { surface: ShellSurface; rest: string[] }) {
+  const item = navItemFor(surface, `${SURFACE_BASE[surface]}/${rest.join('/')}`)
+  if (item === null || item.built) notFound()
+  const t = await getTranslations('common')
+  const nav = await getTranslations(surface)
+  /* The key is checked by nav.test.ts: every nav id has a label in its surface's messages. */
+  const label = nav(`nav.${item.id}` as never)
+  return (
+    <div className="flex flex-col gap-8" data-testid="planned-page">
+      <PageHeader title={t('planned.title', { page: label })} />
+      <EmptyState
+        illustration={<OrbitIllustration />}
+        message={t('planned.body')}
+        action={
+          <Link asChild>
+            <NextLink href={SURFACE_BASE[surface]}>{t('planned.back')}</NextLink>
+          </Link>
+        }
+      />
+    </div>
+  )
+}

@@ -11,15 +11,16 @@
  * layout, and it must not run.
  */
 import 'server-only'
-import { createSlidingWindowRateLimiter, type RateLimiter } from '@identlayer/core'
+import { createMemorySeenStore, createSlidingWindowRateLimiter, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
 import { headers } from 'next/headers'
 import type { SurfaceId } from './access'
 import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import { getStore } from './data'
-import { baseUrl } from './env'
-import { getGateways } from './gateways'
+import { baseUrl, dataMode } from './env'
+import { getGateways, getOutbox, type StoredEmail } from './gateways'
 import { requireRole } from './session'
 import { createSystemPort } from './system'
+import { SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookDeps } from './webhooks/sumsub'
 import { openPartyLink, UseCaseError, type Ctx } from './usecases'
 
 async function base(): Promise<CtxBase> {
@@ -69,4 +70,30 @@ export async function getSystemContext(orgId: string, name: string): Promise<Ctx
 export async function getHealth(): Promise<{ organisations: number; eventChainsOk: boolean }> {
   const shared = await base()
   return (shared.system ?? createSystemPort(shared.store)).health()
+}
+
+/** For the status page: which mode the app runs in and whether the gateways are the demo ones. No secrets, no data. */
+export function getSystemStatus(): { mode: 'local' | 'supabase'; identitySimulated: boolean; emailOutbox: boolean } {
+  return { mode: dataMode(), identitySimulated: getGateways().identity.simulated, emailOutbox: getOutbox() !== null }
+}
+
+/** For /dev/outbox: the emails held locally, newest first, or null outside local mode. */
+export async function listOutbox(): Promise<StoredEmail[] | null> {
+  const outbox = getOutbox()
+  if (outbox === null) return null
+  return [...(await outbox.list())].reverse()
+}
+
+/** What the Sumsub webhook route needs. In local mode the seen-store lives in memory: one process, demo data. */
+const seenSlot = globalThis as unknown as { __identlayerWebhookSeen?: WebhookSeenStore }
+export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env): Promise<SumsubWebhookDeps> {
+  const shared = await base()
+  seenSlot.__identlayerWebhookSeen ??= createMemorySeenStore()
+  return {
+    secretKey: env['SUMSUB_WEBHOOK_SECRET'],
+    seenStore: seenSlot.__identlayerWebhookSeen,
+    system: shared.system ?? createSystemPort(shared.store),
+    contextFor: (orgId) => getSystemContext(orgId, SUMSUB_WEBHOOK_ACTOR),
+    refuseTestEvents: env['NODE_ENV'] === 'production' && dataMode() !== 'local',
+  }
 }

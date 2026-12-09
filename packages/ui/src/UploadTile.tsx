@@ -21,7 +21,7 @@ export function fileMatchesAccept(file: { name: string; type: string }, accept: 
     })
 }
 
-/** 1536 becomes "1.5 KB". Units are international symbols, the same in both scripts. */
+/** 1536 becomes "1.5 KB". */
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`

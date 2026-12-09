@@ -125,7 +125,7 @@ export interface StorageGateway {
 export interface BillingPlan {
   id: string
   /** Message key under `billing.plans`. */
-  nameKey: string
+  nameKey: 'brokerage' | 'brokerageManaged' | 'developer'
   /** Monthly price in AED. Null means "Price not set": no price is invented. */
   monthlyPriceAed: number | null
   seatsIncluded: number | null

@@ -116,7 +116,7 @@ export const en = {
   type: {
     title: 'Type',
     intro:
-      'One family for both scripts, Readex Pro. IBM Plex Mono is for identifiers only: references, hashes and amounts in tables.',
+      'One family, Readex Pro. IBM Plex Mono is for identifiers only: references, hashes and amounts in tables.',
     role: {
       display: { name: 'Display, marketing hero only', sample: 'Every buyer checked.' },
       page: { name: 'Page title', sample: 'Marina Gate 2, unit 1804' },

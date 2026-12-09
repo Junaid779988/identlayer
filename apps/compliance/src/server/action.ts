@@ -1,0 +1,33 @@
+/**
+ * How a server action is written. One call does the four steps in order:
+ * authorise (the surface's gate), validate (inside the use-case, with its zod
+ * schema), run the use-case, revalidate the pages that show the result.
+ *
+ *   'use server'
+ *   export async function recordDecisionAction(input: RecordDecisionInput) {
+ *     return runAction({ surface: 'console', revalidate: ['/console'] }, (ctx) => recordDecision(ctx, input))
+ *   }
+ *
+ * The browser gets an ActionResult: the data, or a code and a message that is
+ * safe to show.
+ */
+import 'server-only'
+import { revalidatePath } from 'next/cache'
+import type { SurfaceId } from './access'
+import { toActionResult, type ActionResult } from './action-result'
+import { getContext } from './context'
+import type { Ctx } from './usecases'
+
+export type { ActionResult } from './action-result'
+
+export async function runAction<T>(
+  options: { surface: SurfaceId; orgId?: string; revalidate?: readonly string[] },
+  work: (ctx: Ctx) => Promise<T>,
+): Promise<ActionResult<T>> {
+  const result = await toActionResult(
+    async () => work(await getContext(options.surface, options.orgId !== undefined ? { orgId: options.orgId } : {})),
+    (error) => console.error('[action] unexpected error:', error instanceof Error ? error.name : 'unknown'),
+  )
+  if (result.ok) for (const path of options.revalidate ?? []) revalidatePath(path)
+  return result
+}
