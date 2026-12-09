@@ -356,9 +356,9 @@ export type TriggerCondition =
       /**
        * A threshold on payments by method and by the kind of counterparty,
        * with no property deal behind it. Added for the report of dealers in
-       * precious metals and stones (DP and SR rows on the DPMSR). The engine
-       * does not evaluate it yet: the builder of the pack that first uses it
-       * adds the case to evaluateTriggers() with its tests.
+       * precious metals and stones (DP and SR rows on the DPMSR). Evaluated
+       * by evaluateTriggers(): the kind of counterparty is read from the
+       * parties passed in the context.
        */
       kind: 'payment_total_at_least'
       thresholdAed: number

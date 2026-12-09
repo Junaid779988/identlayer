@@ -1,19 +1,10 @@
-import { businessDaysBetween, type DealRow, type ReportRowType } from '@identlayer/core'
+import { type DealRow, type ReportRowType } from '@identlayer/core'
+import { listLabel, reportDeadline, type DeadlineView, type ListLabel } from './_console'
 import { notPermitted, packFor, requireUser, seesOfficerOnly, storeCaller, today, type Ctx } from './_ctx'
 import { identityFailed, matchesFor, proceedFacts } from './_facts'
 
-/**
- * How soon an item must be dealt with, as the sector pack states it.
- *  - `due`: the pack gives a day count. `confirmed` is false when that count rests on an unconfirmed rule.
- *  - `without_delay`: the source says "without delay" and gives no number of days.
- *  - `not_confirmed`: a deadline is expected but no source read gives one. Shown as "Deadline not confirmed".
- *  - `none`: no deadline rule applies to this kind of item.
- */
-export type QueueDeadline =
-  | { kind: 'due'; dueOn: string; businessDaysRemaining: number; confirmed: boolean }
-  | { kind: 'without_delay' }
-  | { kind: 'not_confirmed'; openQuestion: number | null }
-  | { kind: 'none' }
+/** How soon an item must be dealt with, as the sector pack states it. See DeadlineView. */
+export type QueueDeadline = DeadlineView
 
 export type QueueItem = {
   id: string
@@ -26,9 +17,9 @@ export type QueueItem = {
   /** When the thing that needs the officer came to exist. */
   since: string
 } & (
-  | { kind: 'match_review'; listEntryReference: string; listId: string | null; band: 'possible' | 'strong' }
+  | { kind: 'match_review'; listEntryReference: string; listId: string | null; list: ListLabel; band: 'possible' | 'strong' }
   | { kind: 'report'; reportId: string; reportType: ReportRowType; reportStatus: 'draft' | 'ready'; gaps: number }
-  | { kind: 'decision_needed'; rating: 'low' | 'medium' | 'high'; blockers: number }
+  | { kind: 'decision_needed'; rating: 'low' | 'medium' | 'high'; blockers: number; onHold: boolean }
   | { kind: 'identity_failed' }
 )
 
@@ -78,7 +69,7 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
   const dealOfParty = (partyId: string): DealRow | null => {
     const root = rootOf(partyId)
     const open = dealParties.filter((row) => row.partyId === root).map((row) => dealById.get(row.dealId))
-    return open.find((deal) => deal?.status === 'open') ?? open[0] ?? null
+    return open.find((deal) => deal?.status === 'open' || deal?.status === 'on_hold') ?? open[0] ?? null
   }
 
   /* Reports that are not filed yet. */
@@ -86,22 +77,7 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
     if (report.status === 'filed') continue
     const deal = report.dealId ? (dealById.get(report.dealId) ?? null) : report.partyId ? dealOfParty(report.partyId) : null
     const gaps = Array.isArray(report.payload['gaps']) ? report.payload['gaps'].length : 0
-    let deadline: QueueDeadline
-    if (report.payload['withoutDelay'] === true) deadline = { kind: 'without_delay' }
-    else if (report.dueAt !== null) {
-      const dueOn = report.dueAt.slice(0, 10)
-      deadline = {
-        kind: 'due',
-        dueOn,
-        businessDaysRemaining: dueOn < asOf ? -businessDaysBetween(dueOn, asOf) : businessDaysBetween(asOf, dueOn),
-        confirmed: report.payload['deadlineConfirmed'] === true,
-      }
-    } else {
-      /* The gap about the deadline itself comes first; a gap about the report type in general is the fallback. */
-      const forRule = pack.gaps.filter((item) => item.affects.includes(report.triggerRuleId ?? ''))
-      const gap = forRule.find((item) => /deadline/i.test(item.text)) ?? forRule[0] ?? pack.gaps.find((item) => item.affects.includes(report.type))
-      deadline = { kind: 'not_confirmed', openQuestion: gap?.openQuestion ?? null }
-    }
+    const deadline = reportDeadline(report, pack, asOf)
     items.push({
       id: `report:${report.id}`,
       kind: 'report',
@@ -129,6 +105,7 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
       kind: 'match_review',
       listEntryReference: open.match.listEntryRef,
       listId: open.match.listId,
+      list: listLabel(pack, open.match.listId),
       band: open.match.band,
       dealId: deal?.id ?? null,
       partyId: open.partyId,
@@ -141,7 +118,8 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
   }
 
   for (const deal of deals) {
-    if (deal.status !== 'open') continue
+    /* A deal the officer put on hold still waits for them. */
+    if (deal.status !== 'open' && deal.status !== 'on_hold') continue
     const roots = dealParties.filter((row) => row.dealId === deal.id).map((row) => row.partyId)
     const rootRows = parties.filter((party) => roots.includes(party.id))
 
@@ -171,6 +149,7 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
         kind: 'decision_needed',
         rating: facts.rating,
         blockers: facts.options.blockers.length,
+        onHold: deal.status === 'on_hold',
         dealId: deal.id,
         partyId: buyer?.partyId ?? null,
         community: deal.community,

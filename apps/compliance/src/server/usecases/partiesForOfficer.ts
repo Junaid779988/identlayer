@@ -1,0 +1,266 @@
+import { cddCompleteness, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
+import { z } from 'zod'
+import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
+import {
+  actorView,
+  dealRef,
+  listLabel,
+  mayDecide,
+  mayPrepare,
+  newestFirst,
+  partyPlaces,
+  requireOfficerView,
+  sourceView,
+  storedSourceView,
+  type ActorView,
+  type DealRef,
+  type ListLabel,
+  type SourceView,
+} from './_console'
+import { identityFailed, identityPassed, matchesFor, partyGraph } from './_facts'
+import { matchSummariesFor, type MatchSummary } from './matchesForOfficer'
+
+export type IdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
+
+function ratingOf(value: string | null | undefined): RiskRating | null {
+  return value === 'low' || value === 'medium' || value === 'high' ? value : null
+}
+
+export interface OfficerPartyRow {
+  partyId: string
+  name: string
+  kind: 'individual' | 'company' | 'legal_arrangement'
+  status: string
+  side: 'buyer' | 'seller' | null
+  deal: DealRef | null
+  identity: IdentityState
+  /** The latest full assessment's rating. Null when nobody has assessed the party yet. */
+  rating: RiskRating | null
+  /** Possible matches on the party, or anyone beneath it, that wait for a call. */
+  matchesWaiting: number
+  createdAt: string
+}
+
+/** Every customer on a deal, newest first, with where its checks stand. For officers only. */
+export async function partiesForOfficer(ctx: Ctx): Promise<OfficerPartyRow[]> {
+  requireOfficerView(ctx)
+  const places = await partyPlaces(ctx)
+  const dealParties = await ctx.store.dealParties.list(ctx.orgId)
+  const parties = await ctx.store.parties.list(ctx.orgId)
+  const waiting = (await matchesFor(ctx, parties.map((party) => party.id))).filter((item) => item.decision === null)
+  const rows: OfficerPartyRow[] = []
+  for (const party of newestFirst(parties)) {
+    const onDeal = dealParties.find((row) => row.partyId === party.id)
+    if (!onDeal) continue
+    const verifications = await ctx.store.verifications.list(ctx.orgId, { partyId: party.id })
+    const latest = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id }))[0]
+    const deal = places.dealOf(party.id)
+    rows.push({
+      partyId: party.id,
+      name: party.displayName,
+      kind: party.kind,
+      status: party.status,
+      side: onDeal.side,
+      deal: deal ? dealRef(deal) : null,
+      identity: identityPassed(verifications) ? 'passed' : identityFailed(verifications) ? 'failed' : verifications.length > 0 ? 'pending' : 'not_started',
+      rating: ratingOf(latest?.rating),
+      matchesWaiting: waiting.filter((item) => places.rootOf(item.partyId) === party.id).length,
+      createdAt: party.createdAt,
+    })
+  }
+  return rows
+}
+
+export const partyForOfficerInput = z.object({ partyId: z.string().min(1) })
+export type PartyForOfficerInput = z.input<typeof partyForOfficerInput>
+
+export interface OwnerNode {
+  partyId: string
+  name: string
+  kind: 'individual' | 'company' | 'legal_arrangement'
+  /** How this party is tied to the one above it. Null for the customer at the top. */
+  role: string | null
+  ownershipPercent: number | null
+  controlBasis: string | null
+  isNominee: boolean
+  identityVerified: boolean
+  /** True when the engine traced this person as a beneficial owner of the customer. */
+  beneficialOwner: boolean
+  /** Their effective stake in the customer, when traced. */
+  effectivePercent: number | null
+  children: OwnerNode[]
+}
+
+export interface RiskFactorView {
+  factorId: string
+  weight: number
+  reason: string
+  officerOnly: boolean
+  /** Null only when the stored factor carries no readable source. */
+  source: SourceView | null
+  /** Hash of the event that evidences the factor, when one was found. */
+  evidenceEventHash: string | null
+}
+
+export interface OfficerPartyView {
+  party: { partyId: string; name: string; kind: 'individual' | 'company' | 'legal_arrangement'; status: string; residenceCountry: string | null; nationalityCountry: string | null; createdAt: string }
+  customer: { partyId: string; name: string } | null
+  deals: (DealRef & { side: 'buyer' | 'seller' | null; status: string })[]
+  identity: { state: IdentityState; checks: { id: string; provider: string; simulated: boolean; level: string | null; status: string; reviewAnswer: string | null; at: string }[] }
+  /** Null for an individual. */
+  ownership: { tree: OwnerNode; layers: number; problems: number; thresholdPercent: number | null } | null
+  /** What the pack's required checks still ask for, each with its source. */
+  missing: { checkId: string; text: string; source: SourceView }[]
+  toAssess: { checkId: string; text: string; source: SourceView }[]
+  funds: { id: string; kind: 'funds' | 'wealth'; sourceType: string; description: string; documents: number; verifiedAt: string | null; verifiedBy: ActorView | null; at: string }[]
+  screenings: { id: string; list: ListLabel; result: 'clear' | 'possible_match'; matches: number; listVersionHash: string; at: string }[]
+  matches: MatchSummary[]
+  risk: {
+    rating: RiskRating
+    score: number
+    cap: number
+    thresholds: { medium: number; high: number }
+    assessedAt: string
+    engineVersion: string
+    packVersion: string
+    factors: RiskFactorView[]
+    earlier: { rating: RiskRating | null; score: number; at: string }[]
+  } | null
+  enhanced: {
+    /** True when the latest rating is high: enhanced checks are then needed before a decision to proceed. */
+    required: boolean
+    /** The pack's rule that makes them needed, with its source. */
+    rule: { text: string; source: SourceView } | null
+    /** Checks the pack adds for a high-risk customer, each open or done. */
+    measures: { checkId: string; text: string; source: SourceView; done: boolean }[]
+    recorded: { id: string; measure: string; finding: string; recordedBy: ActorView; at: string }[]
+  }
+  events: { id: string; at: string; actor: ActorView; summary: string; hash: string }[]
+  canDecide: boolean
+  canPrepare: boolean
+}
+
+function tree(graph: PartyGraph, beneficial: Map<string, number>): OwnerNode {
+  const node = (partyId: string, via: PartyGraph['links'][number] | null, seen: ReadonlySet<string>): OwnerNode => {
+    const party = graph.parties.find((item) => item.id === partyId)
+    const next = new Set([...seen, partyId])
+    return {
+      partyId,
+      name: party?.displayName ?? '',
+      kind: party?.kind ?? 'individual',
+      role: via?.role ?? null,
+      ownershipPercent: via?.ownershipPercent ?? null,
+      controlBasis: via?.controlBasis ?? null,
+      isNominee: via?.isNominee ?? false,
+      identityVerified: party?.identityVerified ?? false,
+      beneficialOwner: beneficial.has(partyId),
+      effectivePercent: beneficial.get(partyId) ?? null,
+      /* A loop in the records stops here: the engine reports it as a problem. */
+      children: graph.links.filter((link) => link.entityId === partyId && !next.has(link.holderId)).map((link) => node(link.holderId, link, next)),
+    }
+  }
+  return node(graph.rootId, null, new Set())
+}
+
+/**
+ * Everything an officer reads about one party: the identity result, the
+ * ownership tree, the source of funds, the screening history, the risk
+ * assessment with every factor, its weight and its source, the enhanced
+ * checks, and the record of events. For officers only.
+ */
+export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Promise<OfficerPartyView> {
+  requireOfficerView(ctx)
+  const data = parse(partyForOfficerInput, input)
+  const party = await ctx.store.parties.get(ctx.orgId, data.partyId)
+  if (party === null) throw notFound()
+  const pack = await packFor(ctx)
+  const places = await partyPlaces(ctx)
+  const dealParties = await ctx.store.dealParties.list(ctx.orgId)
+  const rootId = places.rootOf(party.id)
+  const root = rootId === party.id ? null : await ctx.store.parties.get(ctx.orgId, rootId)
+
+  const verifications = newestFirst(await ctx.store.verifications.list(ctx.orgId, { partyId: party.id }))
+  const graph = await partyGraph(ctx, party.id)
+  const cdd = cddCompleteness(graph, pack)
+  const beneficial = new Map((cdd.ownership?.beneficialOwners ?? []).map((owner) => [owner.partyId, owner.effectivePercent]))
+  const ownershipCheck = pack.requiredChecks[party.kind].find((check) => check.spec.kind === 'beneficial_ownership')
+  const thresholdPercent = ownershipCheck?.spec.kind === 'beneficial_ownership' ? ownershipCheck.spec.thresholdPercent : null
+
+  const assessments = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id }))
+  const latest = assessments[0]
+  const rating = ratingOf(latest?.rating)
+
+  const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { subjectId: party.id })) as EventRecord[]
+  const proceedRule = pack.proceedRules.find((rule) => rule.kind === 'high_rating_needs_enhanced_checks')
+  const missingIds = new Set(cdd.missing.filter((item) => item.partyId === party.id).map((item) => item.checkId))
+
+  return {
+    party: { partyId: party.id, name: party.displayName, kind: party.kind, status: party.status, residenceCountry: party.residenceCountry, nationalityCountry: party.nationalityCountry, createdAt: party.createdAt },
+    customer: root ? { partyId: root.id, name: root.displayName } : null,
+    deals: places.dealsOf(party.id).map((deal) => ({ ...dealRef(deal), side: dealParties.find((row) => row.dealId === deal.id && row.partyId === rootId)?.side ?? null, status: deal.status })),
+    identity: {
+      state: identityPassed(verifications) ? 'passed' : identityFailed(verifications) ? 'failed' : verifications.length > 0 ? 'pending' : 'not_started',
+      checks: verifications.map((row) => ({ id: row.id, provider: row.provider, simulated: row.provider === 'simulator', level: row.level, status: row.status, reviewAnswer: row.reviewAnswer, at: row.createdAt })),
+    },
+    ownership: party.kind === 'individual' ? null : { tree: tree(graph, beneficial), layers: cdd.ownership?.layers ?? 0, problems: cdd.ownership?.problems.length ?? 0, thresholdPercent },
+    missing: cdd.missing.map((item) => ({ checkId: item.checkId, text: item.text, source: sourceView(item.source) })),
+    toAssess: cdd.toAssess.map((item) => ({ checkId: item.checkId, text: item.text, source: sourceView(item.source) })),
+    funds: newestFirst(await ctx.store.sourceOfFunds.list(ctx.orgId, { partyId: party.id })).map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      sourceType: row.sourceType,
+      description: row.description,
+      documents: row.documentPaths.length,
+      verifiedAt: row.verifiedAt,
+      verifiedBy: row.verifiedBy === null ? null : actorView(row.verifiedBy),
+      at: row.createdAt,
+    })),
+    screenings: newestFirst(await ctx.store.screenings.list(ctx.orgId, { partyId: party.id })).map((row) => ({
+      id: row.id,
+      list: listLabel(pack, row.listId),
+      result: row.matches.length > 0 ? 'possible_match' : 'clear',
+      matches: row.matches.length,
+      listVersionHash: row.listVersionHash,
+      at: row.createdAt,
+    })),
+    matches: await matchSummariesFor(ctx, graph.parties.map((node) => node.id)),
+    risk:
+      latest === undefined || rating === null
+        ? null
+        : {
+            rating,
+            score: latest.score,
+            cap: RISK_SCORE_CAP,
+            thresholds: { ...RISK_RATING_THRESHOLDS },
+            assessedAt: latest.createdAt,
+            engineVersion: latest.engineVersion,
+            packVersion: latest.packVersion,
+            factors: latest.factors.map((factor) => ({
+              factorId: typeof factor['factorId'] === 'string' ? factor['factorId'] : '',
+              weight: factor.weight,
+              reason: factor.reason,
+              officerOnly: factor['visibility'] === 'officer_only',
+              source: storedSourceView(factor['source']),
+              evidenceEventHash: factor.evidenceEventId,
+            })),
+            earlier: assessments.slice(1).map((row) => ({ rating: ratingOf(row.rating), score: row.score, at: row.createdAt })),
+          },
+    enhanced: {
+      required: rating === 'high',
+      rule: proceedRule ? { text: proceedRule.text, source: sourceView(proceedRule.source) } : null,
+      measures: pack.requiredChecks[party.kind]
+        .filter((check) => check.appliesWhen === 'high_risk_or_pep')
+        .map((check) => ({ checkId: check.id, text: check.text, source: sourceView(check.source), done: !missingIds.has(check.id) })),
+      recorded: newestFirst(await ctx.store.enhancedChecks.list(ctx.orgId, { subjectId: party.id })).map((row) => ({
+        id: row.id,
+        measure: row.measure,
+        finding: row.finding,
+        recordedBy: actorView(row.recordedBy),
+        at: row.createdAt,
+      })),
+    },
+    events: events.map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash })),
+    canDecide: await mayDecide(ctx),
+    canPrepare: mayPrepare(ctx),
+  }
+}

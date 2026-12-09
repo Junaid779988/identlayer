@@ -159,6 +159,8 @@ export interface VerificationRow extends StoreRow {
   status: string
   reviewAnswer: string | null
   resultHash: string | null
+  /** The provider's word on a check that did not pass: `RETRY` (the person may try again) or `FINAL`. Absent on rows written before it was kept. */
+  rejectType?: 'RETRY' | 'FINAL' | null
 }
 
 export interface ScreeningRow extends StoreRow {
@@ -186,6 +188,8 @@ export interface SourceOfFundsRow extends StoreRow {
   dealId: string | null
   kind: 'funds' | 'wealth'
   sourceType: string
+  /** What the party says this source contributes, in AED. Their own figure, not a verified one. Absent on rows written before it was asked. */
+  amountAed?: number | null
   description: string
   documentPaths: string[]
   verifiedBy: string | null
@@ -219,7 +223,8 @@ export interface EnhancedCheckRow extends StoreRow {
 
 /* Decisions and reports */
 
-export type DecisionRowKind = 'proceed' | 'proceed_after_enhanced_checks' | 'decline' | 'exit_relationship'
+/** `hold` keeps the subject with the officer: nothing is cleared or declined, and the reason is on record. */
+export type DecisionRowKind = 'proceed' | 'proceed_after_enhanced_checks' | 'decline' | 'exit_relationship' | 'hold'
 
 export interface DecisionRow extends StoreRow {
   subjectType: 'deal' | 'party'

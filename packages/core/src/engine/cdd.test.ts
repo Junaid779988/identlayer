@@ -395,7 +395,8 @@ describe('cddCompleteness: legal arrangements', () => {
 
 describe('cddCompleteness: guards', () => {
   it('refuses a pack that is not built', () => {
-    expect(() => cddCompleteness(cleanIndividual(), aeCsp)).toThrow('not built')
+    // Any pack marked not built is refused, whatever it holds.
+    expect(() => cddCompleteness(cleanIndividual(), { ...aeCsp, status: 'not_built' })).toThrow('not built')
   })
 
   it('throws when the root party is not in the graph', () => {

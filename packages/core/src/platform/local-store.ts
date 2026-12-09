@@ -252,7 +252,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     return caller.orgType === 'managed_service' && assignment(caller, orgId)?.namedAsOfficer === true
   }
 
-  const DECISION_KINDS: readonly string[] = ['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship']
+  const DECISION_KINDS: readonly string[] = ['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship', 'hold']
   const DECISION_SUBJECTS: Readonly<Record<string, string>> = { deal: 'deals', party: 'parties' }
 
   /** `status: filed`, `filedBy` and `filedAt` are only ever set by reportFilings.append. */

@@ -92,11 +92,14 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
       const status = await sumsub().getApplicantReviewStatus(input.providerReference)
       const completed = status.reviewStatus === 'completed'
       const answer = status.reviewResult?.reviewAnswer
+      const rejectType = status.reviewResult?.reviewRejectType
       return {
         status: completed ? 'completed' : 'pending',
         /* "reviewAnswer affects the applicant only when reviewStatus: completed." */
         reviewAnswer: completed && (answer === 'GREEN' || answer === 'RED') ? answer : null,
         rejectLabels: completed ? (status.reviewResult?.rejectLabels ?? []) : [],
+        /* `reviewRejectType` is one of the documented reviewResult attributes. Anything other than its two values is kept as "not said". */
+        rejectType: completed && answer === 'RED' && (rejectType === 'RETRY' || rejectType === 'FINAL') ? rejectType : null,
         resultHash: hashSumsubResult(status),
         label: null,
       }

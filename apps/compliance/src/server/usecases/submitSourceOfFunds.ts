@@ -11,6 +11,8 @@ export const submitSourceOfFundsInput = z.object({
   /** `wealth` is asked of higher-risk customers and politically exposed persons. */
   kind: z.enum(['funds', 'wealth']).default('funds'),
   sourceType: z.enum(SOURCE_TYPES),
+  /** What the party says this source contributes, in AED. Their own figure: an officer verifies the source separately. */
+  amountAed: z.number().positive().max(1_000_000_000_000).nullable().default(null),
   description: z.string().trim().min(1).max(2000),
   /** What uploadPartyDocument returned for each file: its path in private storage and its hash. */
   documents: z.array(z.object({ path: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().optional() })).max(20).default([]),
@@ -42,6 +44,7 @@ export async function submitSourceOfFunds(ctx: Ctx, input: SubmitSourceOfFundsIn
     dealId: data.dealId,
     kind: data.kind,
     sourceType: data.sourceType,
+    amountAed: data.amountAed,
     description: data.description,
     documentPaths: data.documents.map((document) => document.path),
     verifiedBy: null,
@@ -52,7 +55,7 @@ export async function submitSourceOfFunds(ctx: Ctx, input: SubmitSourceOfFundsIn
     subjectId: party.id,
     kind: data.kind === 'funds' ? 'source_of_funds.submitted' : 'source_of_wealth.submitted',
     summary: data.kind === 'funds' ? 'Source of funds received' : 'Source of wealth received',
-    payload: { sourceOfFundsId: row.id, sourceType: data.sourceType, documents: data.documents.map(({ path, sha256 }) => ({ path, sha256 })) },
+    payload: { sourceOfFundsId: row.id, sourceType: data.sourceType, amountAed: data.amountAed, documents: data.documents.map(({ path, sha256 }) => ({ path, sha256 })) },
   })
   return { sourceOfFunds: row }
 }

@@ -11,14 +11,24 @@
 import { AE_MANDATORY_SCREENING_LISTS, hashCanonical, sha256Hex, type CandidateMatch } from '@identlayer/core'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { IdentityGateway, ProviderScreening, StartedCheck, VerificationResult } from './types'
+import type { IdentityGateway, ProviderScreening, SimulatedIdentityOutcome, StartedCheck, VerificationResult } from './types'
 
 export const SIMULATED_LABEL = 'Simulated check'
 export const SIMULATOR_PROVIDER = 'simulator'
 /** The list id simulated matches are filed under. It is not a real list. */
 export const SIMULATED_LIST_ID = 'simulated-provider-list'
 
-export type SimulatedOutcome = 'pass' | 'fail' | 'partial_match'
+/** `retry` is an identity check that did not pass and may be tried again. `fail` is one that may not. */
+export type SimulatedOutcome = 'pass' | 'retry' | 'fail' | 'partial_match'
+
+/**
+ * Where the outcome chosen for a party's identity check alone is kept. It is
+ * apart from the party's own entry, which also drives the simulated
+ * screening, so choosing "pass" in the demo never removes a scripted match.
+ */
+export function identityOutcomeKey(partyId: string): string {
+  return `identity:${partyId}`
+}
 
 export interface SimulatedOutcomes {
   get(partyId: string): SimulatedOutcome | undefined
@@ -82,14 +92,21 @@ export function createSimulatorIdentityGateway(options: SimulatorOptions = {}): 
         label: SIMULATED_LABEL,
       }
     },
+    simulateIdentity(input: { partyId: string; outcome: SimulatedIdentityOutcome }): void {
+      outcomes.set(identityOutcomeKey(input.partyId), input.outcome)
+    },
     async fetchResult(input): Promise<VerificationResult> {
-      const outcome = outcomeOf(input.partyId)
-      const answer = outcome === 'fail' ? 'RED' : 'GREEN'
-      const raw = { simulated: true, reference: input.providerReference, reviewStatus: 'completed', reviewAnswer: answer }
+      const outcome = outcomes.get(identityOutcomeKey(input.partyId)) ?? outcomeOf(input.partyId)
+      const failed = outcome === 'fail' || outcome === 'retry'
+      const answer = failed ? 'RED' : 'GREEN'
+      const rejectType = outcome === 'fail' ? 'FINAL' : outcome === 'retry' ? 'RETRY' : null
+      /* A final answer keeps the shape it always had, so the seed's hashes do not move. A retry says so in what is hashed. */
+      const raw = { simulated: true, reference: input.providerReference, reviewStatus: 'completed', reviewAnswer: answer, ...(outcome === 'retry' ? { reviewRejectType: rejectType } : {}) }
       return {
         status: 'completed',
         reviewAnswer: answer,
-        rejectLabels: outcome === 'fail' ? ['SIMULATED_DOCUMENT_NOT_ACCEPTED'] : [],
+        rejectLabels: outcome === 'fail' ? ['SIMULATED_DOCUMENT_NOT_ACCEPTED'] : outcome === 'retry' ? ['SIMULATED_PHOTO_NOT_CLEAR'] : [],
+        rejectType,
         resultHash: hashCanonical(raw),
         label: SIMULATED_LABEL,
       }

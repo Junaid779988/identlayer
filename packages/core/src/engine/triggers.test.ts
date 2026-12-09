@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aeRealEstate } from '../sectors/ae-real-estate'
-import { aeDpms } from '../sectors/stubs'
+import { aeAuditors } from '../sectors/stubs'
 import { DEMO_COUNTRY_LIST, deal, payment } from './fixtures'
 import { evaluateTriggers, formatAed } from './triggers'
 import type { PaymentInput } from './types'
@@ -206,7 +206,7 @@ describe('what the engine never does', () => {
   })
 
   it('refuses a pack that is not built', () => {
-    expect(() => evaluateTriggers(deal(), [cash(60_000)], aeDpms)).toThrow('not built')
+    expect(() => evaluateTriggers(deal(), [cash(60_000)], aeAuditors)).toThrow('not built')
   })
 
   it('does not change its inputs', () => {

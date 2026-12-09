@@ -16,7 +16,19 @@ export {
 export type { AeRealEstateRiskFactorId } from './ae-real-estate'
 export { aeAuditors } from './ae-auditors'
 export { aeCsp } from './ae-csp'
-export { aeDpms } from './ae-dpms'
+export {
+  AE_DPMS_BENEFICIAL_OWNER_THRESHOLD_PERCENT,
+  AE_DPMS_DATA_DISCLOSURE_NOTICE,
+  AE_DPMS_DEFAULT_WEIGHTS,
+  AE_DPMS_RISK_METHODOLOGY_APPROVAL_SOURCE,
+  AE_DPMS_RISK_METHODOLOGY_SECTOR_SOURCE,
+  AE_DPMS_RULE_CONTEXT,
+  AE_DPMS_SUPPLY_CHAIN,
+  aeDpms,
+  DPMSR_THRESHOLD_AED,
+  listAeDpmsExtraSources,
+} from './ae-dpms'
+export type { AeDpmsRiskFactorId, AeDpmsSupplyChain, DpmsPartyContext, DpmsSourcedItem, DpmsSupplierRiskFactorGroup } from './ae-dpms'
 export {
   AE_HIGH_RISK_COUNTRIES,
   AE_HIGH_RISK_COUNTRIES_CIRCULAR,

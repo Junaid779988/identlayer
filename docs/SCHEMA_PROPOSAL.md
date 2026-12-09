@@ -58,7 +58,7 @@ Row ids refer to `docs/REGULATORY_MAP.md`.
 
 ### Decisions and reports
 
-- **decisions**: `subject_type` (`deal`, `party`), `subject_id`, `decision` (`proceed`, `proceed_after_enhanced_checks`, `decline`, `exit_relationship`), `reason`, `officer_user_id`. Append-only. `officer_user_id` must hold `officer` or `deputy_officer` in the organisation, or be a managed officer named for it. Enforced by a trigger, not only by policy.
+- **decisions**: `subject_type` (`deal`, `party`), `subject_id`, `decision` (`proceed`, `proceed_after_enhanced_checks`, `decline`, `exit_relationship`, `hold`), `reason`, `officer_user_id`. Append-only. `officer_user_id` must hold `officer` or `deputy_officer` in the organisation, or be a managed officer named for it. Enforced by a trigger, not only by policy.
 - **reports**: `org_id`, `type`, `deal_id`, `party_id`, `status` (`draft`, `ready`, `filed`), `trigger_rule_id`, `due_at`, `hold_until`, `goaml_reference`, `filed_by`, `filed_at`, `payload jsonb`. Readable by `officer`, `deputy_officer` and `owner` only. There is no policy for `agent`, `viewer` or developer organisations at all, so a select returns no rows and an insert or update fails.
 - **report_filings**: append-only record of each "Mark as filed in goAML" action.
 

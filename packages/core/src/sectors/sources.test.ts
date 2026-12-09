@@ -499,8 +499,6 @@ describe('ae.real_estate pack', () => {
 describe('stub packs', () => {
   it('are typed, coloured and empty', () => {
     const expected: [SectorPack, string, string][] = [
-      [aeDpms, 'ae.dpms', 'saffron'],
-      [aeCsp, 'ae.csp', 'iris'],
       [aeAuditors, 'ae.auditors', 'rose'],
     ]
     for (const [pack, id, colour] of expected) {
@@ -524,7 +522,14 @@ describe('stub packs', () => {
   it('sit in the registry beside the built pack', () => {
     expect(SECTOR_PACK_IDS).toEqual(['ae.real_estate', 'ae.dpms', 'ae.csp', 'ae.auditors'])
     expect(getSectorPack('ae.real_estate')).toBe(aeRealEstate)
-    expect(builtSectorPacks().map((pack) => pack.id)).toEqual(['ae.real_estate'])
+    // ae.csp was built on 9 December 2026: see ae-csp.test.ts. Written so
+    // that building another pack does not need this line changed again.
+    const built = builtSectorPacks().map((pack) => pack.id)
+    expect(built).toEqual(SECTOR_PACK_IDS.filter((id) => SECTOR_PACKS[id].status === 'built'))
+    expect(built).toEqual(expect.arrayContaining(['ae.real_estate', 'ae.csp']))
+    expect(aeCsp.colourToken).toBe('iris')
+    // ae.dpms was built on the same day: see ae-dpms.test.ts.
+    expect(aeDpms.colourToken).toBe('saffron')
   })
 })
 

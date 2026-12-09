@@ -38,6 +38,8 @@ export interface VerificationResult {
   /** The provider's answer once completed: GREEN passed, RED did not. */
   reviewAnswer: 'GREEN' | 'RED' | null
   rejectLabels: string[]
+  /** For a RED answer: whether the provider lets the person try again (`RETRY`) or not (`FINAL`). Null when it does not say. */
+  rejectType?: 'RETRY' | 'FINAL' | null
   /** Hash of the provider's answer in canonical form, stored on the verification. */
   resultHash: string
   label: string | null
@@ -70,7 +72,16 @@ export interface IdentityGateway {
   /** The current result, always fetched from the provider. A webhook is only a prompt to call this. */
   fetchResult(input: { partyId: string; providerReference: string }): Promise<VerificationResult>
   screen(input: ProviderScreeningInput): Promise<ProviderScreening>
+  /**
+   * Simulator only: choose how the next identity check for a party ends, so
+   * the demo can show each outcome. A real provider has no such method.
+   */
+  simulateIdentity?(input: { partyId: string; outcome: SimulatedIdentityOutcome }): void
 }
+
+/** The three ways the simulated identity check can end. Shown to the person as demo choices. */
+export const SIMULATED_IDENTITY_OUTCOMES = ['pass', 'retry', 'fail'] as const
+export type SimulatedIdentityOutcome = (typeof SIMULATED_IDENTITY_OUTCOMES)[number]
 
 /* Lists ------------------------------------------------------------------- */
 

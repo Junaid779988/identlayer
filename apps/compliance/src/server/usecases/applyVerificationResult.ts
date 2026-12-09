@@ -27,6 +27,7 @@ export async function applyVerificationResult(ctx: Ctx, input: ApplyVerification
     status: result.status,
     reviewAnswer: result.reviewAnswer,
     resultHash: result.resultHash,
+    rejectType: result.rejectType ?? null,
   })
   if (result.status === 'completed') {
     const outcome = result.reviewAnswer === 'GREEN' ? 'Identity check passed' : 'Identity check did not pass'

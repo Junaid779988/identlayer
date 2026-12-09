@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aeRealEstate } from '../sectors/ae-real-estate'
-import { aeDpms } from '../sectors/stubs'
+import { aeAuditors } from '../sectors/stubs'
 import { retentionUntil } from './retention'
 
 const pack = aeRealEstate
@@ -63,6 +63,6 @@ describe('retentionUntil', () => {
   })
 
   it('refuses a pack that is not built', () => {
-    expect(() => retentionUntil({ events: [] }, aeDpms)).toThrow('not built')
+    expect(() => retentionUntil({ events: [] }, aeAuditors)).toThrow('not built')
   })
 })

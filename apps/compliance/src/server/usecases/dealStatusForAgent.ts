@@ -38,7 +38,8 @@ export interface AgentDealView {
 async function agentStatus(ctx: Ctx, deal: DealRow): Promise<AgentDealStatus> {
   const decisions = await ctx.store.decisions.list(ctx.orgId, { subjectType: 'deal', subjectId: deal.id })
   const latest = decisions.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0]
-  if (latest === undefined) return 'with_compliance'
+  /* A hold decides nothing: the deal is still with compliance, and that is all anyone outside compliance is told. */
+  if (latest === undefined || latest.decision === 'hold') return 'with_compliance'
   return latest.decision === 'proceed' || latest.decision === 'proceed_after_enhanced_checks' ? 'cleared' : 'declined'
 }
 
