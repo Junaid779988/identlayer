@@ -1,0 +1,37 @@
+import { z } from 'zod'
+import { emit, organisation, packFor, parse, requireWriter, type Ctx } from './_ctx'
+
+export const createDealInput = z.object({
+  type: z.enum(['sale', 'purchase']),
+  emirate: z.string().trim().min(1).max(80),
+  community: z.string().trim().min(1).max(120),
+  unit: z.string().trim().min(1).max(40),
+  permitOrTitleReference: z.string().trim().max(80).nullable().default(null),
+  tenure: z.enum(['freehold', 'leasehold', 'other', 'unknown']).default('unknown'),
+  priceAed: z.number().positive().max(1e12).nullable().default(null),
+  /** Officers and owners may start a deal for an agent. An agent's own deals are always theirs. */
+  agentUserId: z.string().min(1).optional(),
+})
+export type CreateDealInput = z.input<typeof createDealInput>
+
+/** Start a deal. Its status is `open` until an officer records a decision. */
+export async function createDeal(ctx: Ctx, input: CreateDealInput) {
+  const user = requireWriter(ctx)
+  const data = parse(createDealInput, input)
+  await organisation(ctx)
+  const pack = await packFor(ctx)
+  const deal = await ctx.store.deals.insert(ctx.orgId, {
+    sector: pack.id,
+    type: data.type,
+    emirate: data.emirate,
+    community: data.community,
+    unit: data.unit,
+    permitOrTitleReference: data.permitOrTitleReference,
+    tenure: data.tenure,
+    priceAed: data.priceAed,
+    status: 'open',
+    agentUserId: user.role === 'agent' ? user.userId : (data.agentUserId ?? user.userId),
+  })
+  await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'deal.created', summary: 'Deal started', payload: data })
+  return { deal }
+}

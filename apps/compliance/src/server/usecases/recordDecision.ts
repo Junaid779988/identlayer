@@ -1,0 +1,65 @@
+import { z } from 'zod'
+import { emit, notFound, packFor, parse, requireOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
+import { proceedFacts } from './_facts'
+
+export const recordDecisionInput = z.object({
+  subjectType: z.enum(['deal', 'party']),
+  subjectId: z.string().min(1),
+  decision: z.enum(['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship']),
+  /** The officer's written reason. Required. */
+  reason: z.string().trim().min(1).max(8000),
+})
+export type RecordDecisionInput = z.input<typeof recordDecisionInput>
+
+/**
+ * A named officer or deputy officer records a decision. Nothing else in the
+ * platform can.
+ *
+ * A decision to proceed is refused while canProceed() returns a blocker, and
+ * the error lists the blockers in the engine's words. Declining and exiting
+ * the relationship are always open to the officer. The store checks the
+ * officer's role against its own membership rows a second time.
+ */
+export async function recordDecision(ctx: Ctx, input: RecordDecisionInput) {
+  requireOfficer(ctx)
+  const data = parse(recordDecisionInput, input)
+  const pack = await packFor(ctx)
+  const deal = data.subjectType === 'deal' ? await ctx.store.deals.get(ctx.orgId, data.subjectId) : null
+  const party = data.subjectType === 'party' ? await ctx.store.parties.get(ctx.orgId, data.subjectId) : null
+  if (deal === null && party === null) throw notFound()
+
+  const facts = await proceedFacts(ctx, deal ? { subjectType: 'deal', deal } : { subjectType: 'party', partyId: data.subjectId }, pack)
+  if (!facts.options.officerMayChoose.includes(data.decision)) {
+    if (facts.options.blockers.length > 0) {
+      throw new UseCaseError(
+        'blocked',
+        'This cannot proceed yet',
+        facts.options.blockers.map((blocker) => blocker.text),
+      )
+    }
+    throw new UseCaseError('blocked', 'This decision is not open for this rating', [
+      facts.rating === 'high'
+        ? 'The rating is high, so the decision to record is "proceed after enhanced checks".'
+        : 'The rating is not high, so the decision to record is "proceed".',
+    ])
+  }
+
+  const row = await ctx.store.decisions.append(storeCaller(ctx), ctx.orgId, {
+    subjectType: data.subjectType,
+    subjectId: data.subjectId,
+    decision: data.decision,
+    reason: data.reason,
+  })
+  const outcome = data.decision === 'proceed' || data.decision === 'proceed_after_enhanced_checks' ? 'cleared' : 'declined'
+  if (deal) await ctx.store.deals.update(ctx.orgId, deal.id, { status: outcome })
+  if (party) await ctx.store.parties.update(ctx.orgId, party.id, { status: outcome })
+  /* Everyone on the deal may see that a decision exists and which way it went. The kind and the reason stay with officers. */
+  await emit(ctx, {
+    subjectType: data.subjectType,
+    subjectId: data.subjectId,
+    kind: 'decision.recorded',
+    summary: outcome === 'cleared' ? 'Decision recorded: cleared' : 'Decision recorded: declined',
+    payload: { decisionId: row.id, decision: data.decision },
+  })
+  return { decision: row }
+}

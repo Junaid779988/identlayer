@@ -1,0 +1,109 @@
+import { assessmentVisibleToAll, assessRisk, type EventRecord, type StoredRiskFactor } from '@identlayer/core'
+import { z } from 'zod'
+import { emit, notFound, packFor, parse, requireOfficer, storeCaller, type Ctx } from './_ctx'
+import { matchesFor, partyGraph, paymentInput, sanctionsDecision } from './_facts'
+
+const OBSERVATION_CODES = [
+  'financial_profile_mismatch',
+  'offshore_or_opaque_structure',
+  'acts_through_third_party',
+  'unusual_urgency_or_funding_pattern',
+  'unusually_high_value',
+  'funds_from_unconnected_jurisdiction',
+  'funds_not_traceable',
+  'introduced_by_intermediary',
+] as const
+
+const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
+
+export const assessPartyRiskInput = z.object({
+  partyId: z.string().min(1),
+  /** The deal whose payments count towards the rating. */
+  dealId: z.string().min(1).nullable().default(null),
+  /** Facts a person records because data alone cannot show them. Each may point at evidence events. */
+  observations: z.array(z.object({ code: z.enum(OBSERVATION_CODES), evidenceEventIds: z.array(z.string()).default([]) })).default([]),
+  redFlags: z.array(z.object({ flagId: z.string().min(1), evidenceEventIds: z.array(z.string()).default([]) })).default([]),
+  pep: z.enum(PEP_CATEGORIES).nullable().default(null),
+  onboardingChannel: z.enum(['face_to_face', 'non_face_to_face']).nullable().default(null),
+})
+export type AssessPartyRiskInput = z.input<typeof assessPartyRiskInput>
+
+/**
+ * Score a party with the engine and store the assessment: the score, the
+ * rating, and every factor with its weight, its reason and the event that
+ * evidences it. A rating is a recommendation to the officer, not a decision.
+ *
+ * Only an officer runs this, because the full picture includes possible
+ * sanctions matches. The party row carries the rating that is safe for
+ * everyone to see (assessmentVisibleToAll). The full assessment stays in
+ * risk_assessments, which other roles cannot read.
+ */
+export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
+  requireOfficer(ctx)
+  const data = parse(assessPartyRiskInput, input)
+  const party = await ctx.store.parties.get(ctx.orgId, data.partyId)
+  if (party === null) throw notFound()
+  const pack = await packFor(ctx)
+
+  const graph = await partyGraph(ctx, party.id)
+  const root = graph.parties.find((node) => node.id === party.id)
+  if (root && data.pep !== null) root.pep = { category: data.pep }
+  if (root && data.onboardingChannel !== null) root.onboardingChannel = data.onboardingChannel
+  const payments = data.dealId === null ? [] : (await ctx.store.payments.list(ctx.orgId, { dealId: data.dealId })).map(paymentInput)
+  const partyIds = graph.parties.map((node) => node.id)
+  const sanctionsDecisions = (await matchesFor(ctx, partyIds)).map(sanctionsDecision)
+  const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { partyId: party.id })
+  const suspicion = reports.filter((report) => report.type === 'STR' || report.type === 'SAR')
+
+  const assessment = assessRisk(
+    {
+      subjectType: 'party',
+      subjectId: party.id,
+      parties: [graph],
+      payments,
+      observations: data.observations.map((item) => ({ code: item.code, evidenceRefs: item.evidenceEventIds })),
+      redFlags: data.redFlags.map((item) => ({ flagId: item.flagId, evidenceRefs: item.evidenceEventIds })),
+      sanctionsDecisions,
+      ...(suspicion.length > 0 ? { suspicionReported: { evidenceRefs: suspicion.map((report) => `report:${report.id}`) } } : {}),
+    },
+    pack,
+  )
+
+  /* Point each factor at the newest event about the thing that evidences it. */
+  const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId)) as EventRecord[]
+  const eventFor = (ref: string): string | null => {
+    if (events.some((event) => event.hash === ref)) return ref
+    const id = ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : ref
+    const about = events.filter((event) => event.subjectId === id && typeof event.hash === 'string')
+    return about[about.length - 1]?.hash ?? null
+  }
+  const factors: StoredRiskFactor[] = assessment.reasons.map((reason) => ({
+    factorId: reason.factorId,
+    weight: reason.weight,
+    reason: reason.reason,
+    evidenceEventId: reason.evidenceRefs.map(eventFor).find((hash) => hash !== null) ?? null,
+    evidenceRefs: reason.evidenceRefs,
+    visibility: reason.visibility,
+    source: reason.source,
+  }))
+
+  const row = await ctx.store.riskAssessments.append(ctx.orgId, {
+    subjectType: 'party',
+    subjectId: party.id,
+    score: assessment.score,
+    rating: assessment.rating,
+    factors,
+    engineVersion: assessment.engineVersion,
+    packVersion: assessment.packVersion,
+  })
+  await ctx.store.parties.update(ctx.orgId, party.id, { riskRating: assessmentVisibleToAll(assessment).rating })
+  await emit(ctx, {
+    subjectType: 'party',
+    subjectId: party.id,
+    kind: 'risk.assessed',
+    summary: `Risk assessed: ${assessment.rating}`,
+    payload: { riskAssessmentId: row.id, score: assessment.score, rating: assessment.rating, factorIds: factors.map((factor) => factor.factorId) },
+    officerOnly: true,
+  })
+  return { riskAssessment: row, rating: assessment.rating, score: assessment.score, gaps: assessment.gaps, floors: assessment.floors }
+}

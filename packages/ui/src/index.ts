@@ -30,3 +30,4 @@ export * from './CompletionCheck'
 export * from './illustrations'
 
 export * from './AppShell'
+export * from './Logo'

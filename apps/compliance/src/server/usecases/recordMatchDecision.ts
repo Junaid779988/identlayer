@@ -1,0 +1,96 @@
+import { requiredReports, type DealFile } from '@identlayer/core'
+import { z } from 'zod'
+import { emit, notFound, packFor, parse, requireOfficer, storeCaller, type Ctx } from './_ctx'
+import { dealFile, matchesFor, sanctionsDecision } from './_facts'
+import { draftSpec } from './_reports'
+
+export const recordMatchDecisionInput = z.object({
+  partyId: z.string().min(1),
+  listEntryReference: z.string().min(1),
+  decision: z.enum(['false_positive', 'partial', 'confirmed']),
+  /** The officer's written reason. Required for every call. */
+  reason: z.string().trim().min(1).max(4000),
+  /** The deal the party is on, so any report the call leads to is filed with it. */
+  dealId: z.string().min(1).nullable().default(null),
+})
+export type RecordMatchDecisionInput = z.input<typeof recordMatchDecisionInput>
+
+/**
+ * An officer's call on one possible match. It is stored against the party and
+ * the list entry, not against one screening run, so it still stands when the
+ * party is screened again. A changed call is a new row.
+ *
+ * A partial or confirmed call makes the engine return the pack's sanctions
+ * reports, and a draft is created for each with the pack's deadline. The
+ * five business day count for a partial match is not confirmed by any source
+ * read (open question 5), and the draft says so.
+ */
+export async function recordMatchDecision(ctx: Ctx, input: RecordMatchDecisionInput) {
+  const officer = requireOfficer(ctx)
+  const data = parse(recordMatchDecisionInput, input)
+  const party = await ctx.store.parties.get(ctx.orgId, data.partyId)
+  if (party === null) throw notFound()
+  const open = (await matchesFor(ctx, [party.id])).find((item) => item.match.listEntryRef === data.listEntryReference)
+  if (open === undefined) throw notFound()
+
+  const row = await ctx.store.matchDecisions.append(ctx.orgId, {
+    partyId: party.id,
+    listEntryReference: data.listEntryReference,
+    screeningId: open.screeningId,
+    decision: data.decision,
+    reason: data.reason,
+    decidedBy: officer.userId,
+    decidedAt: ctx.now.toISOString(),
+    listEntryHash: open.match.listEntryHash,
+  })
+  await emit(ctx, {
+    subjectType: 'party',
+    subjectId: party.id,
+    kind: 'match.decision_recorded',
+    summary:
+      data.decision === 'false_positive'
+        ? 'Match decision recorded: false positive'
+        : data.decision === 'partial'
+          ? 'Match decision recorded: partial match'
+          : 'Match decision recorded: confirmed match',
+    payload: { matchDecisionId: row.id, listEntryReference: data.listEntryReference, decision: data.decision },
+    officerOnly: true,
+  })
+
+  const reportIds: string[] = []
+  if (data.decision !== 'false_positive') {
+    const pack = await packFor(ctx)
+    const deal = data.dealId === null ? null : await ctx.store.deals.get(ctx.orgId, data.dealId)
+    if (data.dealId !== null && deal === null) throw notFound()
+    /* The engine wants a deal. With none, an empty one stands in: only the decision can raise a report from it. */
+    const file: DealFile = deal ? await dealFile(ctx, deal) : { id: `party:${party.id}`, type: 'sale', tenure: 'other', payments: [] }
+    const required = requiredReports(file, [sanctionsDecision({ ...open, decision: row })], pack)
+    for (const report of required.reports) {
+      if (!report.triggers.some((trigger) => trigger.decisionIds.includes(row.id))) continue
+      const spec = draftSpec(report, { dealId: deal?.id ?? null, partyId: party.id }, { sanctionsActions: required.sanctionsActions, matchDecisionId: row.id })
+      const created = await ctx.store.reports.insert(storeCaller(ctx), ctx.orgId, {
+        type: spec.type,
+        dealId: spec.dealId,
+        partyId: spec.partyId,
+        status: 'draft',
+        triggerRuleId: spec.triggerRuleId,
+        dueAt: spec.dueAt,
+        holdUntil: null,
+        goamlReference: null,
+        filedBy: null,
+        filedAt: null,
+        payload: spec.payload,
+      })
+      reportIds.push(created.id)
+      await emit(ctx, {
+        subjectType: 'report',
+        subjectId: created.id,
+        kind: 'report.draft_created',
+        summary: `${spec.type} draft created from a match decision`,
+        payload: spec,
+        officerOnly: true,
+      })
+    }
+  }
+  return { matchDecision: row, reportIds }
+}
