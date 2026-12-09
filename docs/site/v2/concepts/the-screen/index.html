@@ -298,9 +298,15 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
   .hero .aside{margin-top:20px}
   .hero .aside p{font-size:17px;margin-bottom:20px}
   .filmwrap{margin-top:36px}
-  #film{height:auto}
+  #film{height:600px}
+  #film .body>div:first-child{display:contents}
+  #film .body{display:flex!important;flex-direction:column}
+  #film .buyer{order:1}
+  #film .rec-col{order:2}
+  #film .decide{order:3}
+  #film .bar{position:relative;z-index:2}
   #film .bar .crumb,#film .bar .who span{display:none}
-  #film .body{display:block;padding:22px 16px 18px;height:auto}
+  #film .body{padding:18px 16px 18px;height:auto}
   #film h4{font-size:25px}
   #film .sub{font-size:14.5px}
   #film .buyer{margin-top:34px;padding:20px 16px 14px}
@@ -316,13 +322,14 @@ footer .legal{margin-top:64px;padding-top:24px;border-top:1px solid rgba(255,255
   .opts{gap:14px;font-size:14px;flex-wrap:wrap}
   .reason{font-size:14px;height:auto;white-space:normal;min-height:68px}
   .rec-col{margin-top:22px}
+  .rec-col .day{display:none}
   .rec-col h5{font-size:17px}
   .rec-list{height:74px}
   .rec-list::before{display:none}
   .toast{inset-inline:12px;bottom:12px;font-size:14px}
-  .cap{grid-column:1 / -1;min-height:78px}
-  .cap p{font-size:18px;display:block}
-  .cap p .tm{display:block;font-size:14px;margin-bottom:2px}
+  .cap{grid-column:1 / -1;min-height:70px}
+  .cap p{font-size:16.5px;display:block;line-height:1.4}
+  .cap p .tm{display:inline;font-size:14px;margin-inline-end:8px}
   .ctrl{grid-column:1 / -1;padding-top:8px}
   .buyer-s .phone{grid-column:1 / -1;width:100%;max-width:350px;order:2;margin-top:40px}
   .buyer-s .txt{grid-column:1 / -1}
@@ -735,6 +742,8 @@ function film(t){
   const pressed=t>20.2&&t<20.45;$('f-btn').style.background=pressed?'var(--co700)':'';
   const ps=clamp((t-20.6)/.24);$('f-open').style.opacity=1-ps;$('f-clear').style.opacity=ps;
   const pt=out((t-20.8)/.3)*(1-out((t-24.6)/.4));$('f-toast').style.opacity=pt;$('f-toast').style.transform=`translateY(${12*(1-out((t-20.8)/.3))}px)`;
+  const body=$('film').querySelector('.body');
+  if(narrow){const vis=600-48;const full=body.scrollHeight;const off=Math.max(0,full-vis);body.style.transform=`translateY(${-off*ease((t-14.6)/1.4)}px)`}else body.style.transform='';
   // captions and progress
   let k=0;for(let i=0;i<CAPS.length;i++)if(t>=CAPS[i][0])k=i;
   capP.forEach((p,i)=>{const a=CAPS[i][0],b=i+1<CAPS.length?CAPS[i+1][0]:L;const v=out((t-a)/.4)*(1-out((t-b+.2)/.3));p.style.opacity=i===CAPS.length-1?out((t-a)/.4):v;p.style.transform=`translateY(${6*(1-out((t-a)/.4))}px)`});
