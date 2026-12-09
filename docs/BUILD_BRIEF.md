@@ -1,6 +1,10 @@
 # identlayer: build brief for the full platform
 
-This is the owner's brief, saved on 8 December 2026. It governs the build. Where `docs/REGULATORY_MAP.md` corrects a regulatory statement here, the map wins. The repository was empty when the build started, so references to an existing tanker app (`apps/identlayer`) and existing `packages/core` files do not apply: the shared modules are written new.
+This is the owner's brief, saved on 8 December 2026. It governs the build.
+
+**Owner decision, 9 December 2026: English only.** Every mention of Arabic, right-to-left, a language switch or Eastern Arabic numerals below is withdrawn (sections 4, 6.2, 6.4, 6.10, 6.12, 7.3, 17, 18 M3 and M11). The product ships in English with `lang="en"` and `dir="ltr"`. Logical CSS properties stay the rule, so a second script can be added later without rework.
+
+**Owner direction, 9 December 2026: the public site.** A full marketing site for identlayer.com, with the logo in `docs/brand`, generous white space and a calm, Apple-like finish, within the design system in section 6. Where `docs/REGULATORY_MAP.md` corrects a regulatory statement here, the map wins. The repository was empty when the build started, so references to an existing tanker app (`apps/identlayer`) and existing `packages/core` files do not apply: the shared modules are written new.
 
 ## 0. How to work
 

@@ -97,7 +97,9 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
         confirmed: report.payload['deadlineConfirmed'] === true,
       }
     } else {
-      const gap = pack.gaps.find((item) => item.affects.includes(report.triggerRuleId ?? '') || item.affects.includes(report.type))
+      /* The gap about the deadline itself comes first; a gap about the report type in general is the fallback. */
+      const forRule = pack.gaps.filter((item) => item.affects.includes(report.triggerRuleId ?? ''))
+      const gap = forRule.find((item) => /deadline/i.test(item.text)) ?? forRule[0] ?? pack.gaps.find((item) => item.affects.includes(report.type))
       deadline = { kind: 'not_confirmed', openQuestion: gap?.openQuestion ?? null }
     }
     items.push({

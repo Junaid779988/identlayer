@@ -11,6 +11,7 @@ Compliance platform for UAE designated non-financial businesses, real estate bro
 5. Demo data is fake: names contain "Demo", ID numbers start with `DEMO-`.
 6. Business logic lives in `packages/core` as pure functions with tests.
 7. Copy: sentence case, plain words, no em dashes, no jargon labels.
+8. English only (owner decision, 9 December 2026). No Arabic, no right-to-left layouts, no language switch. All copy lives in `apps/compliance/src/messages/en`.
 
 ## Layout
 
