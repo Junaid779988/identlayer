@@ -18,7 +18,7 @@ export async function SectorTabsRow({ sectors = FOUR, className, ...graphic }: G
     <Graphic name="tabs" label={t('sectors.alt')} className={cx('mk-tabs-row', className)} {...graphic}>
       <span className="flex h-full items-end justify-center gap-2.5">
         {sectors.map((sector, index) => (
-          <i key={sector} className={cx('mk-tabs-row-tab', sectorTab[sector])} style={bind(`u${index}`)} />
+          <i key={`${sector}-${index}`} className={cx('mk-tabs-row-tab', sectorTab[sector])} style={bind(`u${index}`)} />
         ))}
       </span>
     </Graphic>

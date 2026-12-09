@@ -1,0 +1,242 @@
+/**
+ * Pure rules for the account side of the platform: the approval of the named
+ * compliance officer, onboarding progress, an organisation's emergency state,
+ * and usage costs. No store, no clock: callers pass rows and times in.
+ *
+ * The officer rule is the sector pack's: the supervisor must approve the
+ * compliance officer before the appointment (ER-093, DG-083 in
+ * `ae.real_estate`). The platform cannot see the supervisor's register, so it
+ * asks for the supervisor's written approval as an upload and a person on the
+ * platform team checks that the upload is what it says it is. That check is
+ * about the document, never a compliance decision about a party.
+ */
+import type { OfficerApprovalRow } from './store'
+
+/* Officer approval ---------------------------------------------------------- */
+
+/** Why a platform check sends the upload back. Fixed codes, so no free text about a person travels in the record. */
+export const OFFICER_APPROVAL_RETURN_REASONS = ['unreadable', 'not_signed', 'wrong_person', 'not_from_supervisor', 'incomplete'] as const
+export type OfficerApprovalReturnReason = (typeof OFFICER_APPROVAL_RETURN_REASONS)[number]
+
+/** Event kinds for the platform check. A return carries its reason in the kind, which is stable and has no personal data. */
+export const OFFICER_APPROVAL_EVENT = {
+  submitted: 'officer_approval.submitted',
+  approved: 'officer_approval.approved',
+  returnedPrefix: 'officer_approval.returned.',
+} as const
+
+export function returnEventKind(reason: OfficerApprovalReturnReason): string {
+  return `${OFFICER_APPROVAL_EVENT.returnedPrefix}${reason}`
+}
+
+/** The reason in a return event's kind, or null for any other kind. */
+export function parseReturnEventKind(kind: string): OfficerApprovalReturnReason | null {
+  if (!kind.startsWith(OFFICER_APPROVAL_EVENT.returnedPrefix)) return null
+  const reason = kind.slice(OFFICER_APPROVAL_EVENT.returnedPrefix.length)
+  return (OFFICER_APPROVAL_RETURN_REASONS as readonly string[]).includes(reason) ? (reason as OfficerApprovalReturnReason) : null
+}
+
+/** The id of the row that records the platform's approval of a submission. One per submission, so approving twice is idempotent. */
+export function approvedRowId(submissionId: string): string {
+  return `${submissionId}.approved`
+}
+
+export interface OfficerApprovalReturn {
+  submissionId: string
+  reason: OfficerApprovalReturnReason
+  at: string
+}
+
+export type OfficerApprovalStatus = 'none' | 'submitted' | 'returned' | 'approved'
+
+export interface OfficerApprovalState {
+  status: OfficerApprovalStatus
+  /** The user named as officer in the latest row, or null when there is none. */
+  officerUserId: string | null
+  /** The row the platform reviews: the latest upload. Null when nothing was uploaded. */
+  submissionId: string | null
+  documentPath: string | null
+  supervisorReference: string | null
+  outsourced: boolean
+  submittedAt: string | null
+  approvedAt: string | null
+  /** Set when the status is `returned`. */
+  returnReason: OfficerApprovalReturnReason | null
+  returnedAt: string | null
+}
+
+const NONE: OfficerApprovalState = {
+  status: 'none',
+  officerUserId: null,
+  submissionId: null,
+  documentPath: null,
+  supervisorReference: null,
+  outsourced: false,
+  submittedAt: null,
+  approvedAt: null,
+  returnReason: null,
+  returnedAt: null,
+}
+
+function byCreated<T extends { createdAt: string }>(rows: readonly T[]): T[] {
+  /* A stable sort keeps the store's order for rows written in the same millisecond. */
+  return rows.map((row, index) => ({ row, index })).sort((a, b) => (a.row.createdAt === b.row.createdAt ? a.index - b.index : a.row.createdAt < b.row.createdAt ? -1 : 1)).map((item) => item.row)
+}
+
+/**
+ * Where the organisation stands with its compliance officer. Only rows of
+ * kind `officer` count; a deputy does not replace the officer (DG-085).
+ *
+ *  - The latest row decides. Rows are append-only, so a new upload after an
+ *    approval puts the organisation back to `submitted` until it is checked.
+ *  - A row with `approvedAt` set is an approval.
+ *  - A row without it is an upload waiting for the check, or `returned` when
+ *    a return was recorded for it.
+ */
+export function officerApprovalState(rows: readonly OfficerApprovalRow[], returns: readonly OfficerApprovalReturn[] = []): OfficerApprovalState {
+  const officerRows = byCreated(rows.filter((row) => row.kind === 'officer'))
+  const latest = officerRows[officerRows.length - 1]
+  if (latest === undefined) return NONE
+  if (latest.approvedAt !== null) {
+    const submission = latest.id.endsWith('.approved') ? officerRows.find((row) => approvedRowId(row.id) === latest.id) : undefined
+    return {
+      status: 'approved',
+      officerUserId: latest.userId,
+      submissionId: submission?.id ?? latest.id,
+      documentPath: latest.documentPath,
+      supervisorReference: latest.moetApprovalReference,
+      outsourced: latest.outsourced,
+      submittedAt: submission?.createdAt ?? latest.createdAt,
+      approvedAt: latest.approvedAt,
+      returnReason: null,
+      returnedAt: null,
+    }
+  }
+  const returned = [...returns].filter((item) => item.submissionId === latest.id).sort((a, b) => (a.at < b.at ? -1 : 1)).pop()
+  return {
+    status: returned ? 'returned' : 'submitted',
+    officerUserId: latest.userId,
+    submissionId: latest.id,
+    documentPath: latest.documentPath,
+    supervisorReference: latest.moetApprovalReference,
+    outsourced: latest.outsourced,
+    submittedAt: latest.createdAt,
+    approvedAt: null,
+    returnReason: returned?.reason ?? null,
+    returnedAt: returned?.at ?? null,
+  }
+}
+
+/** Decisions, reports and filings are recorded only once the officer's approval is on record and checked. */
+export function officerMayDecide(state: Pick<OfficerApprovalState, 'status'>): boolean {
+  return state.status === 'approved'
+}
+
+/** A submission the platform may still act on: the latest upload, not yet approved or returned. */
+export function awaitingPlatformCheck(state: Pick<OfficerApprovalState, 'status'>): boolean {
+  return state.status === 'submitted'
+}
+
+/* Onboarding ------------------------------------------------------------- */
+
+export const ONBOARDING_STEPS = ['organisation', 'sector', 'officer', 'team', 'plan', 'done'] as const
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
+
+export interface OnboardingFacts {
+  /** Licence number, licensing authority and jurisdiction are all recorded. */
+  organisationDetails: boolean
+  sectorChosen: boolean
+  /** An officer is named and the supervisor's approval is uploaded (checked or not). */
+  officerSubmitted: boolean
+  /** Invitations sent, or the step was skipped on purpose. */
+  teamDone: boolean
+  planChosen: boolean
+  completed: boolean
+}
+
+export interface OnboardingProgress {
+  steps: { id: OnboardingStep; done: boolean }[]
+  /** The first step not done, or `done` when every step before it is. */
+  next: OnboardingStep
+  /** Steps done out of the five that have work in them. */
+  doneCount: number
+  total: number
+  completed: boolean
+}
+
+const FACT_FOR: Record<Exclude<OnboardingStep, 'done'>, keyof OnboardingFacts> = {
+  organisation: 'organisationDetails',
+  sector: 'sectorChosen',
+  officer: 'officerSubmitted',
+  team: 'teamDone',
+  plan: 'planChosen',
+}
+
+/**
+ * Onboarding is resumable: progress is read from what is on record, never
+ * from a counter. The next step is the first one not done.
+ */
+export function onboardingProgress(facts: OnboardingFacts): OnboardingProgress {
+  const work = ONBOARDING_STEPS.filter((step): step is Exclude<OnboardingStep, 'done'> => step !== 'done')
+  const steps = work.map((id) => ({ id: id as OnboardingStep, done: facts[FACT_FOR[id]] }))
+  const allDone = steps.every((step) => step.done)
+  steps.push({ id: 'done', done: allDone && facts.completed })
+  const next = steps.find((step) => !step.done)?.id ?? 'done'
+  const doneCount = steps.filter((step) => step.id !== 'done' && step.done).length
+  return { steps, next, doneCount, total: work.length, completed: allDone && facts.completed }
+}
+
+/** Whether a step may be opened: any step up to the next one not done. Later steps wait. */
+export function onboardingStepOpen(progress: OnboardingProgress, step: OnboardingStep): boolean {
+  return ONBOARDING_STEPS.indexOf(step) <= ONBOARDING_STEPS.indexOf(progress.next)
+}
+
+/* Emergency state ------------------------------------------------------- */
+
+export type OrganisationEmergencyState = 'active' | 'read_only' | 'suspended'
+
+export const EMERGENCY_EVENT: Record<OrganisationEmergencyState, string> = {
+  active: 'organisation.reinstated',
+  read_only: 'organisation.read_only',
+  suspended: 'organisation.suspended',
+}
+
+/** The state after a run of events, oldest first. Only the platform writes these events. */
+export function emergencyStateFrom(kinds: readonly string[]): OrganisationEmergencyState {
+  let state: OrganisationEmergencyState = 'active'
+  for (const kind of kinds) {
+    const found = (Object.entries(EMERGENCY_EVENT) as [OrganisationEmergencyState, string][]).find(([, event]) => event === kind)
+    if (found) state = found[0]
+  }
+  return state
+}
+
+/** Reading is closed only when suspended. Writing is closed when suspended or read only. */
+export function emergencyAllows(state: OrganisationEmergencyState, access: 'read' | 'write'): boolean {
+  if (state === 'suspended') return false
+  if (state === 'read_only') return access === 'read'
+  return true
+}
+
+/* Usage and cost ------------------------------------------------------- */
+
+/** Rows created in [from, to). Times are ISO strings in UTC, so they compare as text. */
+export function countInPeriod(rows: readonly { createdAt: string }[], from: string, to: string): number {
+  return rows.filter((row) => row.createdAt >= from && row.createdAt < to).length
+}
+
+/** The calendar month in UTC that holds `at`, as [from, to). */
+export function monthPeriod(at: Date): { from: string; to: string } {
+  const from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))
+  const to = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))
+  return { from: from.toISOString(), to: to.toISOString() }
+}
+
+/**
+ * Cost of a count at a unit cost. Null when the unit cost is not set: a
+ * figure is never made up from a missing price.
+ */
+export function costFor(count: number, unitCost: number | null): number | null {
+  if (unitCost === null) return null
+  return Math.round(count * unitCost * 100) / 100
+}

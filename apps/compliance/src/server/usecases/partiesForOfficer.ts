@@ -43,7 +43,7 @@ export interface OfficerPartyRow {
 
 /** Every customer on a deal, newest first, with where its checks stand. For officers only. */
 export async function partiesForOfficer(ctx: Ctx): Promise<OfficerPartyRow[]> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const places = await partyPlaces(ctx)
   const dealParties = await ctx.store.dealParties.list(ctx.orgId)
   const parties = await ctx.store.parties.list(ctx.orgId)
@@ -108,7 +108,7 @@ export interface OfficerPartyView {
   deals: (DealRef & { side: 'buyer' | 'seller' | null; status: string })[]
   identity: { state: IdentityState; checks: { id: string; provider: string; simulated: boolean; level: string | null; status: string; reviewAnswer: string | null; at: string }[] }
   /** Null for an individual. */
-  ownership: { tree: OwnerNode; layers: number; problems: number; thresholdPercent: number | null } | null
+  ownership: { tree: OwnerNode; layers: number; problems: number; thresholdPercent: number | null; thresholdSource: SourceView | null } | null
   /** What the pack's required checks still ask for, each with its source. */
   missing: { checkId: string; text: string; source: SourceView }[]
   toAssess: { checkId: string; text: string; source: SourceView }[]
@@ -169,7 +169,7 @@ function tree(graph: PartyGraph, beneficial: Map<string, number>): OwnerNode {
  * checks, and the record of events. For officers only.
  */
 export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Promise<OfficerPartyView> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const data = parse(partyForOfficerInput, input)
   const party = await ctx.store.parties.get(ctx.orgId, data.partyId)
   if (party === null) throw notFound()
@@ -202,7 +202,7 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
       state: identityPassed(verifications) ? 'passed' : identityFailed(verifications) ? 'failed' : verifications.length > 0 ? 'pending' : 'not_started',
       checks: verifications.map((row) => ({ id: row.id, provider: row.provider, simulated: row.provider === 'simulator', level: row.level, status: row.status, reviewAnswer: row.reviewAnswer, at: row.createdAt })),
     },
-    ownership: party.kind === 'individual' ? null : { tree: tree(graph, beneficial), layers: cdd.ownership?.layers ?? 0, problems: cdd.ownership?.problems.length ?? 0, thresholdPercent },
+    ownership: party.kind === 'individual' ? null : { tree: tree(graph, beneficial), layers: cdd.ownership?.layers ?? 0, problems: cdd.ownership?.problems.length ?? 0, thresholdPercent, thresholdSource: ownershipCheck ? sourceView(ownershipCheck.source) : null },
     missing: cdd.missing.map((item) => ({ checkId: item.checkId, text: item.text, source: sourceView(item.source) })),
     toAssess: cdd.toAssess.map((item) => ({ checkId: item.checkId, text: item.text, source: sourceView(item.source) })),
     funds: newestFirst(await ctx.store.sourceOfFunds.list(ctx.orgId, { partyId: party.id })).map((row) => ({

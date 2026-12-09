@@ -41,6 +41,18 @@ export function formErrors(t: ConsoleT): FormErrorWords {
   }
 }
 
+const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' })
+
+/** A two-letter country code in words ("AE" reads "United Arab Emirates"). Anything else is shown as given. */
+export function countryName(value: string): string {
+  if (!/^[A-Z]{2}$/.test(value)) return value
+  try {
+    return REGIONS.of(value) ?? value
+  } catch {
+    return value
+  }
+}
+
 export function matchHref(partyId: string, listEntryReference: string): string {
   return `/console/matches/${encodeURIComponent(partyId)}/${encodeURIComponent(listEntryReference)}`
 }

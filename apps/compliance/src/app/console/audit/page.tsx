@@ -9,7 +9,7 @@ import { eventsForOfficer } from '@/server/usecases'
 
 const VISIBILITY = ['all', 'officer_only', 'everyone'] as const
 const ACTORS = ['all', 'people', 'links', 'system'] as const
-const SUBJECTS = ['party', 'deal', 'report', 'report_filing', 'payment'] as const
+const SUBJECTS = ['party', 'deal', 'report', 'report_filing', 'payment', 'membership', 'officer_approval', 'organisation', 'managed_assignment', 'share', 'client', 'file'] as const
 
 type Search = { subject?: string | string[]; visibility?: string | string[]; actor?: string | string[]; page?: string | string[] }
 const one = (value: string | string[] | undefined): string => (Array.isArray(value) ? (value[0] ?? '') : (value ?? ''))
@@ -38,7 +38,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
     const text = query.toString()
     return text === '' ? '/console/audit' : `/console/audit?${text}`
   }
-  const subjectName = (value: string): string => ((SUBJECTS as readonly string[]).includes(value) ? t(`audit.subject.${value as (typeof SUBJECTS)[number]}`) : value)
+  const subjectName = (value: string): string => ((SUBJECTS as readonly string[]).includes(value) ? t(`audit.subject.${value as (typeof SUBJECTS)[number]}`) : t('audit.subject.other'))
 
   return (
     <div className="flex flex-col gap-12">
@@ -66,7 +66,10 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
       </div>
 
       <Section id="events" title={t('audit.events')} description={t('audit.eventsBody')}>
-        <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] md:items-center">
+          <p className="text-label font-normal text-ink-2" aria-hidden>
+            {t('audit.filter.subject')}
+          </p>
           <FilterLinks
             label={t('audit.filter.subject')}
             items={[
@@ -74,7 +77,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               ...view.subjectTypes.map((item) => ({ href: href({ subject: item.value, page: 1 }), label: subjectName(item.value), count: item.count, current: subject === item.value })),
             ]}
           />
+          <p className="mt-3 text-label font-normal text-ink-2 md:mt-0" aria-hidden>
+            {t('audit.filter.visibility')}
+          </p>
           <FilterLinks label={t('audit.filter.visibility')} items={VISIBILITY.map((value) => ({ href: href({ visibility: value, page: 1 }), label: t(`audit.visibility.${value}`), current: visibility === value }))} />
+          <p className="mt-3 text-label font-normal text-ink-2 md:mt-0" aria-hidden>
+            {t('audit.filter.actor')}
+          </p>
           <FilterLinks label={t('audit.filter.actor')} items={ACTORS.map((value) => ({ href: href({ actor: value, page: 1 }), label: t(`audit.actor.${value}`), current: actor === value }))} />
         </div>
 

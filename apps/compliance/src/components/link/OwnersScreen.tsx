@@ -80,6 +80,8 @@ export function OwnersScreen({
   const customer = owners.entities.find((entity) => entity.isCustomer)
   const officialNamed = customer?.owners.some((owner) => owner.basis === 'managing_official') ?? false
   const nothingYet = owners.entities.every((entity) => entity.owners.length === 0)
+  /* Offered while nothing is listed, or once the engine says nobody listed reaches the threshold. Never beside someone who does. */
+  const offerOfficial = nothingYet || owners.needs.some((need) => need.kind === 'managing_official_missing')
   const needText = (need: (typeof owners.needs)[number]) =>
     fill(t.needs[need.kind], { company: need.entityName, percent, organisation, unlisted: formatNumber(need.unlistedPercent ?? 0) })
   return (
@@ -136,7 +138,7 @@ export function OwnersScreen({
         </section>
       ))}
 
-      {owners.managingOfficialAccepted && !officialNamed && customer !== undefined ? (
+      {owners.managingOfficialAccepted && offerOfficial && !officialNamed && customer !== undefined ? (
         <div className="flex flex-col items-start gap-1">
           <Button variant="quiet" size="lg" onClick={() => onAdd({ parentPartyId: customer.partyId, parentName: customer.displayName, official: true })}>
             {fill(t.nobody, { percent })}
@@ -150,11 +152,13 @@ export function OwnersScreen({
           {owners.needs.map((need) => (
             <Notice key={`${need.kind}-${need.entityId}`} status="hold" title={needText(need)} />
           ))}
-          {owners.notes.map((note) => (
-            <p key={`${note.kind}-${note.entityId}`} className="text-label font-normal text-ink-2">
-              {needText(note)}
-            </p>
-          ))}
+          {owners.notes.length > 0 ? (
+            <Reason>
+              {owners.notes.map((note) => (
+                <p key={`${note.kind}-${note.entityId}`}>{needText(note)}</p>
+              ))}
+            </Reason>
+          ) : null}
         </div>
       ) : null}
 
@@ -163,7 +167,7 @@ export function OwnersScreen({
           <Button variant="brand" size="lg" fullWidth onClick={onContinue}>
             {t.continue}
           </Button>
-          <p className="text-center text-caption font-normal text-ink-2">{fill(t.mistake, { organisation })}</p>
+          <p className="mx-auto text-center text-caption font-normal text-ink-2">{fill(t.mistake, { organisation })}</p>
         </div>
       ) : null}
     </div>

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { notPermitted, parse, UseCaseError, type Ctx } from './_ctx'
-import { linkFlowView } from './linkFlowView'
+import { linkFlowView, requireLinkConsent } from './linkFlowView'
 import { SOURCE_TYPES, submitSourceOfFunds } from './submitSourceOfFunds'
 
 export const declareSourceOfFundsInput = z.object({
@@ -23,6 +23,7 @@ export async function declareSourceOfFunds(ctx: Ctx, input: DeclareSourceOfFunds
   if (ctx.caller.kind !== 'link') throw notPermitted()
   const data = parse(declareSourceOfFundsInput, input)
   const view = await linkFlowView(ctx)
+  requireLinkConsent(view)
   if (view.funds === null) throw new UseCaseError('blocked', 'This link does not ask where the money comes from')
   const { sourceOfFunds } = await submitSourceOfFunds(ctx, {
     partyId: ctx.caller.partyId,

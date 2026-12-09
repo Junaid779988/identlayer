@@ -13,14 +13,15 @@ import type { CSSProperties } from 'react'
 import { Reveal } from '../motion/Reveal'
 import { SECTOR_LINKS } from '../site/links'
 import { Arrow, Lead, Section } from '../site/parts'
-import { sectorColour, sectorKey } from '../site/sectors'
+import { sectorColour, sectorKey, sectorStage } from '../site/sectors'
 
 const LEAD: SectorPackId = 'ae.real_estate'
 const POINTS = ['identify', 'owners', 'funds', 'screen', 'report'] as const
 
 export async function Sectors() {
   const t = await getTranslations('marketing.sectors')
-  const built = (id: SectorPackId) => SECTOR_PACKS[id].status === 'built'
+  /* "Available now" only when a firm can choose the pack at sign-up. */
+  const built = (id: SectorPackId) => sectorStage(id) === 'open'
   const status = (id: SectorPackId) =>
     built(id) ? (
       <StatusPill status="cleared" size="sm" label={t('availableNow')} />
@@ -47,7 +48,7 @@ export async function Sectors() {
       <div className="mk-sector-grid">
         <Reveal className="mk-sector-main">
           <NextLink href={SECTOR_LINKS[LEAD]} className="mk-sector">
-            <span className="mk-card-tab mk-tab">
+            <span className="mk-card-tab mk-rv-tab">
               <IndexTab sector={sectorColour(lead.colourToken)}>{t('ae_real_estate.tab')}</IndexTab>
             </span>
             <span className="mk-sector-face">
@@ -82,7 +83,7 @@ export async function Sectors() {
             return (
               <Reveal key={id} step={(index + 1) as 1 | 2 | 3}>
                 <NextLink href={SECTOR_LINKS[id]} className={cx('mk-sector', 'mk-sector-small')} style={{ '--i': index } as CSSProperties}>
-                  <span className="mk-card-tab mk-tab">
+                  <span className="mk-card-tab mk-rv-tab">
                     <IndexTab sector={sectorColour(SECTOR_PACKS[id].colourToken)}>{t(`${key}.tab`)}</IndexTab>
                   </span>
                   <span className="mk-sector-face">

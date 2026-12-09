@@ -70,9 +70,9 @@ export async function PartyCard({ role, className }: { role: 'buyer' | 'seller';
   const t = await getTranslations('marketing')
   const buyer = role === 'buyer'
   return (
-    <FileCard tab={buyer ? t('graphics.deal.buyer') : t('graphics.deal.seller')} sector="lagoon" className={className} faceClassName="flex h-full flex-col p-4 md:px-6 md:py-5">
-      <h3 className="text-label font-semibold text-ink md:text-body">{buyer ? DEMO.buyer : DEMO.seller}</h3>
-      <p className="mt-0.5 text-caption font-normal text-ink-2 md:text-label">{buyer ? t('graphics.deal.buyerChecks') : t('graphics.deal.sellerChecks')}</p>
+    <FileCard tab={buyer ? t('graphics.deal.buyer') : t('graphics.deal.seller')} sector="lagoon" className={className} faceClassName="flex h-full flex-col p-4 lg:px-6 lg:py-5">
+      <h3 className="text-label font-semibold text-ink lg:text-body">{buyer ? DEMO.buyer : DEMO.seller}</h3>
+      <p className="mt-0.5 text-caption font-normal text-ink-2 lg:text-label">{buyer ? t('graphics.deal.buyerChecks') : t('graphics.deal.sellerChecks')}</p>
       <StatusPill status="cleared" size="sm" label={t('graphics.deal.cleared')} className="mt-auto self-start" />
     </FileCard>
   )

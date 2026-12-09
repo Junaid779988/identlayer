@@ -11,6 +11,7 @@
  * `progress` (0 to 1) is `at(progress * duration)`.
  */
 import { clamp01, INOUT, lerp, LIN, OUT, r, type Vars } from '../motion/ease'
+import { chainAt, howAt, packSeqAt } from './timelines-pages'
 
 /* ---------- The five check panels ---------- */
 
@@ -261,11 +262,72 @@ export function journeyAt(t: number, v: Vars = {}): Vars {
   /* The cash payment is picked out as the cause just before the report draft arrives. */
   v['--sel'] = p < 2 ? INOUT(clamp01((p - 1.55) / 0.3)) : 1 - clamp01((p - 2.2) / 0.25)
   for (let i = 0; i < 4; i += 1) v[`--v${i}`] = OUT(clamp01((p - 1.72 - i * 0.06) / 0.18))
-  v['--rp'] = OUT(clamp01((p - 1.98) / 0.18))
+  v['--rp'] = OUT(clamp01((p - 1.8) / 0.16))
   for (let i = 0; i < PACK_ROWS; i += 1) {
     v[`--pv${i}`] = OUT(clamp01((p - 2.6 - i * 0.04) / 0.2))
     v[`--pm${i}`] = OUT(clamp01((p - 2.78 - i * 0.03) / 0.12))
   }
+  return v
+}
+
+/* ---------- The real estate page ---------- */
+
+/**
+ * The four checks, scrubbed by scroll. `p` runs 0 to 4: chapter k (1 to 4) is
+ * centred at p = k, where check k has just landed. Between chapters the file
+ * holds for the first and last 15% of the gap and plays the next check in
+ * the middle, so the reader sees each check happen as its words arrive.
+ */
+const CHECK_STOPS = [0.95, 2.66, 4.98, 6.9, 8.9] as const
+export function checksAt(p: number, v: Vars = {}): Vars {
+  const x = Math.max(0, Math.min(4, p))
+  const k = Math.min(3, Math.floor(x))
+  const f = clamp01((x - k - 0.15) / 0.7)
+  const from = CHECK_STOPS[k] ?? 0
+  const to = CHECK_STOPS[k + 1] ?? from
+  return buyerFileAt(lerp(from, to, f), v)
+}
+
+/** The officer's moment: the risk and its reasons, the decision card, the press, "Cleared" and the toast. Ends with the toast showing. */
+const DECIDE_FROM = 8.95
+export function decideAt(t: number, v: Vars = {}): Vars {
+  return buyerFileAt(DECIDE_FROM + t, v)
+}
+
+/**
+ * Cause and effect for the Real Estate Activity Report: the cash payment is
+ * picked out, cash on the deal fills a scale past AED 55,000, the scale marks
+ * the report as due, then the draft rises and its fields resolve.
+ * Payments read `--pc`, `--ptab`; the draft reads `--rc`, `--rtab`, `--v0..3`, `--rp`.
+ */
+export function rearAt(t: number, v: Vars = {}): Vars {
+  v['--pc'] = r(t, 0, 0.55)
+  v['--ptab'] = r(t, 0.25, 0.55)
+  v['--mc'] = r(t, 0.2, 0.55)
+  v['--sel'] = r(t, 0.9, 0.4, INOUT)
+  v['--fillc'] = r(t, 1.2, 0.9, INOUT)
+  v['--hit'] = r(t, 1.95, 0.3)
+  v['--due'] = r(t, 2.15, 0.4)
+  v['--link'] = r(t, 2.4, 0.5, LIN)
+  v['--rc'] = r(t, 2.7, 0.6)
+  v['--rtab'] = r(t, 2.95, 0.55)
+  for (let i = 0; i < 4; i += 1) v[`--v${i}`] = r(t, 3.3 + i * 0.22, 0.3)
+  v['--rp'] = r(t, 4.3, 0.4)
+  return v
+}
+
+/** Three small pictures of the three report triggers, played together when they scroll into view. */
+export function triggersAt(t: number, v: Vars = {}): Vars {
+  for (let i = 0; i < 3; i += 1) v[`--tg${i}`] = r(t, 0.15 + i * 0.12, 0.9, INOUT)
+  v['--tgx'] = r(t, 0.9, 0.35)
+  return v
+}
+
+/** Where a firm is licensed decides who supervises it. The firm's row is picked out. */
+export function licenceAt(t: number, v: Vars = {}): Vars {
+  for (let i = 0; i < 3; i += 1) v[`--lr${i}`] = r(t, 0.1 + i * 0.12, 0.5)
+  v['--lsel'] = r(t, 0.75, 0.45, INOUT)
+  v['--lpk'] = r(t, 1.05, 0.4)
   return v
 }
 
@@ -295,6 +357,15 @@ export const GRAPHICS = {
   tabs: { at: tabsAt, duration: 1 },
   phone: { at: phoneAt, duration: 1.3 },
   journey: { at: journeyAt, duration: 3, rests: 3 },
+  checks: { at: checksAt, duration: 4, rests: 4 },
+  decide: { at: decideAt, duration: 3.6 },
+  rear: { at: rearAt, duration: 4.7 },
+  triggers: { at: triggersAt, duration: 1.25 },
+  licence: { at: licenceAt, duration: 1.45 },
+  /* Inner pages (./timelines-pages.ts). */
+  how: { at: howAt, duration: 3, rests: 3 },
+  packSeq: { at: packSeqAt, duration: 7, rests: 7 },
+  chain: { at: chainAt, duration: 4.3 },
 } satisfies Record<string, Timeline>
 
 export type GraphicName = keyof typeof GRAPHICS

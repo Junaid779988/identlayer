@@ -1,15 +1,58 @@
 {
   "home": {
     "title": "Billing",
-    "subtitle": "Your plan, seats and invoices",
+    "subtitle": "Your plan, this month's use and your invoices",
     "plansTitle": "Plans",
+    "plansBody": "Prices are not set yet. Nothing is charged until they are.",
     "checkoutClosed": "Checkout opens once prices are set.",
     "seats": "Seats included: {seats}",
     "verifications": "Verifications included: {count}",
+    "overage": "Each extra verification: {price}",
     "notSetShort": "Not set",
     "managed": "Includes our managed compliance service",
     "perMonth": "{price} a month",
-    "tab": "Plan"
+    "tab": "Plan",
+    "current": "Your plan",
+    "noPlan": "No plan chosen yet",
+    "noPlanNote": "Choose one in setup or below.",
+    "priceNote": "Price not set",
+    "usageVerifications": "Identity checks this month",
+    "usageScreenings": "Screenings this month",
+    "usageIncluded": "Included in the plan: {count}",
+    "usagePeriod": "From {from} to {to}",
+    "choose": "Start checkout",
+    "choosing": "Opening checkout",
+    "currentBadge": "Current plan"
+  },
+  "demo": {
+    "title": "Billing is not connected",
+    "body": "Prices are not set, so checkout and the payment portal stay closed and nothing is charged. In local mode this is the demo path: plans are recorded without payment. Checkout and the portal open once prices are set and Stripe is connected."
+  },
+  "portal": {
+    "title": "Payment details",
+    "body": "Cards, billing address and receipts are managed in the payment portal.",
+    "open": "Open the payment portal",
+    "opening": "Opening the payment portal"
+  },
+  "invoices": {
+    "title": "Invoices",
+    "empty": "No invoices yet. They appear here once billing is connected.",
+    "issued": "Issued {date}",
+    "status": {
+      "paid": "Paid",
+      "open": "Open",
+      "void": "Void"
+    },
+    "view": "View invoice"
+  },
+  "errors": {
+    "invalid_input": "Choose one of the plans and try again.",
+    "not_permitted": "Only the owner of the organisation can manage billing.",
+    "not_found": "This is no longer here. Reload the page.",
+    "blocked": "This cannot be done yet.",
+    "conflict": "This changed since the page opened. Reload it and try again.",
+    "not_configured": "This opens once prices are set and payments are connected. Nothing was charged.",
+    "error": "Nothing happened. Try again."
   },
   "plans": {
     "brokerage": "Brokerage",

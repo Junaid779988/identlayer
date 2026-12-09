@@ -117,7 +117,8 @@ export default async function DecisionPage({ params }: { params: Promise<{ dealI
               </ul>
             )}
             <p className="text-caption font-normal text-ink-2">
-              {t('decision.payments', plural(view.payments.count))} {t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}
+              {t('decision.payments', plural(view.payments.count))}
+              {view.payments.count > 0 ? ` ${t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}` : null}
             </p>
           </Section>
 

@@ -137,7 +137,7 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
           case 'select':
             return (
               <Field key={field.name} {...shared} optionalLabel={field.optionalLabel}>
-                <Select name={field.name} value={text === '' ? undefined : text} options={field.options} placeholder={field.placeholder} onValueChange={(next) => set(field.name, next)} />
+                <Select name={field.name} value={text} options={field.options} placeholder={field.placeholder} onValueChange={(next) => set(field.name, next)} />
               </Field>
             )
           case 'checkboxes': {

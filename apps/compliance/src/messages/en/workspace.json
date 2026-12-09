@@ -16,21 +16,387 @@
     "newDeal": "New deal",
     "empty": "No deals yet. Start one and send your first buyer link.",
     "dealsTitle": "Your deals",
-    "price": "Price",
+    "dealsDescription": "Each deal says what it is waiting for and who it is waiting on.",
+    "allDeals": "See all deals",
+    "nextTitle": "Next for you",
+    "nextDescription": "The deals that need something from you before anyone else can move.",
+    "nextEmpty": "Nothing waits on you right now. Each deal is with its parties or with compliance.",
     "started": "Started {date}",
     "parties": "{count, plural, =0 {No parties yet} one {One party} other {{n} parties}}",
-    "progress": "{done} of {total} steps done",
     "tab": "Deal",
     "summary": {
       "with_compliance": "With compliance",
-      "cleared": "Cleared",
-      "declined": "Declined"
-    }
+      "you": "Waiting on you"
+    },
+    "viewerNote": "You can read every deal. Changes are made by agents and admins."
+  },
+  "waiting": {
+    "you": "Waiting on you",
+    "party": "Waiting on the parties",
+    "compliance": "With compliance",
+    "nobody": "Finished"
+  },
+  "next": {
+    "add_buyer": "Add the buyer",
+    "send_links": "Send a link",
+    "wait_for_parties": "The parties are completing their steps",
+    "wait_for_compliance": "Compliance is looking at the file",
+    "finished": "Nothing more to do"
+  },
+  "stage": {
+    "needs_link": "Link not sent",
+    "link_expired": "Link expired",
+    "try_again": "Asked to try again",
+    "with_party": "Completing steps",
+    "with_compliance": "Handed in"
+  },
+  "stageHint": {
+    "needs_link": "Send a link so they can start.",
+    "link_expired": "Their link ran out. Send a new one.",
+    "try_again": "Their identity check asked them to try again. Their link still works.",
+    "with_party": "They have their link and steps left to do.",
+    "with_compliance": "They finished their steps. Compliance takes it from here."
   },
   "step": {
     "identity": "Identity",
     "owners": "Owners",
     "sourceOfFunds": "Source of funds",
     "screening": "Screening"
+  },
+  "stepState": {
+    "done": "Done",
+    "open": "To do",
+    "try_again": "Try again",
+    "not_needed": "Not needed"
+  },
+  "ring": "{done} of {total} steps done",
+  "kind": {
+    "individual": "Person",
+    "company": "Company",
+    "legal_arrangement": "Trust or similar"
+  },
+  "deals": {
+    "title": "Deals",
+    "subtitle": "{count, plural, =0 {No deals yet} one {One deal} other {{n} deals}}",
+    "searchLabel": "Search deals",
+    "searchHint": "Search by community, unit, reference or party name.",
+    "searchButton": "Search",
+    "clear": "Clear search",
+    "filtersLabel": "Show deals",
+    "filter": {
+      "all": "All",
+      "you": "Waiting on you",
+      "party": "Waiting on parties",
+      "compliance": "With compliance",
+      "finished": "Finished"
+    },
+    "none": "No deals fit this view. Try another filter or clear the search.",
+    "empty": "No deals yet. Start one and send your first buyer link."
+  },
+  "dealNew": {
+    "title": "New deal",
+    "subtitle": "The property, the price and the people. You can add or change parties later.",
+    "back": "Back to deals",
+    "propertyTitle": "Property",
+    "type": "Type of deal",
+    "typeSale": "Sale",
+    "typeSaleHint": "You act for the seller.",
+    "typePurchase": "Purchase",
+    "typePurchaseHint": "You act for the buyer.",
+    "emirate": "Emirate",
+    "emiratePlaceholder": "Choose an emirate",
+    "community": "Community or building",
+    "communityHint": "For example, Creek Vista.",
+    "unit": "Unit",
+    "unitHint": "Unit, villa or plot number.",
+    "reference": "Permit or title deed number",
+    "referenceHint": "As printed on the document. You can add it later.",
+    "tenure": "Is the property freehold",
+    "tenureFreehold": "Freehold",
+    "tenureLeasehold": "Leasehold",
+    "tenureUnknown": "Not sure yet",
+    "price": "Price in AED",
+    "priceHint": "Digits only. Commas are fine.",
+    "optional": "optional",
+    "partiesTitle": "Parties",
+    "partiesDescription": "Add the buyer now if you know them. Each party gets their own link.",
+    "addParty": "Add another party",
+    "removeParty": "Remove this party",
+    "partyLegend": "Party {n}",
+    "side": "Side",
+    "partyKind": "Buying or selling as",
+    "partyName": "Full name or company name",
+    "partyNameHint": "As it appears on their passport or trade licence.",
+    "submit": "Create deal",
+    "submitting": "Creating deal",
+    "done": "Deal created",
+    "required": {
+      "emirate": "Choose the emirate the property is in.",
+      "community": "Enter the community or building name.",
+      "unit": "Enter the unit, villa or plot number."
+    },
+    "invalidPrice": "Enter the price in digits, for example 1,850,000."
+  },
+  "emirates": {
+    "dubai": "Dubai",
+    "abu_dhabi": "Abu Dhabi",
+    "sharjah": "Sharjah",
+    "ajman": "Ajman",
+    "umm_al_quwain": "Umm al Quwain",
+    "ras_al_khaimah": "Ras al Khaimah",
+    "fujairah": "Fujairah"
+  },
+  "deal": {
+    "back": "All deals",
+    "subtitle": "{type}, {price}",
+    "type": {
+      "sale": "Sale",
+      "purchase": "Purchase"
+    },
+    "tenure": {
+      "freehold": "Freehold",
+      "leasehold": "Leasehold",
+      "other": "Other tenure",
+      "unknown": "Tenure not known"
+    },
+    "nextTitle": "What happens next",
+    "waitingLine": "{waiting}. {next}.",
+    "factsTitle": "Property",
+    "facts": {
+      "emirate": "Emirate",
+      "reference": "Permit or title deed",
+      "tenure": "Tenure",
+      "notGiven": "Not given yet"
+    },
+    "partiesTitle": "Parties",
+    "partiesDescription": "Each party completes their own steps through their link.",
+    "partiesEmpty": "No parties yet. Add the buyer to send their link.",
+    "openParty": "Open {name}",
+    "linkSent": "Link sent {date}",
+    "linkOpenUntil": "Open until {date}",
+    "linkExpiredOn": "Expired {date}",
+    "addPartyTitle": "Add a party",
+    "addPartyDescription": "A buyer or seller on this deal.",
+    "addParty": "Add party",
+    "addingParty": "Adding party",
+    "partyAdded": "Party added",
+    "paymentsTitle": "Payments",
+    "paymentsDescription": "Record each payment as it is made, in any method.",
+    "paymentsEmpty": "No payments recorded yet.",
+    "paidOn": "Paid {date}",
+    "recordedOn": "Recorded {date}",
+    "documentsTitle": "Documents",
+    "documentsDescription": "What the parties handed in through their links.",
+    "documentsEmpty": "No documents yet. They arrive when a party completes their source of funds.",
+    "documentFrom": "Source of funds document from {name}",
+    "timelineTitle": "Timeline",
+    "timelineEmpty": "Nothing recorded yet.",
+    "expandHash": "Show full fingerprint",
+    "collapseHash": "Show short fingerprint",
+    "readOnly": "You can read this deal. Changes are made by agents and admins.",
+    "notFoundTitle": "This deal is not available",
+    "notFoundBody": "It may belong to another agent, or the address is wrong.",
+    "backToDeals": "Back to deals"
+  },
+  "link": {
+    "title": "Send a link",
+    "resendTitle": "Send a new link",
+    "description": "The link opens their own steps. It works for three days.",
+    "email": "Their email address",
+    "emailHint": "We send the link from your brokerage's name.",
+    "emailRequired": "Enter an email address, or create the link to copy instead.",
+    "emailInvalid": "Enter an email address like name@example.com.",
+    "send": "Send link",
+    "sending": "Sending link",
+    "sent": "Link sent",
+    "create": "Create link to copy",
+    "creating": "Creating link",
+    "created": "Link created",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "copyFailed": "Copy did not work. Select the link and copy it yourself.",
+    "ready": "Their link",
+    "readyHint": "Shown once. Paste it into WhatsApp or a message. Sending a new link replaces nothing: each one works until it expires."
+  },
+  "payment": {
+    "title": "Record a payment",
+    "method": "Method",
+    "methods": {
+      "cash": "Cash",
+      "bank_transfer": "Bank transfer",
+      "cheque": "Cheque",
+      "virtual_asset": "Virtual asset",
+      "mortgage": "Mortgage",
+      "other": "Other"
+    },
+    "amount": "Amount in AED",
+    "amountHint": "Digits only. Commas are fine.",
+    "amountRequired": "Enter the amount in digits, for example 60,000.",
+    "paidOn": "Date paid",
+    "payer": "Paid by",
+    "payerPlaceholder": "Choose a party",
+    "submit": "Record payment",
+    "submitting": "Recording payment",
+    "done": "Payment recorded"
+  },
+  "addParty": {
+    "side": "Side",
+    "kind": "Buying or selling as",
+    "name": "Full name or company name",
+    "nameHint": "As it appears on their passport or trade licence.",
+    "nameRequired": "Enter the party's name."
+  },
+  "actor": {
+    "you": "You",
+    "colleague": "A colleague",
+    "party": "The party, through their link",
+    "compliance": "Compliance",
+    "system": "identlayer"
+  },
+  "timeline": {
+    "deal_created": "Deal started",
+    "party_added": "Party added",
+    "link_issued": "Link sent",
+    "verification_started": "Identity check started",
+    "owner_added": "Owner added by the party",
+    "document_uploaded": "Document handed in",
+    "party_submitted": "Party handed in their steps",
+    "payment_recorded": "Payment recorded",
+    "decision_cleared": "Deal cleared by compliance",
+    "decision_declined": "Deal declined by compliance"
+  },
+  "parties": {
+    "title": "Parties",
+    "subtitle": "{count, plural, =0 {No parties yet} one {One party} other {{n} parties}}",
+    "searchLabel": "Search parties",
+    "searchButton": "Search",
+    "clear": "Clear search",
+    "none": "No parties found for that search.",
+    "empty": "No parties yet. They appear here when you add them to a deal.",
+    "emptyAction": "Start a deal",
+    "onDeal": "{side} on {deal}",
+    "tab": "Party"
+  },
+  "party": {
+    "back": "All parties",
+    "identityTitle": "Identity",
+    "identity": {
+      "done": "Identity confirmed",
+      "open": "Identity not checked yet",
+      "try_again": "Asked to try again",
+      "not_needed": "Not needed"
+    },
+    "outstandingTitle": "Still to do",
+    "outstandingEmpty": "Nothing outstanding from them.",
+    "stepsTitle": "Steps",
+    "dealsTitle": "Deals",
+    "linkTitle": "Their link",
+    "linkNone": "No link sent yet.",
+    "timelineTitle": "Timeline",
+    "notFoundTitle": "This party is not available",
+    "notFoundBody": "They may be on another agent's deal, or the address is wrong."
+  },
+  "team": {
+    "title": "Team",
+    "subtitle": "{count, plural, one {One person on the team} other {{n} people on the team}}",
+    "membersTitle": "Members",
+    "you": "You",
+    "unnamed": "Name not on file",
+    "joined": "Joined {date}",
+    "role": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "officer": "Compliance officer",
+      "deputy_officer": "Deputy compliance officer",
+      "agent": "Agent",
+      "viewer": "Viewer"
+    },
+    "roleLabel": "Role for {name}",
+    "changeRole": "Change role",
+    "changingRole": "Changing role",
+    "roleChanged": "Role changed",
+    "officerTitle": "Your compliance officer",
+    "officerDescription": "The named officer decides on every party and deal. Agents never decide.",
+    "officerNone": "No compliance officer is named yet. Your owner names one when they set up compliance.",
+    "officerKind": {
+      "officer": "Compliance officer",
+      "deputy": "Deputy compliance officer"
+    },
+    "outsourced": "From a managed compliance service",
+    "approvedOn": "Approved {date}",
+    "approvalPending": "Approval not recorded yet",
+    "inviteTitle": "Invite someone",
+    "inviteDescription": "They get an email to join your brokerage. Officer roles are named with their approval, not here.",
+    "email": "Email address",
+    "emailRequired": "Enter an email address like name@example.com.",
+    "inviteRole": "Role",
+    "invite": "Send invitation",
+    "inviting": "Sending invitation",
+    "invited": "Invitation sent",
+    "invitationsTitle": "Invitations sent",
+    "invitation": "{role}, sent {date}",
+    "readOnly": "Only the owner or an admin can invite people and change roles."
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Your organisation, its licence and how your link pages look.",
+    "orgTitle": "Organisation",
+    "name": "Name",
+    "licence": "Trade licence number",
+    "authority": "Licensing authority",
+    "jurisdiction": "Where you are licensed",
+    "jurisdictionKind": {
+      "mainland": "Mainland",
+      "commercial_free_zone": "Commercial free zone"
+    },
+    "notGiven": "Not given yet",
+    "detailsNote": "To change these details, contact us. They are part of your compliance record.",
+    "packTitle": "Rules you work under",
+    "packDescription": "The rule set that drives your checks. Each rule cites its source.",
+    "packName": {
+      "ae_real_estate": "UAE real estate",
+      "ae_dpms": "UAE precious metals and stones",
+      "ae_csp": "UAE corporate services",
+      "ae_auditors": "UAE auditors and accountants"
+    },
+    "packUnknown": "Rule set {id}",
+    "packVersion": "Version {version}",
+    "packSupervisor": "Supervised by {name}",
+    "packNotBuilt": "Not available yet",
+    "brandingTitle": "Link pages",
+    "brandingDescription": "Buyers and sellers see your colour on their welcome card and main button.",
+    "accent": "Accent colour",
+    "accentHint": "A six-character hex code, for example 0A6B5E. Leave empty for the identlayer blue.",
+    "accentInvalid": "Enter a six-character hex code, for example 0A6B5E.",
+    "preview": "Preview",
+    "previewButton": "Start",
+    "previewWelcome": "Welcome from {org}",
+    "applied": "White text on this colour is easy to read, so your link pages use it.",
+    "fallbackLow": "White text on this colour is too hard to read, so your link pages use the identlayer blue instead. Choose a darker shade.",
+    "fallbackInvalid": "This is not a colour we can use, so your link pages use the identlayer blue.",
+    "noAccent": "No colour set. Your link pages use the identlayer blue.",
+    "save": "Save colour",
+    "saving": "Saving colour",
+    "saved": "Colour saved",
+    "readOnly": "Only the owner or an admin can change these settings."
+  },
+  "formError": {
+    "invalid_input": "Something in the form is not right. Check the fields and try again.",
+    "not_permitted": "You cannot make this change. Ask an admin or the owner.",
+    "not_found": "This record is not available any more. Reload the page.",
+    "blocked": "This cannot be done yet.",
+    "conflict": "Someone changed this at the same time. Reload the page and try again.",
+    "not_configured": "This is not set up yet for your organisation. Contact us.",
+    "error": "That did not work. Try again in a moment."
+  },
+  "toast": {
+    "close": "Close",
+    "region": "Notifications"
+  },
+  "email": {
+    "invite": {
+      "subject": "Join {organisation} on identlayer",
+      "text": "You are invited to join {organisation} on identlayer with the role {role}.\n\nCreate your account here: {url}\n\nIf you did not expect this email, you can ignore it."
+    }
   }
 }

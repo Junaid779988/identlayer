@@ -1,10 +1,11 @@
 import { EmptyState, FilesIllustration, Link, PageHeader, SummaryCard } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
+import { OfficerApprovalNotice } from '@/components/account/OfficerApprovalNotice'
 import { FilterLinks, QueueList, Section } from '@/components/console/parts'
 import { plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { queueForOfficer } from '@/server/usecases'
+import { officerApprovalForOrg, queueForOfficer } from '@/server/usecases'
 
 /** How many queue items the home page shows before it points to the full queue. */
 const HOME_QUEUE_LENGTH = 6
@@ -13,6 +14,7 @@ export default async function ConsoleHome() {
   const page = await getPageContext('console')
   if (page === null) return null
   const queue = await queueForOfficer(page.ctx)
+  const approval = await officerApprovalForOrg(page.ctx).catch(() => null)
   const t = await getTranslations('console')
   const c = await getTranslations('common')
 
@@ -24,6 +26,7 @@ export default async function ConsoleHome() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title={t('home.greeting', { name: page.user.displayName })} subtitle={t('home.subtitle', plural(queue.length))} />
+      <OfficerApprovalNotice status={approval?.status ?? null} />
       {page.user.role === 'owner' ? <p className="text-body text-ink-2">{t('home.readOnly')}</p> : null}
       {/* 6 + 3 + 3 of twelve columns: summary rows are never identical tiles (brief 6.5). */}
       <div className="grid gap-6 md:grid-cols-12">

@@ -38,7 +38,7 @@ export function DoneScreen({ view, copy }: { view: LinkFlowView; copy: LinkCopy 
         </ol>
         {hasOwners ? <p className="text-label font-normal text-ink-2">{t.ownersNote}</p> : null}
       </section>
-      <p className="text-center text-label font-normal text-ink-2">{t.close}</p>
+      <p className="mx-auto text-center text-label font-normal text-ink-2">{t.close}</p>
     </div>
   )
 }

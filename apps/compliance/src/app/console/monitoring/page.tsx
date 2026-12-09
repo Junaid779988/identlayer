@@ -1,8 +1,9 @@
 import { ArcsIllustration, EmptyState, Link, PageHeader, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { dealTitle, formErrors, listName, matchHref, Section, SourceCite } from '@/components/console/parts'
+import { dealTitle, formErrors, listName, matchHref, Section, SourceCite, Tag } from '@/components/console/parts'
 import { formatDateTime, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { monitoringForOfficer } from '@/server/usecases'
@@ -60,6 +61,21 @@ export default async function MonitoringPage() {
             ))}
           </ul>
         )}
+        {view.notWatched.length > 0 ? (
+          <ul className="flex flex-col gap-3" data-testid="lists-not-watched">
+            {view.notWatched.map((list) => (
+              <li key={list.listId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6" data-list={list.listId}>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="text-label text-ink">{list.name}</p>
+                  <p className="max-w-reading text-caption font-normal text-ink-2">
+                    {t('monitoring.notWatchedBody')} {list.openQuestion === null ? t('monitoring.notWatchedNoQuestion') : t('monitoring.notWatchedQuestion', { number: String(list.openQuestion) })}
+                  </p>
+                </div>
+                <Tag icon={<CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('monitoring.notWatched')}</Tag>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {view.ownScreening && view.canPrepare ? (
           <OfficerForm
             testId="rescreen-form"

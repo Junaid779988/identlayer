@@ -2,7 +2,8 @@
   "meta": {
     "title": "Compliance for UAE real estate brokers | identlayer",
     "description": "Every buyer checked. Every report drafted. Every record kept. Compliance for UAE real estate brokers, built on the rules the Ministry enforces.",
-    "filmTitle": "One buyer file, from first link to sealed record"
+    "filmTitle": "One buyer file, from first link to sealed record",
+    "posterAlt": "The finished buyer file: four checks complete, cleared by the compliance officer, a report draft waiting, and the file spine sealed with one hash."
   },
   "nav": {
     "label": "Main",
@@ -179,6 +180,13 @@
     "developer": {
       "who": "Developer",
       "sees": "Buyer files you choose to share, checked before they open."
+    },
+    "only": {
+      "sees": "Only this role sees",
+      "risk": "Risk",
+      "matches": "Matches",
+      "decisions": "Decisions",
+      "reports": "Reports"
     }
   },
   "pricing": {
@@ -379,5 +387,825 @@
       "funds": "Funds",
       "review": "Review"
     }
+  },
+  "realEstate": {
+    "meta": {
+      "title": "Compliance for real estate brokers and agents | identlayer",
+      "description": "Customer checks, owner tracing, source of funds, sanctions screening and report drafts for UAE brokerages, kept on one record.",
+      "crumb": "Real estate"
+    },
+    "hero": {
+      "tab": "Real estate",
+      "title": "Compliance for real estate brokers and agents.",
+      "sub": "The checks the rules ask of a brokerage, run on every deal and kept on one record.",
+      "start": "Get started",
+      "walkthrough": "Book a walkthrough"
+    },
+    "who": {
+      "title": "Who the rules come from.",
+      "scope": "The rules apply to a broker or agent that concludes deals for its customers in the purchase or sale of property. No amount applies.",
+      "supervisor": "The Ministry of Economy and Tourism supervises brokers and agents in the mainland and in commercial free zones. Firms in the DIFC answer to the DFSA, and firms in ADGM to the FSRA.",
+      "pack": "identlayer records where your firm is licensed. The real estate pack follows the Ministry's rules. A firm in the DIFC or ADGM needs a different pack, and that pack is not built.",
+      "graphic": {
+        "alt": "Demo Realty's licence record. Licensed in the mainland, supervised by the Ministry of Economy and Tourism, and covered by the real estate pack. The DIFC and ADGM have other supervisors and are not covered.",
+        "tab": "Your firm",
+        "sub": "Where the firm is licensed",
+        "mainland": "Mainland",
+        "freeZone": "Commercial free zone",
+        "difc": "DIFC",
+        "adgm": "ADGM",
+        "ministry": "Ministry of Economy and Tourism",
+        "dfsa": "DFSA",
+        "fsra": "FSRA",
+        "covered": "Real estate pack",
+        "notCovered": "Other pack, not built",
+        "caption": "What your workspace records. Demo data."
+      }
+    },
+    "asks": {
+      "title": "What is checked on every deal.",
+      "lead": "Four checks the rules ask of a brokerage on every deal, and the buyer file running each one.",
+      "rule": "The rule",
+      "does": "What identlayer does",
+      "source": "Source: {document}, {section}",
+      "alt": "A buyer file running four checks in turn: identity documents read, owners traced, payments recorded, and names screened against the lists.",
+      "identity": {
+        "step": "Identity",
+        "title": "Who the customer is.",
+        "rule": "Verify the identity of every customer, the people who own them, and anyone acting for them, before the relationship starts.",
+        "does": "The buyer proves who they are on their own phone. Each document is read and checked, and the result joins the file with a time and a hash."
+      },
+      "owners": {
+        "step": "Owners",
+        "title": "Who is behind a company.",
+        "rule": "Trace a company through every layer to the people who hold 25% or more of its shares or voting rights, or who control it another way. If nobody does, identify the senior managing official.",
+        "does": "The buyer names the owners. identlayer draws the tree layer by layer and counts who is traced, so a missing owner shows on the file."
+      },
+      "funds": {
+        "step": "Source of funds",
+        "title": "Where the money comes from.",
+        "rule": "Verify where the funds come from in every property transaction, not only the higher-risk ones. For a higher-risk customer, check the source of wealth too.",
+        "does": "The buyer shows how the purchase is paid. Each payment is recorded against the price, so cash is seen the moment it is entered."
+      },
+      "screening": {
+        "step": "Screening",
+        "title": "Whether a name is on a list.",
+        "rule": "Screen customers, their owners and related parties against the UAE terrorist lists and the UN Security Council consolidated list, before the deal and again whenever a list changes.",
+        "does": "Every name on the file is screened before the deal goes ahead. A possible match goes to your compliance officer, and never to the agent or the buyer."
+      }
+    },
+    "report": {
+      "title": "The report is drafted when a payment calls for it.",
+      "lead": "On a freehold sale or purchase, a real estate activity report is due in three cases. Each is shown as the real estate pack states it.",
+      "alt": "Three cases in which a real estate activity report is due: cash of AED 55,000 or more, payment in a virtual asset, and funds converted from or to a virtual asset.",
+      "triggers": {
+        "rear_cash": "Cash of AED 55,000 or more",
+        "rear_virtual_asset_payment": "Paid in a virtual asset",
+        "rear_virtual_asset_conversion": "Converted from or to a virtual asset"
+      },
+      "glyph": {
+        "threshold": "AED 55,000",
+        "asset": "Virtual asset",
+        "any": "Any amount",
+        "aed": "AED"
+      },
+      "noMinimum": "No minimum",
+      "cause": {
+        "alt": "On the demo deal, cash of AED 60,000 passes the AED 55,000 mark, so a real estate activity report is due. identlayer drafts it from the file, and the draft waits for the compliance officer.",
+        "meter": "Cash on this deal",
+        "mark": "AED 55,000",
+        "due": "Activity report due",
+        "zero": "AED 0"
+      },
+      "after": "identlayer drafts the report from the file. Your compliance officer reviews it, files it on goAML and records the reference.",
+      "never": "identlayer never submits a report for you.",
+      "deadline": "The sources we have read give no deadline for this report, so identlayer does not show one."
+    },
+    "decide": {
+      "title": "The software recommends. Your officer decides.",
+      "body": "Every buyer gets a risk rating with the reasons behind it, each linked to its evidence. Your compliance officer records the decision under their own name. Until they do, the deal does not move."
+    },
+    "kept": {
+      "title": "Kept for at least five years.",
+      "body": "Five years from the latest of these events. identlayer works out the date from the file, and moves it when one of them is recorded.",
+      "listLabel": "The events that start the five years"
+    }
+  },
+  "sectorPage": {
+    "meta": {
+      "written": "The identlayer pack for {sector} is not open yet. Ask to hear when it is ready.",
+      "not_built": "The identlayer pack for {sector} is not built yet. Ask to hear when it is ready.",
+      "open": "The identlayer pack for {sector} is open. Each rule in it cites its source."
+    },
+    "comingNext": "Coming next",
+    "availableNow": "Available now",
+    "card": {
+      "open": "Open now. Choose this pack when you sign up.",
+      "written": "The rules are written. Sign-up does not offer this pack yet.",
+      "not_built": "This pack is not built yet.",
+      "checks": "What the pack checks",
+      "alt": "An index card for the {sector} pack. {state}"
+    },
+    "checks": {
+      "identity": "Identity",
+      "representatives": "People acting for a customer",
+      "screening": "Screening",
+      "source_of_funds": "Source of funds",
+      "source_of_wealth": "Source of wealth",
+      "beneficial_owners": "Beneficial owners",
+      "senior_managing_official": "Senior managing official",
+      "nominees": "Nominees and the owners behind them",
+      "arrangement_parties": "Parties to a trust or arrangement"
+    },
+    "where": {
+      "title": "Where this stands.",
+      "open": "The pack for {sector} is open. A firm can choose it when it signs up, and every rule in it cites its source.",
+      "written": "The rules for {sector} are written into identlayer, and each one cites its source. We are opening identlayer to real estate brokerages first, so this pack cannot be chosen at sign-up yet. We do not publish a date.",
+      "not_built": "The pack for {sector} is not built yet. We do not publish a date, and we will not open it until every rule in it cites its source.",
+      "supervisor": "The Ministry of Economy and Tourism supervises {sector} in the mainland and in commercial free zones."
+    },
+    "tell": {
+      "title": "Hear when it is ready.",
+      "body": "Write to us about your firm and where it is licensed. A person reads every note and will reply by email.",
+      "button": "Ask about this pack"
+    },
+    "meanwhile": {
+      "title": "In the meantime",
+      "realEstate": "See how the real estate pack works",
+      "guides": "Read the guides"
+    },
+    "sectors": {
+      "ae_dpms": {
+        "lower": "dealers in precious metals and stones",
+        "sub": "The same file, checks and record, with the rules for dealers in precious metals and stones."
+      },
+      "ae_csp": {
+        "lower": "corporate service providers",
+        "sub": "The same file, checks and record, with the rules for company service providers."
+      },
+      "ae_auditors": {
+        "lower": "auditors and accountants",
+        "sub": "The same file, checks and record, with the rules for the profession."
+      }
+    }
+  },
+  "inner": {
+    "inBuild": "In the build",
+    "beforeLaunch": "Before launch",
+    "inProduct": "In identlayer",
+    "notYet": "Not in identlayer yet"
+  },
+  "how": {
+    "meta": {
+      "title": "How it works | identlayer",
+      "description": "Send a buyer link, let the checks run, and have your compliance officer decide. Three steps, one record."
+    },
+    "title": "From first link to finished record.",
+    "sub": "Three steps and one record. Your agent sends a link, the buyer answers on a phone, and your compliance officer decides.",
+    "railLabel": "The three steps",
+    "rail": {
+      "link": "Send a buyer link",
+      "checks": "The checks run",
+      "decide": "Your officer decides"
+    },
+    "seqLabel": "The three steps, one at a time",
+    "seqAlt": "One deal in three steps. The agent sends a link and the buyer's phone asks them to prove who they are. Then, in the officer's view, the buyer file completes four checks while each result joins the file spine with its hash. Last, the officer records a decision, the file is cleared, and the decision and a report draft join the spine.",
+    "stepWord": "Step {n}",
+    "link": {
+      "title": "Send a buyer link.",
+      "body": "Start a deal and send one link. The buyer proves who they are on their own phone, names the people behind any company, and shows where the money comes from. Each step says why it is needed before it asks."
+    },
+    "checks": {
+      "title": "The checks run. The record builds.",
+      "body": "Identity, owners, source of funds and screening run as the buyer finishes each step. Every result joins the file with a time, a name and a hash."
+    },
+    "decide": {
+      "title": "Your officer decides.",
+      "body": "identlayer recommends, with a risk rating and the reasons behind it. Your compliance officer records the decision under their own name, and only then does the deal move. If a payment calls for a report, the draft is already waiting for them."
+    },
+    "agentCard": {
+      "alt": "The agent's view of a new deal for {property}, with the buyer named and a button that sends the buyer a link.",
+      "tab": "New deal",
+      "buyerEmail": "Buyer link goes to",
+      "email": "buyer@demo-holdings.example",
+      "send": "Send buyer link",
+      "sent": "Link sent",
+      "sentNote": "The buyer opens it on their phone. Nothing to install."
+    },
+    "after": {
+      "title": "After the decision.",
+      "share": {
+        "title": "Share with a developer.",
+        "body": "With the buyer's consent, send the finished buyer file to the developer. It is checked against its hash before it is shown."
+      },
+      "watch": {
+        "title": "Screen again when a list changes.",
+        "body": "Every screening records the version of the list it ran against. When a list changes, your officer sees who was screened against the old one."
+      },
+      "inspect": {
+        "title": "Show an inspector.",
+        "body": "Export the inspection pack: every file, decision and entry on the deal, in order."
+      },
+      "more": "See what an inspector sees"
+    },
+    "roles": {
+      "title": "Who does what.",
+      "lead": "Four parts to every deal. Only one of them decides.",
+      "alt": "Four rows: the agent, the buyer, identlayer and the compliance officer, each with what they do. Only the compliance officer's row is marked as the one who decides.",
+      "decides": "Decides",
+      "agent": {
+        "who": "Agent",
+        "does": "Starts the deal and sends the link."
+      },
+      "buyer": {
+        "who": "Buyer",
+        "does": "Completes their steps on a phone, and sees only those steps."
+      },
+      "identlayer": {
+        "who": "identlayer",
+        "does": "Runs the checks, rates the risk, drafts the report and keeps the record. It recommends. It never decides."
+      },
+      "officer": {
+        "who": "Compliance officer",
+        "does": "Makes every decision and files every report, under their own name."
+      }
+    }
+  },
+  "inspection": {
+    "meta": {
+      "title": "What an inspector sees | identlayer",
+      "description": "One inspection pack with every file, decision and entry, in order and checked against its hash."
+    },
+    "title": "What an inspector sees.",
+    "sub": "Every file, decision and entry on a deal, in one pack and in order, with each part checked against its hash before it leaves.",
+    "pack": {
+      "title": "Six parts, in order.",
+      "lead": "The pack lists every file in it with its size and its hash, and one hash covers the whole list.",
+      "partWord": "Part {n} of 6",
+      "lastWord": "Over all six",
+      "rows": {
+        "deals": "Every entry on every deal, in the order it happened.",
+        "parties": "Who the buyer and seller are, the people behind a company, and where the money came from.",
+        "screening": "Each run, each list and the version it ran against, and each decision on a possible match.",
+        "decisions": "Who decided, when, and on what evidence.",
+        "reports": "Drafts, and the reference your officer recorded after filing.",
+        "access": "Who opened which file, and when."
+      },
+      "hash": {
+        "title": "Record hash",
+        "body": "One hash over the whole pack, recomputed before every export. A pack that no longer matches is refused."
+      }
+    },
+    "trust": {
+      "title": "Change one entry and it shows.",
+      "lead": "Every entry on the record carries a SHA-256 hash, taken over what the entry says and the hash of the entry before it. Change an entry, remove one or swap two, and the check fails at that entry.",
+      "alt": "Five entries of a file, each with the hash of the entry before it and its own hash. The fourth entry's time has been changed from 10:36 to 10:12 after it was recorded. Its hash, computed again, no longer matches the one stored, and the record check fails at entry 4.",
+      "caption": "What your compliance officer sees. Demo data, with hashes computed by identlayer's own code.",
+      "entry": "Entry {n}",
+      "prev": "Previous",
+      "hash": "Hash",
+      "changed": "Changed after it was recorded",
+      "recomputed": "Computed again",
+      "noMatch": "Does not match",
+      "match": "Matches",
+      "verdictTitle": "Record check failed at entry 4",
+      "verdictBody": "Its hash does not match what it says. Entries 1 to 3 still check out."
+    },
+    "manifest": {
+      "title": "Checked again before it leaves.",
+      "body": "When a pack is issued, its hash is recorded apart from the pack. Before the pack is served, every file in it is read again and checked against its size and hash. If one has changed or gone missing, the pack is refused and the file is named.",
+      "alt": "A refusal in the officer's view: the export was stopped because one file in the pack no longer matches its hash.",
+      "refused": "Export refused",
+      "reason": "Entry \"screening/demo-holdings-ltd.json\" no longer matches its hash",
+      "nothing": "Nothing was sent."
+    },
+    "limits": {
+      "title": "What a hash does not do.",
+      "body": "A hash shows that something changed. It does not stop a change, and it holds no secret: anyone able to rewrite every entry could rewrite every hash too. That is why the app never edits or deletes an entry, and why the hash of each issued file is kept apart from the file and checked before anything is shown."
+    },
+    "programme": {
+      "title": "The rest of the programme.",
+      "lead": "An inspection also looks at the programme around the deals. This is what identlayer holds today, and what it does not hold yet.",
+      "officer": {
+        "title": "Your compliance officer's approval",
+        "body": "The supervisor's prior written approval of your officer, on record before the officer can record a decision."
+      },
+      "kept": {
+        "title": "Records kept for at least five years",
+        "body": "The date is worked out from the rule, and moves when an inspection or a final court judgment is recorded."
+      },
+      "assessment": {
+        "title": "Business-wide risk assessment",
+        "body": "Documented and approved by senior management. The guidance suggests repeating it at least once a year in most cases."
+      },
+      "policies": {
+        "title": "Policies and procedures",
+        "body": "Written down, approved by senior management, and shared across the firm."
+      }
+    },
+    "closing": {
+      "title": "Be ready before anyone asks.",
+      "body": "Set up your brokerage, send a buyer link, and let the record build as the work happens."
+    }
+  },
+  "securityPage": {
+    "meta": {
+      "title": "Security and data handling | identlayer",
+      "description": "What identlayer keeps, who can see it, how the record is protected, and what is not decided yet."
+    },
+    "title": "Security and data handling.",
+    "sub": "What we keep, who can see it, how the record is protected, and what is not decided yet.",
+    "today": "Today identlayer runs only with made-up data. This page describes how it is built. It is not a certification or an audit result, and we hold none.",
+    "contents": "On this page",
+    "keep": {
+      "title": "What we keep, and why.",
+      "lead": "Only what the checks need, each piece for a stated reason.",
+      "what": "What",
+      "why": "Why",
+      "rows": {
+        "firm": {
+          "what": "Your firm: its name, licence details and plan.",
+          "why": "To run the account and name the firm on its own records."
+        },
+        "team": {
+          "what": "Your team: names and roles.",
+          "why": "Access depends on role, and every decision must name the officer who made it."
+        },
+        "deals": {
+          "what": "Each deal: the property, tenure and price.",
+          "why": "The transaction the checks relate to."
+        },
+        "parties": {
+          "what": "Each party: name, residence, nationality, and who owns or controls a company.",
+          "why": "The customer checks the law requires before a sale goes ahead."
+        },
+        "identity": {
+          "what": "Identity checks: the provider's reference, the outcome and a hash of the result.",
+          "why": "Evidence that identity was checked, without keeping a second copy of the document."
+        },
+        "screening": {
+          "what": "Screening: the lists checked, the version of each list, and any possible match.",
+          "why": "Proof of which version of a list was used."
+        },
+        "funds": {
+          "what": "Source of funds and payments: method, amount and date.",
+          "why": "Customer checks, and knowing when a payment calls for a report."
+        },
+        "risk": {
+          "what": "Risk ratings with their reasons, and decisions with the officer's name.",
+          "why": "A risk-based approach with a written basis, and a named person who decided."
+        },
+        "reports": {
+          "what": "Reports: the draft, and the reference your officer enters after filing.",
+          "why": "Preparing and tracking the reports your officer files."
+        },
+        "record": {
+          "what": "The record: every event, hash-chained.",
+          "why": "Evidence that is added to, never rewritten, and can be checked."
+        }
+      }
+    },
+    "notKeep": {
+      "title": "What we do not keep.",
+      "links": {
+        "title": "Link tokens.",
+        "body": "Only a hash of each buyer link is stored. The link itself is shown once, when it is sent."
+      },
+      "logs": {
+        "title": "Personal details in logs.",
+        "body": "An event summary with an email address, a long number or an ID number is refused. Server logs carry error names only."
+      },
+      "cards": {
+        "title": "Card details.",
+        "body": "Billing is not built yet. When it is, card details will stay with the payment provider."
+      }
+    },
+    "access": {
+      "title": "Who can see what.",
+      "lead": "Access is decided where the data is read, not only on the screen. Tests check every value an agent can reach on a deal that has a report draft.",
+      "alt": "A table of five kinds of people and five kinds of information. Officers and owners see everything. Agents see their own deals and parties. Buyers, sellers and company owners see only their own steps. Developers see only buyer files shared with them. Nobody but officers and owners sees screening matches, risk reasons, the wording of a decision or reports.",
+      "person": "Person",
+      "cols": {
+        "deals": "Deals and parties",
+        "matches": "Screening matches",
+        "reasons": "Risk reasons",
+        "wording": "Decision wording",
+        "reports": "Reports"
+      },
+      "yes": "Sees",
+      "no": "Does not see",
+      "rows": {
+        "officer": {
+          "who": "Compliance officer and deputy",
+          "deals": "All, in your firm"
+        },
+        "owner": {
+          "who": "Owner",
+          "deals": "All, in your firm",
+          "note": "Decisions and filings are read only."
+        },
+        "agent": {
+          "who": "Agent",
+          "deals": "Their own deals"
+        },
+        "party": {
+          "who": "Buyer, seller or company owner",
+          "deals": "Their own steps, by link"
+        },
+        "developer": {
+          "who": "Developer",
+          "deals": "Buyer files shared with them, checked first"
+        }
+      }
+    },
+    "tipping": {
+      "title": "No tipping off.",
+      "lead": "The law forbids telling a customer, or anyone else, that a report is intended or has been made. identlayer keeps every report, and every entry about one, out of reach of agents, buyers, sellers and developers.",
+      "gap": "They do not see a gap where it was either. The entries they see carry no sequence numbers and no hashes that could give it away.",
+      "alt": "The same deal's record seen twice. The officer's view has seven numbered entries with hashes, including an activity report drafted, marked officer only. The agent's view has six entries with no numbers and no hashes, and shows no sign that an entry is missing.",
+      "officer": "What your compliance officer sees",
+      "agent": "What your agent sees",
+      "officerOnly": "Officer only",
+      "demo": "Demo data.",
+      "agentWhat": {
+        "screening": "Screening run",
+        "decision": "Decision recorded"
+      }
+    },
+    "record": {
+      "title": "How the record is protected.",
+      "items": {
+        "append": {
+          "title": "Added to, never rewritten.",
+          "body": "Events, decisions, issued files, report filings and access logs can only be added. The app has no way to edit or delete them."
+        },
+        "chain": {
+          "title": "Every entry is hashed.",
+          "body": "Each entry carries a SHA-256 hash of what it says and of the entry before it, so a change shows where it happened."
+        },
+        "files": {
+          "title": "Files are checked before they are served.",
+          "body": "An issued file is read again and checked against the hash recorded when it was issued. If it does not match, it is refused."
+        },
+        "links": {
+          "title": "Buyer links are private.",
+          "body": "Each link expires, stops working once the buyer has finished, and is limited in how often it can be tried."
+        },
+        "uploads": {
+          "title": "Uploads are checked.",
+          "body": "PDF, JPEG or PNG only, read from the file's first bytes, at most 10 MB, and stored under the file's own hash."
+        },
+        "mfa": {
+          "title": "A second factor for those who decide.",
+          "body": "Officers, deputies, owners and admins must sign in with a second factor."
+        },
+        "signed": {
+          "title": "Short-lived file links.",
+          "body": "Stored files will be opened only through links that expire within five minutes."
+        }
+      },
+      "more": "See how an inspector checks the record"
+    },
+    "retention": {
+      "title": "How long we keep it.",
+      "body": "At least five years from the latest of these: the end of the business relationship, the completion of a one-off transaction, the end of an inspection, a final court judgment, or the end of a company. identlayer works out the date and moves it when one of these is recorded. An authority can ask for longer.",
+      "notBuilt": "Deletion at the end of the period is not built yet."
+    },
+    "open": {
+      "title": "What is not decided yet.",
+      "lead": "We will not hold any real customer's data until each of these is answered on this page.",
+      "rows": {
+        "region": {
+          "what": "Where data is hosted",
+          "state": "We will publish this before launch."
+        },
+        "processors": {
+          "what": "Each company that processes data for us, and where",
+          "state": "We will publish this before launch."
+        },
+        "transfer": {
+          "what": "The basis for any transfer of data outside the UAE",
+          "state": "We will publish this before launch."
+        },
+        "certs": {
+          "what": "Certifications and audits",
+          "state": "We hold none and claim none."
+        }
+      }
+    },
+    "questions": {
+      "title": "Questions.",
+      "body": "Write to us and a person will answer.",
+      "button": "Contact us"
+    }
+  },
+  "pricingPage": {
+    "meta": {
+      "title": "Pricing | identlayer",
+      "description": "Three plans: for brokerages, for brokerages that want our managed service, and for developers. Prices are being set with our first brokerages. Talk to us for pricing."
+    },
+    "title": "Pricing is being finalised.",
+    "sub": "We are setting prices with our first brokerages, and we would rather give you a straight answer than a placeholder.",
+    "plans": {
+      "title": "Three plans. One record.",
+      "lead": "Every plan keeps the same record. What changes is who the work is for, and who runs it.",
+      "tab": "Plan",
+      "price": "Price",
+      "seats": "Seats included",
+      "checks": "Identity checks included",
+      "notSet": "Not set yet",
+      "talk": "Talk to us for pricing",
+      "perMonth": "{price} a month",
+      "managed": "Includes our managed compliance service",
+      "alt": "Three plan cards. Each shows its price as Talk to us for pricing, and its seats and identity checks as not set yet.",
+      "for": {
+        "brokerage": "For a brokerage with its own compliance officer.",
+        "brokerageManaged": "For a brokerage that wants our compliance officer named as its own.",
+        "developer": "For a developer that sells through brokerages and receives their buyer files."
+      }
+    },
+    "compare": {
+      "title": "What each plan includes",
+      "caption": "What each plan includes, plan by plan.",
+      "feature": "In the plan",
+      "included": "Included",
+      "notIncluded": "Not part of this plan",
+      "rows": {
+        "checks": "Deals, buyer links and the four checks: identity, owners, source of funds and screening",
+        "risk": "A risk rating with its reasons, shown to the officer",
+        "decides": "Who records each decision",
+        "reports": "Report drafts, in the officer's view only",
+        "record": "A record where entries are added, never edited",
+        "files": "Buyer files shared with you, with the buyer's consent",
+        "seats": "Seats included",
+        "price": "Price"
+      },
+      "decides": {
+        "brokerage": "Your compliance officer",
+        "brokerageManaged": "Our compliance officer, named on your account",
+        "developer": "Not part of this plan"
+      }
+    },
+    "how": {
+      "title": "How pricing will work",
+      "payFor": {
+        "title": "What you would pay for",
+        "body": "The platform for your brokerage, and identity checks as you use them."
+      },
+      "weNeed": {
+        "title": "What we need to know",
+        "body": "How many deals you close in a month, and how many people will use it."
+      },
+      "youGet": {
+        "title": "What you get back",
+        "body": "A price, in writing."
+      }
+    },
+    "faq": {
+      "title": "Questions",
+      "items": {
+        "why": {
+          "q": "Why is there no price on this page?",
+          "a": "Prices are not set yet. We are setting them with our first brokerages. When they are set, they will be listed here in full."
+        },
+        "charged": {
+          "q": "Is anything charged today?",
+          "a": "No. Checkout stays closed until prices are set, so nothing is charged."
+        },
+        "payFor": {
+          "q": "What will I pay for?",
+          "a": "The platform for your brokerage, and identity checks as you use them. Each plan will say how many seats and identity checks it includes."
+        },
+        "compliant": {
+          "q": "Does identlayer make my brokerage compliant?",
+          "a": "No software can promise that. identlayer runs the checks, recommends a risk rating, drafts reports for your officer and keeps the record. Your compliance officer makes every decision and stays responsible for it."
+        },
+        "managed": {
+          "q": "What is the managed service?",
+          "a": "Our own compliance officer is named as your brokerage's officer and works your queue. Their access is limited to your organisation, and everything they do is written to your record."
+        },
+        "who": {
+          "q": "Which businesses can sign up?",
+          "a": "Real estate brokerages, today. The packs for dealers in precious metals and stones, corporate service providers, and auditors and accountants are written, and sign-up does not offer them yet."
+        }
+      }
+    },
+    "action": "Book a walkthrough",
+    "start": "Get started",
+    "fine": "When prices are set, they will be listed here in full."
+  },
+  "about": {
+    "meta": {
+      "title": "About | identlayer",
+      "description": "identlayer is compliance software for UAE businesses the law requires to check their customers. The software recommends. A named officer decides."
+    },
+    "title": "About identlayer.",
+    "sub": "identlayer is compliance software for UAE businesses the law requires to check their customers. We started with real estate brokerages.",
+    "why": {
+      "title": "Why we built it",
+      "body": "Most compliance today is a consultant's templates in a shared folder. Templates do not run checks, and they cannot show what happened, when, or who decided. We replace them with a record that builds itself as the work is done."
+    },
+    "believe": {
+      "title": "What we believe",
+      "decides": {
+        "title": "Software recommends. A named officer decides.",
+        "body": "identlayer runs the checks and suggests a risk rating. A decision exists only when your compliance officer records it, with a reason, under their own name."
+      },
+      "cites": {
+        "title": "Every rule cites its source.",
+        "body": "Each rule in a sector pack names the law, regulation or guidance it comes from. If we cannot cite a rule, we do not build it."
+      },
+      "kept": {
+        "title": "A record cannot be quietly changed.",
+        "body": "Entries are added, never edited. Each one is hashed and chained to the one before, so a change anywhere shows."
+      }
+    },
+    "name": {
+      "title": "What the name means",
+      "body": "Every record in identlayer is a file with an index tab. The logo is one of those files, with the person it is about standing behind it.",
+      "alt": "The identlayer mark drawn on its construction grid: a sheet, an index tab above it that is the dot of an i, and a slot cut through the sheet that is the stem.",
+      "tab": "Tab",
+      "tabNote": "The index tab, and the dot of the i",
+      "sheet": "Sheet",
+      "sheetNote": "The file",
+      "slot": "Slot",
+      "slotNote": "The stem of the i: the person behind the file",
+      "grid": "64 unit grid, in modules of 4"
+    },
+    "where": {
+      "title": "Where we are",
+      "body": "We are opening identlayer to real estate brokerages first. Each other pack opens when sign-up offers it, and we do not publish dates.",
+      "open": "Open now",
+      "written": "Rules written. Not open yet",
+      "notBuilt": "Not built yet"
+    },
+    "closing": {
+      "title": "See it on one deal.",
+      "body": "We will walk you through one deal, from the first buyer link to the inspection pack, with made-up data."
+    }
+  },
+  "contact": {
+    "meta": {
+      "title": "Book a walkthrough | identlayer",
+      "description": "See one deal from first buyer link to inspection pack, on your screen, with made-up data. A person reads every request."
+    },
+    "title": "Book a walkthrough.",
+    "sub": "We will show you one deal, from the first buyer link to the inspection pack, on your screen and with made-up data.",
+    "form": {
+      "label": "Walkthrough request",
+      "name": "Your name",
+      "email": "Work email",
+      "organisation": "Brokerage name",
+      "licence": "Where your firm is licensed",
+      "licenceHint": "The rules differ by where a firm is licensed, so we ask before we talk.",
+      "licenceOptions": {
+        "mainland": "Mainland",
+        "free_zone": "A commercial free zone",
+        "difc": "DIFC",
+        "adgm": "ADGM",
+        "not_sure": "Not sure"
+      },
+      "deals": "About how many deals you close in a month",
+      "topics": "Anything you want us to cover",
+      "optional": "optional",
+      "trap": "Leave this empty",
+      "submit": "Request a walkthrough",
+      "submitting": "Sending your request",
+      "errors": {
+        "name": "Enter your name.",
+        "email": "Enter an email address in the form name@company.com.",
+        "organisation": "Enter your brokerage's name.",
+        "licence": "Choose where your firm is licensed. If you do not know, choose Not sure.",
+        "deals": "Enter a whole number, such as 12, or leave it empty.",
+        "topics": "Keep this to {max} characters or fewer.",
+        "long": "Keep this to {max} characters or fewer.",
+        "summary": "Check the fields marked below, then send again.",
+        "closed": "Requests cannot be sent from this site yet. Nothing was sent.",
+        "failed": "Your request was not sent. Try again."
+      },
+      "sent": {
+        "title": "Request sent.",
+        "body": "A person will reply to you by email.",
+        "again": "Send another request"
+      }
+    },
+    "next": {
+      "title": "What happens next",
+      "one": "A person reads your note.",
+      "two": "We agree a time by email.",
+      "three": "We walk through one deal together."
+    },
+    "email": {
+      "subject": "Walkthrough request from {organisation}",
+      "intro": "A walkthrough was requested on identlayer.com.",
+      "name": "Name: {value}",
+      "email": "Work email: {value}",
+      "organisation": "Brokerage: {value}",
+      "licence": "Licensed: {value}",
+      "deals": "Deals a month: {value}",
+      "topics": "To cover: {value}",
+      "none": "Not given"
+    }
+  },
+  "legal": {
+    "draft": "Draft",
+    "draftBody": "This page is a draft and has not been reviewed by a lawyer. It is not in force. Do not rely on it.",
+    "placeholders": "Words in square brackets are details the company has not supplied yet.",
+    "dated": "Draft of 9 December 2026",
+    "contents": "On this page",
+    "privacy": {
+      "meta": {
+        "title": "Privacy notice (draft) | identlayer",
+        "description": "A draft privacy notice for identlayer. It has not been reviewed by a lawyer and is not in force."
+      },
+      "title": "Privacy notice (draft)",
+      "sections": {
+        "who": {
+          "title": "Who we are",
+          "body": "identlayer is run by [Company legal name], registered at [Registered address], under [Licence number and issuing authority]."
+        },
+        "collect": {
+          "title": "What we collect",
+          "body": "Details of your firm and your team. Each deal, the people on it, and who owns or controls a company. The results of identity checks and screening. Source of funds, payments, risk ratings with their reasons, decisions, reports, and a record of everything that happened."
+        },
+        "why": {
+          "title": "Why we collect it",
+          "body": "A firm uses identlayer to carry out the customer checks the law requires before a sale goes ahead, and to keep the evidence that it did. We collect what that work needs."
+        },
+        "notKept": {
+          "title": "What we do not keep",
+          "body": "The private link a buyer receives: only a fingerprint of it is stored. Personal details in our logs, which carry error names only. Card details, which stay with the payment provider."
+        },
+        "see": {
+          "title": "Who can see it",
+          "body": "Each person sees only their part. Agents, buyers, sellers and developers never see reports, matches, risk reasons or the wording of a decision. A developer sees a buyer file only when the buyer has agreed to share it."
+        },
+        "where": {
+          "title": "Where it is processed (not decided yet)",
+          "body": "Where data will be hosted, and where the identity check provider processes it, are not decided. They will be named here before identlayer holds any real person's data. Until then, identlayer runs only with made-up data."
+        },
+        "howLong": {
+          "title": "How long we keep it",
+          "body": "At least five years, counted from the latest of several events, such as the end of the business relationship or the completion of a one-off transaction. An authority may require a longer period."
+        },
+        "choices": {
+          "title": "Your choices",
+          "body": "[To be written with legal advice: how a person asks to see or correct their data, and where the law requires a record to be kept.]"
+        },
+        "contact": {
+          "title": "How to contact us",
+          "body": "Write to [Privacy contact email], or to [Company legal name] at [Registered address]."
+        }
+      }
+    },
+    "terms": {
+      "meta": {
+        "title": "Terms of service (draft) | identlayer",
+        "description": "Draft terms of service for identlayer. They have not been reviewed by a lawyer and are not in force."
+      },
+      "title": "Terms of service (draft)",
+      "sections": {
+        "what": {
+          "title": "What identlayer is",
+          "body": "Software that helps a business run the customer checks the law requires, recommends a risk rating, drafts reports for its compliance officer, and keeps a record of every step. It is provided by [Company legal name]."
+        },
+        "whatNot": {
+          "title": "What it is not",
+          "body": "It is software, not legal advice. It does not approve customers, clear deals or file reports. Your compliance officer makes every decision, files every report and remains responsible for both."
+        },
+        "account": {
+          "title": "Your account",
+          "body": "Officers, deputies and owners sign in with a second factor. [To be written: who may open an account, and keeping sign-in details safe.]"
+        },
+        "data": {
+          "title": "Your data",
+          "body": "We process your records to run the service, as the privacy notice describes. [To be written with legal advice: who owns the records, and what happens to them when the agreement ends.]"
+        },
+        "fees": {
+          "title": "Fees (not set yet)",
+          "body": "Prices are not set. Nothing is charged until they are, and they will be listed in full on the pricing page."
+        },
+        "ending": {
+          "title": "Ending the agreement",
+          "body": "[To be written: how either side ends the agreement, and how records are kept for the period the law requires.]"
+        },
+        "law": {
+          "title": "Governing law",
+          "body": "[Governing law and courts]"
+        },
+        "contact": {
+          "title": "Contact",
+          "body": "Write to [Contact email], or to [Company legal name] at [Registered address]."
+        }
+      }
+    }
+  },
+  "notFound": {
+    "tab": "Not found",
+    "title": "This file is not here.",
+    "body": "The page may have moved, or the link may be mistyped.",
+    "home": "Go to the home page",
+    "how": "See how it works",
+    "alt": "An empty index card with the tab Not found, and a hollow ring where its progress would be."
   }
 }

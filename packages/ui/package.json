@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./logo-paths": "./src/logo-paths.ts",
     "./tokens.css": "./tokens.css",
     "./theme.css": "./theme.css"
   },

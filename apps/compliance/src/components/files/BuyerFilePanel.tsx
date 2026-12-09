@@ -1,0 +1,195 @@
+import { IndexCard, Link } from '@identlayer/ui'
+import { Download, FileClock, ShieldAlert, UserCheck, UserX } from 'lucide-react'
+import { getTranslations } from 'next-intl/server'
+import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
+import { formatDate, formatDateTime } from '@/i18n/format'
+import { buyerFilesForParty, type Ctx } from '@/server/usecases'
+import { issueBuyerFileAction, shareBuyerFileAction, withdrawShareAction } from './actions'
+import { FileSection, Hash, IntactTag } from './parts'
+
+/**
+ * The buyer file on the console party page: issue it, share it with a
+ * developer once the buyer has agreed, withdraw the sharing, and read the
+ * access log. Self-contained: give it the page's context and the party id.
+ *
+ *   <BuyerFilePanel ctx={page.ctx} partyId={party.id} />
+ *
+ * It renders nothing for a reader who may not see officer material, so it is
+ * safe to place on any console page.
+ */
+export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: string }) {
+  const view = await buyerFilesForParty(ctx, { partyId }).catch(() => null)
+  if (view === null) return null
+  const t = await getTranslations('files')
+  const errors: FormErrorWords = {
+    invalid_input: t('panel.errors.invalid_input'),
+    not_permitted: t('panel.errors.not_permitted'),
+    not_found: t('panel.errors.not_found'),
+    blocked: t('panel.errors.blocked'),
+    conflict: t('panel.errors.conflict'),
+    not_configured: t('panel.errors.not_configured'),
+    error: t('panel.errors.error'),
+  }
+  const latest = view.versions[0]
+
+  return (
+    <FileSection id="buyer-file" title={t('panel.title')} description={t('panel.description')}>
+      <div className="flex flex-col gap-6" data-testid="buyer-file-panel">
+        {!view.isBuyer ? <p className="max-w-reading text-body text-ink-2">{t('panel.notBuyer')}</p> : null}
+        {view.isBuyer && !view.cleared ? (
+          <p className="flex max-w-reading items-start gap-2 text-body text-ink-2" data-testid="buyer-file-not-cleared">
+            <FileClock aria-hidden size={20} strokeWidth={1.75} className="mt-1 shrink-0" />
+            {t('panel.notCleared')}
+          </p>
+        ) : null}
+        {view.isBuyer && !view.canAct ? <p className="max-w-reading text-body text-ink-2">{t('panel.readOnly')}</p> : null}
+
+        {view.isBuyer && view.cleared && view.canAct && view.dealId !== null ? (
+          <OfficerForm
+            action={issueBuyerFileAction.bind(null, view.dealId, view.partyId)}
+            fields={[]}
+            card={{ title: t('panel.issueTitle'), description: t('panel.issueBody') }}
+            submit={latest === undefined ? t('panel.issue') : t('panel.issueAgain')}
+            submitting={t('panel.issuing')}
+            done={t('panel.issued')}
+            errors={errors}
+            testId="issue-buyer-file"
+          />
+        ) : null}
+
+        {view.isBuyer ? (
+          <p className="flex max-w-reading items-start gap-2 text-body text-ink-2" data-testid="share-consent">
+            {view.consentAt !== null ? (
+              <UserCheck aria-hidden size={20} strokeWidth={1.75} className="mt-1 shrink-0 text-cleared-700" />
+            ) : (
+              <UserX aria-hidden size={20} strokeWidth={1.75} className="mt-1 shrink-0 text-ink-3" />
+            )}
+            {view.consentAt !== null ? t('panel.consentGiven', { date: formatDate(view.consentAt) }) : t('panel.consentMissing')}
+          </p>
+        ) : null}
+
+        {view.isBuyer && view.versions.length === 0 ? <p className="text-body text-ink-2">{t('panel.empty')}</p> : null}
+
+        {view.versions.length > 0 ? (
+          <ul className="flex flex-col gap-6" data-testid="buyer-file-versions">
+            {view.versions.map((version, index) => {
+              const active = version.shares.filter((share) => share.withdrawnAt === null)
+              const sharedWith = new Set(active.map((share) => share.developerId))
+              const open = view.developers.filter((developer) => !sharedWith.has(developer.id))
+              return (
+                <li key={version.fileId} data-file-number={version.fileNumber}>
+                  <IndexCard tab={t('panel.tab')} sector="lagoon" className="flex flex-col gap-6">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <p className="text-label font-normal text-ink-2">{t('panel.fileNumber')}</p>
+                        <p className="font-mono text-card text-ink" data-testid="file-number">
+                          {version.fileNumber}
+                        </p>
+                        <p className="text-label font-normal text-ink-2">{t('panel.issuedOn', { date: formatDateTime(version.issuedAt) })}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-3">
+                        {version.intact ? (
+                          <IntactTag>{t('panel.intact')}</IntactTag>
+                        ) : (
+                          <span className="inline-flex h-6 items-center gap-1 rounded-full bg-declined-50 ps-2 pe-3 text-caption text-declined-700">
+                            <ShieldAlert aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                            {t('panel.broken')}
+                          </span>
+                        )}
+                        {version.hasPdf && version.intact ? (
+                          <Link href={`/app/files/${encodeURIComponent(version.fileId)}/pdf`} download={`${version.fileNumber}.pdf`} className="text-label" data-testid="officer-download">
+                            <span className="inline-flex items-center gap-1">
+                              <Download aria-hidden size={16} strokeWidth={1.75} />
+                              {t('panel.download')}
+                            </span>
+                          </Link>
+                        ) : null}
+                      </div>
+                    </div>
+                    <Hash value={version.rootHash} small />
+
+                    <div className="flex flex-col gap-3">
+                      <h3 className="text-label text-ink">{t('panel.sharesTitle')}</h3>
+                      {version.shares.length === 0 ? (
+                        <p className="text-body text-ink-2">{t('panel.sharesEmpty')}</p>
+                      ) : (
+                        <ul className="flex flex-col" data-testid="file-shares">
+                          {version.shares.map((share) => (
+                            <li key={share.shareId} className="flex flex-col gap-3 border-t border-line py-4 last:border-b md:flex-row md:items-center md:justify-between" data-withdrawn={share.withdrawnAt !== null}>
+                              <div className="flex min-w-0 flex-col gap-1">
+                                <span className="text-body text-ink">{share.developer}</span>
+                                <span className="text-label font-normal text-ink-2">
+                                  {share.withdrawnAt === null ? t('panel.shareActive', { date: formatDateTime(share.sharedAt) }) : t('panel.shareWithdrawn', { date: formatDateTime(share.withdrawnAt) })}
+                                </span>
+                              </div>
+                              {share.withdrawnAt === null && view.canAct ? (
+                                <OfficerForm
+                                  action={withdrawShareAction.bind(null, share.shareId, view.partyId)}
+                                  fields={[]}
+                                  submit={t('panel.withdraw')}
+                                  submitting={t('panel.withdrawing')}
+                                  done={t('panel.withdrawn')}
+                                  errors={errors}
+                                  buttonVariant="secondary"
+                                  testId="withdraw-share"
+                                />
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {index === 0 && version.intact && view.canAct && view.consentAt !== null ? (
+                      view.developers.length === 0 ? (
+                        <p className="text-body text-ink-2">{t('panel.noDevelopers')}</p>
+                      ) : open.length > 0 ? (
+                        <OfficerForm
+                          action={shareBuyerFileAction.bind(null, version.fileId, view.partyId)}
+                          fields={[
+                            {
+                              kind: 'select',
+                              name: 'developer',
+                              label: t('panel.developer'),
+                              placeholder: t('panel.developerPlaceholder'),
+                              required: t('panel.developerRequired'),
+                              options: open.map((developer) => ({ value: developer.id, label: developer.name })),
+                            },
+                          ]}
+                          submit={t('panel.share')}
+                          submitting={t('panel.sharing')}
+                          done={t('panel.shared')}
+                          errors={errors}
+                          testId="share-buyer-file"
+                        />
+                      ) : null
+                    ) : null}
+
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-1">
+                        <h3 className="text-label text-ink">{t('panel.accessTitle')}</h3>
+                        <p className="max-w-reading text-label font-normal text-ink-2">{t('panel.accessBody')}</p>
+                      </div>
+                      {version.access.length === 0 ? (
+                        <p className="text-body text-ink-2">{t('panel.accessEmpty')}</p>
+                      ) : (
+                        <ul className="flex flex-col" data-testid="access-log">
+                          {version.access.map((row, rowIndex) => (
+                            <li key={`${row.at}-${rowIndex}`} className="flex flex-col gap-1 border-t border-line py-3 last:border-b sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                              <span className="text-body text-ink">{t('panel.accessRow', { name: row.viewer ?? t('panel.unknownViewer'), organisation: row.organisation })}</span>
+                              <span className="shrink-0 text-label font-normal text-ink-2">{formatDateTime(row.at)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </IndexCard>
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </FileSection>
+  )
+}

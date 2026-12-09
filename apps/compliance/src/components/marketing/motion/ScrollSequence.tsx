@@ -61,9 +61,13 @@ export function ScrollSequence({
         /* Pinned to the top: read the chapter in the space under the stage. */
         if (box.bottom < vh * 0.7 && box.top < vh * 0.25) anchor = box.bottom + (vh - box.bottom) * 0.45
       }
+      /* A chapter's centre is the centre of its words, not of its box, which may be taller. */
+      /* Children that are not shown at this width (display: none) have no box and are left out. */
       const d = chapters.map((chapter) => {
-        const box = chapter.getBoundingClientRect()
-        return box.top + box.height / 2 - anchor
+        const boxes = Array.from(chapter.children, (child) => child.getBoundingClientRect()).filter((box) => box.height > 0)
+        const first = boxes[0] ?? chapter.getBoundingClientRect()
+        const last = boxes[boxes.length - 1] ?? first
+        return (first.top + last.bottom) / 2 - anchor
       })
       const first = d[0] ?? 0
       if (first >= 0) return clamp01(1 - first / (vh * 0.55))

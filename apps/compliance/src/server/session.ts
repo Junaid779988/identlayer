@@ -16,14 +16,35 @@ import { cache } from 'react'
 import { gateFor, type Gate, type SessionUser, type SurfaceId } from './access'
 import { getStore } from './data'
 import { dataMode } from './env'
+import { getGateways } from './gateways'
 import { NotConfiguredError } from './gateways/types'
 import { demoDisplayName, personaById } from './personas'
 
 export const PERSONA_COOKIE = 'il_persona'
+/** Local mode: an account made on the sign-up page on this computer (gateways/accounts.ts). Never a demo persona. */
+export const ACCOUNT_COOKIE = 'il_account'
+
+/**
+ * A local account: only one the accounts gateway holds, and only in the
+ * organisation it was made for. No value of the cookie reaches a seeded
+ * organisation, because no seeded person is an account.
+ */
+async function readLocalAccount(userId: string | undefined): Promise<SessionUser | null> {
+  if (userId === undefined || !userId.startsWith('user-local-')) return null
+  const account = await getGateways().accounts.get(userId)
+  if (account === null) return null
+  const store = await getStore()
+  const org = await store.organisations.get(account.orgId)
+  const [membership] = await store.memberships.list(account.orgId, { userId: account.userId })
+  if (org === null || membership === undefined) return null
+  /* Like a persona, a local account stands for someone who has passed the second factor. */
+  return { userId: account.userId, orgId: org.id, role: membership.role, orgType: org.type, displayName: account.displayName, orgName: org.name, aal: 'aal2' }
+}
 
 async function readLocalSession(): Promise<SessionUser | null> {
-  const persona = personaById((await cookies()).get(PERSONA_COOKIE)?.value)
-  if (persona === null) return null
+  const jar = await cookies()
+  const persona = personaById(jar.get(PERSONA_COOKIE)?.value)
+  if (persona === null) return readLocalAccount(jar.get(ACCOUNT_COOKIE)?.value)
   const store = await getStore()
   const membership = (await store.memberships.list(persona.orgId, { userId: persona.userId })).find((row) => row.role === persona.role)
   const org = await store.organisations.get(persona.orgId)

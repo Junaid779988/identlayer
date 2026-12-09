@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
+import { AccountProviders } from '@/components/account/AccountProviders'
 import { SurfaceFrame } from '@/components/shell/SurfaceFrame'
 import { NAV } from '@/config/nav'
 
@@ -13,7 +14,9 @@ export default async function Layout({ children }: { children: ReactNode }) {
   }))
   return (
     <SurfaceFrame surface="admin" sections={sections}>
-      {children}
+      <AccountProviders closeLabel={t('common.toastClose')} regionLabel={t('common.toastRegion')}>
+        {children}
+      </AccountProviders>
     </SurfaceFrame>
   )
 }

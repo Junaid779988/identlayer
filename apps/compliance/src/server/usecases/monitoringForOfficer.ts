@@ -1,10 +1,13 @@
 import { compareRescreen, screenParty, type MatchDecisionRow, type PriorMatchDecision, type ScreeningRow } from '@identlayer/core'
-import { emit, packFor, requireOfficer, type Ctx } from './_ctx'
-import { dealRef, listLabel, mayPrepare, partyPlaces, requireOfficerView, sourceView, type DealRef, type ListLabel, type SourceView } from './_console'
+import { emit, packFor, type Ctx } from './_ctx'
+import { dealRef, listLabel, mayPrepare, partyPlaces, requireOfficerHere, requireOfficerView, sourceView, type DealRef, type ListLabel, type SourceView } from './_console'
 
 function prior(rows: readonly MatchDecisionRow[]): PriorMatchDecision[] {
   return rows.map((row) => ({ partyId: row.partyId, listEntryRef: row.listEntryReference, decision: row.decision, reason: row.reason, decidedBy: row.decidedBy, decidedAt: row.decidedAt, listEntryHash: row.listEntryHash }))
 }
+
+/** The open question about each list's official source (docs/OPEN_QUESTIONS.md, questions 7 and 63). */
+const LIST_SOURCE_QUESTION: Record<string, number> = { ae_terrorist_lists: 7, unsc_consolidated: 63 }
 
 const oldestFirst = (rows: readonly ScreeningRow[]): ScreeningRow[] => [...rows].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
 
@@ -43,6 +46,12 @@ export interface MonitoringView {
   /** False when no list is in use for our own screening, so nothing can be screened again from here. */
   ownScreening: boolean
   lists: MonitoredList[]
+  /**
+   * Lists the sector pack requires that no version is held for here, so a
+   * change to them cannot be seen from the console. Each names the open
+   * question about its official source, where one is logged.
+   */
+  notWatched: { listId: string; name: string; openQuestion: number | null }[]
   /** Parties screened again after a list changed, newest first, and parties still behind. */
   rows: RescreenRow[]
   /** The pack's rule that asks for screening again when a list changes, with its source. */
@@ -56,7 +65,7 @@ export interface MonitoringView {
  * or changed match is shown here and in the queue. An officer decides it.
  */
 export async function monitoringForOfficer(ctx: Ctx): Promise<MonitoringView> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const pack = await packFor(ctx)
   const snapshots = await ctx.gateways.lists.snapshots()
   const places = await partyPlaces(ctx)
@@ -115,7 +124,13 @@ export async function monitoringForOfficer(ctx: Ctx): Promise<MonitoringView> {
     const check = checks.find((item) => item.spec.kind === 'sanctions_screening')
     if (check && rule === null) rule = { text: check.text, source: sourceView(check.source) }
   }
-  return { ownScreening: snapshots.length > 0, lists, rows, rule, canPrepare: mayPrepare(ctx) }
+  const held = new Set(snapshots.map((snapshot) => snapshot.listId))
+  const required = new Map<string, string>()
+  for (const checks of Object.values(pack.requiredChecks)) {
+    for (const check of checks) if (check.spec.kind === 'sanctions_screening') for (const list of check.spec.requiredLists) required.set(list.id, list.name)
+  }
+  const notWatched = [...required].filter(([id]) => !held.has(id)).map(([listId, name]) => ({ listId, name, openQuestion: LIST_SOURCE_QUESTION[listId] ?? null }))
+  return { ownScreening: snapshots.length > 0, lists, notWatched, rows, rule, canPrepare: mayPrepare(ctx) }
 }
 
 /**
@@ -129,7 +144,7 @@ export async function monitoringForOfficer(ctx: Ctx): Promise<MonitoringView> {
  * who is only assigned may run it too, because it prepares and does not decide.
  */
 export async function rescreenParties(ctx: Ctx): Promise<{ lists: number; screened: number; newMatches: number; changedMatches: number }> {
-  requireOfficer(ctx)
+  await requireOfficerHere(ctx)
   const snapshots = await ctx.gateways.lists.snapshots()
   let screened = 0
   let newMatches = 0

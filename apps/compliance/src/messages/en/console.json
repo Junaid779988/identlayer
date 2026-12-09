@@ -174,7 +174,7 @@
     "reference": "Entry reference",
     "listVersion": "List version",
     "matched": "What matched",
-    "matchedBody": "Name similarity is {score} out of 100 against {name}.",
+    "matchedBody": "Overall score {score} out of 100. The name alone scores {name} out of 100.",
     "outcome": {
       "match": "Same",
       "close": "Close",
@@ -358,9 +358,9 @@
   },
   "enhanced": {
     "title": "Enhanced checks",
-    "body": "Extra checks an officer records for a party. They are required when the rating is high.",
-    "bodyRequired": "The rating is high. The deal cannot proceed until the enhanced checks are on record.",
-    "atLeastOne": "Record at least one of these.",
+    "body": "Extra checks an officer recorded for this party.",
+    "bodyRequired": "The rating is high, so the deal cannot proceed until the checks below are on record.",
+    "atLeastOne": "At least one enhanced check, with what you found",
     "done": "On record",
     "open": "Not on record",
     "recordedBy": "Recorded by {name} on {date}",
@@ -561,7 +561,7 @@
     "platformNotConfirmed": "No source read so far names where this report is filed.",
     "ready": {
       "title": "Mark ready to file",
-      "body": "Do this once you have read the draft against the file. It stays a draft in goAML until you file it there.",
+      "body": "Do this once you have read the draft against the file. Nothing is sent anywhere: you still file it in goAML yourself.",
       "submit": "Mark ready to file",
       "submitting": "Marking ready",
       "done": "Report marked ready to file"
@@ -591,6 +591,10 @@
     "listsBody": "Each screening stores the version of the list it ran against.",
     "noLists": "No list is set up for screening from here. Screening runs with the identity check provider.",
     "version": "Version",
+    "notWatched": "Not watched from here",
+    "notWatchedBody": "The sector pack requires screening against this list. identlayer holds no version of it, so it cannot see when the list changes.",
+    "notWatchedQuestion": "Its official source is not confirmed yet (open question {number}).",
+    "notWatchedNoQuestion": "Its official source is not confirmed yet.",
     "listBehind": "{count, plural, one {One party behind} other {{n} parties behind}}",
     "listUpToDate": "{count, plural, =0 {No party screened yet} one {One party up to date} other {{n} parties up to date}}",
     "rescreen": {
@@ -644,7 +648,15 @@
       "deal": "Deal",
       "report": "Report",
       "report_filing": "Report filing",
-      "payment": "Payment"
+      "payment": "Payment",
+      "membership": "Team",
+      "officer_approval": "Officer approval",
+      "organisation": "Organisation",
+      "managed_assignment": "Managed service",
+      "share": "Shared file",
+      "client": "Client",
+      "file": "Buyer file",
+      "other": "Other record"
     },
     "visibility": {
       "all": "All events",

@@ -49,6 +49,22 @@ function reportIds(): string[] {
   return found
 }
 
+/** How many rows a collection holds in this run's store, across organisations. */
+function rowCount(collection: string): number {
+  const data = JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'local.json'), 'utf8')) as Record<string, unknown>
+  let count = 0
+  const walk = (value: unknown, key: string): void => {
+    if (Array.isArray(value)) {
+      if (key === collection) count += value.length
+      value.forEach((item) => walk(item, key))
+    } else if (value !== null && typeof value === 'object') {
+      for (const [name, child] of Object.entries(value)) walk(child, name)
+    }
+  }
+  walk(data, '')
+  return count
+}
+
 test.setTimeout(180_000)
 /* The dev server compiles as it goes, so the first look at a screen can be slow. */
 const expect = baseExpect.configure({ timeout: 20_000 })
@@ -89,7 +105,7 @@ test.describe('the console for a named officer', () => {
     /* Filters narrow the queue to one kind. */
     await page.getByRole('navigation', { name: 'Show' }).getByRole('link', { name: /^Matches/ }).click()
     await expect(page).toHaveURL(/kind=match_review/)
-    await expect(page.getByTestId('queue').locator('> li[data-kind]').first()).toBeVisible()
+    await expect(page.getByTestId('queue').locator('[data-kind]').first()).toBeVisible()
     for (const kind of await page.getByTestId('queue').locator('[data-kind]').evaluateAll((items) => items.map((item) => item.getAttribute('data-kind')))) expect(kind).toBe('match_review')
   })
 
@@ -132,6 +148,34 @@ test.describe('the console for a named officer', () => {
     /* The call is an event on the audit log. */
     await page.goto('/console/audit')
     await expect(page.getByTestId('audit-events')).toContainText(/match/i)
+  })
+
+  test('an agent records AED 60,000 in cash on a freehold deal, and a REAR draft appears in the console', async ({ page }) => {
+    const { deals } = seed()
+    /* Harbour Row is a freehold deal of the second agent with no report on it. */
+    await signInAs(page, 'agent-2')
+    await page.goto(`/app/deals/${deals.harbourRow}`)
+    const form = page.getByTestId('record-payment')
+    await form.getByRole('radio', { name: 'Cash' }).click()
+    await form.getByLabel('Amount in AED').fill('60,000')
+    await page.getByRole('button', { name: 'Record payment' }).click()
+    await expect(page.getByText('Payment recorded').first()).toBeVisible()
+    /* The agent's page says nothing about a report. */
+    await expect(page.locator('#main-content')).not.toContainText(/\bREAR\b|report/i)
+
+    await page.context().clearCookies()
+    await signInAs(page, 'officer')
+    await page.goto('/console/reports')
+    const draft = page.getByTestId('report-drafts').locator('> li[data-report-type="REAR"]', { hasText: 'Harbour Row' })
+    await expect(draft).toHaveCount(1)
+    await expect(draft.locator('[data-deadline="not-confirmed"]')).toContainText('Deadline not confirmed')
+    await draft.getByRole('link', { name: /open/i }).click()
+    await expect(page.getByTestId('report-status')).toHaveAttribute('data-status', 'draft')
+    await expect(page.getByTestId('report-payments')).toContainText('Cash')
+    await expect(page.getByTestId('report-payments')).toContainText('60,000')
+    /* And the home queue carries it. */
+    await page.goto('/console/queue?kind=report')
+    await expect(page.getByTestId('queue').locator('> li', { hasText: 'Harbour Row' })).toHaveCount(1)
   })
 
   test('cash of AED 60,000 on a freehold deal gives a REAR draft, and nothing is filed until the officer records it', async ({ page }) => {
@@ -273,7 +317,7 @@ test.describe('the console for a named officer', () => {
 })
 
 test.describe('no tipping off', () => {
-  const OUTSIDERS = ['agent', 'agent-2', 'viewer', 'developer-owner'] as const satisfies readonly PersonaId[]
+  const OUTSIDERS = ['agent', 'agent-2', 'viewer', 'developer-owner', 'developer-member', 'managed-officer', 'platform-admin'] as const satisfies readonly PersonaId[]
   const REPORT_TYPES = /\b(REAR|STR|SAR|PNMR|CNMR)\b/
   const OFFICER_WORDS = /go\s?aml|suspici|ready to file|partial match|possible match|risk rating|rated high|enhanced check|Record decision|Record call|Audit log|match review/i
 
@@ -287,22 +331,76 @@ test.describe('no tipping off', () => {
     ]
   }
 
+  test('an officer action replayed by an agent or the owner is refused and records nothing', async ({ page, browser }) => {
+    const { deals } = seed()
+    await signInAs(page, 'officer')
+    await page.goto(`/console/decisions/${deals.marinaGate}`)
+    const form = page.getByTestId('decision-form')
+    await form.getByRole('radio', { name: 'Decline' }).click()
+    await form.getByLabel('Reason').fill('Demo reason: replay check.')
+    /* Catch the officer's own request on its way out and stop it there. */
+    let captured: { url: string; headers: Record<string, string>; body: string } | null = null
+    await page.route('**/console/decisions/**', async (route) => {
+      const request = route.request()
+      if (request.method() === 'POST' && request.headers()['next-action']) {
+        captured = { url: request.url(), headers: request.headers(), body: request.postData() ?? '' }
+        await route.abort()
+        return
+      }
+      await route.continue()
+    })
+    await page.getByRole('button', { name: 'Record decision' }).click()
+    await expect.poll(() => captured !== null).toBe(true)
+    const sent = captured as unknown as { url: string; headers: Record<string, string>; body: string }
+    const before = rowCount('decisions')
+
+    for (const persona of ['agent', 'owner', 'viewer', 'managed-officer'] as const) {
+      const context = await browser.newContext()
+      const other = await context.newPage()
+      await signInAs(other, persona)
+      const response = await other.request.post(sent.url, {
+        headers: { 'next-action': sent.headers['next-action'] ?? '', 'content-type': sent.headers['content-type'] ?? 'text/plain;charset=UTF-8', accept: 'text/x-component' },
+        data: sent.body,
+        maxRedirects: 0,
+      })
+      const text = await response.text()
+      expect(text, `${persona} replay`).not.toMatch(/"ok":true/)
+      expect(text, `${persona} replay`).toMatch(/not_permitted/)
+      await context.close()
+    }
+    expect(rowCount('decisions')).toBe(before)
+  })
+
   for (const persona of OUTSIDERS) {
     test(`${persona} asks for every console address and is sent nothing of it`, async ({ page }) => {
       await signInAs(page, persona)
       const ids = reportIds()
       expect(ids.length).toBeGreaterThan(0)
       for (const route of consolePaths()) {
-        const sent = [
-          await (await page.request.get(route, { maxRedirects: 0 })).text(),
-          await (await page.request.get(route, { maxRedirects: 0, headers: { RSC: '1' } })).text(),
-        ].join('\n')
-        expect(sent, `${persona} ${route} is not turned away`).toMatch(/not-for-you/)
+        /* The address the person typed comes back in the router's own state. That echo is their own input: take out the ids they typed, then look for any other. */
+        const typed = (route.split('?')[0] ?? route).split('/').filter((segment) => ids.includes(segment))
+        const html = await page.request.get(route, { maxRedirects: 0 })
+        /* The router's own request: Next answers a bare RSC header with a redirect, so it is followed with the state tree a browser sends. */
+        const flight = await page.request.get(route, { headers: { RSC: '1', 'Next-Router-State-Tree': encodeURIComponent(JSON.stringify(['', {}])) } })
+        expect(flight.headers()['content-type'], `${persona} ${route} router payload`).toContain('text/x-component')
+        const pageText = await html.text()
+        const flightText = await flight.text()
+        expect(pageText, `${persona} ${route} page is not turned away`).toContain('not-for-you')
+        expect(flightText, `${persona} ${route} router payload is not turned away`).toContain('not-for-you')
+        let sent = [pageText, flightText].join('\n')
+        for (const id of typed) sent = sent.replaceAll(id, 'TYPED-ID')
         expect(sent, `${persona} ${route} names a report type`).not.toMatch(REPORT_TYPES)
         expect(sent, `${persona} ${route} carries officer wording`).not.toMatch(OFFICER_WORDS)
         for (const id of ids) expect(sent.includes(id), `${persona} ${route} holds report id ${id}`).toBe(false)
         expect(sent, `${persona} ${route} carries a console page`).not.toMatch(/data-testid[^a-z]{1,6}(queue|matches-waiting|parties|decisions-waiting|report-drafts|audit-events|chain-status|risk-factors|decision-form)\b/)
       }
+      /* A real report id and a made-up one get the same answer, so the address tells nobody that a report exists. */
+      const answer = async (id: string) => {
+        const response = await page.request.get(`/console/reports/${id}`, { maxRedirects: 0 })
+        const html = (await response.text()).replaceAll(id, 'TYPED-ID')
+        return { status: response.status(), turnedAway: html.includes('not-for-you'), title: html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '' }
+      }
+      expect(await answer(ids[0] ?? '')).toEqual(await answer('demo-99999'))
       /* In the browser, too: the calm page, no rail, no record. */
       await page.goto(`/console/reports/${ids[0]}`)
       await expect(page.getByTestId('not-for-you')).toBeVisible()

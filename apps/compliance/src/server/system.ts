@@ -11,6 +11,7 @@
  * with the service role. The interface stays as it is.
  */
 import {
+  fileNumberFor,
   hashCanonical,
   type Caller,
   type IssuedFileRow,
@@ -22,6 +23,7 @@ import {
   type Store,
   type VerificationRow,
 } from '@identlayer/core'
+import { createAccountSystem, type AccountSystemPort } from './system-account'
 
 export interface ReportDraftSpec {
   type: ReportRowType
@@ -56,7 +58,7 @@ export interface PublicOrganisation {
   accentColour: string | null
 }
 
-export interface SystemPort {
+export interface SystemPort extends AccountSystemPort {
   /**
    * Make sure a draft exists for each report the engine says a deal calls
    * for. Called after a payment is recorded, by whoever recorded it, which is
@@ -70,10 +72,20 @@ export interface SystemPort {
   findVerification(providerReference: string): Promise<{ orgId: string; verification: VerificationRow } | null>
   /** The name and accent colour a buyer sees on a link page. Nothing else about the organisation. */
   publicOrganisation(orgId: string): Promise<PublicOrganisation | null>
+  /** Whether a party gave this consent through its own link. Yes or no only: the link flow reads it, and the event history stays closed to link holders. */
+  consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
   /** What kind of organisation an id names, or null when there is none. Used to check who a file may be shared with. */
   organisationType(orgId: string): Promise<OrganisationRow['type'] | null>
-  /** Files other organisations have shared with this one. */
+  /** Files other organisations have shared with this one. A share the brokerage has withdrawn is left out. */
   sharesTo(orgId: string): Promise<SharedFile[]>
+  /**
+   * Issued files in any organisation, found by root hash, by file number, or
+   * by what they were issued about. For verifying a file and for reading one
+   * that was shared: the use-case decides what of it anyone sees.
+   */
+  findIssuedFiles(query: { rootHash?: string; fileNumber?: string; kind?: string; subjectId?: string; orgId?: string }): Promise<Array<{ fromOrg: { id: string; name: string }; file: IssuedFileRow }>>
+  /** The developer organisations a brokerage can share a buyer file with: ids and names only. */
+  developerOrganisations(): Promise<Array<{ id: string; name: string }>>
   /** Organisations for the platform admin: names, types, plans and member counts. No officer-only content. */
   organisationsOverview(): Promise<OrganisationOverview[]>
   /** For the status page. */
@@ -118,6 +130,9 @@ export function createSystemPort(store: Store): SystemPort {
   }
 
   return {
+    /* Sign-up, the platform team's checks and the emergency switch: ./system-account.ts. */
+    ...createAccountSystem(store),
+
     async syncReportDrafts(orgId, specs, at) {
       if (specs.length === 0) return
       const writer = await reportWriter(orgId)
@@ -193,6 +208,13 @@ export function createSystemPort(store: Store): SystemPort {
       return { id: org.id, name: org.name, accentColour: org.branding.accentColour ?? null }
     },
 
+    async consentRecorded(orgId, partyId, kind) {
+      const reader = await reportWriter(orgId)
+      if (reader === null) return false
+      const events = await store.events.list(reader, orgId, { subjectType: 'party', subjectId: partyId, kind: `consent.${kind}` })
+      return events.length > 0
+    },
+
     async organisationType(orgId) {
       return (await store.organisations.get(orgId))?.type ?? null
     },
@@ -201,12 +223,40 @@ export function createSystemPort(store: Store): SystemPort {
       const found: SharedFile[] = []
       for (const org of await store.organisations.list()) {
         if (org.id === orgId) continue
-        for (const share of await store.shares.list(org.id, { toOrgId: orgId })) {
+        const shares = await store.shares.list(org.id, { toOrgId: orgId })
+        if (shares.length === 0) continue
+        /* A withdrawal is an event about the share. Read as the organisation's officer; with nobody to read as, nothing is shown. */
+        const reader = await reportWriter(org.id)
+        if (reader === null) continue
+        const withdrawn = new Set((await store.events.list(reader, org.id, { subjectType: 'share', kind: 'file.share_withdrawn' })).map((event) => event.subjectId))
+        for (const share of shares) {
+          if (withdrawn.has(share.id)) continue
           const file = await store.files.get(org.id, share.fileId)
           if (file) found.push({ share, file, fromOrg: { id: org.id, name: org.name } })
         }
       }
       return found.sort((a, b) => (a.share.createdAt < b.share.createdAt ? 1 : -1))
+    },
+
+    async findIssuedFiles(query) {
+      const found: Array<{ fromOrg: { id: string; name: string }; file: IssuedFileRow }> = []
+      const orgs = query.orgId === undefined ? await store.organisations.list() : [await store.organisations.get(query.orgId)]
+      for (const org of orgs) {
+        if (org === null) continue
+        const where: Partial<IssuedFileRow> = {}
+        if (query.rootHash !== undefined) where.rootHash = query.rootHash
+        if (query.kind !== undefined) where.kind = query.kind
+        if (query.subjectId !== undefined) where.subjectId = query.subjectId
+        for (const file of await store.files.list(org.id, where)) {
+          if (query.fileNumber !== undefined && fileNumberFor(file.rootHash) !== query.fileNumber) continue
+          found.push({ fromOrg: { id: org.id, name: org.name }, file })
+        }
+      }
+      return found.sort((a, b) => (a.file.createdAt < b.file.createdAt ? -1 : 1))
+    },
+
+    async developerOrganisations() {
+      return (await store.organisations.list({ type: 'developer' })).map((org) => ({ id: org.id, name: org.name })).sort((a, b) => a.name.localeCompare(b.name))
     },
 
     async organisationsOverview() {

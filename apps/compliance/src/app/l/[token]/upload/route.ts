@@ -10,7 +10,7 @@
  */
 import { NextResponse } from 'next/server'
 import { getLinkContext } from '@/server/context'
-import { UPLOAD_MAX_BYTES, UPLOAD_TYPES, uploadPartyDocument, UseCaseError, type UploadContentType } from '@/server/usecases'
+import { UPLOAD_MAX_BYTES, UPLOAD_TYPES, uploadLinkDocument, UseCaseError, type UploadContentType } from '@/server/usecases'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,12 +58,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   if (bytes.byteLength === 0) return refuse('empty', 400)
 
   try {
-    const ctx = opened.ctx
-    if (ctx.caller.kind !== 'link') return refuse('unavailable', 200)
-    const stored = await uploadPartyDocument(ctx, { partyId: ctx.caller.partyId, contentType: contentType as UploadContentType, bytes })
+    /* uploadLinkDocument takes the party from the link, and refuses before consent and on a link that asks nothing about money. */
+    const stored = await uploadLinkDocument(opened.ctx, { contentType: contentType as UploadContentType, bytes })
     return NextResponse.json({ ok: true, document: { path: stored.path, sha256: stored.sha256, size: stored.size } }, { headers: { 'cache-control': 'no-store' } })
   } catch (error) {
     if (error instanceof UseCaseError && error.code === 'invalid_input') return refuse(error.details.includes('contentType') ? 'mismatch' : 'type', 400)
+    if (error instanceof UseCaseError && error.code === 'blocked') return refuse('failed', 409)
     console.error('[link upload] unexpected error:', error instanceof Error ? error.name : 'unknown')
     return refuse('failed', 500)
   }

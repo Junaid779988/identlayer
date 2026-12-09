@@ -57,7 +57,7 @@ function byDeadline(a: ReportSummary, b: ReportSummary): number {
  * it. For officers only: the store answers everyone else with nothing.
  */
 export async function reportsForOfficer(ctx: Ctx): Promise<{ drafts: ReportSummary[]; ready: ReportSummary[]; filed: ReportSummary[] }> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const pack = await packFor(ctx)
   const all = await summarise(ctx, await ctx.store.reports.list(storeCaller(ctx), ctx.orgId), pack)
   return {
@@ -110,7 +110,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
  * files in the FIU's system and records the reference (markReportFiled).
  */
 export async function reportForOfficer(ctx: Ctx, input: ReportForOfficerInput): Promise<ReportView> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const data = parse(reportForOfficerInput, input)
   const report = await ctx.store.reports.get(storeCaller(ctx), ctx.orgId, data.reportId)
   if (report === null) throw notFound()
@@ -183,7 +183,7 @@ export interface ReportSubjects {
  * For officers only, so that nobody else learns that the form exists.
  */
 export async function reportSubjects(ctx: Ctx): Promise<ReportSubjects> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const pack = await packFor(ctx)
   const places = await partyPlaces(ctx)
   const parties = await ctx.store.parties.list(ctx.orgId)

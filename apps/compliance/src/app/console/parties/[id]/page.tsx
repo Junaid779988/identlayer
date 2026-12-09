@@ -4,7 +4,8 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, BackLink, dealTitle, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
+import { BuyerFilePanel } from '@/components/files/BuyerFilePanel'
+import { actorName, BackLink, countryName, dealTitle, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { partyForOfficer, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
@@ -122,8 +123,8 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
                 )}
                 <Facts
                   items={[
-                    [t('party.residence'), party.residenceCountry ?? t('review.notOnRecord')],
-                    [t('party.nationality'), party.nationalityCountry ?? t('review.notOnRecord')],
+                    [t('party.residence'), party.residenceCountry ? countryName(party.residenceCountry) : t('review.notOnRecord')],
+                    [t('party.nationality'), party.nationalityCountry ? countryName(party.nationalityCountry) : t('review.notOnRecord')],
                     [t('party.added'), formatDate(party.createdAt)],
                   ]}
                 />
@@ -137,6 +138,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
               title={t('ownership.title')}
               description={view.ownership.thresholdPercent === null ? undefined : t('ownership.body', { percent: formatNumber(view.ownership.thresholdPercent) })}
             >
+              {view.ownership.thresholdPercent === null ? null : <SourceCite t={t} source={view.ownership.thresholdSource} />}
               <ul className="flex flex-col gap-3" data-testid="ownership-tree">
                 <OwnerTree t={t} node={view.ownership.tree} top />
               </ul>
@@ -376,6 +378,8 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
               </ul>
             )}
           </Section>
+
+          <BuyerFilePanel ctx={page.ctx} partyId={party.partyId} />
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4 lg:col-span-4" aria-labelledby="spine-title">

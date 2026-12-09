@@ -226,7 +226,7 @@ export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; co
         <ReviewScreen key="review" view={view} copy={copy} busy={busy === 'send'} error={text} onEdit={(target) => go(target)} onSend={() => void send()} />
       ) : null}
       {screen === 'done' ? <DoneScreen key="done" view={view} copy={copy} /> : null}
-      {screen !== 'welcome' && screen !== 'done' ? <p className="text-center text-caption font-normal text-ink-2">{copy.shell.saved}</p> : null}
+      {screen !== 'welcome' && screen !== 'done' ? <p className="mx-auto text-center text-caption font-normal text-ink-2">{copy.shell.saved}</p> : null}
     </div>
   )
 }

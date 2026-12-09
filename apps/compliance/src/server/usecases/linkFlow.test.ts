@@ -22,6 +22,7 @@ import {
   runIdentityCheck,
   runScreening,
   submitLinkFlow,
+  uploadLinkDocument,
   uploadPartyDocument,
   UseCaseError,
   type Ctx,
@@ -167,10 +168,9 @@ describe('giveLinkConsent', () => {
 describe('runIdentityCheck', () => {
   it('passes, asks for another try, or does not pass, as the demo choice says', async () => {
     const { buyer } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
     const first = await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'retry' })
     expect(first).toEqual({ state: 'retry', hostedUrl: null, simulated: true })
-    expect((await linkFlowView(await open(buyer.token))).next).toBe('consent')
-    await giveLinkConsent(await open(buyer.token), consent)
     expect((await linkFlowView(await open(buyer.token))).next).toBe('identity')
     expect((await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'fail' })).state).toBe('failed')
     /* A final answer does not strand the person: the step counts as finished for them. */
@@ -184,6 +184,7 @@ describe('runIdentityCheck', () => {
 
   it('keeps what the provider said about trying again on the verification', async () => {
     const { buyer } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
     await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'retry' })
     await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'fail' })
     const rows = await h.host.store.verifications.list(REALTY, { partyId: buyer.party.id })
@@ -192,6 +193,7 @@ describe('runIdentityCheck', () => {
 
   it('does nothing more once the check has passed', async () => {
     const { buyer } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
     await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'pass' })
     expect((await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'fail' })).state).toBe('passed')
     expect(await h.host.store.verifications.list(REALTY, { partyId: buyer.party.id })).toHaveLength(1)
@@ -201,6 +203,7 @@ describe('runIdentityCheck', () => {
     const partyId = h.seed.openLink.partyId
     expect(h.gateways.outcomes.get(partyId)).toBe('partial_match')
     const { buyer } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
     await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'retry' })
     expect(h.gateways.outcomes.get(buyer.party.id)).toBeUndefined()
     expect(h.gateways.outcomes.get(identityOutcomeKey(buyer.party.id))).toBe('retry')
@@ -208,6 +211,7 @@ describe('runIdentityCheck', () => {
 
   it('refuses a chosen outcome when the provider is real, and returns where the real check opens', async () => {
     const { buyer } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
     const ctx = await open(buyer.token)
     let answer: 'pending' | 'completed' = 'pending'
     const real: Ctx = {
@@ -243,6 +247,7 @@ describe('runIdentityCheck', () => {
 describe('declareOwner', () => {
   it('gives a person their own link, shown once, and lists them under the company', async () => {
     const { company } = await deal()
+    await giveLinkConsent(await open(company.token), consent)
     const added = await declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'person', displayName: 'Demo Owner One', ownershipPercent: 60, email: 'demo.owner.one@example.test' })
     expect(added.ownerLink).toMatchObject({ emailed: true })
     expect(added.ownerLink?.url).toMatch(/^https:\/\/demo\.identlayer\.test\/l\/[\w-]{43}$/)
@@ -256,6 +261,7 @@ describe('declareOwner', () => {
 
   it('asks for the owners of a company that owns the company, down to people', async () => {
     const { company } = await deal()
+    await giveLinkConsent(await open(company.token), consent)
     const parent = await declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'company', displayName: 'Demo Parent Ltd', ownershipPercent: 100 })
     expect(parent.ownerLink).toBeNull()
     const between = await linkFlowView(await open(company.token))
@@ -267,6 +273,7 @@ describe('declareOwner', () => {
 
   it('asks who runs the company when nobody listed reaches the threshold', async () => {
     const { company } = await deal()
+    await giveLinkConsent(await open(company.token), consent)
     for (const name of ['Demo Small One', 'Demo Small Two']) await declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'person', displayName: name, ownershipPercent: 20 })
     expect((await linkFlowView(await open(company.token))).owners?.needs).toMatchObject([{ kind: 'managing_official_missing' }])
     const official = await declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'managing_official', displayName: 'Demo Manager' })
@@ -279,6 +286,7 @@ describe('declareOwner', () => {
 
   it('refuses shares that pass 100%, a missing share, and an official for a company further down', async () => {
     const { company } = await deal()
+    await giveLinkConsent(await open(company.token), consent)
     const parent = await declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'company', displayName: 'Demo Parent Ltd', ownershipPercent: 70 })
     expect(await code(declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'person', displayName: 'Demo Owner Over', ownershipPercent: 40 }))).toBe('conflict')
     expect(await code(declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'person', displayName: 'Demo Owner None' }))).toBe('invalid_input')
@@ -290,10 +298,13 @@ describe('declareOwner', () => {
   it('cannot reach another party: not another company, not a person, not from a person link', async () => {
     const first = await deal()
     const second = await deal()
+    await giveLinkConsent(await open(first.company.token), consent)
+    await giveLinkConsent(await open(first.buyer.token), consent)
     const owner = { type: 'person', displayName: 'Demo Owner Stray', ownershipPercent: 50 } as const
     expect(await code(declareOwner(await open(first.company.token), { ...owner, parentPartyId: second.company.party.id }))).toBe('not_found')
-    expect(await code(declareOwner(await open(first.buyer.token), { ...owner, parentPartyId: first.company.party.id }))).toBe('not_found')
-    expect(await code(declareOwner(await open(first.buyer.token), { ...owner, parentPartyId: first.buyer.party.id }))).toBe('not_found')
+    /* A person's link has no owners step at all. */
+    expect(await code(declareOwner(await open(first.buyer.token), { ...owner, parentPartyId: first.company.party.id }))).toBe('blocked')
+    expect(await code(declareOwner(await open(first.buyer.token), { ...owner, parentPartyId: first.buyer.party.id }))).toBe('blocked')
     expect(await code(declareOwner(await open(first.company.token), { ...owner, parentPartyId: h.seed.parties.demoHoldings }))).toBe('not_found')
     expect(await code(declareOwner(h.as('agent'), { ...owner, parentPartyId: first.company.party.id }))).toBe('not_permitted')
     expect(await h.host.store.partyLinks.list(REALTY, { parentPartyId: second.company.party.id })).toEqual([])
@@ -301,6 +312,7 @@ describe('declareOwner', () => {
 
   it('gives the owner a short flow of their own: agree, prove who they are, send', async () => {
     const { company } = await deal()
+    await giveLinkConsent(await open(company.token), consent)
     const added = await declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'person', displayName: 'Demo Owner One', ownershipPercent: 100 })
     const token = added.ownerLink?.url.split('/l/')[1] ?? ''
     const view = await linkFlowView(await open(token))
@@ -318,6 +330,7 @@ describe('declareOwner', () => {
 describe('declareSourceOfFunds', () => {
   it('records the source, the amount and the documents for the party and deal on the link', async () => {
     const { buyer, deal: row } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
     const stored = await uploadPartyDocument(await open(buyer.token), { partyId: buyer.party.id, contentType: 'application/pdf', bytes: pdf() })
     const { sourceOfFundsId } = await declareSourceOfFunds(await open(buyer.token), { ...source, documents: [{ path: stored.path, sha256: stored.sha256 }] })
     expect(await h.host.store.sourceOfFunds.get(REALTY, sourceOfFundsId)).toMatchObject({
@@ -335,6 +348,7 @@ describe('declareSourceOfFunds', () => {
 
   it('refuses a bad amount, a missing description, and a document uploaded for someone else', async () => {
     const { buyer, seller } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
     expect(await code(declareSourceOfFunds(await open(buyer.token), { ...source, amountAed: 0 }))).toBe('invalid_input')
     expect(await code(declareSourceOfFunds(await open(buyer.token), { ...source, description: ' ' }))).toBe('invalid_input')
     expect(await code(declareSourceOfFunds(await open(buyer.token), { ...source, sourceType: 'lottery' as never }))).toBe('invalid_input')
@@ -412,5 +426,44 @@ describe('a link holder and everyone else', () => {
     const progress = view.owners?.entities.flatMap((entity) => entity.owners.map((owner) => owner.progress))
     expect(progress?.length).toBeGreaterThan(0)
     for (const value of progress ?? []) expect(['waiting', 'started', 'sent', null]).toContain(value)
+  })
+})
+
+describe('review: nothing happens before the person agrees', () => {
+  it('refuses an identity check, an owner, a source of funds and an upload before consent is recorded', async () => {
+    const { buyer, company } = await deal()
+    expect(await code(runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'pass' }))).toBe('blocked')
+    expect(await code(declareSourceOfFunds(await open(buyer.token), source))).toBe('blocked')
+    expect(await code(declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'person', displayName: 'Demo Owner Early', ownershipPercent: 100 }))).toBe('blocked')
+    expect(await code(uploadLinkDocument(await open(buyer.token), { contentType: 'application/pdf', bytes: pdf() }))).toBe('blocked')
+    expect(await h.host.store.verifications.list(REALTY, { partyId: buyer.party.id })).toEqual([])
+    expect(await h.host.store.partyLinks.list(REALTY, { parentPartyId: company.party.id })).toEqual([])
+    expect(await eventKinds(buyer.party.id)).toEqual(['party.added', 'link.issued'])
+  })
+
+  it('reads consent from the recorded consent, not from where the party stands', async () => {
+    const { buyer } = await deal()
+    /* An officer can move a party on while its link is still open. That is not the person agreeing. */
+    await h.host.store.parties.update(REALTY, buyer.party.id, { status: 'on_hold' })
+    const view = await linkFlowView(await open(buyer.token))
+    expect(view.consent.given).toBe(false)
+    expect(view.next).toBe('consent')
+    expect(await code(runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'pass' }))).toBe('blocked')
+    await giveLinkConsent(await open(buyer.token), consent)
+    expect((await linkFlowView(await open(buyer.token))).consent.given).toBe(true)
+  })
+
+  it('takes uploads only for the holder, after consent, and only where the flow asks about money', async () => {
+    const { buyer, company } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
+    const stored = await uploadLinkDocument(await open(buyer.token), { contentType: 'application/pdf', bytes: pdf() })
+    expect(stored.path).toContain(`/${buyer.party.id}/`)
+    expect(await code(uploadLinkDocument(h.as('agent'), { contentType: 'application/pdf', bytes: pdf() }))).toBe('not_permitted')
+    await giveLinkConsent(await open(company.token), consent)
+    await runIdentityCheck(await open(company.token), { simulatedOutcome: 'pass' })
+    const owner = await declareOwner(await open(company.token), { parentPartyId: company.party.id, type: 'person', displayName: 'Demo Owner Upload', ownershipPercent: 100 })
+    const ownerToken = owner.ownerLink?.url.split('/l/')[1] ?? ''
+    await giveLinkConsent(await open(ownerToken), consent)
+    expect(await code(uploadLinkDocument(await open(ownerToken), { contentType: 'application/pdf', bytes: pdf() }))).toBe('blocked')
   })
 })

@@ -23,7 +23,7 @@ import { addParty, createDeal, issuePartyLink, type Ctx } from '../src/server/us
 export interface LinkFixtures {
   dealId: string
   community: string
-  parties: Record<'buyer' | 'buyerRetry' | 'buyerKeyboard' | 'company' | 'seller' | 'expired', { partyId: string; name: string; token: string }>
+  parties: Record<'buyer' | 'buyerRetry' | 'buyerKeyboard' | 'company' | 'seller' | 'expired' | 'screens390' | 'screens1440', { partyId: string; name: string; token: string }>
 }
 
 async function main(): Promise<void> {
@@ -55,6 +55,9 @@ async function main(): Promise<void> {
       buyerKeyboard: await invite('buyer', 'individual', 'Demo Buyer Castell'),
       company: await invite('buyer', 'company', 'Demo Orchard Holdings'),
       seller: await invite('seller', 'individual', 'Demo Seller Karimi'),
+      /* Walked only by the screenshot test (LINK_SCREENS), one per width. */
+      screens390: await invite('buyer', 'company', 'Demo Cedar Holdings'),
+      screens1440: await invite('buyer', 'company', 'Demo Cedar Holdings'),
       /* Issued 100 hours ago with the default 72 hour life, so it has run out. */
       expired: await invite('buyer', 'individual', 'Demo Buyer Elapsed', new Date(now.getTime() - 100 * 3_600_000)),
     },

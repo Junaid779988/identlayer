@@ -1,6 +1,6 @@
 import { type DealRow, type ReportRowType } from '@identlayer/core'
-import { listLabel, reportDeadline, type DeadlineView, type ListLabel } from './_console'
-import { notPermitted, packFor, requireUser, seesOfficerOnly, storeCaller, today, type Ctx } from './_ctx'
+import { listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
+import { packFor, storeCaller, today, type Ctx } from './_ctx'
 import { identityFailed, matchesFor, proceedFacts } from './_facts'
 
 /** How soon an item must be dealt with, as the sector pack states it. See DeadlineView. */
@@ -43,8 +43,7 @@ function compare(a: QueueItem, b: QueueItem): number {
  * item says so and no date is invented.
  */
 export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
-  requireUser(ctx)
-  if (!seesOfficerOnly(ctx)) throw notPermitted()
+  await requireOfficerView(ctx)
   const pack = await packFor(ctx)
   const asOf = today(ctx)
   const items: QueueItem[] = []

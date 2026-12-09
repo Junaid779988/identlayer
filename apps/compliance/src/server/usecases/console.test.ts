@@ -23,6 +23,7 @@ import {
   recordPayment,
   reportForOfficer,
   reportsForOfficer,
+  reportSubjects,
   rescreenParties,
   submitSourceOfFunds,
   UseCaseError,
@@ -66,6 +67,36 @@ describe('who may read the console', () => {
       expect(await code(rescreenParties(ctx)), persona).toBe('not_permitted')
       expect(await code(eventsForOfficer(ctx)), persona).toBe('not_permitted')
     }
+  })
+
+  it('refuses a managed officer the console of a brokerage that has not assigned them, on every read and on screening again', async () => {
+    /* Before the fix two reads answered with an empty list and "Screen again" ran for an organisation the person has no part in. */
+    const ctx = h.as('managed-officer', REALTY)
+    const calls: Record<string, () => Promise<unknown>> = {
+      queueForOfficer: () => queueForOfficer(ctx),
+      matchesForOfficer: () => matchesForOfficer(ctx),
+      partiesForOfficer: () => partiesForOfficer(ctx),
+      partyForOfficer: () => partyForOfficer(ctx, { partyId: h.seed.parties.highRiskBuyer }),
+      decisionsForOfficer: () => decisionsForOfficer(ctx),
+      dealForDecision: () => dealForDecision(ctx, { dealId: h.seed.deals.highRisk }),
+      reportsForOfficer: () => reportsForOfficer(ctx),
+      reportSubjects: () => reportSubjects(ctx),
+      monitoringForOfficer: () => monitoringForOfficer(ctx),
+      rescreenParties: () => rescreenParties(ctx),
+      eventsForOfficer: () => eventsForOfficer(ctx),
+    }
+    for (const [name, call] of Object.entries(calls)) expect(await code(call()), name).toBe('not_found')
+  })
+
+  it('lets a managed officer who is assigned but not named read and prepare, and never offers them a decision', async () => {
+    await h.host.store.managedAssignments.insert(DEMO_ORGS.desk.id, { clientOrgId: REALTY, userId: 'user-demo-managed-officer', namedAsOfficer: false })
+    const ctx = h.as('managed-officer', REALTY)
+    const match = (await matchesForOfficer(ctx)).waiting[0]
+    expect((await matchForReview(ctx, { partyId: match?.partyId ?? '', listEntryReference: match?.listEntryReference ?? '' })).canDecide).toBe(false)
+    expect((await dealForDecision(ctx, { dealId: h.seed.deals.highRisk })).canDecide).toBe(false)
+    const draft = (await reportsForOfficer(ctx)).drafts[0]
+    expect((await reportForOfficer(ctx, { reportId: draft?.id ?? '' })).canDecide).toBe(false)
+    expect((await partyForOfficer(ctx, { partyId: h.seed.parties.highRiskBuyer })).canPrepare).toBe(true)
   })
 
   it('lets the owner read and not decide, and keeps one brokerage out of another', async () => {
@@ -185,6 +216,23 @@ describe('deal decisions', () => {
     expect(list.recorded[0]?.officer).toEqual({ kind: 'person', name: 'Sara Demo' })
   })
 
+  it('keeps the source of wealth an officer records away from everyone outside compliance', async () => {
+    /* Source of wealth is an enhanced measure for a high rating (the pack's enhanced checks), so its presence would tell an agent the rating. */
+    const officer = h.as('officer')
+    const partyId = h.seed.parties.highRiskBuyer
+    const { sourceOfFunds } = await submitSourceOfFunds(officer, { partyId, dealId: h.seed.deals.highRisk, kind: 'wealth', sourceType: 'business_income', description: 'Demo: sale of a business.' })
+    await verifySourceOfFunds(officer, { sourceOfFundsId: sourceOfFunds.id, note: 'Demo: documents seen.' })
+    const officerSees = await officer.store.events.list(officer.caller as never, REALTY, { subjectId: partyId })
+    expect(officerSees.filter((event) => event.kind.startsWith('source_of_wealth')).length).toBe(2)
+    for (const persona of ['agent', 'viewer'] as const) {
+      const ctx = h.as(persona)
+      const events = await ctx.store.events.list(ctx.caller as never, REALTY, { subjectId: partyId })
+      expect(events.some((event) => /wealth/i.test(`${event.kind} ${event.summary}`)), persona).toBe(false)
+      expect((await ctx.store.sourceOfFunds.list(REALTY, { partyId })).some((row) => row.kind === 'wealth'), persona).toBe(false)
+      expect(await ctx.store.sourceOfFunds.get(REALTY, sourceOfFunds.id), persona).toBeNull()
+    }
+  })
+
   it('records a hold with its reason, keeps the deal with the officer and tells nobody else', async () => {
     const officer = h.as('officer')
     const dealId = h.seed.deals.highRisk
@@ -267,6 +315,11 @@ describe('monitoring', () => {
     expect(view.lists[0]?.upToDate).toBeGreaterThan(3)
     expect(view.rows.filter((row) => row.behind)).toEqual([])
     expect(view.rule?.source.kind).toBe('confirmed')
+    /* The lists the pack requires that no version is held for are named, with the open question about their source. */
+    expect(view.notWatched).toEqual([
+      { listId: 'ae_terrorist_lists', name: 'UAE terrorist lists', openQuestion: 7 },
+      { listId: 'unsc_consolidated', name: 'UN Security Council consolidated sanctions list', openQuestion: 63 },
+    ])
     expect(await rescreenParties(h.as('officer'))).toEqual({ lists: 1, screened: 0, newMatches: 0, changedMatches: 0 })
   })
 

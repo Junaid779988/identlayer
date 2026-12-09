@@ -80,6 +80,7 @@
     "need": "You will need an identity document, such as your passport, and a camera.",
     "needCompany": "You will need the company's official documents.",
     "why": "Why we ask: UAE law requires your broker to confirm who you are before a sale.",
+    "whyCompany": "Why we ask: UAE law requires your broker to confirm the identity of every party to a sale, companies included.",
     "start": "Start identity check",
     "starting": "Starting the identity check",
     "open": "Open the identity check",

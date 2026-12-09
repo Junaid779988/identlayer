@@ -3,11 +3,13 @@ import { CircleCheck, CircleHelp, CircleMinus, CircleX } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, BackLink, DeadlineBadge, dealTitle, Facts, formErrors, listName, Section, SourceCite, Tag } from '@/components/console/parts'
+import { actorName, BackLink, countryName, DeadlineBadge, dealTitle, Facts, formErrors, listName, Section, SourceCite, Tag } from '@/components/console/parts'
 import { formatDate, formatDateTime, formatNumber } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { matchForReview, UseCaseError, type MatchReview } from '@/server/usecases'
 import { recordMatchDecisionAction } from '../../actions'
+
+const countryOrNone = (value: string | null | undefined, none: string): string => (value ? countryName(value) : none)
 
 const CALL_STATUS = { false_positive: 'cleared', partial: 'hold', confirmed: 'declined' } as const
 const OUTCOME = {
@@ -56,7 +58,7 @@ export default async function MatchReviewPage({ params }: { params: Promise<{ pa
               items={[
                 [t('review.field.name'), match.comparisons.find((row) => row.field === 'name')?.party ?? t('review.notOnRecord')],
                 [t('review.field.date_of_birth'), match.comparisons.find((row) => row.field === 'date_of_birth')?.party ?? t('review.dobWithProvider')],
-                [t('review.field.nationality'), match.comparisons.find((row) => row.field === 'nationality')?.party ?? t('review.notOnRecord')],
+                [t('review.field.nationality'), countryOrNone(match.comparisons.find((row) => row.field === 'nationality')?.party, t('review.notOnRecord'))],
                 [t('review.kind'), t(`partyKind.${match.partyKind}`)],
               ]}
             />
@@ -66,7 +68,7 @@ export default async function MatchReviewPage({ params }: { params: Promise<{ pa
               items={[
                 [t('review.field.name'), match.comparisons.find((row) => row.field === 'name')?.entry.join(', ') || t('review.notOnEntry')],
                 [t('review.field.date_of_birth'), match.comparisons.find((row) => row.field === 'date_of_birth')?.entry.map((value) => (value.length === 4 ? value : formatDate(value))).join(', ') || t('review.notOnEntry')],
-                [t('review.field.nationality'), match.comparisons.find((row) => row.field === 'nationality')?.entry.join(', ') || t('review.notOnEntry')],
+                [t('review.field.nationality'), match.comparisons.find((row) => row.field === 'nationality')?.entry.map(countryName).join(', ') || t('review.notOnEntry')],
                 [t('review.list'), <span key="list" data-testid="list-name">{list}</span>],
                 [t('review.reference'), <span key="ref" className="font-mono text-label font-normal">{match.listEntryReference}</span>],
                 ...(match.listVersionHash ? [[t('review.listVersion'), <Hash key="version" hash={match.listVersionHash} expandLabel={t('spine.expandHash')} collapseLabel={t('spine.collapseHash')} />] as const] : []),

@@ -1,0 +1,326 @@
+/**
+ * Onboarding a new brokerage, step by step, as its owner. Resumable: every
+ * step reads what is on record and the next step is the first one not done
+ * (onboardingProgress in core).
+ *
+ *   organisation  licence number, licensing authority, mainland or free zone
+ *   sector        real estate brokerage (the only built pack for brokerages)
+ *   officer       name the compliance officer and upload the supervisor's
+ *                 written approval of that officer (ae.real_estate
+ *                 compliance_officer rule: ER-087, ER-093, DG-083)
+ *   team          invite people, or skip
+ *   plan          choose a plan; prices are not set, so nothing is charged
+ *   done          record that onboarding is complete
+ *
+ * Until the platform has checked the approval upload, the organisation can
+ * work and nobody can decide (requireApprovedOfficer in _ctx.ts).
+ */
+import {
+  builtSectorPacks,
+  getSectorPack,
+  OFFICER_APPROVAL_EVENT,
+  onboardingProgress,
+  onboardingStepOpen,
+  SECTOR_PACK_IDS,
+  sha256Hex,
+  type OnboardingStep,
+  type SectorPackId,
+} from '@identlayer/core'
+import { z } from 'zod'
+import { sourceView, type SourceView } from './_console'
+import { emit, notPermitted, organisation, parse, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { createDeal } from './createDeal'
+import { addParty } from './addParty'
+import { officerApprovalForOrg, type OfficerApprovalView } from './officerApproval'
+import { UPLOAD_MAX_BYTES, UPLOAD_TYPES, type UploadContentType } from './uploadPartyDocument'
+
+/** Onboarding is the owner's work: they sign up, and they answer for the organisation's setup. */
+function requireOwner(ctx: Ctx): UserActor {
+  const user = requireUser(ctx)
+  if (user.orgType !== 'brokerage' || user.orgId !== ctx.orgId || user.role !== 'owner') throw notPermitted()
+  return user
+}
+
+/** The only sector a brokerage can choose today. The others are shown as coming and cannot be chosen. */
+export const BROKERAGE_SECTOR: SectorPackId = 'ae.real_estate'
+
+export interface OnboardingView {
+  organisation: {
+    name: string
+    tradeLicenceNumber: string | null
+    licensingAuthority: string | null
+    jurisdictionKind: 'mainland' | 'commercial_free_zone' | null
+    sectorPackId: string | null
+    plan: string | null
+  }
+  progress: ReturnType<typeof onboardingProgress>
+  sectors: { id: SectorPackId; selectable: boolean; version: string; colour: string }[]
+  officer: OfficerApprovalView & {
+    /** The officer named so far, by display name, when it is known here. */
+    officerName: string | null
+    /** The pack's rule behind the step, with its sources, shown to the owner. */
+    rule: { text: string; note: string; sources: SourceView[] } | null
+  }
+  invitationsSent: number
+  /** True in local mode: the officer gets an account on this computer and a sample deal can be added. */
+  localMode: boolean
+  sampleDealId: string | null
+}
+
+async function facts(ctx: Ctx, user: UserActor) {
+  const org = await organisation(ctx)
+  const events = await ctx.store.events.list(storeCaller(ctx), ctx.orgId)
+  const approval = await officerApprovalForOrg(ctx)
+  return {
+    org,
+    events,
+    approval,
+    progress: onboardingProgress({
+      organisationDetails: org.tradeLicenceNumber !== null && org.licensingAuthority !== null && org.jurisdictionKind !== null,
+      sectorChosen: org.sectorPackIds.length > 0,
+      officerSubmitted: approval.status !== 'none',
+      teamDone: events.some((event) => event.kind === 'onboarding.team_done' || event.kind === 'member.invited'),
+      planChosen: org.plan !== null,
+      completed: events.some((event) => event.kind === 'onboarding.completed'),
+    }),
+    user,
+  }
+}
+
+/** Everything the onboarding screens show, for the owner. */
+export async function onboardingForOwner(ctx: Ctx): Promise<OnboardingView> {
+  const user = requireOwner(ctx)
+  const { org, events, approval, progress } = await facts(ctx, user)
+  const pack = getSectorPack(BROKERAGE_SECTOR)
+  const rule = pack.complianceOfficer
+  const officerName = approval.officerUserId === null ? null : await displayName(ctx, approval.officerUserId)
+  const sample = [...events].reverse().find((event) => event.kind === 'onboarding.sample_deal_added')
+  return {
+    organisation: {
+      name: org.name,
+      tradeLicenceNumber: org.tradeLicenceNumber,
+      licensingAuthority: org.licensingAuthority,
+      jurisdictionKind: org.jurisdictionKind,
+      sectorPackId: org.sectorPackIds[0] ?? null,
+      plan: org.plan,
+    },
+    progress,
+    sectors: SECTOR_PACK_IDS.map((id) => {
+      const item = getSectorPack(id)
+      return { id, selectable: id === BROKERAGE_SECTOR && builtSectorPacks().some((built) => built.id === id), version: item.version, colour: item.colourToken }
+    }),
+    officer: {
+      ...approval,
+      officerName,
+      rule: rule === null ? null : { text: rule.text, note: rule.note, sources: [rule.source, ...(rule.supportingSources ?? [])].map(sourceView) },
+    },
+    invitationsSent: events.filter((event) => event.kind === 'member.invited').length,
+    localMode: ctx.gateways.accounts.mode === 'local',
+    sampleDealId: sample?.subjectId ?? null,
+  }
+}
+
+/** Where the owner should be: the first step not done. Null when the person is not this organisation's owner. */
+export async function onboardingNextStep(ctx: Ctx): Promise<OnboardingStep | null> {
+  try {
+    const user = requireOwner(ctx)
+    const { progress } = await facts(ctx, user)
+    return progress.completed ? null : progress.next
+  } catch {
+    return null
+  }
+}
+
+async function displayName(ctx: Ctx, userId: string): Promise<string | null> {
+  if (ctx.gateways.accounts.mode !== 'local') return null
+  return (await ctx.gateways.accounts.get(userId))?.displayName ?? null
+}
+
+async function requireStepOpen(ctx: Ctx, user: UserActor, step: OnboardingStep) {
+  const state = await facts(ctx, user)
+  if (!onboardingStepOpen(state.progress, step)) throw new UseCaseError('blocked', 'Finish the earlier steps first', ['Finish the earlier steps first.'])
+  return state
+}
+
+/* Organisation ------------------------------------------------------------ */
+
+export const saveOrganisationDetailsInput = z.object({
+  name: z.string().trim().min(2).max(160),
+  tradeLicenceNumber: z.string().trim().min(1).max(60),
+  licensingAuthority: z.string().trim().min(2).max(120),
+  jurisdictionKind: z.enum(['mainland', 'commercial_free_zone']),
+})
+export type SaveOrganisationDetailsInput = z.input<typeof saveOrganisationDetailsInput>
+
+export async function saveOrganisationDetails(ctx: Ctx, input: SaveOrganisationDetailsInput) {
+  requireOwner(ctx)
+  const data = parse(saveOrganisationDetailsInput, input)
+  await ctx.store.organisations.update(ctx.orgId, {
+    name: data.name,
+    tradeLicenceNumber: data.tradeLicenceNumber,
+    licensingAuthority: data.licensingAuthority,
+    jurisdictionKind: data.jurisdictionKind,
+  })
+  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.organisation_saved', summary: 'Organisation details saved', payload: data })
+  return { saved: true as const }
+}
+
+/* Sector ------------------------------------------------------------------ */
+
+export const chooseSectorInput = z.object({ sectorPackId: z.string().min(1) })
+export type ChooseSectorInput = z.input<typeof chooseSectorInput>
+
+export async function chooseSector(ctx: Ctx, input: ChooseSectorInput) {
+  const user = requireOwner(ctx)
+  const data = parse(chooseSectorInput, input)
+  await requireStepOpen(ctx, user, 'sector')
+  if (data.sectorPackId !== BROKERAGE_SECTOR) throw new UseCaseError('invalid_input', 'This sector is not available yet', ['sectorPackId'])
+  await ctx.store.organisations.update(ctx.orgId, { sectorPackIds: [BROKERAGE_SECTOR] })
+  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.sector_chosen', summary: 'Sector chosen: real estate brokerage', payload: { sectorPackId: BROKERAGE_SECTOR } })
+  return { saved: true as const }
+}
+
+/* Officer ----------------------------------------------------------------- */
+
+const contentTypes = Object.keys(UPLOAD_TYPES) as [UploadContentType, ...UploadContentType[]]
+
+export const submitOfficerApprovalInput = z.object({
+  officer: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('new'), name: z.string().trim().min(2).max(120), email: z.email().max(254) }),
+    /** The officer named in an earlier upload, sending a new document for them. */
+    z.object({ kind: z.literal('current') }),
+  ]),
+  /** The supervisor's reference on the approval letter, when it has one. */
+  supervisorReference: z.string().trim().max(80).optional(),
+  contentType: z.enum(contentTypes),
+  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, 'Send the file as bytes'),
+})
+export type SubmitOfficerApprovalInput = z.input<typeof submitOfficerApprovalInput>
+
+/** Where the officer approval document lives. Nothing a person typed is part of it. */
+export function officerDocumentPrefix(orgId: string): string {
+  return `uploads/${orgId}/officer/`
+}
+
+/**
+ * Name the compliance officer and upload the supervisor's written approval
+ * of them. The upload waits for the platform's check; until it passes, no
+ * one in the organisation can record a decision.
+ *
+ * A new officer gets a membership as `officer`. In local mode they also get
+ * an account on this computer so the demo can sign in as them. With the
+ * Supabase seam empty, naming a new person is `not_configured`.
+ */
+export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprovalInput) {
+  const user = requireOwner(ctx)
+  const data = parse(submitOfficerApprovalInput, input)
+  const state = await requireStepOpen(ctx, user, 'officer')
+  const { bytes } = data
+  if (bytes.byteLength === 0) throw new UseCaseError('invalid_input', 'This file is empty. Choose the document again.', ['bytes'])
+  if (bytes.byteLength > UPLOAD_MAX_BYTES) throw new UseCaseError('invalid_input', 'This file is larger than 10 MB. Upload a smaller copy.', ['bytes'])
+  const type = UPLOAD_TYPES[data.contentType]
+  if (!type.magic.some((magic) => magic.every((byte, index) => bytes[index] === byte))) {
+    throw new UseCaseError('invalid_input', 'This file is not what its type says. Upload a PDF, a JPEG or a PNG.', ['contentType'])
+  }
+  if (state.approval.status === 'submitted') throw new UseCaseError('conflict', 'An approval is already waiting for its check')
+
+  let officerUserId: string
+  if (data.officer.kind === 'current') {
+    if (state.approval.officerUserId === null) throw new UseCaseError('invalid_input', 'Name the compliance officer first', ['officer'])
+    officerUserId = state.approval.officerUserId
+  } else {
+    if (ctx.gateways.accounts.mode !== 'local') throw new UseCaseError('not_configured', 'Inviting the officer needs sign-up to be configured')
+    if ((await ctx.gateways.accounts.findByEmail(data.officer.email)) !== null) {
+      throw new UseCaseError('conflict', 'Someone with this email already has an account. Use another email.', ['email'])
+    }
+    const account = await ctx.gateways.accounts.create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email })
+    const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: 'officer', mfaRequired: true })
+    await emit(ctx, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', summary: 'Member added', payload: { role: 'officer' } })
+    officerUserId = account.userId
+  }
+
+  const sha256 = sha256Hex(bytes)
+  const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
+  const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', 'The stored file does not match what was sent. Upload it again.')
+  const row = await ctx.store.officerApprovals.append(ctx.orgId, {
+    userId: officerUserId,
+    kind: 'officer',
+    outsourced: false,
+    moetApprovalReference: data.supervisorReference && data.supervisorReference.length > 0 ? data.supervisorReference : null,
+    documentPath: stored.path,
+    approvedAt: null,
+  })
+  await emit(ctx, {
+    subjectType: 'officer_approval',
+    subjectId: row.id,
+    kind: OFFICER_APPROVAL_EVENT.submitted,
+    summary: 'Officer approval document uploaded for the platform check',
+    payload: { path: stored.path, sha256, size: stored.size },
+  })
+  return { submissionId: row.id }
+}
+
+/* Team -------------------------------------------------------------------- */
+
+/** Move on from the team step. Invitations themselves go through inviteMember. */
+export async function finishTeamStep(ctx: Ctx) {
+  const user = requireOwner(ctx)
+  await requireStepOpen(ctx, user, 'team')
+  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.team_done', summary: 'Team step finished' })
+  return { saved: true as const }
+}
+
+/* Plan -------------------------------------------------------------------- */
+
+export const choosePlanInput = z.object({ planId: z.string().min(1) })
+export type ChoosePlanInput = z.input<typeof choosePlanInput>
+
+/** Choose a brokerage plan. Prices are not set, so this records the choice and charges nothing. */
+export async function choosePlan(ctx: Ctx, input: ChoosePlanInput) {
+  const user = requireOwner(ctx)
+  const data = parse(choosePlanInput, input)
+  await requireStepOpen(ctx, user, 'plan')
+  const plan = ctx.gateways.billing.plans().find((item) => item.id === data.planId)
+  if (plan === undefined || plan.nameKey === 'developer') throw new UseCaseError('invalid_input', 'Choose one of the brokerage plans', ['planId'])
+  await ctx.store.organisations.update(ctx.orgId, { plan: plan.id })
+  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'plan.chosen', summary: `Plan chosen: ${plan.id}`, payload: { planId: plan.id } })
+  return { saved: true as const }
+}
+
+/* Done -------------------------------------------------------------------- */
+
+export async function completeOnboarding(ctx: Ctx) {
+  const user = requireOwner(ctx)
+  const { progress } = await facts(ctx, user)
+  if (progress.next !== 'done') throw new UseCaseError('blocked', 'Some steps are not finished', ['Finish every step first.'])
+  if (progress.completed) return { completed: true as const }
+  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.completed', summary: 'Onboarding completed' })
+  return { completed: true as const }
+}
+
+/**
+ * Local mode only: add a sample deal with a made-up buyer, so a new
+ * organisation can see the console and the workspace with something in them.
+ * Every name contains "Demo" and every reference starts with DEMO-.
+ */
+export async function addSampleDeal(ctx: Ctx) {
+  const user = requireOwner(ctx)
+  if (ctx.gateways.accounts.mode !== 'local') throw new UseCaseError('not_configured', 'Sample deals are for local mode')
+  const { org, events } = await facts(ctx, user)
+  if (org.sectorPackIds.length === 0) throw new UseCaseError('blocked', 'Choose the sector first', ['Choose the sector first.'])
+  const existing = events.find((event) => event.kind === 'onboarding.sample_deal_added')
+  if (existing) return { dealId: existing.subjectId }
+  const { deal } = await createDeal(ctx, {
+    type: 'sale',
+    emirate: 'Dubai',
+    community: 'Demo Sample Gardens',
+    unit: '101',
+    permitOrTitleReference: 'DEMO-SAMPLE-0001',
+    tenure: 'freehold',
+    priceAed: 1_250_000,
+  })
+  await addParty(ctx, { dealId: deal.id, side: 'buyer', kind: 'individual', displayName: 'Demo Sample Buyer', residenceCountry: 'AE', nationalityCountry: 'AE' })
+  await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'onboarding.sample_deal_added', summary: 'Sample deal added' })
+  return { dealId: deal.id }
+}

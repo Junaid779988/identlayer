@@ -1,0 +1,259 @@
+/**
+ * The system port's account operations: sign-up, the platform team's checks
+ * and the emergency switch. Each needs more than the acting person's rights
+ * (a new organisation has no members yet; a platform admin is not a member of
+ * the organisations it checks), so each is narrow and returns names, states
+ * and counts only. Nothing here reads a party, a decision, a report or an
+ * officer-only event.
+ *
+ * Spread into createSystemPort (./system.ts).
+ */
+import {
+  approvedRowId,
+  EMERGENCY_EVENT,
+  emergencyStateFrom,
+  hashCanonical,
+  officerApprovalState,
+  OFFICER_APPROVAL_EVENT,
+  parseReturnEventKind,
+  returnEventKind,
+  type Caller,
+  type OfficerApprovalReturnReason,
+  type OfficerApprovalState,
+  type OrganisationEmergencyState,
+  type OrganisationRow,
+  type Store,
+} from '@identlayer/core'
+
+export interface PlatformOrganisation {
+  id: string
+  name: string
+  type: OrganisationRow['type']
+  createdAt: string
+  plan: string | null
+  sectorPackIds: string[]
+  members: number
+  /** Members per role. Counts only, never names. */
+  roles: Record<string, number>
+  tradeLicenceNumber: string | null
+  licensingAuthority: string | null
+  jurisdictionKind: OrganisationRow['jurisdictionKind']
+  approval: OfficerApprovalState
+  emergency: OrganisationEmergencyState
+  onboardingCompleted: boolean
+}
+
+/** One line of an organisation's platform history: what the platform team and sign-up did. Never party events. */
+export interface PlatformEvent {
+  id: string
+  kind: string
+  at: string
+  actor: string
+}
+
+export interface OrganisationUsage {
+  orgId: string
+  name: string
+  verifications: number
+  screenings: number
+}
+
+export interface AccountSystemPort {
+  /** Create a brokerage for a new sign-up. It has no members until addFirstOwner. */
+  createOrganisation(input: { name: string; at: Date }): Promise<{ orgId: string }>
+  /** Make the person who signed up the owner. Refused once the organisation has any member. */
+  addFirstOwner(input: { orgId: string; userId: string; at: Date }): Promise<'added' | 'refused'>
+  /** Every organisation, with its officer approval and emergency state. */
+  platformOrganisations(): Promise<PlatformOrganisation[]>
+  platformOrganisation(orgId: string): Promise<{ organisation: PlatformOrganisation; history: PlatformEvent[] } | null>
+  /** The approval state of one organisation, read the way the platform reads it. */
+  officerApproval(orgId: string): Promise<OfficerApprovalState | null>
+  /**
+   * Record the platform's check of an uploaded approval. Only the latest
+   * upload, and only while it waits, can be checked: anything else is a
+   * conflict and nothing is written.
+   */
+  recordOfficerApprovalCheck(input: { orgId: string; submissionId: string; outcome: 'approved' | 'returned'; reason: OfficerApprovalReturnReason | null; actorUserId: string; at: Date }): Promise<'recorded' | 'conflict' | 'not_found'>
+  usageByOrganisation(period: { from: string; to: string }): Promise<OrganisationUsage[]>
+  emergencyState(orgId: string): Promise<OrganisationEmergencyState>
+  setEmergencyState(input: { orgId: string; state: OrganisationEmergencyState; actorUserId: string; at: Date; reasonHash: string }): Promise<'recorded' | 'not_found' | 'unchanged'>
+}
+
+const PLATFORM_KINDS = /^(organisation\.|officer_approval\.|membership\.added|onboarding\.|plan\.)/
+
+/** A short, url-safe id for a new organisation. Random, never derived from the name. */
+function newOrgId(): string {
+  return `org-${crypto.randomUUID()}`
+}
+
+function slugFor(name: string): string {
+  return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'organisation'
+}
+
+export function createAccountSystem(store: Store): AccountSystemPort {
+  /** Any confirmed member, to read the events every member may see. Platform events are never officer-only. */
+  async function memberCaller(orgId: string): Promise<Caller | null> {
+    const org = await store.organisations.get(orgId)
+    if (org === null) return null
+    const [member] = await store.memberships.list(orgId)
+    if (member === undefined) return null
+    return { userId: member.userId, orgId, role: member.role, orgType: org.type }
+  }
+
+  async function platformEvents(orgId: string) {
+    const caller = await memberCaller(orgId)
+    if (caller === null) return []
+    return (await store.events.list(caller, orgId)).filter((event) => PLATFORM_KINDS.test(event.kind) && !event.officerOnly)
+  }
+
+  async function approvalOf(orgId: string, events?: Awaited<ReturnType<typeof platformEvents>>): Promise<OfficerApprovalState> {
+    const rows = await store.officerApprovals.list(orgId)
+    const list = events ?? (await platformEvents(orgId))
+    const returns = list.flatMap((event) => {
+      const reason = parseReturnEventKind(event.kind)
+      return reason === null ? [] : [{ submissionId: event.subjectId, reason, at: event.at }]
+    })
+    return officerApprovalState(rows, returns)
+  }
+
+  async function describe(org: OrganisationRow): Promise<{ organisation: PlatformOrganisation; events: Awaited<ReturnType<typeof platformEvents>> }> {
+    const members = await store.memberships.list(org.id)
+    const roles: Record<string, number> = {}
+    for (const member of members) roles[member.role] = (roles[member.role] ?? 0) + 1
+    const events = await platformEvents(org.id)
+    return {
+      events,
+      organisation: {
+        id: org.id,
+        name: org.name,
+        type: org.type,
+        createdAt: org.createdAt,
+        plan: org.plan,
+        sectorPackIds: [...org.sectorPackIds],
+        members: members.length,
+        roles,
+        tradeLicenceNumber: org.tradeLicenceNumber,
+        licensingAuthority: org.licensingAuthority,
+        jurisdictionKind: org.jurisdictionKind,
+        approval: await approvalOf(org.id, events),
+        emergency: emergencyStateFrom(events.map((event) => event.kind)),
+        onboardingCompleted: events.some((event) => event.kind === 'onboarding.completed'),
+      },
+    }
+  }
+
+  const event = (orgId: string, input: { subjectType: string; subjectId: string; kind: string; actor: string; summary: string; payload: unknown; at: Date }) =>
+    store.events.append(orgId, {
+      subjectType: input.subjectType,
+      subjectId: input.subjectId,
+      kind: input.kind,
+      actor: input.actor,
+      summary: input.summary,
+      payloadHash: hashCanonical(input.payload),
+      at: input.at.toISOString(),
+      officerOnly: false,
+    })
+
+  return {
+    async createOrganisation({ name, at }) {
+      const id = newOrgId()
+      await store.organisations.insert({
+        id,
+        type: 'brokerage',
+        name: name.trim(),
+        slug: slugFor(name),
+        tradeLicenceNumber: null,
+        licensingAuthority: null,
+        jurisdictionKind: null,
+        goamlOrgReference: null,
+        branding: { logoPath: null, accentColour: null },
+        sectorPackIds: [],
+        plan: null,
+      })
+      await event(id, { subjectType: 'organisation', subjectId: id, kind: 'organisation.created', actor: 'system:sign_up', summary: 'Organisation created', payload: { type: 'brokerage' }, at })
+      return { orgId: id }
+    },
+
+    async addFirstOwner({ orgId, userId, at }) {
+      const org = await store.organisations.get(orgId)
+      if (org === null || org.type !== 'brokerage' || (await store.memberships.list(orgId)).length > 0) return 'refused'
+      const membership = await store.memberships.insert(orgId, { userId, role: 'owner', mfaRequired: true })
+      await event(orgId, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', actor: 'system:sign_up', summary: 'Member added', payload: { role: 'owner' }, at })
+      return 'added'
+    },
+
+    async platformOrganisations() {
+      const found: PlatformOrganisation[] = []
+      for (const org of await store.organisations.list()) found.push((await describe(org)).organisation)
+      return found.sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    async platformOrganisation(orgId) {
+      const org = await store.organisations.get(orgId)
+      if (org === null) return null
+      const { organisation, events } = await describe(org)
+      const history = events.map((item) => ({ id: `${item.subjectId}:${item.at}:${item.kind}`, kind: item.kind, at: item.at, actor: item.actor })).sort((a, b) => (a.at < b.at ? 1 : -1))
+      return { organisation, history }
+    },
+
+    async officerApproval(orgId) {
+      if ((await store.organisations.get(orgId)) === null) return null
+      return approvalOf(orgId)
+    },
+
+    async recordOfficerApprovalCheck({ orgId, submissionId, outcome, reason, actorUserId, at }) {
+      const org = await store.organisations.get(orgId)
+      if (org === null) return 'not_found'
+      const state = await approvalOf(orgId)
+      if (state.submissionId !== submissionId) return state.submissionId === null ? 'not_found' : 'conflict'
+      if (state.status !== 'submitted') return 'conflict'
+      const submission = await store.officerApprovals.get(orgId, submissionId)
+      if (submission === null) return 'not_found'
+      if (outcome === 'approved') {
+        const row = await store.officerApprovals.append(orgId, {
+          id: approvedRowId(submissionId),
+          userId: submission.userId,
+          kind: submission.kind,
+          outsourced: submission.outsourced,
+          moetApprovalReference: submission.moetApprovalReference,
+          documentPath: submission.documentPath,
+          approvedAt: at.toISOString(),
+        })
+        await event(orgId, { subjectType: 'officer_approval', subjectId: submissionId, kind: OFFICER_APPROVAL_EVENT.approved, actor: actorUserId, summary: 'Officer approval document checked and accepted', payload: { rowId: row.id }, at })
+        return 'recorded'
+      }
+      if (reason === null) return 'conflict'
+      await event(orgId, { subjectType: 'officer_approval', subjectId: submissionId, kind: returnEventKind(reason), actor: actorUserId, summary: 'Officer approval document returned', payload: { reason }, at })
+      return 'recorded'
+    },
+
+    async usageByOrganisation({ from, to }) {
+      const usage: OrganisationUsage[] = []
+      const inPeriod = (row: { createdAt: string }) => row.createdAt >= from && row.createdAt < to
+      for (const org of await store.organisations.list()) {
+        if (org.type !== 'brokerage') continue
+        usage.push({
+          orgId: org.id,
+          name: org.name,
+          verifications: (await store.verifications.list(org.id)).filter(inPeriod).length,
+          screenings: (await store.screenings.list(org.id)).filter(inPeriod).length,
+        })
+      }
+      return usage.sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    async emergencyState(orgId) {
+      return emergencyStateFrom((await platformEvents(orgId)).map((item) => item.kind))
+    },
+
+    async setEmergencyState({ orgId, state, actorUserId, at, reasonHash }) {
+      const org = await store.organisations.get(orgId)
+      if (org === null || org.type === 'platform') return 'not_found'
+      const current = emergencyStateFrom((await platformEvents(orgId)).map((item) => item.kind))
+      if (current === state) return 'unchanged'
+      const summary = state === 'suspended' ? 'Organisation suspended by the platform team' : state === 'read_only' ? 'Organisation set to read only by the platform team' : 'Organisation reinstated by the platform team'
+      await event(orgId, { subjectType: 'organisation', subjectId: orgId, kind: EMERGENCY_EVENT[state], actor: actorUserId, summary, payload: { state, reasonHash }, at })
+      return 'recorded'
+    },
+  }
+}

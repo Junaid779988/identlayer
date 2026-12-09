@@ -20,14 +20,10 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://identlayer.com'),
 }
 
-/* Marks the document before first paint, so reveal styles hide only what script will later show. */
-const MARK_JS = "document.documentElement.classList.add('mk-js')"
-
 export default async function MarketingLayout({ children }: { children: ReactNode }) {
   const t = await getTranslations('marketing')
   return (
     <div className="mk-site">
-      <script dangerouslySetInnerHTML={{ __html: MARK_JS }} />
       <a href="#main" className="mk-skip">
         {t('nav.skip')}
       </a>

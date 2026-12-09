@@ -22,6 +22,7 @@ export async function verifySourceOfFunds(ctx: Ctx, input: VerifySourceOfFundsIn
     kind: row.kind === 'funds' ? 'source_of_funds.verified' : 'source_of_wealth.verified',
     summary: row.kind === 'funds' ? 'Source of funds verified by the officer' : 'Source of wealth verified by the officer',
     payload: { sourceOfFundsId: row.id, note: data.note },
+    officerOnly: row.kind === 'wealth',
   })
   return { sourceOfFunds: updated }
 }

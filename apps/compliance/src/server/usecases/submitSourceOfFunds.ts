@@ -56,6 +56,8 @@ export async function submitSourceOfFunds(ctx: Ctx, input: SubmitSourceOfFundsIn
     kind: data.kind === 'funds' ? 'source_of_funds.submitted' : 'source_of_wealth.submitted',
     summary: data.kind === 'funds' ? 'Source of funds received' : 'Source of wealth received',
     payload: { sourceOfFundsId: row.id, sourceType: data.sourceType, amountAed: data.amountAed, documents: data.documents.map(({ path, sha256 }) => ({ path, sha256 })) },
+    /* Source of wealth is an enhanced measure for a high rating: its presence would tell an agent the rating. */
+    officerOnly: data.kind === 'wealth',
   })
   return { sourceOfFunds: row }
 }

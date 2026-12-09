@@ -50,16 +50,16 @@ export const NAV = {
       labelled: true,
       sector: 'lagoon',
       items: [
-        { id: 'deals', href: '/app/deals', icon: 'deals', built: false },
-        { id: 'parties', href: '/app/parties', icon: 'parties', built: false },
+        { id: 'deals', href: '/app/deals', icon: 'deals', built: true },
+        { id: 'parties', href: '/app/parties', icon: 'parties', built: true },
       ],
     }),
     section({
       id: 'sectionOrganisation',
       labelled: true,
       items: [
-        { id: 'team', href: '/app/team', icon: 'team', built: false },
-        { id: 'settings', href: '/app/settings', icon: 'settings', built: false },
+        { id: 'team', href: '/app/team', icon: 'team', built: true },
+        { id: 'settings', href: '/app/settings', icon: 'settings', built: true },
         { id: 'billing', href: '/app/billing', icon: 'billing', built: true, requires: 'billing' },
         { id: 'console', href: '/console', icon: 'console', built: true, requires: 'console' },
       ],
@@ -112,11 +112,11 @@ export const NAV = {
       sector: 'lagoon',
       items: [
         { id: 'files', href: '/developer', icon: 'files', built: true },
-        { id: 'projects', href: '/developer/projects', icon: 'projects', built: false },
-        { id: 'brokers', href: '/developer/brokers', icon: 'brokers', built: false },
+        { id: 'projects', href: '/developer/projects', icon: 'projects', built: true },
+        { id: 'brokers', href: '/developer/brokers', icon: 'brokers', built: true },
       ],
     }),
-    section({ id: 'sectionOrganisation', labelled: true, items: [{ id: 'settings', href: '/developer/settings', icon: 'settings', built: false }] }),
+    section({ id: 'sectionOrganisation', labelled: true, items: [{ id: 'settings', href: '/developer/settings', icon: 'settings', built: true }] }),
   ],
   desk: [
     section({
@@ -124,7 +124,7 @@ export const NAV = {
       labelled: true,
       items: [
         { id: 'clients', href: '/desk', icon: 'clients', built: true },
-        { id: 'queue', href: '/desk/queue', icon: 'queue', built: false },
+        { id: 'queue', href: '/desk/queue', icon: 'queue', built: true },
       ],
     }),
   ],
@@ -134,18 +134,18 @@ export const NAV = {
       labelled: true,
       items: [
         { id: 'organisations', href: '/admin', icon: 'organisations', built: true },
-        { id: 'approvals', href: '/admin/approvals', icon: 'approvals', built: false },
-        { id: 'plans', href: '/admin/plans', icon: 'plans', built: false },
-        { id: 'usage', href: '/admin/usage', icon: 'usage', built: false },
+        { id: 'approvals', href: '/admin/approvals', icon: 'approvals', built: true },
+        { id: 'plans', href: '/admin/plans', icon: 'plans', built: true },
+        { id: 'usage', href: '/admin/usage', icon: 'usage', built: true },
       ],
     }),
     section({
       id: 'sectionPlatform',
       labelled: true,
       items: [
-        { id: 'packs', href: '/admin/packs', icon: 'packs', built: false },
-        { id: 'lists', href: '/admin/lists', icon: 'lists', built: false },
-        { id: 'emergency', href: '/admin/emergency', icon: 'emergency', built: false },
+        { id: 'packs', href: '/admin/packs', icon: 'packs', built: true },
+        { id: 'lists', href: '/admin/lists', icon: 'lists', built: true },
+        { id: 'emergency', href: '/admin/emergency', icon: 'emergency', built: true },
       ],
     }),
   ],

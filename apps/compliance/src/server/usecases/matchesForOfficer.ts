@@ -59,7 +59,7 @@ async function summarise(ctx: Ctx, found: readonly OpenMatch[]): Promise<MatchSu
  * first, then the ones already called, newest call first. For officers only.
  */
 export async function matchesForOfficer(ctx: Ctx): Promise<{ waiting: MatchSummary[]; decided: MatchSummary[] }> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const parties = await ctx.store.parties.list(ctx.orgId)
   const all = await summarise(ctx, await matchesFor(ctx, parties.map((party) => party.id)))
   return {
@@ -70,7 +70,7 @@ export async function matchesForOfficer(ctx: Ctx): Promise<{ waiting: MatchSumma
 
 /** The matches on one party and everyone given, for the party page. */
 export async function matchSummariesFor(ctx: Ctx, partyIds: readonly string[]): Promise<MatchSummary[]> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   return summarise(ctx, await matchesFor(ctx, partyIds))
 }
 
@@ -123,7 +123,7 @@ const FIELD_OF: Record<MatchReasonCode, [ComparedField, ComparedOutcome]> = {
  * shows the comparison. The officer makes the call (recordMatchDecision).
  */
 export async function matchForReview(ctx: Ctx, input: MatchForReviewInput): Promise<MatchReview> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const data = parse(matchForReviewInput, input)
   const party = await ctx.store.parties.get(ctx.orgId, data.partyId)
   if (party === null) throw notFound()

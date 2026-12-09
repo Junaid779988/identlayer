@@ -22,7 +22,7 @@ import { REPORT_WORDS } from './helpers'
 interface Fixtures {
   dealId: string
   community: string
-  parties: Record<'buyer' | 'buyerRetry' | 'buyerKeyboard' | 'company' | 'seller' | 'expired', { partyId: string; name: string; token: string }>
+  parties: Record<'buyer' | 'buyerRetry' | 'buyerKeyboard' | 'company' | 'seller' | 'expired' | 'screens390' | 'screens1440', { partyId: string; name: string; token: string }>
 }
 
 function fixtures(): Fixtures {
@@ -340,7 +340,7 @@ test('expired, used and made-up links all show the same neutral page', async ({ 
 test('a link holder is sent nothing about another party', async ({ page }) => {
   const { parties, community, dealId } = fixtures()
   const holder = parties.buyerRetry
-  const others = [parties.company, parties.seller, parties.buyer, parties.expired, parties.buyerKeyboard]
+  const others = [parties.company, parties.seller, parties.buyer, parties.expired, parties.buyerKeyboard, parties.screens390]
   const everything = async (route: string) => {
     const html = await page.request.get(route)
     const rsc = await page.request.get(route, { headers: { RSC: '1' } })
@@ -360,6 +360,13 @@ test('a link holder is sent nothing about another party', async ({ page }) => {
   /* A record's status field (`"status":"cleared"`), not the shared status labels every page carries in its messages (`"status":{...}`). */
   const officerOnly = /.{0,80}(possible match|partial match|risk rating|riskRating|sumsubApplicantId|matchDecision|\\?"status\\?":\\?")/i.exec(sent)
   expect(officerOnly?.[0] ?? null).toBeNull()
+
+  /* Nothing is taken before the person agrees: the upload route refuses, whatever the screens offer. */
+  const early = await page.request.post(`/l/${holder.token}/upload`, { data: PDF, headers: { 'content-type': 'application/pdf' } })
+  expect(await early.json()).toEqual({ ok: false, reason: 'failed' })
+  await open(page, holder.token)
+  await page.getByRole('button', { name: 'Start' }).click()
+  await agree(page)
 
   /* A document sent through this link lands under this party and nobody else's. */
   const stored = await page.request.post(`/l/${holder.token}/upload`, { data: PDF, headers: { 'content-type': 'application/pdf' } })
@@ -410,4 +417,88 @@ test('the flow works with a keyboard alone, with a visible focus ring, and sits 
   await page.keyboard.press('Enter')
   await onScreen(page, 'funds')
   await calmScreen(page)
+})
+
+/**
+ * Screenshots of every link screen at 390 and 1440, for the design review and
+ * docs/screens/link. Runs only with LINK_SCREENS set to the folder to write
+ * into; LINK_SCREENS_SCALE sets the device scale factor (default 2).
+ */
+test('screenshots of every link screen', async ({ browser }) => {
+  const folder = process.env['LINK_SCREENS']
+  test.skip(folder === undefined || folder === '', 'Set LINK_SCREENS to take the screenshots')
+  const out = path.resolve(folder ?? '.')
+  fs.mkdirSync(out, { recursive: true })
+  const scale = Number(process.env['LINK_SCREENS_SCALE'] ?? 2)
+  const { parties } = fixtures()
+  for (const [width, height, party, ip] of [
+    [390, 844, parties.screens390, '198.51.100.90'],
+    [1440, 900, parties.screens1440, '198.51.100.91'],
+  ] as const) {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: width < 600, extraHTTPHeaders: { 'x-real-ip': ip }, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
+    const page = await context.newPage()
+    const shot = async (name: string) => {
+      await page.evaluate(() => document.fonts.ready)
+      /* The dev server's own badge is not part of the product. */
+      await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
+      await page.screenshot({ path: path.join(out, `${name}-${width}.png`), fullPage: true, animations: 'disabled', caret: 'hide' })
+    }
+    await page.goto(`/l/not-a-real-token-${width}`)
+    await expect(page.getByTestId('link-unavailable')).toBeVisible()
+    await shot('link-unavailable')
+
+    await open(page, party.token)
+    await shot('link-welcome')
+    await page.getByRole('button', { name: 'Start' }).click()
+    await onScreen(page, 'consent')
+    await shot('link-consent')
+    await page.getByRole('button', { name: 'Agree and continue' }).click()
+    await expect(page.getByTestId('link-problem')).toBeVisible()
+    await shot('link-consent-missing')
+    await agree(page)
+    await shot('link-identity')
+    await page.getByRole('button', { name: 'Ask me to try again' }).click()
+    await expect(page.getByTestId('identity-state')).toBeVisible()
+    await shot('link-identity-retry')
+    await page.getByRole('button', { name: 'Pass', exact: true }).click()
+    await expect(page.getByTestId('identity-state')).toContainText('Identity check complete')
+    await shot('link-identity-passed')
+    await page.getByRole('button', { name: 'Continue' }).click()
+
+    await onScreen(page, 'owners')
+    await shot('link-owners-empty')
+    await page.getByRole('button', { name: 'Add an owner', exact: true }).click()
+    await onScreen(page, 'ownerForm')
+    await page.getByRole('button', { name: 'Add owner' }).click()
+    await shot('link-owner-form-errors')
+    await page.getByLabel('Full name').fill('Demo Owner Noor')
+    await page.getByLabel('Share they own, in percent').fill('60')
+    await page.getByRole('button', { name: 'Add owner' }).click()
+    await onScreen(page, 'owners')
+    await shot('link-owners-listed')
+    await page.getByRole('button', { name: 'Continue' }).click()
+
+    await onScreen(page, 'funds')
+    await shot('link-funds-empty')
+    await page.getByRole('button', { name: 'Add a source' }).click()
+    await addSource(page, 'Business income', '1,400,000', 'Demo trading income of the company over three years.')
+    const input = page.locator('input[type="file"]')
+    await input.setInputFiles({ name: 'demo-accounts-2025.pdf', mimeType: 'application/pdf', buffer: PDF })
+    await expect(page.getByTestId('upload-row').first()).toHaveAttribute('data-status', 'done')
+    await input.setInputFiles({ name: 'demo-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('demo') })
+    await expect(page.getByTestId('upload-row').last()).toHaveAttribute('data-status', 'failed')
+    await shot('link-funds-form')
+    await page.getByRole('button', { name: 'Remove demo-notes.txt' }).click()
+    await page.getByRole('button', { name: 'Save this source' }).click()
+    await onScreen(page, 'funds')
+    await shot('link-funds-listed')
+    await page.getByRole('button', { name: 'Continue' }).click()
+
+    await onScreen(page, 'review')
+    await shot('link-review')
+    await page.getByRole('button', { name: 'Send to Demo Realty' }).click()
+    await onScreen(page, 'done')
+    await shot('link-done')
+    await context.close()
+  }
 })

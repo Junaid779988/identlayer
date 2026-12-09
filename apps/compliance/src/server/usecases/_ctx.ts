@@ -10,6 +10,8 @@
 import {
   getSectorPack,
   hashCanonical,
+  officerApprovalState,
+  officerMayDecide,
   roleMayDecide,
   type Caller,
   type EventRecord,
@@ -141,12 +143,29 @@ export async function requireNamedOfficer(ctx: Ctx): Promise<UserActor> {
   const user = requireOfficer(ctx)
   if (user.orgId === ctx.orgId) {
     if (user.orgType !== 'brokerage') throw notPermitted()
-    return user
+  } else {
+    if (user.orgType !== 'managed_service') throw notPermitted()
+    const assignments = await ctx.store.managedAssignments.list(user.orgId, { clientOrgId: ctx.orgId, userId: user.userId })
+    if (!assignments.some((row) => row.namedAsOfficer)) throw notPermitted()
   }
-  if (user.orgType !== 'managed_service') throw notPermitted()
-  const assignments = await ctx.store.managedAssignments.list(user.orgId, { clientOrgId: ctx.orgId, userId: user.userId })
-  if (!assignments.some((row) => row.namedAsOfficer)) throw notPermitted()
+  await requireApprovedOfficer(ctx)
   return user
+}
+
+/** The refusal an officer reads when the organisation's officer approval is not on record and checked. Plain words, no codes. */
+export const OFFICER_NOT_APPROVED =
+  "Decisions open once your compliance officer's approval is on record. The sector pack requires the supervisor to approve the officer before the appointment. The owner uploads the supervisor's written approval in onboarding, and it is checked within the platform."
+
+/**
+ * The organisation in hand has a compliance officer whose approval by the
+ * supervisor is on record and checked (sector pack rule
+ * `<pack>.compliance_officer`: ER-087, ER-093, DG-083 for real estate). Until
+ * then people can work, and nobody can decide. `blocked`, not
+ * `not_permitted`: the person is the right one, the organisation is not ready.
+ */
+export async function requireApprovedOfficer(ctx: Ctx): Promise<void> {
+  const state = officerApprovalState(await ctx.store.officerApprovals.list(ctx.orgId))
+  if (!officerMayDecide(state)) throw new UseCaseError('blocked', 'The compliance officer is not approved yet', [OFFICER_NOT_APPROVED])
 }
 
 /** True when the actor may see officer-only material of the organisation in hand. */

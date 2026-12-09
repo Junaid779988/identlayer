@@ -66,7 +66,7 @@ async function caseFor(ctx: Ctx, deal: DealRow): Promise<DecisionCase> {
  * already on record, newest first. For officers only.
  */
 export async function decisionsForOfficer(ctx: Ctx): Promise<{ waiting: DecisionCase[]; recorded: RecordedDecision[] }> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const deals = await ctx.store.deals.list(ctx.orgId)
   const waiting: DecisionCase[] = []
   for (const deal of deals) {
@@ -113,7 +113,7 @@ export interface DealForDecision extends DecisionCase {
  * (recordDecision).
  */
 export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Promise<DealForDecision> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const data = parse(dealForDecisionInput, input)
   const deal = await ctx.store.deals.get(ctx.orgId, data.dealId)
   if (deal === null) throw notFound()

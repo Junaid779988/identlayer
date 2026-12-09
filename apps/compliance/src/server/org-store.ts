@@ -11,8 +11,8 @@
  * see officer-only content. Core already hides reports, filings and
  * officer-only events from them. This also hides what would give a sanctions
  * match or a written reason away through other collections: screening
- * matches, match decisions, risk assessments, enhanced checks, legal holds
- * and the wording of decisions. Link holders and system actors get it too.
+ * matches, match decisions, risk assessments, enhanced checks, source of
+ * wealth, legal holds and the wording of decisions. Link holders and system actors get it too.
  *
  * `guardDecidedStatus` goes on every store a use-case receives. A deal or a
  * party reads "cleared" or "declined" only when an officer's decision says
@@ -145,6 +145,15 @@ export function maskOfficerMaterial(store: Store): Store {
       update: async (org, id, patch) => maskScreening(await store.screenings.update(org, id, patch)),
     },
     matchDecisions: { ...hidden(), append: store.matchDecisions.append },
+    /* Source of wealth is asked for when the rating is high, so a row of it would give the rating away. Source of funds stays. */
+    sourceOfFunds: {
+      ...store.sourceOfFunds,
+      get: async (org, id) => {
+        const row = await store.sourceOfFunds.get(org, id)
+        return row === null || row.kind === 'wealth' ? null : row
+      },
+      list: async (org, where) => (await store.sourceOfFunds.list(org, where)).filter((row) => row.kind !== 'wealth'),
+    },
     riskAssessments: { ...hidden(), append: async () => refuse() },
     enhancedChecks: { ...hidden(), insert: async () => refuse(), update: async () => refuse(), remove: async () => refuse() },
     legalHolds: { ...hidden(), insert: async () => refuse(), update: async () => refuse(), remove: async () => refuse() },

@@ -1,0 +1,189 @@
+{
+  "frame": {
+    "title": "Set up {org}",
+    "progress": "Setup progress",
+    "position": "Step {step} of {total}",
+    "done": "done",
+    "signOut": "Sign out",
+    "resume": "Your progress is saved. You can leave and come back."
+  },
+  "steps": {
+    "organisation": "Organisation",
+    "sector": "Sector",
+    "officer": "Compliance officer",
+    "team": "Team",
+    "plan": "Plan",
+    "done": "Done"
+  },
+  "common": {
+    "continue": "Continue",
+    "back": "Back",
+    "saving": "Saving",
+    "saved": "Saved",
+    "optional": "optional",
+    "errors": {
+      "invalid_input": "Something is missing or not in the right format. Check the fields and try again.",
+      "not_permitted": "Only the owner of the organisation can do this.",
+      "not_found": "This is no longer here. Reload the page.",
+      "blocked": "This cannot be done yet:",
+      "conflict": "This changed since the page opened. Reload it and try again.",
+      "not_configured": "This needs a service that is not set up on this server yet. Nothing was saved.",
+      "error": "Nothing was saved. Try again."
+    }
+  },
+  "organisation": {
+    "title": "Your organisation",
+    "body": "The details on your trade licence. They go on every file you keep and every report you prepare.",
+    "name": "Brokerage name",
+    "licence": "Trade licence number",
+    "licenceHint": "As printed on the licence",
+    "authority": "Licensing authority",
+    "authorityHint": "The authority that issued the licence",
+    "jurisdiction": "Where you are licensed",
+    "mainland": "Mainland",
+    "freeZone": "Commercial free zone",
+    "submit": "Save and continue",
+    "done": "Organisation details saved",
+    "required": {
+      "name": "Enter the brokerage name.",
+      "licence": "Enter the trade licence number.",
+      "authority": "Enter the licensing authority.",
+      "jurisdiction": "Choose where you are licensed."
+    }
+  },
+  "sector": {
+    "title": "Your sector",
+    "body": "The sector decides which rules apply: the checks, the reports and their deadlines. Each rule cites its source.",
+    "label": "Sector",
+    "available": "Available now",
+    "coming": "Coming later. Not available to choose yet.",
+    "version": "Rules version {version}",
+    "names": {
+      "ae_real_estate": "Real estate brokerage",
+      "ae_dpms": "Dealers in precious metals and stones",
+      "ae_csp": "Corporate service providers",
+      "ae_auditors": "Accountants and auditors"
+    },
+    "submit": "Save and continue",
+    "done": "Sector saved",
+    "required": "Choose your sector."
+  },
+  "officer": {
+    "title": "Your compliance officer",
+    "body": "Name the person who will make the compliance decisions, and upload the supervisor's written approval of them. Until that approval is on record and checked, your team can work, and no decision can be recorded.",
+    "ruleTitle": "Why we ask",
+    "ruleNote": "What the guidance adds",
+    "name": "Officer's name",
+    "nameHint": "The person the supervisor approved",
+    "email": "Officer's work email",
+    "emailHint": "They sign in with this. In local mode an account is made on this computer.",
+    "reference": "Approval reference",
+    "referenceHint": "The supervisor's reference on the letter, if it has one",
+    "document": "Supervisor's written approval",
+    "documentTitle": "Drop the approval letter here or choose a file",
+    "documentHint": "PDF, JPEG or PNG, up to 10 MB",
+    "remove": "Remove {name}",
+    "rejected": "This file type is not accepted. Upload a PDF, a JPEG or a PNG.",
+    "submit": "Upload for the check",
+    "submitting": "Uploading",
+    "uploaded": "Approval uploaded for the check",
+    "resubmitTitle": "Upload the approval again",
+    "resubmitBody": "Send a corrected copy for {name}. The earlier upload stays on record.",
+    "resubmitUnnamed": "Send a corrected copy. The earlier upload stays on record.",
+    "required": {
+      "name": "Enter the officer's name.",
+      "email": "Enter the officer's work email.",
+      "document": "Choose the approval letter to upload."
+    },
+    "status": {
+      "none": "Not uploaded yet",
+      "submitted": "Waiting for the platform check",
+      "returned": "Returned. Upload it again",
+      "approved": "Approved and on record"
+    },
+    "statusBody": {
+      "submitted": "We check that the upload is the supervisor's approval of the person you named. Your team can carry on meanwhile. Decisions open once the check passes.",
+      "returned": "The platform team returned the upload: {reason}",
+      "approved": "Your compliance officer can record decisions."
+    },
+    "named": "Named officer: {name}",
+    "submittedOn": "Uploaded {date}",
+    "approvedOn": "Checked {date}",
+    "notPartyNote": "This check is about the document only. It is never a decision about a buyer, a seller or a deal.",
+    "reasons": {
+      "unreadable": "The document cannot be read. Upload a clear copy.",
+      "not_signed": "The document is not signed. Upload the signed letter.",
+      "wrong_person": "The document names a different person from the officer you named.",
+      "not_from_supervisor": "The document does not come from the supervisor. Upload the supervisor's approval.",
+      "incomplete": "Pages are missing. Upload the whole letter."
+    },
+    "continue": "Continue to the team"
+  },
+  "team": {
+    "title": "Your team",
+    "body": "Invite the agents and admins who will start deals and send buyer links. You can do this later from the workspace.",
+    "email": "Email",
+    "role": "Role",
+    "roleHint": "Officer roles come with their approval, so they are not given here.",
+    "rolePlaceholder": "Choose a role",
+    "roles": {
+      "admin": "Admin",
+      "agent": "Agent",
+      "viewer": "Viewer"
+    },
+    "invite": "Send invitation",
+    "inviting": "Sending invitation",
+    "invited": "Invitation sent",
+    "sent": "{count, plural, =0 {No invitations sent yet} one {One invitation sent} other {{n} invitations sent}}",
+    "localNote": "Local mode: the email goes to the outbox on this computer.",
+    "continue": "Continue",
+    "skip": "Skip for now",
+    "required": {
+      "email": "Enter an email.",
+      "role": "Choose a role."
+    }
+  },
+  "plan": {
+    "title": "Your plan",
+    "body": "Choose how you want to work. Prices are not set yet, so nothing is charged. Billing opens once prices are set.",
+    "label": "Plan",
+    "seats": "Seats included: {seats}",
+    "verifications": "Verifications included: {count}",
+    "notSet": "Not set",
+    "managed": "Includes our managed compliance service",
+    "perMonth": "{price} a month",
+    "submit": "Save and continue",
+    "done": "Plan saved",
+    "required": "Choose a plan."
+  },
+  "done": {
+    "title": "You are set up",
+    "body": "Here is where things stand. Your officer approval decides when decisions open.",
+    "checklist": "Setup",
+    "finish": "Go to the workspace",
+    "finishing": "Finishing",
+    "finished": "Setup finished",
+    "sampleTitle": "Try it with a sample deal",
+    "sampleBody": "Adds one made-up deal with a made-up buyer, so the workspace and the console have something in them. Local mode only.",
+    "sampleAdd": "Add a sample deal",
+    "sampleAdding": "Adding sample deal",
+    "sampleAdded": "Sample deal added",
+    "sampleThere": "A sample deal is in your workspace.",
+    "sampleOpen": "Open the sample deal",
+    "officerTitle": "Compliance officer",
+    "nextTitle": "What happens next",
+    "nextOfficer": "Your officer signs in and finds the console. Decisions open once the approval check passes.",
+    "nextAgents": "Agents start deals and send buyer links from the workspace."
+  },
+  "notOwner": {
+    "title": "Setup is for the owner",
+    "body": "The owner of your organisation sets it up. Your own work is one step away.",
+    "goHome": "Go to my home"
+  },
+  "consoleNotice": {
+    "title": "Decisions are closed for now",
+    "submitted": "Your compliance officer's approval is waiting for its check. You can read the queue and prepare. Recording a decision opens once the check passes.",
+    "returned": "The upload of your compliance officer's approval was returned. The owner uploads it again in setup. Until then no decision can be recorded.",
+    "none": "No approval of a compliance officer is on record yet. The owner uploads the supervisor's written approval in setup. Until then no decision can be recorded."
+  }
+}

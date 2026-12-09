@@ -11,7 +11,7 @@
  * layout, and it must not run.
  */
 import 'server-only'
-import { createMemorySeenStore, createSlidingWindowRateLimiter, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
+import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
 import { headers } from 'next/headers'
 import type { SessionUser, SurfaceId } from './access'
 import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-factory'
@@ -21,7 +21,7 @@ import { getGateways, getOutbox, type StoredEmail } from './gateways'
 import { requireRole } from './session'
 import { createSystemPort } from './system'
 import { SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookDeps } from './webhooks/sumsub'
-import { openPartyLink, UseCaseError, type Ctx } from './usecases'
+import { localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type SignUpDeps, type PublicFileCheck, type PublicFileCheckInput } from './usecases'
 
 async function base(): Promise<CtxBase> {
   const store = await getStore()
@@ -39,7 +39,23 @@ export async function getContext(surface: SurfaceId, options: { orgId?: string }
   if (!gate.ok) throw new UseCaseError('not_permitted', 'Not permitted')
   const { userId, orgId, role, orgType } = gate.user
   /* Only the desk works on another organisation. Every other surface is the person's own, whatever was passed. */
-  return buildUserCtx(await base(), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined)
+  const ctx = buildUserCtx(await base(), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined)
+  await refuseInEmergency(ctx, 'write')
+  return ctx
+}
+
+/**
+ * The platform team's emergency switch (/admin/emergency). A suspended
+ * organisation can neither read nor act; a read-only one can read and not
+ * act. Checked for the person's own organisation and for the one in hand.
+ */
+async function refuseInEmergency(ctx: Ctx, access: 'read' | 'write'): Promise<void> {
+  for (const id of new Set([ctx.caller.kind === 'user' ? ctx.caller.orgId : ctx.orgId, ctx.orgId])) {
+    const state = await ctx.system.emergencyState(id)
+    if (emergencyAllows(state, access)) continue
+    if (state === 'read_only') throw new UseCaseError('blocked', 'Read only', ['This organisation is read only for now. The platform team has paused changes. Nothing was saved.'])
+    throw new UseCaseError('not_permitted', 'Not permitted')
+  }
 }
 
 /**
@@ -58,7 +74,9 @@ export async function getPageContext(surface: SurfaceId, options: { orgId?: stri
   if (!gate.ok) return null
   const { userId, orgId, role, orgType } = gate.user
   try {
-    return { ctx: buildUserCtx(await base(), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined), user: gate.user }
+    const ctx = buildUserCtx(await base(), { userId, orgId, role, orgType }, surface === 'desk' ? options.orgId : undefined)
+    await refuseInEmergency(ctx, 'read')
+    return { ctx, user: gate.user }
   } catch (error) {
     if (error instanceof UseCaseError && error.code === 'not_permitted') return null
     throw error
@@ -98,6 +116,26 @@ export async function getSystemContext(orgId: string, name: string): Promise<Ctx
   return buildSystemCtx(await base(), orgId, name)
 }
 
+/** Public file checks: 30 a minute per address. Our number, not a rule. */
+const fileCheckSlot = globalThis as unknown as { __identlayerFileCheckLimiter?: RateLimiter }
+function fileCheckLimiter(): RateLimiter {
+  fileCheckSlot.__identlayerFileCheckLimiter ??= createSlidingWindowRateLimiter({ limit: 30, windowMs: 60_000, now: Date.now })
+  return fileCheckSlot.__identlayerFileCheckLimiter
+}
+
+/**
+ * For the public page /f/[fileNumber]: whether a buyer file with this number
+ * was issued and still matches its record. Nobody is signed in, so it runs on
+ * the system port and storage alone, and returns no personal data.
+ */
+export async function checkFilePublicly(input: PublicFileCheckInput): Promise<PublicFileCheck | { state: 'rate_limited' }> {
+  const requestHeaders = await headers()
+  const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
+  if (!fileCheckLimiter().hit(forwarded && forwarded.length > 0 ? forwarded : 'unknown').allowed) return { state: 'rate_limited' }
+  const shared = await base()
+  return publicFileCheck({ system: shared.system ?? createSystemPort(shared.store), storage: shared.gateways.storage }, input)
+}
+
 /** For the status page: how many organisations there are and whether every event chain still verifies. Nothing else. */
 export async function getHealth(): Promise<{ organisations: number; eventChainsOk: boolean }> {
   const shared = await base()
@@ -128,4 +166,23 @@ export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env)
     contextFor: (orgId) => getSystemContext(orgId, SUMSUB_WEBHOOK_ACTOR),
     refuseTestEvents: env['NODE_ENV'] === 'production' && dataMode() !== 'local',
   }
+}
+
+/** For the sign-up page: what creating an organisation needs, before anyone is signed in. */
+export async function getSignUpDeps(): Promise<SignUpDeps> {
+  const shared = await base()
+  return { system: shared.system ?? createSystemPort(shared.store), accounts: shared.gateways.accounts, now: shared.now }
+}
+
+/** For the local sign-in page: accounts made on this computer, by name and organisation. Empty outside local mode. */
+export async function getLocalAccounts(): Promise<Array<{ userId: string; displayName: string; orgName: string }>> {
+  const shared = await base()
+  const system = shared.system ?? createSystemPort(shared.store)
+  return localAccountsForSignIn({ accounts: shared.gateways.accounts, organisationName: async (orgId) => (await system.publicOrganisation(orgId))?.name ?? null })
+}
+
+/** Whether a local account exists, for the sign-in action. Never true for a demo persona. */
+export async function localAccountExists(userId: string): Promise<boolean> {
+  if (dataMode() !== 'local' || !userId.startsWith('user-local-')) return false
+  return (await getGateways().accounts.get(userId)) !== null
 }

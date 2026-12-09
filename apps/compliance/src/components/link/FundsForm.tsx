@@ -38,7 +38,8 @@ function UploadRow({ item, t, onRetry, onRemove }: { item: UploadItem; t: LinkCo
               <>
                 <CircleCheck aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-cleared-700" />
                 <span className="text-cleared-700">{t.uploaded}</span>
-                <span className="tabular-nums">, {formatFileSize(item.size)}</span>
+                <span aria-hidden>·</span>
+                <span className="tabular-nums">{formatFileSize(item.size)}</span>
               </>
             ) : (
               <>
@@ -128,7 +129,7 @@ export function FundsForm({
       <ScreenTitle>{t.title}</ScreenTitle>
       <div className="flex flex-col gap-6">
         <Field label={t.type} error={errors.type} required>
-          <Select options={options} value={sourceType === '' ? undefined : sourceType} onValueChange={(value) => setSourceType(value as SourceType)} placeholder={t.typePlaceholder} />
+          <Select options={options} value={sourceType} onValueChange={(value) => setSourceType(value as SourceType)} placeholder={t.typePlaceholder} />
         </Field>
         <Field label={t.amount} hint={t.amountHint} error={errors.amount} required>
           <Input mono inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} autoComplete="off" maxLength={20} />

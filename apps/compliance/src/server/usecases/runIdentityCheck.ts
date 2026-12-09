@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { SIMULATED_IDENTITY_OUTCOMES } from '../gateways/types'
 import { notPermitted, parse, UseCaseError, type Ctx } from './_ctx'
 import { applyVerificationResult } from './applyVerificationResult'
+import { linkFlowView, requireLinkConsent } from './linkFlowView'
 import { startVerification } from './startVerification'
 
 export { SIMULATED_IDENTITY_OUTCOMES, type SimulatedIdentityOutcome } from '../gateways/types'
@@ -28,6 +29,7 @@ export type RunIdentityCheckInput = z.input<typeof runIdentityCheckInput>
 export async function runIdentityCheck(ctx: Ctx, input: RunIdentityCheckInput = {}) {
   if (ctx.caller.kind !== 'link') throw notPermitted()
   const data = parse(runIdentityCheckInput, input)
+  requireLinkConsent(await linkFlowView(ctx))
   const partyId = ctx.caller.partyId
   const identity = ctx.gateways.identity
   const before = linkIdentityState(await ctx.store.verifications.list(ctx.orgId, { partyId }))

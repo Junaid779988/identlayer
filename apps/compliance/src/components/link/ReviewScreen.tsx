@@ -97,7 +97,7 @@ export function ReviewScreen({
         <Button variant="brand" size="lg" fullWidth loading={busy} loadingLabel={t.sending} onClick={onSend}>
           {fill(t.send, { organisation })}
         </Button>
-        <p className="text-center text-caption font-normal text-ink-2">{t.after}</p>
+        <p className="mx-auto text-center text-caption font-normal text-ink-2">{t.after}</p>
       </div>
     </div>
   )

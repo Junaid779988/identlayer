@@ -12,7 +12,7 @@ import {
   type PartyRow,
   type SectorPack,
 } from '@identlayer/core'
-import { notPermitted, packFor, type Ctx } from './_ctx'
+import { notPermitted, packFor, UseCaseError, type Ctx } from './_ctx'
 import { partyGraph } from './_facts'
 
 /** How far someone named as an owner has got with their own link. Never more than this: no result, no decision. */
@@ -192,8 +192,9 @@ export async function linkFlowView(ctx: Ctx): Promise<LinkFlowView> {
     }
   }
 
+  /* Consent is the recorded consent itself. The party's status can move on without the person (an officer's decision), and that is not agreement. */
   const progress = {
-    consent: party.status !== 'invited',
+    consent: await ctx.system.consentRecorded(ctx.orgId, party.id, 'checks'),
     identity,
     ownersComplete: owners?.complete ?? true,
     fundsDeclared: funds?.sources.length ?? 0,
@@ -211,4 +212,13 @@ export async function linkFlowView(ctx: Ctx): Promise<LinkFlowView> {
     owners,
     funds,
   }
+}
+
+/**
+ * Refuse anything beyond the consent step until the link holder has agreed.
+ * The screens never offer it earlier, but a server action is a public
+ * endpoint, so the rule lives here.
+ */
+export function requireLinkConsent(view: LinkFlowView): void {
+  if (!view.consent.given) throw new UseCaseError('blocked', 'Agree to the checks first', ['consent'])
 }

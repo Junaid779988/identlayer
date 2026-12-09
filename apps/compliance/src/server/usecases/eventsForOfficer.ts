@@ -48,7 +48,7 @@ export interface AuditView {
  * holds the events about reports.
  */
 export async function eventsForOfficer(ctx: Ctx, input: EventsForOfficerInput = {}): Promise<AuditView> {
-  requireOfficerView(ctx)
+  await requireOfficerView(ctx)
   const data = parse(eventsForOfficerInput, input)
   const all = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId)) as EventRecord[]
   const check = await ctx.store.events.verify(ctx.orgId)

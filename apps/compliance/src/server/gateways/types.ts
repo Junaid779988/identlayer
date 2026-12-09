@@ -147,10 +147,51 @@ export interface BillingPlan {
   managedService: boolean
 }
 
+export interface BillingInvoice {
+  id: string
+  /** ISO date the invoice was issued. */
+  issuedOn: string
+  amountAed: number | null
+  status: 'paid' | 'open' | 'void'
+  /** The provider's page for the invoice, when there is one. */
+  url: string | null
+}
+
 export interface BillingGateway {
+  /** `not_configured` until prices are set and Stripe keys are given. Checkout and the portal stay closed until then. */
+  mode: 'not_configured' | 'stripe'
   plans(): BillingPlan[]
   /** Start a checkout for a plan. Throws NotConfiguredError until prices and Stripe are set. */
   startCheckout(input: { orgId: string; planId: string; returnUrl: string }): Promise<{ url: string }>
+  /** Open the provider's billing portal for the organisation. Throws NotConfiguredError until Stripe is set. */
+  openPortal(input: { orgId: string; returnUrl: string }): Promise<{ url: string }>
+  /** Invoices issued to the organisation, newest first. Empty while billing is not configured. */
+  invoices(orgId: string): Promise<BillingInvoice[]>
+}
+
+/* Accounts ---------------------------------------------------------------- */
+
+export interface AccountRecord {
+  userId: string
+  orgId: string
+  displayName: string
+  email: string
+  createdAt: string
+}
+
+export interface NewAccount {
+  orgId: string
+  displayName: string
+  email: string
+}
+
+export interface AccountsGateway {
+  /** `local`: accounts in the data directory, no passwords. `not_configured`: the Supabase Auth seam. */
+  mode: 'local' | 'not_configured'
+  create(input: NewAccount): Promise<AccountRecord>
+  get(userId: string): Promise<AccountRecord | null>
+  findByEmail(email: string): Promise<AccountRecord | null>
+  list(): Promise<AccountRecord[]>
 }
 
 /* All of them -------------------------------------------------------------- */
@@ -161,6 +202,7 @@ export interface Gateways {
   email: EmailGateway
   storage: StorageGateway
   billing: BillingGateway
+  accounts: AccountsGateway
 }
 
 /** Thrown by a seam that has not been connected yet. The message names what is missing, never a secret. */

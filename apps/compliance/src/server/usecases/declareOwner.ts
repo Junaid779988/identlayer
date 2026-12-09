@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { notFound, notPermitted, packFor, parse, partyFor, UseCaseError, type Ctx } from './_ctx'
 import { addOwner } from './addOwner'
-import { linkFlowRules } from './linkFlowView'
+import { linkFlowRules, linkFlowView, requireLinkConsent } from './linkFlowView'
 
 export const declareOwnerInput = z
   .object({
@@ -29,6 +29,9 @@ export type DeclareOwnerInput = z.input<typeof declareOwnerInput>
 export async function declareOwner(ctx: Ctx, input: DeclareOwnerInput) {
   if (ctx.caller.kind !== 'link') throw notPermitted()
   const data = parse(declareOwnerInput, input)
+  const view = await linkFlowView(ctx)
+  requireLinkConsent(view)
+  if (view.owners === null) throw new UseCaseError('blocked', 'This link does not ask who owns the company')
   const parent = await partyFor(ctx, data.parentPartyId)
   if (parent.kind === 'individual') throw notFound()
 

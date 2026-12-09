@@ -42,6 +42,7 @@ export function FilmPlayer({ rootVars, labels, children }: { rootVars: Record<st
     const frozen = query.get('t')
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches && !query.has('motion')
     if (filmMode) document.documentElement.classList.add('mk-filmmode')
+    let disposed = false
 
     /* Every slot, and a cache of what was last written, so a frame only touches what changed. */
     const slots: { [K in keyof FilmFrame]?: HTMLElement } = { root: stage }
@@ -114,7 +115,7 @@ export function FilmPlayer({ rootVars, labels, children }: { rootVars: Record<st
       playing = false
       cancelAnimationFrame(raf)
     }
-    const decide = () => (inView && !userPaused && !document.hidden ? play() : stop())
+    const decide = () => (!disposed && inView && !userPaused && !document.hidden ? play() : stop())
     control.current = {
       toggle: (pause) => {
         userPaused = pause
@@ -147,11 +148,14 @@ export function FilmPlayer({ rootVars, labels, children }: { rootVars: Record<st
         },
         { threshold: 0.15 },
       )
-      void document.fonts.ready.then(() => observer?.observe(stage))
+      void document.fonts.ready.then(() => {
+        if (!disposed) observer?.observe(stage)
+      })
       document.addEventListener('visibilitychange', onVisibility)
     }
 
     return () => {
+      disposed = true
       stop()
       observer?.disconnect()
       resize.disconnect()

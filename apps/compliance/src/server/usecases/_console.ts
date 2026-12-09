@@ -4,13 +4,36 @@
  */
 import { businessDaysBetween, DEMO_LIST_ID, type DealRow, type ReportRow, type RuleSource, type SectorPack } from '@identlayer/core'
 import { demoDisplayName } from '../personas'
-import { notPermitted, requireNamedOfficer, requireOfficer, requireUser, seesOfficerOnly, type Ctx, type UserActor } from './_ctx'
+import { notFound, notPermitted, requireNamedOfficer, requireOfficer, requireUser, seesOfficerOnly, UseCaseError, type Ctx, type UserActor } from './_ctx'
 
-/** An officer, deputy or owner of the organisation in hand, or a managed officer. Reading only: deciding needs requireNamedOfficer. */
-export function requireOfficerView(ctx: Ctx): UserActor {
+/**
+ * An officer, deputy or owner of the organisation in hand, or a managed
+ * officer assigned to it. Reading only: deciding needs requireNamedOfficer.
+ * The assignment is checked here, not left to the store, because an
+ * unassigned person otherwise got empty lists back where they should be
+ * refused.
+ */
+export async function requireOfficerView(ctx: Ctx): Promise<UserActor> {
   const user = requireUser(ctx)
   if (!seesOfficerOnly(ctx)) throw notPermitted()
+  await requireAssignedHere(ctx, user)
   return user
+}
+
+/** An officer or deputy who may prepare officer work for the organisation in hand (assigned, if from the managed service). */
+export async function requireOfficerHere(ctx: Ctx): Promise<UserActor> {
+  const user = requireOfficer(ctx)
+  await requireAssignedHere(ctx, user)
+  return user
+}
+
+/** The person belongs to the organisation in hand, or is a managed officer with an assignment to it. */
+async function requireAssignedHere(ctx: Ctx, user: UserActor): Promise<void> {
+  if (user.orgId === ctx.orgId) return
+  if (user.orgType !== 'managed_service') throw notPermitted()
+  const assignments = await ctx.store.managedAssignments.list(user.orgId, { clientOrgId: ctx.orgId, userId: user.userId })
+  /* The same answer as for any record the person may not see. */
+  if (assignments.length === 0) throw notFound()
 }
 
 /**
@@ -161,8 +184,9 @@ export async function mayDecide(ctx: Ctx): Promise<boolean> {
   try {
     await requireNamedOfficer(ctx)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    /* The right person in an organisation whose officer approval is not checked yet: show the form, and the refusal says why. */
+    return error instanceof UseCaseError && error.code === 'blocked'
   }
 }
 

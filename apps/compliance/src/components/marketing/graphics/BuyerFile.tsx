@@ -15,15 +15,20 @@ import type { ReactNode } from 'react'
 import { DEMO } from './demo'
 import { DocumentsBody, FundsBody, RiskBody, ScreeningBody, TreeBody } from './panels'
 import { bind, DrawnCheck, FileCard, Graphic, vars, type GraphicProps } from './parts'
+import type { GraphicName } from './timelines'
 
 export type BuyerFileProps = GraphicProps & {
   /** Show the window where each check is pictured. Default true. */
   window?: boolean
   /** Include the officer's decision card and the "Decision recorded" toast. They are gone again in the finished state. */
   decision?: boolean
+  /** Which timeline drives it. Default `buyerFile`; `decide` plays only the officer's moment. */
+  /** Overrides the accessible name, for a use that does not end cleared. */
+  label?: string
+  timeline?: Extract<GraphicName, 'buyerFile' | 'decide' | 'checks'>
 }
 
-export async function BuyerFile({ window: showWindow = true, decision = false, className, ...graphic }: BuyerFileProps) {
+export async function BuyerFile({ window: showWindow = true, decision = false, timeline = 'buyerFile', label, className, ...graphic }: BuyerFileProps) {
   const t = await getTranslations('marketing')
   const checks = [
     { label: t('graphics.buyerFile.identity'), result: t('graphics.buyerFile.identityDone') },
@@ -39,7 +44,7 @@ export async function BuyerFile({ window: showWindow = true, decision = false, c
     { caption: t('graphics.risk.caption'), body: <RiskBody t={t} /> },
   ]
   return (
-    <Graphic name="buyerFile" label={t('graphics.buyerFile.alt', { name: DEMO.buyer })} className={cx('mk-file', className)} {...graphic}>
+    <Graphic name={timeline} label={label ?? t('graphics.buyerFile.alt', { name: DEMO.buyer })} className={cx('mk-file', className)} {...graphic}>
       <FileCard tab={t('graphics.buyerFile.tab')} sector="lagoon" className="mk-file-card" faceClassName="p-5 sm:p-7">
         <div className="flex min-h-12 items-start justify-between gap-4">
           <div className="min-w-0">

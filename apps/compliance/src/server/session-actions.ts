@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation'
 import { homePathFor } from './access'
 import { dataMode } from './env'
 import { demoOrgById, personaById } from './personas'
-import { PERSONA_COOKIE } from './session'
+import { ACCOUNT_COOKIE, PERSONA_COOKIE } from './session'
 
 export async function signInAsPersona(formData: FormData): Promise<void> {
   if (dataMode() !== 'local') redirect('/sign-in')
@@ -18,11 +18,13 @@ export async function signInAsPersona(formData: FormData): Promise<void> {
   const persona = personaById(typeof value === 'string' ? value : undefined)
   const org = persona ? demoOrgById(persona.orgId) : null
   if (persona === null || org === null) redirect('/sign-in')
+  ;(await cookies()).delete(ACCOUNT_COOKIE)
   ;(await cookies()).set(PERSONA_COOKIE, persona.id, { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' && process.env.IDENTLAYER_INSECURE_COOKIES !== '1' })
   redirect(homePathFor({ role: persona.role, orgType: org.type }))
 }
 
 export async function signOutAction(): Promise<void> {
   ;(await cookies()).delete(PERSONA_COOKIE)
+  ;(await cookies()).delete(ACCOUNT_COOKIE)
   redirect('/sign-in')
 }

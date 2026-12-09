@@ -74,7 +74,7 @@ export function IdentityScreen({
         </Notice>
       ) : null}
 
-      {state === 'open' ? <Reason>{t.why}</Reason> : null}
+      {state === 'open' ? <Reason>{company ? t.whyCompany : t.why}</Reason> : null}
       {error !== null ? <Problem>{error}</Problem> : null}
 
       {settled ? (
@@ -124,7 +124,7 @@ export function IdentityScreen({
               {t.open}
             </a>
           </Button>
-          <p className="text-center text-caption font-normal text-ink-2">{t.openHint}</p>
+          <p className="mx-auto text-center text-caption font-normal text-ink-2">{t.openHint}</p>
           <Button variant="secondary" size="lg" fullWidth loading={busy === 'check'} loadingLabel={t.checkingNow} onClick={onCheck}>
             {t.finished}
           </Button>

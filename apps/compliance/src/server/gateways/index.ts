@@ -1,6 +1,7 @@
 /** Picks the gateways for the data mode. Local mode touches no network. */
 import path from 'node:path'
 import { dataDir, dataMode } from '../env'
+import { createFileAccounts, createMemoryAccounts, createSupabaseAccounts } from './accounts'
 import { createBillingGateway } from './billing'
 import { createOutboxEmailGateway, createResendEmailGateway } from './email'
 import { createFileOutcomes, createMemoryOutcomes, createSimulatorIdentityGateway, type SimulatedOutcomes } from './identity-simulator'
@@ -26,6 +27,7 @@ export function createLocalGateways(dir: string = dataDir()): LocalGateways {
     email: createOutboxEmailGateway({ file: path.join(dir, 'outbox.json') }),
     storage: createLocalDiskStorage(path.join(dir, 'uploads')),
     billing: createBillingGateway(),
+    accounts: createFileAccounts(path.join(dir, 'accounts.json')),
     outcomes,
   }
 }
@@ -39,6 +41,7 @@ export function createMemoryGateways(): LocalGateways {
     email: createOutboxEmailGateway(),
     storage: createMemoryStorage(),
     billing: createBillingGateway(),
+    accounts: createMemoryAccounts(),
     outcomes,
   }
 }
@@ -50,6 +53,7 @@ export function createProductionGateways(env: NodeJS.ProcessEnv = process.env): 
     email: createResendEmailGateway(env),
     storage: createSupabaseStorage(),
     billing: createBillingGateway(),
+    accounts: createSupabaseAccounts(),
   }
 }
 

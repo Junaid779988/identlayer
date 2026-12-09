@@ -1,20 +1,21 @@
 'use client'
 
 import { Button, IndexCard, StatusPill, type Status } from '@identlayer/ui'
-import { Clock } from 'lucide-react'
+import { Circle, Clock } from 'lucide-react'
 import type { LinkFlowView } from '@/server/usecases'
 import { fill, type LinkCopy } from './copy'
 import { ScreenTitle } from './parts'
 
 type StepId = LinkFlowView['steps'][number]
 
-function stepState(view: LinkFlowView, step: StepId, t: LinkCopy['welcome']['state']): { status: Status; label: string } {
+/* A step not yet started is not a status: no spinner, no tint, just an empty circle and the words. */
+function stepState(view: LinkFlowView, step: StepId, t: LinkCopy['welcome']['state']): { status: Status | 'open'; label: string } {
   if (step === 'identity') {
     if (view.identity.state === 'retry') return { status: 'hold', label: t.tryAgain }
     if (view.identity.state === 'pending') return { status: 'progress', label: t.checking }
     if (view.identity.state === 'failed') return { status: 'hold', label: t.notConfirmed }
   }
-  return view.stepsDone.includes(step) ? { status: 'cleared', label: t.done } : { status: 'progress', label: t.open }
+  return view.stepsDone.includes(step) ? { status: 'cleared', label: t.done } : { status: 'open', label: t.open }
 }
 
 /**
@@ -50,7 +51,14 @@ export function WelcomeScreen({ view, copy, expires, onContinue }: { view: LinkF
             return (
               <li key={step} className="flex items-center justify-between gap-3" data-step={step}>
                 <span className="min-w-0 text-body">{label}</span>
-                <StatusPill status={state.status} label={state.label} size="sm" className="shrink-0" />
+                {state.status === 'open' ? (
+                  <span className="inline-flex h-6 shrink-0 items-center gap-1 px-2 text-caption text-ink-2" data-status="open">
+                    <Circle aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                    <span>{state.label}</span>
+                  </span>
+                ) : (
+                  <StatusPill status={state.status} label={state.label} size="sm" className="shrink-0" />
+                )}
               </li>
             )
           })}
@@ -60,7 +68,7 @@ export function WelcomeScreen({ view, copy, expires, onContinue }: { view: LinkF
         <Button variant="brand" size="lg" fullWidth onClick={onContinue}>
           {started ? t.continue : t.start}
         </Button>
-        <p className="text-center text-caption font-normal text-ink-2">{fill(t.expires, { date: expires })}</p>
+        <p className="mx-auto text-center text-caption font-normal text-ink-2">{fill(t.expires, { date: expires })}</p>
       </div>
     </div>
   )

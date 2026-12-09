@@ -3,7 +3,7 @@ import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, BackLink, DeadlineBadge, dealTitle, Facts, formErrors, RecordSpine, Section, SourceCite, Tag } from '@/components/console/parts'
+import { actorName, BackLink, countryName, DeadlineBadge, dealTitle, Facts, formErrors, RecordSpine, Section, SourceCite, Tag } from '@/components/console/parts'
 import { formatAmount, formatDate, formatDateTime } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { reportForOfficer, UseCaseError, type ReportView } from '@/server/usecases'
@@ -141,8 +141,8 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                     <p className="text-label text-ink">{party.name}</p>
                     <p className="text-caption font-normal text-ink-2">
                       {party.side ? c(`side.${party.side}`) : t('parties.noSide')}
-                      {party.residenceCountry ? `. ${t('report.residence', { country: party.residenceCountry })}` : ''}
-                      {party.nationalityCountry ? `. ${t('report.nationality', { country: party.nationalityCountry })}` : ''}
+                      {party.residenceCountry ? `. ${t('report.residence', { country: `${countryName(party.residenceCountry)} (${party.residenceCountry})` })}` : ''}
+                      {party.nationalityCountry ? `. ${t('report.nationality', { country: `${countryName(party.nationalityCountry)} (${party.nationalityCountry})` })}` : ''}
                     </p>
                   </li>
                 ))}
@@ -212,6 +212,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
               <p className="max-w-reading text-body text-ink-2">{t('readOnly')}</p>
             ) : view.status === 'draft' ? (
               <OfficerForm
+                key="mark-ready-form"
                 testId="mark-ready-form"
                 action={markReportReadyAction.bind(null, view.id)}
                 card={{ title: t('report.ready.title'), description: t('report.ready.body') }}
@@ -223,6 +224,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
               />
             ) : view.status === 'ready' ? (
               <OfficerForm
+                key="mark-filed-form"
                 testId="mark-filed-form"
                 action={markReportFiledAction.bind(null, view.id)}
                 card={{ title: t('report.filed.title'), description: t('report.filed.body') }}

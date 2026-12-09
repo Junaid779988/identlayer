@@ -18,6 +18,7 @@ export type RevealProps = {
   className?: string
   style?: CSSProperties
   id?: string
+  role?: string
   children: ReactNode
 } & Record<`aria-${string}` | `data-${string}`, string | undefined>
 

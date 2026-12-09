@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { SurfaceFrame } from '@/components/shell/SurfaceFrame'
+import { WorkspaceProviders } from '@/components/workspace/WorkspaceProviders'
 import { NAV } from '@/config/nav'
 
 export default async function Layout({ children }: { children: ReactNode }) {
@@ -13,7 +14,9 @@ export default async function Layout({ children }: { children: ReactNode }) {
   }))
   return (
     <SurfaceFrame surface="workspace" sections={sections}>
-      {children}
+      <WorkspaceProviders closeLabel={t('toast.close')} regionLabel={t('toast.region')}>
+        {children}
+      </WorkspaceProviders>
     </SurfaceFrame>
   )
 }

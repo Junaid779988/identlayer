@@ -1,0 +1,44 @@
+'use server'
+
+/**
+ * Sign-up and signing in as an account made on this computer. Local mode
+ * only: in supabase mode the accounts gateway is `not_configured` and
+ * sign-up refuses before anything is written.
+ */
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { toActionResult, type ActionResult } from '@/server/action-result'
+import { getSignUpDeps, localAccountExists } from '@/server/context'
+import { dataMode } from '@/server/env'
+import { ACCOUNT_COOKIE, PERSONA_COOKIE } from '@/server/session'
+import { signUpOrganisation } from '@/server/usecases'
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+async function startSession(userId: string): Promise<void> {
+  const jar = await cookies()
+  jar.delete(PERSONA_COOKIE)
+  jar.set(ACCOUNT_COOKIE, userId, { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' && process.env.IDENTLAYER_INSECURE_COOKIES !== '1' })
+}
+
+/** "Create organisation": the organisation, the account and its owner, then a session for them. */
+export async function signUpAction(values: Record<string, string>): Promise<ActionResult<{ next: string }>> {
+  return toActionResult(
+    async () => {
+      const deps = await getSignUpDeps()
+      const { userId } = await signUpOrganisation(deps, { name: text(values['name']), email: text(values['email']), organisationName: text(values['organisation']) })
+      await startSession(userId)
+      return { next: '/onboarding' }
+    },
+    (error) => console.error('[sign-up] unexpected error:', error instanceof Error ? error.name : 'unknown'),
+  )
+}
+
+/** Sign in as an account made on this computer. Setup sends each person on to their own home. */
+export async function signInAsAccount(formData: FormData): Promise<void> {
+  if (dataMode() !== 'local') redirect('/sign-in')
+  const userId = text(formData.get('account'))
+  if (!(await localAccountExists(userId))) redirect('/sign-in')
+  await startSession(userId)
+  redirect('/onboarding')
+}

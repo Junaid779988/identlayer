@@ -1,66 +1,114 @@
-import { EmptyState, FilesIllustration, IndexCard, PageHeader, StatusPill, SummaryCard, type Status } from '@identlayer/ui'
+import { Button, EmptyState, FilesIllustration, IndexCard, PageHeader, RowCard, SummaryCard } from '@identlayer/ui'
+import { ArrowRight, Plus } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
+import NextLink from 'next/link'
 import { formatAmount, formatDate, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { dealsForAgent, type AgentDealStatus } from '@/server/usecases'
+import { dealListForAgent } from '@/server/usecases'
+import { dealHref, dealTitle, DealStatusPill, PartyRing, ReadOnlyNote, Section, WaitingTag } from '@/components/workspace/parts'
 
-const PILL: Record<AgentDealStatus, Status> = { with_compliance: 'progress', cleared: 'cleared', declined: 'declined' }
+/** How many deals the home page shows before "See all deals". */
+const HOME_DEALS = 6
 
 export default async function WorkspaceHome() {
   const page = await getPageContext('workspace')
   if (page === null) return null
-  const deals = await dealsForAgent(page.ctx)
+  const list = await dealListForAgent(page.ctx)
   const t = await getTranslations('workspace')
   const c = await getTranslations('common')
-  const open = deals.filter((deal) => deal.status === 'with_compliance').length
-  const count = (status: AgentDealStatus) => plural(deals.filter((deal) => deal.status === status).length).n
+  const open = list.deals.filter((deal) => deal.status === 'with_compliance').length
+  const mine = list.deals.filter((deal) => deal.waitingOn === 'you')
+  const newDeal = list.canWrite ? (
+    <Button asChild icon={<Plus aria-hidden size={20} strokeWidth={1.75} />}>
+      <NextLink href="/app/deals/new">{t('home.newDeal')}</NextLink>
+    </Button>
+  ) : undefined
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader title={t('home.greeting', { name: page.user.displayName })} subtitle={t('home.subtitle', plural(open))} />
-      {/* 6 + 3 + 3 of twelve columns: summary rows are never identical tiles (brief 6.5). */}
-      <div className="grid gap-6 md:grid-cols-12">
-        <SummaryCard className="md:col-span-6" tone="cobalt" label={t('home.summary.with_compliance')} figure={count('with_compliance')} />
-        <SummaryCard className="md:col-span-3" tone="cleared" label={t('home.summary.cleared')} figure={count('cleared')} />
-        <SummaryCard className="md:col-span-3" tone="declined" label={t('home.summary.declined')} figure={count('declined')} />
-      </div>
-      <section className="flex flex-col gap-4" aria-labelledby="deals-title">
-        <h2 id="deals-title" className="text-card text-ink">
-          {t('home.dealsTitle')}
-        </h2>
-        {deals.length === 0 ? (
-          <EmptyState illustration={<FilesIllustration />} message={t('home.empty')} />
-        ) : (
-          <ul className="grid gap-6 md:grid-cols-2" data-testid="deals">
-            {deals.map((deal) => {
-              const done = deal.parties.reduce((sum, party) => sum + party.stepsDone, 0)
-              const total = deal.parties.reduce((sum, party) => sum + party.stepsTotal, 0)
-              const amount = formatAmount(deal.priceAed)
-              return (
-                <li key={deal.dealId}>
-                  <IndexCard tab={t('home.tab')} sector="lagoon" className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                      <h3 className="min-w-0 text-card text-ink">
-                        {deal.community !== null && deal.unit !== null ? c('deal.title', { community: deal.community, unit: deal.unit }) : c('deal.untitled')}
-                      </h3>
-                      <StatusPill className="shrink-0 self-start" status={PILL[deal.status]} label={c(`status.${deal.status}`)} size="sm" />
-                    </div>
-                    <p className="text-body text-ink-2">{deal.parties.map((party) => party.displayName).join(', ') || t('home.parties', plural(0))}</p>
-                    <dl className="flex flex-wrap gap-x-6 gap-y-1 text-caption text-ink-2">
-                      <div className="flex gap-1">
-                        <dt>{t('home.price')}:</dt>
-                        <dd className="tabular-nums">{amount === null ? c('money.notSet') : c('money.aed', { amount })}</dd>
-                      </div>
-                      <div>{t('home.started', { date: formatDate(deal.createdAt) })}</div>
-                      {total > 0 ? <div className="tabular-nums">{t('home.progress', { done: plural(done).n, total: plural(total).n })}</div> : null}
-                    </dl>
-                  </IndexCard>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
+    <div className="flex flex-col gap-16">
+      <PageHeader title={t('home.greeting', { name: page.user.displayName })} subtitle={t('home.subtitle', plural(open))} action={newDeal} />
+      {!list.canWrite ? <ReadOnlyNote>{t('home.viewerNote')}</ReadOnlyNote> : null}
+
+      {list.total === 0 ? (
+        <EmptyState illustration={<FilesIllustration />} message={t('home.empty')} action={newDeal} />
+      ) : (
+        <>
+          {/* 6 + 3 + 3 of twelve columns: summary rows are never identical tiles (brief 6.5). */}
+          <div className="grid gap-6 md:grid-cols-12">
+            <SummaryCard className="md:col-span-6" tone="cobalt" label={t('home.summary.you')} figure={plural(list.counts.you).n} data-testid="summary-you" />
+            <SummaryCard className="md:col-span-3" tone="lagoon" label={t('home.summary.with_compliance')} figure={plural(list.counts.compliance).n} data-testid="summary-compliance" />
+            <SummaryCard className="md:col-span-3" tone="cleared" label={t('waiting.nobody')} figure={plural(list.counts.finished).n} data-testid="summary-finished" />
+          </div>
+
+          <Section id="next" title={t('home.nextTitle')} description={t('home.nextDescription')}>
+            {mine.length === 0 ? (
+              <p className="max-w-reading text-body text-ink-2" data-testid="next-empty">
+                {t('home.nextEmpty')}
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-3" data-testid="next-actions">
+                {mine.map((deal) => (
+                  <li key={deal.dealId}>
+                    <RowCard asChild status="hold" statusLabel={t('waiting.you')}>
+                      <NextLink href={dealHref(deal.dealId)} className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between md:gap-6">
+                        <span className="flex min-w-0 flex-col gap-1">
+                          <span className="text-body font-medium text-ink">{dealTitle(c, deal)}</span>
+                          <span className="text-label font-normal text-ink-2">{t(`next.${deal.next}`)}</span>
+                        </span>
+                        <ArrowRight aria-hidden size={20} strokeWidth={1.75} className="hidden shrink-0 text-ink-3 md:block" />
+                      </NextLink>
+                    </RowCard>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section
+            id="deals"
+            title={t('home.dealsTitle')}
+            description={t('home.dealsDescription')}
+            action={
+              <Button asChild variant="quiet" trailingIcon={<ArrowRight aria-hidden size={20} strokeWidth={1.75} />}>
+                <NextLink href="/app/deals">{t('home.allDeals')}</NextLink>
+              </Button>
+            }
+          >
+            <ul className="grid gap-6 md:grid-cols-2" data-testid="deals">
+              {list.deals.slice(0, HOME_DEALS).map((deal) => {
+                const amount = formatAmount(deal.priceAed)
+                const first = deal.parties[0]
+                return (
+                  <li key={deal.dealId} className="min-w-0">
+                    <IndexCard asChild tab={t('home.tab')} sector="lagoon">
+                      <NextLink href={dealHref(deal.dealId)} className="flex flex-col gap-4">
+                        <span className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                          <span className="min-w-0 text-card text-ink">{dealTitle(c, deal)}</span>
+                          <DealStatusPill c={c} status={deal.status} />
+                        </span>
+                        <span className="text-body text-ink-2">
+                          {deal.parties.map((party) => party.displayName).join(', ') || t('home.parties', plural(0))}
+                        </span>
+                        <span className="flex flex-wrap items-center gap-3">
+                          <WaitingTag t={t} waitingOn={deal.waitingOn} />
+                          <span className="text-label font-normal text-ink-2">{t(`next.${deal.next}`)}</span>
+                        </span>
+                        <span className="flex flex-wrap items-center justify-between gap-4">
+                          <span className="flex flex-wrap gap-x-6 gap-y-1 text-caption text-ink-2">
+                            <span className="tabular-nums">{amount === null ? c('money.notSet') : c('money.aed', { amount })}</span>
+                            <span>{t('home.started', { date: formatDate(deal.createdAt) })}</span>
+                          </span>
+                          {first !== undefined && deal.parties.length === 1 ? <PartyRing t={t} party={first} /> : null}
+                        </span>
+                      </NextLink>
+                    </IndexCard>
+                  </li>
+                )
+              })}
+            </ul>
+          </Section>
+        </>
+      )}
     </div>
   )
 }

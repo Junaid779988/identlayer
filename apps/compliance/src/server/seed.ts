@@ -382,6 +382,9 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   tick()
   await assessPartyRisk(as('officer'), { partyId: creekBuyer.partyId, dealId: creekVista, onboardingChannel: 'face_to_face' })
   tick()
+  /* The officer clears the buyer as a person; the deal itself stays with compliance. A buyer file is issued only about a cleared buyer. */
+  await recordDecision(as('officer'), { subjectType: 'party', subjectId: creekBuyer.partyId, decision: 'proceed', reason: 'Demo reason: identity, funds and screening complete for this buyer.' })
+  tick()
   const creekFile = await issueBuyerFile(as('officer'), { dealId: creekVista, partyId: creekBuyer.partyId })
   tick()
   await shareBuyerFile(as('officer'), { fileId: creekFile.file.id, toOrgId: DEMO_ORGS.developments.id })
