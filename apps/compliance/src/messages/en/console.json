@@ -371,8 +371,8 @@
       "submitting": "Recording check",
       "done": "Enhanced check recorded",
       "measure": "Check",
-      "measureHint": "Choose the check you carried out.",
-      "measureRequired": "Choose a check",
+      "measureHint": "Name the check you carried out, for example a second document or a meeting in person.",
+      "measureRequired": "Name the check",
       "finding": "What you found",
       "findingRequired": "Say what you found"
     }

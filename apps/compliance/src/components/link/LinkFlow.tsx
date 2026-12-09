@@ -3,7 +3,7 @@
 import { Button, Stepper } from '@identlayer/ui'
 import { ChevronLeft } from 'lucide-react'
 import { useParams } from 'next/navigation'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   checkIdentityResultAction,
   declareOwnerAction,
@@ -58,6 +58,9 @@ export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; co
   const [hostedUrl, setHostedUrl] = useState<string | null>(null)
   const [ownerTarget, setOwnerTarget] = useState<OwnerTarget | null>(null)
   const [issued, setIssued] = useState<Record<string, IssuedOwnerLink>>({})
+  /* True once the buttons answer. Before that a tap on a slow phone would do nothing, so tests and assistive tools can wait for it. */
+  const [ready, setReady] = useState(false)
+  useEffect(() => setReady(true), [])
 
   const go = useCallback((next: Screen) => {
     setError(null)
@@ -161,7 +164,7 @@ export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; co
   const text = error !== null && !error.reload ? error.text : null
 
   return (
-    <div className="flex flex-col gap-8" data-screen={screen} data-testid="link-flow">
+    <div className="flex flex-col gap-8" data-screen={screen} data-ready={ready ? 'true' : 'false'} data-testid="link-flow">
       {back !== null && position >= 0 ? (
         <div className="flex flex-col gap-4">
           <Button variant="quiet" size="md" className="-ms-3 self-start" icon={<ChevronLeft aria-hidden size={20} strokeWidth={1.75} />} disabled={busy !== null} onClick={() => go(back.to)}>

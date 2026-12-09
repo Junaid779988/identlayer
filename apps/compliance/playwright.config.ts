@@ -38,6 +38,8 @@ export default defineConfig({
     { name: 'smoke', testMatch: /(smoke|review)\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the buyer and seller link flow, on its own server. See the top of e2e/link.spec.ts. */
     { name: 'link', testMatch: /link\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the compliance console (M4), on its own server. See the top of e2e/console.spec.ts. */
+    { name: 'console', testMatch: /console\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
   ],

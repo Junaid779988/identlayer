@@ -61,6 +61,7 @@ async function calmScreen(page: Page) {
 async function open(page: Page, token: string) {
   await page.goto(`/l/${token}`)
   await expect(page.getByTestId('link-open')).toBeVisible()
+  await expect(flow(page)).toHaveAttribute('data-ready', 'true')
   await onScreen(page, 'welcome')
 }
 
@@ -356,7 +357,8 @@ test('a link holder is sent nothing about another party', async ({ page }) => {
   expect(sent).not.toContain(dealId)
   expect(sent).not.toMatch(/Demo Owner Salim|Demo Buyer Lin|Demo Holdings|Demo Seller Rao|Demo Bay/)
   expect(sent.replace(/<script[^>]*src=[^>]*><\/script>/g, '')).not.toMatch(REPORT_WORDS)
-  const officerOnly = /.{0,80}(possible match|partial match|risk rating|riskRating|sumsubApplicantId|matchDecision|\\?"status\\?":)/i.exec(sent)
+  /* A record's status field (`"status":"cleared"`), not the shared status labels every page carries in its messages (`"status":{...}`). */
+  const officerOnly = /.{0,80}(possible match|partial match|risk rating|riskRating|sumsubApplicantId|matchDecision|\\?"status\\?":\\?")/i.exec(sent)
   expect(officerOnly?.[0] ?? null).toBeNull()
 
   /* A document sent through this link lands under this party and nobody else's. */
@@ -382,7 +384,7 @@ test('the flow works with a keyboard alone, with a visible focus ring, and sits 
   expect(Math.abs((column?.x ?? 0) * 2 + (column?.width ?? 0) - 1440)).toBeLessThanOrEqual(2)
 
   const tabTo = async (name: string | RegExp, role: 'button' | 'checkbox' = 'button') => {
-    const target = page.getByRole(role, { name })
+    const target = page.getByRole(role, { name, exact: typeof name === 'string' })
     for (let presses = 0; presses < 30; presses += 1) {
       if (await target.evaluate((element) => element === document.activeElement).catch(() => false)) return target
       await page.keyboard.press('Tab')

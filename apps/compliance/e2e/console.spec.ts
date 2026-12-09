@@ -1,0 +1,312 @@
+/**
+ * The compliance console (M4 part one), through the running app.
+ *
+ * It runs on its own server, port and data directory, so it never touches the
+ * shared build or another surface's run:
+ *
+ *   E2E_PORT=3102 E2E_DATA_NAME=console-e2e NEXT_DIST_DIR=.next-console-e2e \
+ *   E2E_SERVER_COMMAND='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next dev -p 3102' \
+ *   node_modules/.bin/playwright test --project=console
+ *
+ * Acceptance (brief section 18, M4):
+ *  - AED 60,000 in cash on a freehold deal gives a REAR draft in the console.
+ *    The seed records that payment through `recordPayment` as the agent
+ *    (Creek Vista, unit 702), exactly as the workspace will. The workspace
+ *    deal page is not built yet, so the payment is not typed in here.
+ *  - A partial match is in the queue with its deadline state, and the call
+ *    "partial" puts a report with the pack's day count in the queue.
+ *  - A high rating keeps "proceed" closed until the enhanced checks are on record.
+ *  - An agent who asks for any console address is sent nothing of it.
+ */
+import { expect as baseExpect, test, type Page } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { E2E_DATA_DIR } from '../playwright.config'
+import { signInAs, type PersonaId } from './helpers'
+
+interface Seed {
+  deals: Record<'marinaGate' | 'creekVista' | 'palmCourt' | 'harbourRow' | 'cleared' | 'declined' | 'highRisk' | 'estates', string>
+  parties: Record<'demoHoldings' | 'creekVistaBuyer' | 'palmCourtBuyer' | 'harbourRowBuyer' | 'highRiskBuyer', string>
+}
+
+function seed(): Seed {
+  return JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'seed.json'), 'utf8')) as Seed
+}
+
+/** Ids of every report in this run's store, read from the data file. */
+function reportIds(): string[] {
+  const data = JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'local.json'), 'utf8')) as Record<string, unknown>
+  const found: string[] = []
+  const walk = (value: unknown, key: string): void => {
+    if (Array.isArray(value)) {
+      if (key === 'reports') for (const row of value) if (typeof (row as { id?: unknown }).id === 'string') found.push((row as { id: string }).id)
+      value.forEach((item) => walk(item, key))
+    } else if (value !== null && typeof value === 'object') {
+      for (const [name, child] of Object.entries(value)) walk(child, name)
+    }
+  }
+  walk(data, '')
+  return found
+}
+
+test.setTimeout(180_000)
+/* The dev server compiles as it goes, so the first look at a screen can be slow. */
+const expect = baseExpect.configure({ timeout: 20_000 })
+
+const heading = (page: Page) => page.locator('#main-content h1')
+
+/** Nothing wider than the screen. */
+async function noSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, `${page.url()} scrolls sideways`).toBeLessThanOrEqual(0)
+}
+
+test.describe('the console for a named officer', () => {
+  test('home shows the queue ordered by deadline, with counts', async ({ page }) => {
+    await signInAs(page, 'officer')
+    await expect(heading(page)).toContainText('Sara Demo')
+    const queue = page.getByTestId('queue')
+    await expect(queue.locator('> li').first()).toBeVisible()
+    for (const id of ['summary-urgent', 'summary-waiting', 'summary-reports']) await expect(page.getByTestId(id)).toBeVisible()
+    const waiting = Number((await page.getByTestId('summary-waiting').innerText()).match(/\d+/)?.[0] ?? '0')
+    expect(waiting).toBeGreaterThan(0)
+
+    /* The full queue holds every item, in deadline order: "without delay" and dated items first, "not confirmed" after. */
+    await page.goto('/console/queue')
+    await expect(heading(page)).toHaveText('Queue')
+    const rows = page.getByTestId('queue').locator('> li')
+    await expect(rows).toHaveCount(waiting)
+    const kinds = await rows.evaluateAll((items) =>
+      items.map((item) => {
+        const badge = item.querySelector('[data-deadline]')
+        return badge?.getAttribute('data-deadline') ?? (item.textContent?.includes('File without delay') ? 'without-delay' : 'none')
+      }),
+    )
+    const rank = (kind: string) => ({ 'without-delay': 0, due: 1, 'not-confirmed': 2, none: 3 })[kind] ?? 3
+    const ranks = kinds.map(rank)
+    expect(ranks, `queue order ${kinds.join(', ')}`).toEqual([...ranks].sort((a, b) => a - b))
+
+    /* Filters narrow the queue to one kind. */
+    await page.getByRole('navigation', { name: 'Show' }).getByRole('link', { name: /^Matches/ }).click()
+    await expect(page).toHaveURL(/kind=match_review/)
+    await expect(page.getByTestId('queue').locator('> li[data-kind]').first()).toBeVisible()
+    for (const kind of await page.getByTestId('queue').locator('[data-kind]').evaluateAll((items) => items.map((item) => item.getAttribute('data-kind')))) expect(kind).toBe('match_review')
+  })
+
+  test('a partial match waits in the queue with its deadline state, and the call is recorded with its reason', async ({ page }) => {
+    const { parties } = seed()
+    await signInAs(page, 'officer')
+    await page.goto('/console/queue?kind=match_review')
+    const palm = page.getByTestId('queue').locator('> li', { hasText: 'Palm Court' })
+    await expect(palm).toHaveCount(1)
+    /* A match that has had no call carries the deadline state the pack gives, here none until the call is made. */
+    await expect(palm.getByRole('link', { name: /review/i })).toBeVisible()
+    await palm.getByRole('link', { name: /review/i }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/console/matches/${parties.palmCourtBuyer}/`))
+    await expect(page.getByTestId('party-record')).toBeVisible()
+    await expect(page.getByTestId('list-entry')).toBeVisible()
+    /* The list is named in words, never as a raw id. */
+    const listName = await page.getByTestId('list-name').innerText()
+    expect(listName.trim().length).toBeGreaterThan(3)
+    expect(listName).not.toMatch(/^[a-z0-9_:-]+$/)
+    await expect(page.getByTestId('matched-fields').locator('[data-field="name"]')).toBeVisible()
+
+    /* A reason is required. */
+    const form = page.getByTestId('match-decision-form')
+    await form.getByRole('radio', { name: 'Partial match, more information needed' }).click()
+    await page.getByRole('button', { name: 'Record call' }).click()
+    await expect(form.getByText('Give your reason')).toBeVisible()
+
+    await form.getByLabel('Reason').fill('Demo reason: name and year of birth agree, nationality differs. Asking the buyer for a second document.')
+    await page.getByRole('button', { name: 'Record call' }).click()
+    await expect(page.getByText('Call recorded').first()).toBeVisible()
+    await expect(page.getByTestId('match-history')).toContainText('Demo reason: name and year of birth agree')
+
+    /* The call created a report for the officer, with the pack's five business days. */
+    await page.goto('/console/queue?kind=report')
+    const report = page.getByTestId('queue').locator('> li', { hasText: 'Palm Court' }).first()
+    await expect(report).toBeVisible()
+    await expect(report.locator('[data-deadline="due"]')).toContainText('5 business days')
+
+    /* The call is an event on the audit log. */
+    await page.goto('/console/audit')
+    await expect(page.getByTestId('audit-events')).toContainText(/match/i)
+  })
+
+  test('cash of AED 60,000 on a freehold deal gives a REAR draft, and nothing is filed until the officer records it', async ({ page }) => {
+    await signInAs(page, 'officer')
+    await page.goto('/console/reports')
+    await expect(heading(page)).toHaveText('Reports')
+    const draft = page.getByTestId('report-drafts').locator('> li[data-report-type="REAR"]', { hasText: 'Creek Vista' })
+    await expect(draft).toHaveCount(1)
+    /* The pack gives no confirmed deadline for a REAR: no date is invented. */
+    await expect(draft.locator('[data-deadline="not-confirmed"]')).toContainText('Deadline not confirmed')
+    await draft.getByRole('link', { name: /open/i }).click()
+
+    await expect(page.getByTestId('report-status')).toHaveAttribute('data-status', 'draft')
+    await expect(page.getByTestId('report-triggers')).toBeVisible()
+    await expect(page.getByTestId('report-payments')).toContainText('Cash')
+    await expect(page.getByTestId('report-payments')).toContainText('60,000')
+    await expect(page.getByTestId('report-deadline')).toContainText('No source read so far confirms the deadline')
+
+    await page.getByRole('button', { name: 'Mark ready to file' }).click()
+    await expect(page.getByText('Report marked ready to file').first()).toBeVisible()
+    await expect(page.getByTestId('report-status')).toHaveAttribute('data-status', 'ready')
+
+    /* The goAML reference is typed by the officer. */
+    const filed = page.getByTestId('mark-filed-form')
+    await page.getByRole('button', { name: 'Record filing' }).click()
+    await expect(filed.getByText('Enter the reference')).toBeVisible()
+    await filed.getByLabel('Reference from goAML').fill('DEMO-GOAML-0702')
+    await page.getByRole('button', { name: 'Record filing' }).click()
+    await expect(page.getByText('Filing recorded').first()).toBeVisible()
+    await expect(page.getByTestId('report-status')).toHaveAttribute('data-status', 'filed')
+    await expect(page.getByTestId('filing-record')).toContainText('DEMO-GOAML-0702')
+  })
+
+  test('a high rating keeps "proceed" closed until the enhanced checks are on record', async ({ page }) => {
+    const { deals, parties } = seed()
+    await signInAs(page, 'officer')
+    await page.goto(`/console/decisions/${deals.highRisk}`)
+    await expect(page.getByTestId('recommendation')).toContainText('Not ready to proceed')
+    await expect(page.getByTestId('blockers').locator('[data-blocker="high_rating_needs_enhanced_checks"]')).toBeVisible()
+    const proceed = page.getByTestId('decision-form').getByRole('radio', { name: /proceed/i })
+    await expect(proceed).toBeDisabled()
+
+    /* The party: every factor with its weight and source, the meter, and the checklist a high rating needs. */
+    await page.goto(`/console/parties/${parties.highRiskBuyer}`)
+    await expect(page.getByTestId('rating-high').first()).toBeVisible()
+    const factors = page.getByTestId('risk-factors').locator('> li')
+    expect(await factors.count()).toBeGreaterThan(1)
+    for (const factor of await factors.all()) {
+      await expect(factor.getByTestId('factor-weight')).toHaveText(/\d/)
+      await expect(factor.locator('[data-source]')).toHaveCount(1)
+    }
+    await expect(page.getByTestId('enhanced-checklist').locator('[data-check="recorded"]')).toHaveAttribute('data-done', 'false')
+
+    const check = page.getByTestId('enhanced-check-form')
+    await check.getByLabel('Check').fill('Demo check: second identity document seen in person')
+    await check.getByLabel('What you found').fill('Demo finding: the document matches the record.')
+    await page.getByRole('button', { name: 'Record check' }).click()
+    await expect(page.getByText('Enhanced check recorded').first()).toBeVisible()
+    await expect(page.getByTestId('enhanced-checklist').locator('[data-check="recorded"]')).toHaveAttribute('data-done', 'true')
+
+    /* Source of wealth, recorded and then checked against documents. */
+    const wealth = page.getByTestId('wealth-form')
+    await wealth.getByRole('combobox').click()
+    await page.getByRole('option', { name: 'Business income' }).click()
+    await wealth.getByLabel('What the party told you').fill('Demo: sale of a family business in 2024.')
+    await page.getByRole('button', { name: 'Record source of wealth' }).click()
+    await expect(page.getByText('Source of wealth recorded').first()).toBeVisible()
+    const wealthCard = page.getByTestId('funds-wealth')
+    await wealthCard.getByLabel('What you checked').fill('Demo: sale agreement and bank statement read.')
+    await page.getByRole('button', { name: 'Mark source of wealth as checked' }).click()
+    await expect(page.getByText('Source of wealth marked as checked').first()).toBeVisible()
+
+    /* Now proceeding is open, and the decision is recorded with its reason. */
+    await page.goto(`/console/decisions/${deals.highRisk}`)
+    await expect(page.getByTestId('no-blockers')).toBeVisible()
+    const open = page.getByTestId('decision-form').getByRole('radio', { name: 'Proceed after enhanced checks' })
+    await expect(open).toBeEnabled()
+    await open.click()
+    await page.getByTestId('decision-form').getByLabel('Reason').fill('Demo reason: enhanced checks and source of wealth on record.')
+    await page.getByRole('button', { name: 'Record decision' }).click()
+    await expect(page.getByText('Decision recorded').first()).toBeVisible()
+    await expect(page.getByTestId('decision-history')).toContainText('Demo reason: enhanced checks and source of wealth on record.')
+  })
+
+  test('monitoring and the audit log show their state', async ({ page }) => {
+    await signInAs(page, 'officer')
+    await page.goto('/console/monitoring')
+    await expect(heading(page)).toHaveText('Monitoring')
+    await expect(page.getByTestId('count-behind')).toBeVisible()
+
+    await page.goto('/console/audit')
+    await expect(page.getByTestId('chain-status')).toHaveAttribute('data-chain', 'ok')
+    await expect(page.getByTestId('chain-status')).toContainText('Record intact')
+    await page.goto('/console/audit?subject=report')
+    const events = page.getByTestId('audit-events').locator('> li')
+    await expect(events.first()).toBeVisible()
+    await expect(page.getByTestId('audit-events')).toContainText(/report/i)
+  })
+
+  test('the owner reads the console and cannot decide', async ({ page }) => {
+    const { deals } = seed()
+    await signInAs(page, 'owner')
+    await page.goto(`/console/decisions/${deals.marinaGate}`)
+    await expect(heading(page)).toBeVisible()
+    await expect(page.getByTestId('decision-form')).toHaveCount(0)
+    await expect(page.getByText('You can read this. Decisions are recorded by the named compliance officer or their deputy.')).toBeVisible()
+  })
+
+  test('works at 390px and 1440px, and is reachable by keyboard with visible focus', async ({ page }) => {
+    const { deals, parties } = seed()
+    await signInAs(page, 'officer')
+    const routes = ['/console', '/console/queue', '/console/matches', '/console/parties', `/console/parties/${parties.demoHoldings}`, '/console/decisions', `/console/decisions/${deals.marinaGate}`, '/console/reports', '/console/monitoring', '/console/audit']
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const route of routes) {
+        await page.goto(route)
+        await expect(heading(page), route).toBeVisible()
+        await noSidewaysScroll(page)
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/console/queue')
+    await expect(heading(page)).toBeVisible()
+    /* Tab until a queue link has focus, then check the ring shows. */
+    let reached = false
+    for (let i = 0; i < 60 && !reached; i += 1) {
+      await page.keyboard.press('Tab')
+      reached = await page.evaluate(() => document.activeElement?.closest('[data-testid="queue"]') !== null && document.activeElement?.tagName === 'A')
+    }
+    expect(reached, 'a queue item is reachable by keyboard').toBe(true)
+    const ring = await page.evaluate(() => {
+      const style = getComputedStyle(document.activeElement as Element)
+      return `${style.outlineStyle} ${style.outlineWidth} ${style.boxShadow}`
+    })
+    expect(ring, 'focus is visible').not.toBe('none 0px none')
+    await page.keyboard.press('Enter')
+    await expect(page).not.toHaveURL(/\/console\/queue$/)
+  })
+})
+
+test.describe('no tipping off', () => {
+  const OUTSIDERS = ['agent', 'agent-2', 'viewer', 'developer-owner'] as const satisfies readonly PersonaId[]
+  const REPORT_TYPES = /\b(REAR|STR|SAR|PNMR|CNMR)\b/
+  const OFFICER_WORDS = /go\s?aml|suspici|ready to file|partial match|possible match|risk rating|rated high|enhanced check|Record decision|Record call|Audit log|match review/i
+
+  function consolePaths(): string[] {
+    const { deals, parties } = seed()
+    return [
+      '/console', '/console/queue', '/console/queue?kind=report', '/console/matches', '/console/parties', '/console/decisions', '/console/reports', '/console/monitoring', '/console/audit', '/console/audit?subject=report',
+      `/console/parties/${parties.highRiskBuyer}`, `/console/parties/${parties.demoHoldings}`, `/console/decisions/${deals.highRisk}`, `/console/decisions/${deals.creekVista}`,
+      `/console/matches/${parties.palmCourtBuyer}/DEMO-UN-0001`,
+      ...reportIds().map((id) => `/console/reports/${id}`),
+    ]
+  }
+
+  for (const persona of OUTSIDERS) {
+    test(`${persona} asks for every console address and is sent nothing of it`, async ({ page }) => {
+      await signInAs(page, persona)
+      const ids = reportIds()
+      expect(ids.length).toBeGreaterThan(0)
+      for (const route of consolePaths()) {
+        const sent = [
+          await (await page.request.get(route, { maxRedirects: 0 })).text(),
+          await (await page.request.get(route, { maxRedirects: 0, headers: { RSC: '1' } })).text(),
+        ].join('\n')
+        expect(sent, `${persona} ${route} is not turned away`).toMatch(/not-for-you/)
+        expect(sent, `${persona} ${route} names a report type`).not.toMatch(REPORT_TYPES)
+        expect(sent, `${persona} ${route} carries officer wording`).not.toMatch(OFFICER_WORDS)
+        for (const id of ids) expect(sent.includes(id), `${persona} ${route} holds report id ${id}`).toBe(false)
+        expect(sent, `${persona} ${route} carries a console page`).not.toMatch(/data-testid[^a-z]{1,6}(queue|matches-waiting|parties|decisions-waiting|report-drafts|audit-events|chain-status|risk-factors|decision-form)\b/)
+      }
+      /* In the browser, too: the calm page, no rail, no record. */
+      await page.goto(`/console/reports/${ids[0]}`)
+      await expect(page.getByTestId('not-for-you')).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+    })
+  }
+})
