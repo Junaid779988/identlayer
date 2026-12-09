@@ -118,7 +118,14 @@ export function SimpleTable({
   testId?: string
 }) {
   return (
-    <div className="overflow-x-auto rounded-index border border-line bg-canvas" data-testid={testId}>
+    /* Focusable, so a keyboard can scroll the table sideways on a phone. */
+    <div
+      className="overflow-x-auto rounded-index border border-line bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
+      data-testid={testId}
+      role="region"
+      aria-label={caption}
+      tabIndex={0}
+    >
       <table className="w-full min-w-max border-collapse text-start">
         <caption className="sr-only">{caption}</caption>
         <thead>

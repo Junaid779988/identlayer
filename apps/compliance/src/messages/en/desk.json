@@ -13,7 +13,7 @@
     "named": "You are the named officer",
     "notNamed": "You assist the named officer",
     "tab": "Client",
-    "queueClosed": "The queue is open to the officers assigned to this client",
+    "queueClosed": "The queue opens to this client's named officer",
     "open": "Open {name}"
   },
   "queue": {
@@ -45,7 +45,7 @@
     "approvalOpen": "Officer approval on record",
     "approvalClosed": "Officer approval not on record. Decisions are closed.",
     "queueTitle": "Queue",
-    "queueBody": "Open the client's records to work an item.",
+    "queueBody": "What is waiting at this client, most urgent first.",
     "queueEmpty": "Nothing waiting at this client.",
     "queueClosed": "The queue opens to the client's named officer. Leave a note below for them.",
     "deal": "{community}, unit {unit}",

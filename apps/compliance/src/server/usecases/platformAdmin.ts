@@ -60,14 +60,24 @@ export async function platformOrganisation(ctx: Ctx, input: z.input<typeof platf
 
 /* Officer approvals --------------------------------------------------------- */
 
+async function officerDisplayName(ctx: Ctx, userId: string): Promise<string | null> {
+  const account = ctx.gateways.accounts.mode === 'local' ? await ctx.gateways.accounts.get(userId) : null
+  return account?.displayName ?? demoDisplayName(userId)
+}
+
 /** Uploads waiting for the platform's check first, then those returned, then the approved ones. */
 export async function approvalsForPlatform(ctx: Ctx) {
   requirePlatformStaff(ctx)
   const orgs = await ctx.system.platformOrganisations()
   const rank = { submitted: 0, returned: 1, approved: 2, none: 3 } as const
-  return orgs
-    .filter((org) => org.type === 'brokerage' && org.approval.status !== 'none')
-    .map((org) => ({ orgId: org.id, orgName: org.name, approval: org.approval, waiting: awaitingPlatformCheck(org.approval) }))
+  const items = []
+  for (const org of orgs) {
+    if (org.type !== 'brokerage' || org.approval.status === 'none') continue
+    /* The check is "is this the supervisor's approval of the person named", so the name is part of it. A member of the brokerage, never a party. */
+    const officerName = org.approval.officerUserId === null ? null : await officerDisplayName(ctx, org.approval.officerUserId)
+    items.push({ orgId: org.id, orgName: org.name, approval: org.approval, officerName, waiting: awaitingPlatformCheck(org.approval) })
+  }
+  return items
     .sort((a, b) => rank[a.approval.status] - rank[b.approval.status] || ((a.approval.submittedAt ?? '') < (b.approval.submittedAt ?? '') ? -1 : 1))
 }
 

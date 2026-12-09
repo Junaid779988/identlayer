@@ -1,5 +1,5 @@
 import { CHECKLIST_ORDER, Link, ProgressRing, StatusPill, cx, type Status } from '@identlayer/ui'
-import { CircleUser, Clock, Inbox, Send } from 'lucide-react'
+import { ChevronDown, CircleUser, Clock, Eye, Inbox, Plus, Send } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
@@ -68,6 +68,11 @@ export function StagePill({ t, stage, size = 'sm' }: { t: WorkspaceT; stage: Age
 }
 
 const WAITING_ICON = { you: CircleUser, party: Send, compliance: Inbox, nobody: Clock } as const
+
+/** True when the waiting tag says more than the status pill beside it ("With compliance" and "Finished" repeat the pill). */
+export function waitingAddsToStatus(waitingOn: AgentWaitingOn): boolean {
+  return waitingOn === 'you' || waitingOn === 'party'
+}
 
 /** Who the deal waits on, as icon plus words. Not a status colour: it is a fact, not an outcome. */
 export function WaitingTag({ t, waitingOn, className }: { t: WorkspaceT; waitingOn: AgentWaitingOn; className?: string }) {
@@ -149,11 +154,48 @@ export function BackLink({ href, children }: { href: string; children: ReactNode
   )
 }
 
+/**
+ * A form the agent opens when they need it: "Add a party", "Record a payment".
+ * Closed, it is one quiet control under the list it adds to, so the file reads
+ * first and the forms do not take over the page. Works without script.
+ */
+export function FormDisclosure({
+  label,
+  description,
+  testId,
+  plain = false,
+  className,
+  children,
+}: {
+  label: string
+  description?: string
+  testId?: string
+  /** Inside a card already: no second card around the form. */
+  plain?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <details className={cx('group', className)} data-testid={testId}>
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-line bg-canvas px-4 text-label font-medium text-ink hover:border-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
+        <Plus aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-2 group-open:hidden" />
+        <ChevronDown aria-hidden size={20} strokeWidth={1.75} className="hidden shrink-0 rotate-180 text-ink-2 group-open:block" />
+        {label}
+      </summary>
+      <div className={cx('mt-4 flex flex-col gap-6', plain ? 'max-w-sm' : 'rounded-index border border-line bg-canvas p-5 md:p-7')}>
+        {description !== undefined ? <p className="max-w-reading text-body text-ink-2">{description}</p> : null}
+        {children}
+      </div>
+    </details>
+  )
+}
+
 /** A short note for people who may read but not change. */
 export function ReadOnlyNote({ children }: { children: ReactNode }) {
   return (
-    <p className="max-w-reading rounded-evidence bg-mist p-4 text-label font-normal text-ink-2" data-testid="read-only">
-      {children}
+    <p className="flex max-w-reading items-start gap-3 self-start rounded-evidence border border-line bg-canvas p-4 text-label font-normal text-ink-2" data-testid="read-only">
+      <Eye aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-2" />
+      <span>{children}</span>
     </p>
   )
 }
@@ -180,4 +222,3 @@ export function timelineEntries(t: WorkspaceT, entries: readonly AgentTimelineEn
     hash: entry.hash,
   }))
 }
-

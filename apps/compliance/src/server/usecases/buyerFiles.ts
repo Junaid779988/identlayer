@@ -132,7 +132,7 @@ function pdfFor(summary: BuyerFileSummary, checks: BuyerFileChecks, entries: Iss
       { label: words.pdf.facts.brokerage, value: summary.brokerage },
       { label: words.pdf.facts.property, value: property ?? words.pdf.propertyNotSet },
       { label: words.pdf.facts.buyerKind, value: words.pdf.kind[summary.buyerKind ?? 'individual'] },
-      { label: words.pdf.facts.dealStatus, value: words.pdf.status[summary.status] },
+      { label: words.pdf.facts.buyerStatus, value: words.pdf.status[summary.status] },
     ],
     checksTitle: words.pdf.checksTitle,
     checks: stepIds.map((id) => ({ label: words.pdf.check[id], state: words.pdf.state[checks.steps[id]], done: checks.steps[id] === 'done' })),
@@ -186,7 +186,8 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
     unit: deal.unit,
     buyer: party.displayName,
     buyerKind: party.kind,
-    status: view.status,
+    /* The buyer is cleared by the decision above. Where the rest of the deal stands (the seller, a hold) is not the developer's to know. */
+    status: 'cleared',
     issuedAt: ctx.now.toISOString(),
     issuedBy: demoDisplayName(officer.userId),
     clearedAt: clearing.createdAt,
@@ -246,7 +247,19 @@ async function shareConsent(ctx: Ctx, partyId: string): Promise<EventRecord | nu
   return events[events.length - 1] ?? null
 }
 
-export const shareBuyerFileInput = z.object({ fileId: z.string().min(1), toOrgId: z.string().min(1) })
+/**
+ * Whether the buyer a file is about is still cleared: on at least one deal
+ * where they are the buyer, the latest decisions on the buyer and the deal
+ * still say proceed. Event payloads are kept only as hashes, so the deal is
+ * found from the party's deals, the same rule issueBuyerFile applied.
+ */
+async function stillCleared(ctx: Ctx, partyId: string): Promise<boolean> {
+  const decisions = await ctx.store.decisions.list(ctx.orgId)
+  const deals = (await ctx.store.dealParties.list(ctx.orgId, { partyId })).filter((row) => row.side === 'buyer')
+  return deals.some((row) => clearingDecision(decisions, row.dealId, partyId) !== null)
+}
+
+export const shareBuyerFileInput =z.object({ fileId: z.string().min(1), toOrgId: z.string().min(1) })
 export type ShareBuyerFileInput = z.input<typeof shareBuyerFileInput>
 
 /** "Share with developer". Refused unless the buyer themselves consented to it through their link, and refused twice over for a file already shared there. */
@@ -261,6 +274,10 @@ export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
   const consent = await shareConsent(ctx, file.subjectId)
   if (consent === null) throw new UseCaseError('blocked', 'The buyer has not consented to sharing this file', ['Ask the buyer to agree through their link.'])
   if (!(await openBuyerFile(ctx.gateways.storage, file)).ok) throw new UseCaseError('blocked', 'This file no longer matches its record', ['Issue the file again.'])
+  /* The file says the buyer was cleared. If a later decision on the buyer or the deal replaced that, it must not go out. */
+  if (!(await stillCleared(ctx, file.subjectId))) {
+    throw new UseCaseError('blocked', 'The buyer is no longer cleared', ['A later decision replaced the one this file records.'])
+  }
   const withdrawn = await withdrawnShareIds(ctx)
   const active = (await ctx.store.shares.list(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId })).filter((share) => !withdrawn.has(share.id))
   if (active.length > 0) throw new UseCaseError('conflict', 'This file is already shared with this developer')
@@ -335,9 +352,11 @@ export async function buyerFilesForParty(ctx: Ctx, input: BuyerFilesForPartyInpu
   const data = parse(buyerFilesForPartyInput, input)
   const party = await partyFor(ctx, data.partyId)
   const onDeals = (await ctx.store.dealParties.list(ctx.orgId, { partyId: party.id })).filter((row) => row.side === 'buyer').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-  const dealId = onDeals[0]?.dealId ?? null
   const decisions = await ctx.store.decisions.list(ctx.orgId)
-  const cleared = dealId !== null && clearingDecision(decisions, dealId, party.id) !== null
+  /* The newest deal on which the buyer is cleared, else the newest deal: the same rule shareBuyerFile applies. */
+  const clearedOn = onDeals.find((row) => clearingDecision(decisions, row.dealId, party.id) !== null)
+  const dealId = clearedOn?.dealId ?? onDeals[0]?.dealId ?? null
+  const cleared = clearedOn !== undefined
   let canAct = true
   try {
     await requireNamedOfficer(ctx)

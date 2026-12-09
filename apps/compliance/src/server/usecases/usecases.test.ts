@@ -231,7 +231,7 @@ describe('screening and match decisions', () => {
   it('finds the seeded possible match on the demo list and leaves it for the officer', async () => {
     const queue = await queueForOfficer(h.as('officer'))
     const match = queue.find((item) => item.kind === 'match_review' && item.dealId === h.seed.deals.marinaGate)
-    expect(match).toMatchObject({ kind: 'match_review', listId: 'demo-list', listEntryReference: 'DEMO-LIST-0005', partyName: 'Demo Holdings Ltd', deadline: { kind: 'not_confirmed', openQuestion: 5 } })
+    expect(match).toMatchObject({ kind: 'match_review', listId: 'demo-list', listEntryReference: 'DEMO-LIST-0005', partyName: 'Demo Holdings Ltd', deadline: { kind: 'not_confirmed', openQuestion: 64 } })
   })
 
   it('takes a match decision from an officer only, with a reason, keyed by party and list entry', async () => {
@@ -551,7 +551,7 @@ describe('buyer files and the developer', () => {
     expect(files).toHaveLength(2)
     expect(files.every((file) => file.intact)).toBe(true)
     expect(files.map((file) => [file.summary?.community, file.summary?.unit, file.summary?.status]).sort()).toEqual([
-      ['Creek Vista', '702', 'with_compliance'],
+      ['Creek Vista', '702', 'cleared'],
       ['Marina Gate 2', '1203', 'cleared'],
     ])
     expect(JSON.stringify(files)).not.toMatch(/REAR|report|match/i)

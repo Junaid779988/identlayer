@@ -14,8 +14,16 @@ import {
   clientsForDesk,
   completePartyLink,
   createDeal,
+  brokersForDeveloper,
+  dealFileForAgent,
+  dealListForAgent,
   dealsForAgent,
   dealStatusForAgent,
+  developerSettings,
+  partiesForAgent,
+  partyForAgent,
+  projectsForDeveloper,
+  sharedFileForDeveloper,
   flagSuspicion,
   issueBuyerFile,
   issuePartyLink,
@@ -383,6 +391,16 @@ describe('no tipping off, for everyone outside compliance', () => {
         const view = await dealStatusForAgent(ctx(), { dealId }).catch((error: unknown) => (error as UseCaseError).code)
         await check(`${persona} dealStatusForAgent`, view)
       }
+      /* The workspace reads built in M4 (added by the integration review). */
+      await check(`${persona} dealListForAgent`, await dealListForAgent(ctx()))
+      for (const dealId of [h.seed.deals.creekVista, h.seed.deals.declined]) {
+        await check(`${persona} dealFileForAgent`, await dealFileForAgent(ctx(), { dealId }).catch((error: unknown) => (error as UseCaseError).code))
+      }
+      const listed = await partiesForAgent(ctx())
+      await check(`${persona} partiesForAgent`, listed)
+      for (const party of listed.parties) {
+        await check(`${persona} partyForAgent`, await partyForAgent(ctx(), { partyId: party.partyId }).catch((error: unknown) => (error as UseCaseError).code))
+      }
       const store = ctx().store
       for (const name of ['deals', 'parties', 'payments', 'screenings', 'matchDecisions', 'riskAssessments', 'enhancedChecks', 'decisions', 'legalHolds', 'verifications', 'sourceOfFunds', 'files', 'shares', 'retentionEvents'] as const) {
         await check(`${persona} store.${name}`, await store[name].list(REALTY))
@@ -400,6 +418,12 @@ describe('no tipping off, for everyone outside compliance', () => {
     const files = await sharedFilesForDeveloper(h.as('developer-owner'))
     expect(files).toHaveLength(2)
     await check('developer files', files)
+    for (const persona of ['developer-owner', 'developer-member'] as const) {
+      for (const file of files) await check(`${persona} sharedFileForDeveloper`, await sharedFileForDeveloper(h.as(persona), { fileId: file.fileId }))
+      await check(`${persona} projectsForDeveloper`, await projectsForDeveloper(h.as(persona)))
+      await check(`${persona} brokersForDeveloper`, await brokersForDeveloper(h.as(persona)))
+      await check(`${persona} developerSettings`, await developerSettings(h.as(persona)))
+    }
 
     /* The buyer on Palm Court, whose screening holds a possible match. */
     const link = await open(h.seed.openLink.token)

@@ -1,11 +1,11 @@
 import { IndexCard, Link } from '@identlayer/ui'
-import { Download, FileClock, ShieldAlert, UserCheck, UserX } from 'lucide-react'
+import { Download, FileClock, UserCheck, UserX } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
-import { formatDate, formatDateTime } from '@/i18n/format'
+import { formatDate, formatDateTime, plural } from '@/i18n/format'
 import { buyerFilesForParty, type Ctx } from '@/server/usecases'
 import { issueBuyerFileAction, shareBuyerFileAction, withdrawShareAction } from './actions'
-import { FileSection, Hash, IntactTag } from './parts'
+import { FileSection, Hash, IntactTag, RefusedTag } from './parts'
 
 /**
  * The buyer file on the console party page: issue it, share it with a
@@ -17,6 +17,9 @@ import { FileSection, Hash, IntactTag } from './parts'
  * It renders nothing for a reader who may not see officer material, so it is
  * safe to place on any console page.
  */
+/** The newest reads shown on the panel; the rest stay in the record. */
+const ACCESS_ROWS = 10
+
 export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: string }) {
   const view = await buyerFilesForParty(ctx, { partyId }).catch(() => null)
   if (view === null) return null
@@ -91,10 +94,7 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
                         {version.intact ? (
                           <IntactTag>{t('panel.intact')}</IntactTag>
                         ) : (
-                          <span className="inline-flex h-6 items-center gap-1 rounded-full bg-declined-50 ps-2 pe-3 text-caption text-declined-700">
-                            <ShieldAlert aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
-                            {t('panel.broken')}
-                          </span>
+<RefusedTag>{t('panel.broken')}</RefusedTag>
                         )}
                         {version.hasPdf && version.intact ? (
                           <Link href={`/app/files/${encodeURIComponent(version.fileId)}/pdf`} download={`${version.fileNumber}.pdf`} className="text-label" data-testid="officer-download">
@@ -140,7 +140,7 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
                       )}
                     </div>
 
-                    {index === 0 && version.intact && view.canAct && view.consentAt !== null ? (
+                    {index === 0 && version.intact && view.canAct && view.cleared && view.consentAt !== null ? (
                       view.developers.length === 0 ? (
                         <p className="text-body text-ink-2">{t('panel.noDevelopers')}</p>
                       ) : open.length > 0 ? (
@@ -174,7 +174,7 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
                         <p className="text-body text-ink-2">{t('panel.accessEmpty')}</p>
                       ) : (
                         <ul className="flex flex-col" data-testid="access-log">
-                          {version.access.map((row, rowIndex) => (
+                          {version.access.slice(0, ACCESS_ROWS).map((row, rowIndex) => (
                             <li key={`${row.at}-${rowIndex}`} className="flex flex-col gap-1 border-t border-line py-3 last:border-b sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                               <span className="text-body text-ink">{t('panel.accessRow', { name: row.viewer ?? t('panel.unknownViewer'), organisation: row.organisation })}</span>
                               <span className="shrink-0 text-label font-normal text-ink-2">{formatDateTime(row.at)}</span>
@@ -182,6 +182,11 @@ export async function BuyerFilePanel({ ctx, partyId }: { ctx: Ctx; partyId: stri
                           ))}
                         </ul>
                       )}
+                      {version.access.length > ACCESS_ROWS ? (
+                        <p className="text-label font-normal text-ink-2" data-testid="access-earlier">
+                          {t('panel.accessEarlier', plural(version.access.length - ACCESS_ROWS))}
+                        </p>
+                      ) : null}
                     </div>
                   </IndexCard>
                 </li>

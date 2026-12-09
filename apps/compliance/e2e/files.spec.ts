@@ -116,6 +116,9 @@ test('the developer finds, opens and downloads the file, and the officer sees ea
   const view = developer.getByTestId('developer-file')
   await expect(view.getByRole('heading', { level: 1 })).toHaveText('Demo Buyer Rahman')
   await expect(view.getByTestId('file-checks')).toContainText('Identity')
+  /* The file speaks for the buyer only: the deal itself has no decision yet, and the developer is not told where it stands. */
+  await expect(view).toContainText('Cleared')
+  await expect(view).not.toContainText('With compliance')
   await expect(view.getByTestId('root-hash')).toHaveText(/^[0-9a-f]{64}$/)
   const html = await developer.content()
   expect(html).not.toMatch(REPORT_WORDS)
@@ -128,6 +131,7 @@ test('the developer finds, opens and downloads the file, and the officer sees ea
   const text = issued.pdf.toString('latin1')
   expect(text).toContain(issued.fileNumber)
   expect(text).not.toMatch(REPORT_WORDS)
+  expect(text).not.toMatch(/With compliance/)
   await developer.context().close()
 
   const officer = await as(browser, 'officer')

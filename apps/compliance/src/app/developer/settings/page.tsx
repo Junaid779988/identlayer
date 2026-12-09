@@ -42,7 +42,7 @@ export default async function DeveloperSettingsPage() {
             )}
           </FileSection>
         </div>
-        <aside className="flex flex-col gap-3 self-start rounded-summary bg-mist p-8 lg:col-span-4" aria-labelledby="how-title">
+        <aside className="flex flex-col gap-3 self-start rounded-index border border-line bg-canvas p-7 lg:col-span-4" aria-labelledby="how-title">
           <h2 id="how-title" className="text-card text-ink">
             {t('settings.howTitle')}
           </h2>

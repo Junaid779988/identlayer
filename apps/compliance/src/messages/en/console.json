@@ -181,7 +181,7 @@
       "mismatch": "Different",
       "not_compared": "Could not be compared"
     },
-    "scoreNote": "The score only measures how alike the names are. It is not a finding.",
+    "scoreNote": "The scores only measure how alike the two records are. They are not a finding.",
     "consequences": "What each call leads to",
     "consequencesBody": "These are the steps the rules set out after a call. Each one cites its source.",
     "history": "Earlier calls",

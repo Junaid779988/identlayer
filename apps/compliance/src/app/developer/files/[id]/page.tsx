@@ -1,5 +1,5 @@
-import { Button, IndexCard, Link, PageHeader } from '@identlayer/ui'
-import { CircleAlert, Download, FileQuestion, ShieldAlert } from 'lucide-react'
+import { Button, EmptyState, FilesIllustration, IndexCard, Link, PageHeader } from '@identlayer/ui'
+import { CircleAlert, Download, ShieldAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { BackLink, CheckList, FileFacts, FileSection, FileStatus, Hash, IntactTag, Notice } from '@/components/files/parts'
@@ -24,12 +24,10 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
   } catch (error) {
     if (!(error instanceof UseCaseError) || (error.code !== 'not_found' && error.code !== 'invalid_input')) throw error
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-8" data-testid="file-not-available">
         <BackLink href="/developer">{t('file.back')}</BackLink>
-        <h1 className="text-section text-ink md:text-page">{t('file.notFoundTitle')}</h1>
-        <Notice tone="plain" icon={<FileQuestion aria-hidden size={24} strokeWidth={1.75} />} title={t('file.notFoundTitle')} testId="file-not-available">
-          {t('file.notFound')}
-        </Notice>
+        <PageHeader title={t('file.notFoundTitle')} />
+        <EmptyState illustration={<FilesIllustration />} message={t('file.notFound')} />
       </div>
     )
   }
@@ -39,11 +37,10 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
     return (
       <div className="flex flex-col gap-8">
         <BackLink href="/developer">{t('file.back')}</BackLink>
-        <PageHeader title={t('file.refusedTitle')} subtitle={subtitle} />
+        <PageHeader title={t('file.title', { fileNumber: file.fileNumber })} subtitle={subtitle} />
         <Notice tone="declined" icon={<ShieldAlert aria-hidden size={24} strokeWidth={1.75} />} title={t('file.refusedTitle')} testId="file-refused">
           {t('file.refused', { brokerage: file.brokerage })}
         </Notice>
-        <p className="font-mono text-label text-ink-2">{file.fileNumber}</p>
       </div>
     )
   }
@@ -92,7 +89,6 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
                   [t('file.brokerage'), summary.brokerage],
                   [t('file.property'), property],
                   [t('file.buyerKind'), f(`pdf.kind.${summary.buyerKind ?? 'individual'}`)],
-                  [t('file.dealStatus'), c(`status.${summary.status}`)],
                   [t('file.issuedBy'), summary.issuedBy ?? t('file.nameNotOnRecord')],
                   [t('file.clearedOn'), summary.clearedAt ? formatDate(summary.clearedAt) : formatDate(summary.issuedAt)],
                   [t('file.access'), t('file.accessValue')],
@@ -107,7 +103,7 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6 lg:col-span-4" aria-labelledby="integrity-title">
-          <div className="flex flex-col gap-6 rounded-summary bg-mist p-8">
+          <div className="flex flex-col gap-6 rounded-index border border-line bg-canvas p-7">
             <div className="flex flex-col gap-2">
               <h2 id="integrity-title" className="text-card text-ink">
                 {t('file.integrityTitle')}

@@ -46,6 +46,8 @@ export default defineConfig({
     { name: 'files', testMatch: /files\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: sign-up, onboarding, billing, admin and desk, on its own server. See the top of e2e/account.spec.ts. */
     { name: 'account', testMatch: /account\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: one deal from first link to the developer's access log, across every surface. See the top of e2e/story.spec.ts. */
+    { name: 'story', testMatch: /story\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
   ],

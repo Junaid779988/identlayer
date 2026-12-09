@@ -5,7 +5,7 @@ import { formatDate, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { ASSIGNABLE_ROLES, teamForOrg } from '@/server/usecases'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { formErrors, ReadOnlyNote, Section } from '@/components/workspace/parts'
+import { FormDisclosure, formErrors, ReadOnlyNote, Section } from '@/components/workspace/parts'
 import { changeRoleAction, inviteMemberAction } from './actions'
 
 export default async function TeamPage() {
@@ -50,18 +50,16 @@ export default async function TeamPage() {
             const name = member.name ?? t('team.unnamed')
             return (
               <li key={member.membershipId}>
-                <RowCard className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between md:gap-6" data-testid="member" data-role={member.role}>
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-body font-medium text-ink">
-                      {name}
-                      {member.isYou ? <span className="ms-2 text-label font-normal text-ink-2">({t('team.you')})</span> : null}
-                    </span>
-                    <span className="text-label font-normal text-ink-2">
-                      {t(`team.role.${member.role}`)} · {t('team.joined', { date: formatDate(member.joinedAt) })}
-                    </span>
-                  </div>
+                <RowCard className="flex flex-col gap-1" data-testid="member" data-role={member.role}>
+                  <span className="text-body font-medium text-ink">
+                    {name}
+                    {member.isYou ? <span className="ms-2 text-label font-normal text-ink-2">({t('team.you')})</span> : null}
+                  </span>
+                  <span className="text-label font-normal text-ink-2">
+                    {t(`team.role.${member.role}`)} · {t('team.joined', { date: formatDate(member.joinedAt) })}
+                  </span>
                   {member.roleChangeable ? (
-                    <div className="md:w-72">
+                    <FormDisclosure label={t('team.changeRoleFor', { name })} plain className="mt-3">
                       <OfficerForm
                         testId={`change-role-${member.membershipId}`}
                         action={changeRoleAction.bind(null, member.membershipId)}
@@ -72,7 +70,7 @@ export default async function TeamPage() {
                         errors={errors}
                         buttonVariant="secondary"
                       />
-                    </div>
+                    </FormDisclosure>
                   ) : null}
                 </RowCard>
               </li>

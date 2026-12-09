@@ -27,7 +27,7 @@ export default async function AdminApprovals() {
         <p className="rounded-index border border-dashed border-line p-7 text-body text-ink-2">{t('approvals.empty')}</p>
       ) : (
         <ul className="flex flex-col gap-6" data-testid="approvals">
-          {items.map(({ orgId, orgName, approval, waiting: isWaiting }) => (
+          {items.map(({ orgId, orgName, approval, officerName, waiting: isWaiting }) => (
             <li key={`${orgId}:${approval.submissionId}`} data-org={orgName}>
               <IndexCard tab={isWaiting ? t('approvals.waiting') : t('approvals.checked')} sector={isWaiting ? 'cobalt' : 'lagoon'} className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -38,6 +38,9 @@ export default async function AdminApprovals() {
                   {approval.submittedAt !== null ? <span>{t('approvals.uploaded', { date: formatDate(approval.submittedAt) })}</span> : null}
                   {approval.approvedAt !== null ? <span>{t('approvals.approvedOn', { date: formatDate(approval.approvedAt) })}</span> : null}
                   {approval.returnedAt !== null && approval.status === 'returned' ? <span>{t('approvals.returnedOn', { date: formatDate(approval.returnedAt) })}</span> : null}
+                </p>
+                <p className="text-body text-ink" data-testid="approval-officer">
+                  {officerName !== null ? t('approvals.officer', { name: officerName }) : t('approvals.officerUnknown')}
                 </p>
                 <p className="text-body text-ink-2">{approval.supervisorReference !== null ? t('approvals.reference', { reference: approval.supervisorReference }) : t('approvals.noReference')}</p>
                 {approval.status === 'returned' && approval.returnReason !== null ? <p className="text-body text-ink">{t(`approvals.reasons.${approval.returnReason}`)}</p> : null}

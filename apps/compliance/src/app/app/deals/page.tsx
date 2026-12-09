@@ -5,7 +5,7 @@ import NextLink from 'next/link'
 import { formatAmount, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { AGENT_DEAL_FILTERS, dealListForAgent, type AgentDealFilter, type AgentDealStatus } from '@/server/usecases'
-import { dealHref, dealTitle, DealStatusPill, WaitingTag } from '@/components/workspace/parts'
+import { dealHref, dealTitle, DealStatusPill, WaitingTag, waitingAddsToStatus } from '@/components/workspace/parts'
 
 const DOT: Record<AgentDealStatus, Status> = { with_compliance: 'progress', cleared: 'cleared', declined: 'declined' }
 
@@ -108,7 +108,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
                           </span>
                         </span>
                         <span className="flex flex-col gap-1 md:col-span-4">
-                          <WaitingTag t={t} waitingOn={deal.waitingOn} className="self-start" />
+                          {waitingAddsToStatus(deal.waitingOn) ? <WaitingTag t={t} waitingOn={deal.waitingOn} className="self-start" /> : null}
                           <span className="text-label font-normal text-ink-2">{t(`next.${deal.next}`)}</span>
                         </span>
                         <span className="flex flex-wrap items-center gap-3 md:col-span-3 md:flex-col md:items-end">

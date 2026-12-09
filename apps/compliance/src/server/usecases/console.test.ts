@@ -114,7 +114,7 @@ describe('match review', () => {
     const officer = h.as('officer')
     const { waiting, decided } = await matchesForOfficer(officer)
     const palm = waiting.find((item) => item.partyId === h.seed.parties.palmCourtBuyer)
-    expect(palm).toMatchObject({ partyName: 'Demo Buyer Lin', list: { kind: 'simulated' }, decision: null, deadline: { kind: 'not_confirmed', openQuestion: 5 }, deal: { community: 'Palm Court', unit: '310' } })
+    expect(palm).toMatchObject({ partyName: 'Demo Buyer Lin', list: { kind: 'simulated' }, decision: null, deadline: { kind: 'not_confirmed', openQuestion: 64 }, deal: { community: 'Palm Court', unit: '310' } })
     expect(decided.some((item) => item.decision?.decision === 'partial' && item.decision.decidedBy.kind === 'person')).toBe(true)
     /* An owner under a company is shown with the customer it sits under. */
     const owner = waiting.find((item) => item.customer?.partyId === h.seed.parties.demoHoldings)

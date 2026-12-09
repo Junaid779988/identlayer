@@ -11,6 +11,7 @@ import {
   BackLink,
   DealStatusPill,
   Facts,
+  FormDisclosure,
   formErrors,
   linkLine,
   PartyRing,
@@ -20,6 +21,7 @@ import {
   StagePill,
   timelineEntries,
   WaitingTag,
+  waitingAddsToStatus,
   type CommonT,
   type WorkspaceT,
   dealTitle,
@@ -95,7 +97,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           <SummaryCard tone="cobalt" label={t('deal.nextTitle')} data-testid="deal-next">
             <div className="flex flex-col gap-3">
               <p className="text-card">{t(`next.${deal.next}`)}</p>
-              <WaitingTag t={t} waitingOn={deal.waitingOn} className="self-start" />
+              {waitingAddsToStatus(deal.waitingOn) ? <WaitingTag t={t} waitingOn={deal.waitingOn} className="self-start" /> : null}
             </div>
           </SummaryCard>
 
@@ -127,23 +129,16 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                         <PartyRing t={t} party={party} showList />
                         {line !== null ? <p className="text-label font-normal text-ink-2">{line}</p> : null}
                         {offerLink ? (
-                          party.stage === 'needs_link' || party.stage === 'link_expired' ? (
-                            <div className="flex flex-col gap-4 border-t border-line pt-6">
-                              <h4 className="text-body font-medium text-ink">{t(party.stage === 'needs_link' ? 'link.title' : 'link.resendTitle')}</h4>
-                              <p className="text-label font-normal text-ink-2">{t('link.description')}</p>
-                              <SendLinkPanel words={linkWords(t)} action={sendLinkAction.bind(null, deal.dealId, party.partyId)} testId="send-link" />
-                            </div>
-                          ) : (
-                            <details className="group border-t border-line pt-6">
-                              <summary className="cursor-pointer rounded-[2px] text-label text-cobalt-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500">
-                                {t('link.resendTitle')}
-                              </summary>
-                              <div className="mt-4 flex flex-col gap-4">
-                                <p className="text-label font-normal text-ink-2">{t('link.description')}</p>
-                                <SendLinkPanel words={linkWords(t)} action={sendLinkAction.bind(null, deal.dealId, party.partyId)} testId="send-link" />
-                              </div>
-                            </details>
-                          )
+                          <div className="border-t border-line pt-6">
+                            <SendLinkPanel
+                              words={linkWords(t)}
+                              action={sendLinkAction.bind(null, deal.dealId, party.partyId)}
+                              testId="send-link"
+                              title={t(party.stage === 'needs_link' ? 'link.title' : 'link.resendTitle')}
+                              description={t('link.description')}
+                              folded={party.stage !== 'needs_link' && party.stage !== 'link_expired'}
+                            />
+                          </div>
                         ) : null}
                       </IndexCard>
                     </li>
@@ -152,20 +147,21 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               </ul>
             )}
             {file.canWrite ? (
-              <OfficerForm
-                testId="add-party"
-                card={{ title: t('deal.addPartyTitle'), description: t('deal.addPartyDescription') }}
-                action={addPartyAction.bind(null, deal.dealId)}
-                fields={[
-                  { kind: 'radio', name: 'side', label: t('addParty.side'), defaultValue: deal.parties.some((party) => party.side === 'buyer') ? 'seller' : 'buyer', options: [{ value: 'buyer', label: c('side.buyer') }, { value: 'seller', label: c('side.seller') }] },
-                  { kind: 'radio', name: 'kind', label: t('addParty.kind'), defaultValue: 'individual', options: [{ value: 'individual', label: t('kind.individual') }, { value: 'company', label: t('kind.company') }, { value: 'legal_arrangement', label: t('kind.legal_arrangement') }] },
-                  { kind: 'text', name: 'displayName', label: t('addParty.name'), hint: t('addParty.nameHint'), required: t('addParty.nameRequired'), maxLength: 200 },
-                ]}
-                submit={t('deal.addParty')}
-                submitting={t('deal.addingParty')}
-                done={t('deal.partyAdded')}
-                errors={errors}
-              />
+              <FormDisclosure label={t('deal.addPartyTitle')} description={t('deal.addPartyDescription')}>
+                <OfficerForm
+                  testId="add-party"
+                  action={addPartyAction.bind(null, deal.dealId)}
+                  fields={[
+                    { kind: 'radio', name: 'side', label: t('addParty.side'), defaultValue: deal.parties.some((party) => party.side === 'buyer') ? 'seller' : 'buyer', options: [{ value: 'buyer', label: c('side.buyer') }, { value: 'seller', label: c('side.seller') }] },
+                    { kind: 'radio', name: 'kind', label: t('addParty.kind'), defaultValue: 'individual', options: [{ value: 'individual', label: t('kind.individual') }, { value: 'company', label: t('kind.company') }, { value: 'legal_arrangement', label: t('kind.legal_arrangement') }] },
+                    { kind: 'text', name: 'displayName', label: t('addParty.name'), hint: t('addParty.nameHint'), required: t('addParty.nameRequired'), maxLength: 200 },
+                  ]}
+                  submit={t('deal.addParty')}
+                  submitting={t('deal.addingParty')}
+                  done={t('deal.partyAdded')}
+                  errors={errors}
+                />
+              </FormDisclosure>
             ) : null}
           </Section>
 
@@ -192,23 +188,24 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               </ul>
             )}
             {file.canWrite ? (
-              <OfficerForm
-                testId="record-payment"
-                card={{ title: t('payment.title') }}
-                action={recordPaymentAction.bind(null, deal.dealId)}
-                fields={[
-                  { kind: 'radio', name: 'method', label: t('payment.method'), defaultValue: 'bank_transfer', options: PAYMENT_METHODS.map((method) => ({ value: method, label: t(`payment.methods.${method}`) })) },
-                  { kind: 'text', name: 'amountAed', label: t('payment.amount'), hint: t('payment.amountHint'), required: t('payment.amountRequired'), mono: true, maxLength: 24 },
-                  { kind: 'date', name: 'paidOn', label: t('payment.paidOn'), max: page.ctx.now.toISOString().slice(0, 10) },
-                  ...(deal.parties.length > 0
-                    ? [{ kind: 'select' as const, name: 'payerPartyId', label: t('payment.payer'), placeholder: t('payment.payerPlaceholder'), optionalLabel: t('dealNew.optional'), options: deal.parties.map((party) => ({ value: party.partyId, label: party.displayName })) }]
-                    : []),
-                ]}
-                submit={t('payment.submit')}
-                submitting={t('payment.submitting')}
-                done={t('payment.done')}
-                errors={errors}
-              />
+              <FormDisclosure label={t('payment.title')}>
+                <OfficerForm
+                  testId="record-payment"
+                  action={recordPaymentAction.bind(null, deal.dealId)}
+                  fields={[
+                    { kind: 'radio', name: 'method', label: t('payment.method'), defaultValue: 'bank_transfer', options: PAYMENT_METHODS.map((method) => ({ value: method, label: t(`payment.methods.${method}`) })) },
+                    { kind: 'text', name: 'amountAed', label: t('payment.amount'), hint: t('payment.amountHint'), required: t('payment.amountRequired'), mono: true, maxLength: 24 },
+                    { kind: 'date', name: 'paidOn', label: t('payment.paidOn'), max: page.ctx.now.toISOString().slice(0, 10) },
+                    ...(deal.parties.length > 0
+                      ? [{ kind: 'select' as const, name: 'payerPartyId', label: t('payment.payer'), placeholder: t('payment.payerPlaceholder'), optionalLabel: t('dealNew.optional'), options: deal.parties.map((party) => ({ value: party.partyId, label: party.displayName })) }]
+                      : []),
+                  ]}
+                  submit={t('payment.submit')}
+                  submitting={t('payment.submitting')}
+                  done={t('payment.done')}
+                  errors={errors}
+                />
+              </FormDisclosure>
             ) : null}
           </Section>
 

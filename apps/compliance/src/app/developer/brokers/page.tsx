@@ -22,7 +22,7 @@ export default async function BrokersPage() {
               <li key={broker.orgId}>
                 <RowCard className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
                   <div className="flex min-w-0 flex-col gap-1">
-                    <p className="text-label text-ink">{broker.name}</p>
+                    <p className="text-card text-ink">{broker.name}</p>
                     <p className="text-caption text-ink-2">
                       {t('brokers.files', plural(broker.files))}. {t('brokers.latest', { date: formatDate(broker.latestSharedAt) })}.
                     </p>

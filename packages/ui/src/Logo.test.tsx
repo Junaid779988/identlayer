@@ -16,10 +16,19 @@ describe('Logo', () => {
     expect(renderToStaticMarkup(<Logo variant="mark" size={16} />)).toContain('viewBox="0 0 16 16"')
   })
 
-  it('uses one colour in the ink and white tones', () => {
+  it('is one colour in every tone', () => {
     const white = renderToStaticMarkup(<Logo tone="white" />)
     expect(white.match(/fill="#ffffff"/g)).toHaveLength(2)
     expect(renderToStaticMarkup(<Logo tone="ink" />)).not.toContain('cobalt')
+    for (const tone of ['brand', 'ink'] as const) {
+      const fills = new Set(renderToStaticMarkup(<Logo tone={tone} />).match(/fill="[^"]+"/g))
+      expect(fills.size).toBe(1)
+    }
+  })
+
+  it('keeps the lockup in proportion and the mark square', () => {
+    expect(renderToStaticMarkup(<Logo size={40} />)).toMatch(/width="178" height="40"/)
+    expect(renderToStaticMarkup(<Logo variant="mark" size={48} />)).toMatch(/width="48" height="48"/)
   })
 
   it('is hidden from assistive technology when the title is empty', () => {

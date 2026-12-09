@@ -4,10 +4,11 @@ import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import type { NavIcon } from '../../config/nav'
 import { surfaceAllows, type SurfaceId } from '../../server/access'
+import { isOwnOrganisationSuspended } from '../../server/context'
 import { requireRole } from '../../server/session'
 import { signOutAction } from '../../server/session-actions'
 import { BrandMark } from '../BrandMark'
-import { NotForYou } from './NotForYou'
+import { NotForYou, Paused } from './NotForYou'
 import { SurfaceShell } from './SurfaceShell'
 
 export interface FrameSection {
@@ -33,6 +34,8 @@ export async function SurfaceFrame({ surface, sections, children }: { surface: S
   }
   const user = gate.user
   const t = await getTranslations('common')
+  /* A suspended organisation: one calm page, no rail, nothing from the surface. Every page and action refuses on its own as well. */
+  if (await isOwnOrganisationSuspended(user)) return <Paused user={user} />
   const visible = sections
     .map((group) => ({
       id: group.id,

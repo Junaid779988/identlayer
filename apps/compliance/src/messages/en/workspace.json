@@ -95,7 +95,7 @@
   },
   "dealNew": {
     "title": "New deal",
-    "subtitle": "The property, the price and the people. You can add or change parties later.",
+    "subtitle": "The property, the price and the people on it.",
     "back": "Back to deals",
     "propertyTitle": "Property",
     "type": "Type of deal",
@@ -313,6 +313,7 @@
     },
     "roleLabel": "Role for {name}",
     "changeRole": "Change role",
+    "changeRoleFor": "Change role for {name}",
     "changingRole": "Changing role",
     "roleChanged": "Role changed",
     "officerTitle": "Your compliance officer",

@@ -98,7 +98,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     const fs = await import('node:fs/promises')
     let text: string | null = null
     try {
-      text = await fs.readFile(path, 'utf8')
+      /* The data file is chosen at run time, so a bundler must not trace it (Turbopack would include the whole project). */
+      text = await fs.readFile(/*turbopackIgnore: true*/ path, 'utf8')
     } catch (error) {
       if ((error as { code?: string }).code !== 'ENOENT') throw error
     }
@@ -122,8 +123,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     const next = writes.then(async () => {
       const fs = await import('node:fs/promises')
       const temp = `${path}.tmp`
-      await fs.writeFile(temp, JSON.stringify(file, null, 2), 'utf8')
-      await fs.rename(temp, path)
+      await fs.writeFile(/*turbopackIgnore: true*/ temp, JSON.stringify(file, null, 2), 'utf8')
+      await fs.rename(/*turbopackIgnore: true*/ temp, path)
     })
     /* A failed write must not block every later write, but the caller of this one still sees it. */
     writes = next.catch(() => undefined)

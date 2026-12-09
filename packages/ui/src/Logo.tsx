@@ -12,18 +12,17 @@ export type LogoVariant = 'lockup' | 'mark'
 export type LogoTone = 'brand' | 'ink' | 'white'
 
 export type LogoProps = {
-  /** `lockup` is the mark with the wordmark; `mark` is the mark alone in a square box. */
+  /** `lockup` is the wordmark, whose first letter is the mark; `mark` is the mark alone in a square box. */
   variant?: LogoVariant
-  /** `brand`: cobalt mark, ink wordmark. `ink` and `white`: one colour, for print and for cobalt or ink surfaces. */
+  /** The logo is always one colour. `brand` and `ink`: ink, for light surfaces and print. `white`: for cobalt or ink surfaces. */
   tone?: LogoTone
-  /** Height of the box in px. The mark fills the full height; in the lockup the mark takes 64 of every 80 units. */
+  /** Height of the box in px. The mark's box is square; the lockup's box runs from the top of the l to the foot of the y (the x-height is 43 of every 80 units). */
   size?: number
   /** Accessible name. Pass an empty string when the logo sits beside the same words and should be skipped. */
   title?: string
   className?: string
 }
 
-const COBALT = 'var(--cobalt-600, #2e48d6)'
 const INK = 'var(--ink, #15203a)'
 const WHITE = '#ffffff'
 
@@ -36,8 +35,7 @@ const SMALL_MARK_BELOW = 24
  */
 export function Logo({ variant = 'lockup', tone = 'brand', size = 32, title = 'identlayer', className }: LogoProps) {
   const titleId = useId()
-  const markFill = tone === 'brand' ? COBALT : tone === 'ink' ? INK : WHITE
-  const wordFill = tone === 'white' ? WHITE : INK
+  const fill = tone === 'white' ? WHITE : INK
   const named = title !== ''
   const a11y = named ? ({ role: 'img', 'aria-labelledby': titleId } as const) : ({ 'aria-hidden': true } as const)
   const style = { flexShrink: 0 } as const
@@ -47,7 +45,7 @@ export function Logo({ variant = 'lockup', tone = 'brand', size = 32, title = 'i
     return (
       <svg {...a11y} viewBox={small ? '0 0 16 16' : '0 0 64 64'} width={size} height={size} className={className} style={style}>
         {named ? <title id={titleId}>{title}</title> : null}
-        <path fill={markFill} d={small ? LOGO_MARK_SMALL : LOGO_MARK} />
+        <path fill={fill} d={small ? LOGO_MARK_SMALL : LOGO_MARK} />
       </svg>
     )
   }
@@ -56,7 +54,6 @@ export function Logo({ variant = 'lockup', tone = 'brand', size = 32, title = 'i
   return (
     <svg
       {...a11y}
-     
       viewBox={`0 0 ${LOGO_LOCKUP_WIDTH} ${LOGO_LOCKUP_HEIGHT}`}
       width={width}
       height={size}
@@ -64,8 +61,8 @@ export function Logo({ variant = 'lockup', tone = 'brand', size = 32, title = 'i
       style={style}
     >
       {named ? <title id={titleId}>{title}</title> : null}
-      <path fill={markFill} d={LOGO_LOCKUP_MARK} />
-      <path fill={wordFill} d={LOGO_LOCKUP_WORD} />
+      <path fill={fill} d={LOGO_LOCKUP_MARK} />
+      <path fill={fill} d={LOGO_LOCKUP_WORD} />
     </svg>
   )
 }

@@ -81,7 +81,7 @@ export function Facts({ items, className }: { items: readonly (readonly [string,
   return (
     <dl className={cx('grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]', className)}>
       {items.map(([label, value]) => (
-        <div key={label} className="contents">
+        <div key={label} className="flex flex-col gap-1 sm:contents">
           <dt className="text-label font-normal text-ink-2">{label}</dt>
           <dd className="min-w-0 text-body break-words text-ink">{value}</dd>
         </div>

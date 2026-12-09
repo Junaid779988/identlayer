@@ -76,7 +76,7 @@ export function NewDealForm({ words, action, dealHrefBase }: { words: NewDealWor
   const [community, setCommunity] = useState('')
   const [unit, setUnit] = useState('')
   const [reference, setReference] = useState('')
-  const [tenure, setTenure] = useState<Tenure>('freehold')
+  const [tenure, setTenure] = useState<Tenure>('unknown')
   const [price, setPrice] = useState('')
   const [parties, setParties] = useState<PartyDraft[]>([{ key: 0, side: 'buyer', kind: 'individual', displayName: '' }])
   const [problems, setProblems] = useState<Record<string, string>>({})

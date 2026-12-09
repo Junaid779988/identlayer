@@ -2,7 +2,7 @@ import { PageHeader } from '@identlayer/ui'
 import { TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { ConfirmAction } from '@/components/account/ConfirmAction'
-import { EMERGENCY_STATUS, Note, Section, SimpleTable, StatePill } from '@/components/account/parts'
+import { EMERGENCY_STATUS, Note, Section, StatePill } from '@/components/account/parts'
 import { formatDateTime } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { emergencyForPlatform } from '@/server/usecases'
@@ -25,16 +25,16 @@ export default async function AdminEmergency() {
       <Note icon={<TriangleAlert size={20} strokeWidth={1.75} />} tone="hold">
         {t('emergency.body')}
       </Note>
-      <SimpleTable
-        testId="emergency-organisations"
-        caption={t('emergency.title')}
-        head={[t('emergency.organisation'), t('emergency.state'), t('emergency.actions')]}
-        rows={view.organisations.map((org) => ({
-          id: org.id,
-          cells: [
-            <span key="n" data-org={org.name}>{org.name}</span>,
-            <StatePill key="s" status={EMERGENCY_STATUS[org.state]} label={t(`emergencyState.${org.state}`)} />,
-            <div key="a" className="flex flex-wrap gap-2" data-org-actions={org.name}>
+      <ul className="flex flex-col divide-y divide-line rounded-index border border-line bg-canvas" data-testid="emergency-organisations" aria-label={t('emergency.title')}>
+        {view.organisations.map((org) => (
+          <li key={org.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:gap-6 md:px-6">
+            <span className="flex min-w-0 flex-wrap items-center gap-3">
+              <span className="text-body text-ink" data-org={org.name}>
+                {org.name}
+              </span>
+              <StatePill status={EMERGENCY_STATUS[org.state]} label={t(`emergencyState.${org.state}`)} />
+            </span>
+            <div className="flex flex-wrap gap-2" data-org-actions={org.name}>
               {org.state !== 'read_only' ? (
                 <ConfirmAction {...common} trigger={t('emergency.readOnly')} title={t('emergency.confirmReadOnlyTitle', { name: org.name })} description={t('emergency.confirmReadOnlyBody')} confirm={t('emergency.readOnly')} action={setEmergencyAction.bind(null, org.id, 'read_only')} testId="set-read-only" />
               ) : null}
@@ -44,10 +44,10 @@ export default async function AdminEmergency() {
               {org.state !== 'active' ? (
                 <ConfirmAction {...common} trigger={t('emergency.reinstate')} title={t('emergency.confirmReinstateTitle', { name: org.name })} description={t('emergency.confirmReinstateBody')} confirm={t('emergency.reinstate')} action={setEmergencyAction.bind(null, org.id, 'active')} testId="set-active" />
               ) : null}
-            </div>,
-          ],
-        }))}
-      />
+            </div>
+          </li>
+        ))}
+      </ul>
       <Section id="log" title={t('emergency.logTitle')} description={t('emergency.logBody')}>
         {view.log.length === 0 ? (
           <p className="text-body text-ink-2">{t('emergency.logEmpty')}</p>

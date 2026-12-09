@@ -25,10 +25,7 @@ export default async function ProjectsPage() {
                     <Building2 aria-hidden size={20} strokeWidth={1.75} className="mt-1 shrink-0 text-lagoon-700" />
                     {project.community ?? t('projects.noCommunity')}
                   </h2>
-                  <div className="flex flex-col gap-1">
-                    <p className="text-body text-ink">{t('projects.files', plural(project.files))}</p>
-                    <p className="text-body text-ink-2">{t('projects.cleared', plural(project.cleared))}</p>
-                  </div>
+                  <p className="text-body text-ink">{t('projects.files', plural(project.files))}</p>
                   <p className="mt-auto text-caption text-ink-2">
                     {t('projects.brokers', { brokers: project.brokerages.join(', ') })}. {t('projects.latest', { date: formatDate(project.latestSharedAt) })}.
                   </p>

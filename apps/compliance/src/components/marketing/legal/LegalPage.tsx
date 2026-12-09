@@ -6,7 +6,7 @@
  *
  * Details the company has not supplied are written in square brackets in
  * marketing.json and drawn as placeholders here, so nobody mistakes them for
- * facts. The list of them is question 58 in docs/OPEN_QUESTIONS.md.
+ * facts. The list of them is question 65 in docs/OPEN_QUESTIONS.md.
  */
 import { FilePen } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'

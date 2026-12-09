@@ -46,8 +46,8 @@ export default async function SignInPage() {
                       </div>
                       <form action={signInAsAccount}>
                         <input type="hidden" name="account" value={account.userId} />
-                        <Button type="submit" variant="secondary" size="sm" data-account={account.displayName}>
-                          {t('signIn.signInAs', { name: account.displayName })}
+                        <Button type="submit" variant="secondary" size="sm" data-account={account.displayName} aria-label={t('signIn.signInAs', { name: account.displayName })}>
+                          {t('signIn.submit')}
                         </Button>
                       </form>
                     </RowCard>
@@ -74,8 +74,8 @@ export default async function SignInPage() {
                     </div>
                     <form action={signInAsPersona}>
                       <input type="hidden" name="persona" value={persona.id} />
-                      <Button type="submit" variant="secondary" size="sm" data-persona={persona.id}>
-                        {t('signIn.signInAs', { name: persona.displayName })}
+                      <Button type="submit" variant="secondary" size="sm" data-persona={persona.id} aria-label={t('signIn.signInAs', { name: persona.displayName })}>
+                        {t('signIn.submit')}
                       </Button>
                     </form>
                   </RowCard>

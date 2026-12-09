@@ -135,6 +135,43 @@ describe('sharing', () => {
   })
 })
 
+describe('what the file says about the deal', () => {
+  it('says the buyer is cleared and nothing about where the rest of the deal stands', async () => {
+    /* The buyer is cleared as a person; the deal itself has no decision yet (the seller may still be with compliance). */
+    const buyer = await newClearedBuyer(true)
+    const issued = await issueBuyerFile(h.as('officer'), buyer)
+    await shareBuyerFile(h.as('officer'), { fileId: issued.file.id, toOrgId: DEVELOPMENTS })
+    const view = await sharedFileForDeveloper(h.as('developer-owner'), { fileId: issued.file.id })
+    expect(view.summary?.status).toBe('cleared')
+    const pdf = String.fromCharCode(...(await buyerFilePdfForDeveloper(h.as('developer-owner'), { fileId: issued.file.id })).bytes)
+    expect(pdf).not.toMatch(/with compliance|deal status/i)
+  })
+})
+
+describe('sharing after the buyer is no longer cleared', () => {
+  for (const decision of ['hold', 'decline', 'exit_relationship'] as const) {
+    it(`is refused once a later decision (${decision}) replaced the one that cleared the buyer`, async () => {
+      const buyer = await newClearedBuyer(true)
+      const issued = await issueBuyerFile(h.as('officer'), buyer)
+      /* Later the officer stops clearing the buyer. The file issued earlier still says "Cleared"; it must not go out. */
+      h.now = new Date(h.now.getTime() + 60_000)
+      await h.host.store.decisions.append(h.as('officer').caller as never, REALTY, { subjectType: 'party', subjectId: buyer.partyId, decision, reason: 'Demo reason: later decision.' })
+      expect(await code(() => shareBuyerFile(h.as('officer'), { fileId: issued.file.id, toOrgId: DEVELOPMENTS }))).toBe('blocked')
+      /* The panel no longer offers to issue or share. */
+      expect((await buyerFilesForParty(h.as('officer'), { partyId: buyer.partyId })).cleared).toBe(false)
+      expect((await sharedFilesForDeveloper(h.as('developer-owner'))).map((file) => file.fileId)).not.toContain(issued.file.id)
+    })
+  }
+
+  it('is refused when the deal the file was issued on is no longer cleared', async () => {
+    const buyer = await newClearedBuyer(true)
+    const issued = await issueBuyerFile(h.as('officer'), buyer)
+    h.now = new Date(h.now.getTime() + 60_000)
+    await h.host.store.decisions.append(h.as('officer').caller as never, REALTY, { subjectType: 'deal', subjectId: buyer.dealId, decision: 'hold', reason: 'Demo reason: on hold.' })
+    expect(await code(() => shareBuyerFile(h.as('officer'), { fileId: issued.file.id, toOrgId: DEVELOPMENTS }))).toBe('blocked')
+  })
+})
+
 describe('the developer', () => {
   it('lists, opens and downloads a shared file, and every read is in the brokerage\'s access log', async () => {
     const { issued } = await issueAndShare()

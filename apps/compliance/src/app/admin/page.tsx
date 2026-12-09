@@ -1,8 +1,9 @@
-import { EmptyState, OrbitIllustration, PageHeader, RowCard } from '@identlayer/ui'
+import { EmptyState, OrbitIllustration, PageHeader, RowCard, SummaryCard } from '@identlayer/ui'
 import { ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { APPROVAL_STATUS, EMERGENCY_STATUS, Note, StatePill } from '@/components/account/parts'
+import { PLANS } from '@/config/plans'
 import { plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { platformOrganisations } from '@/server/usecases'
@@ -16,22 +17,19 @@ export default async function AdminHome() {
   const t = await getTranslations('admin')
   const waiting = organisations.filter((org) => org.approval.status === 'submitted').length
   const paused = organisations.filter((org) => org.emergency !== 'active').length
-  const summary = [
-    [t('home.summaryTotal'), organisations.length, 'md:col-span-6 bg-cobalt-50'],
-    [t('home.summaryWaiting'), waiting, 'md:col-span-3 bg-mist'],
-    [t('home.summaryPaused'), paused, 'md:col-span-3 bg-mist'],
-  ] as const
+  const b = await getTranslations('billing')
+  const planName = (id: string) => {
+    const plan = PLANS.find((item) => item.id === id)
+    return plan === undefined ? id : b(`plans.${plan.nameKey}`)
+  }
   return (
     <div className="flex flex-col gap-12">
       <PageHeader title={t('home.title')} subtitle={t('home.subtitle', plural(organisations.length))} />
-      <dl className="grid gap-6 md:grid-cols-12" data-testid="admin-summary">
-        {summary.map(([label, value, className]) => (
-          <div key={label} className={`flex flex-col gap-2 rounded-summary p-8 ${className}`}>
-            <dt className="text-label text-ink-2">{label}</dt>
-            <dd className="text-page text-ink tabular-nums">{plural(value).n}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="grid gap-6 md:grid-cols-12" data-testid="admin-summary">
+        <SummaryCard className="md:col-span-6" tone="cobalt" label={t('home.summaryTotal')} figure={plural(organisations.length).n} />
+        <SummaryCard className="md:col-span-3" tone={waiting > 0 ? 'hold' : 'cleared'} label={t('home.summaryWaiting')} figure={plural(waiting).n} />
+        <SummaryCard className="md:col-span-3" tone={paused > 0 ? 'declined' : 'cleared'} label={t('home.summaryPaused')} figure={plural(paused).n} />
+      </div>
       <Note icon={<ShieldCheck size={20} strokeWidth={1.75} />}>{t('common.privacy')}</Note>
       {organisations.length === 0 ? (
         <EmptyState illustration={<OrbitIllustration />} message={t('home.empty')} />
@@ -44,7 +42,7 @@ export default async function AdminHome() {
                   <span className="flex min-w-0 flex-col gap-1">
                     <span className="text-label text-ink">{org.name}</span>
                     <span className="text-caption text-ink-2 tabular-nums">
-                      {t(`home.type.${org.type}`)}. {t('home.members', plural(org.members))}. {org.plan === null ? t('home.noPlan') : t('home.plan', { plan: org.plan })}.
+                      {t(`home.type.${org.type}`)}. {t('home.members', plural(org.members))}. {org.plan === null ? t('home.noPlan') : t('home.plan', { plan: planName(org.plan) })}.
                       {org.type === 'brokerage' && !org.onboardingCompleted ? ` ${t('home.setupOpen')}.` : ''}
                     </span>
                   </span>

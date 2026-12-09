@@ -1,5 +1,5 @@
 import { IndexCard, PageHeader, StatusPill } from '@identlayer/ui'
-import { CircleHelp } from 'lucide-react'
+import { ChevronDown, CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { Facts } from '@/components/account/parts'
 import { formatDate, plural } from '@/i18n/format'
@@ -20,7 +20,7 @@ export default async function AdminPacks() {
       <ul className="grid gap-6 lg:grid-cols-2" data-testid="admin-packs">
         {packs.map((pack) => (
           <li key={pack.id} data-pack={pack.id}>
-            <IndexCard tab={t('packs.version', { version: pack.version })} sector={pack.colour} className="flex h-full flex-col gap-6">
+            <IndexCard tab={t('packs.version', { version: pack.version })} sector={pack.colour} wrapperClassName="flex h-full flex-col" className="flex flex-1 flex-col gap-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-card text-ink">{t(`packs.names.${pack.id.replace('.', '_') as 'ae_real_estate'}`)}</h2>
                 <StatusPill size="sm" status={pack.status === 'built' ? 'cleared' : 'hold'} label={pack.status === 'built' ? t('packs.built') : t('packs.notBuilt')} />
@@ -57,16 +57,22 @@ export default async function AdminPacks() {
                 {pack.gaps.length === 0 ? (
                   <p className="text-caption text-ink-2">{t('packs.noGaps')}</p>
                 ) : (
-                  <ul className="flex flex-col gap-2">
-                    {pack.gaps.map((gap) => (
-                      <li key={`${gap.openQuestion}-${gap.text}`} className="flex items-start gap-2 text-caption text-ink-2">
-                        <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
-                        <span>
-                          {gap.text} {t('packs.openQuestion', { number: String(gap.openQuestion) })}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <details className="group" data-testid="pack-gaps">
+                    <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-control text-label text-cobalt-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 [&::-webkit-details-marker]:hidden">
+                      <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                      {t('packs.gapsShow', plural(pack.gaps.length))}
+                    </summary>
+                    <ul className="mt-3 flex flex-col gap-2">
+                      {pack.gaps.map((gap) => (
+                        <li key={`${gap.openQuestion}-${gap.text}`} className="flex items-start gap-2 text-caption text-ink-2">
+                          <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                          <span>
+                            {gap.text} {t('packs.openQuestion', { number: String(gap.openQuestion) })}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
               </div>
             </IndexCard>

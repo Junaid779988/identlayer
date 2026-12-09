@@ -10,7 +10,7 @@
   "steps": {
     "organisation": "Organisation",
     "sector": "Sector",
-    "officer": "Compliance officer",
+    "officer": "Officer",
     "team": "Team",
     "plan": "Plan",
     "done": "Done"
@@ -134,7 +134,7 @@
     "invite": "Send invitation",
     "inviting": "Sending invitation",
     "invited": "Invitation sent",
-    "sent": "{count, plural, =0 {No invitations sent yet} one {One invitation sent} other {{n} invitations sent}}",
+    "sent": "{count, plural, =0 {No invitations sent yet.} one {One invitation sent.} other {{n} invitations sent.}}",
     "localNote": "Local mode: the email goes to the outbox on this computer.",
     "continue": "Continue",
     "skip": "Skip for now",

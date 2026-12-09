@@ -1,96 +1,183 @@
-// Builds every identlayer logo file from geometry.mjs. Run: node docs/brand/src/build.mjs
+// Builds every identlayer logo file from identity.json. Run: node docs/brand/src/build.mjs
+//
+// The wordmark is drawn by glyphs.cjs with paper.js boolean operations. paper is not a
+// dependency of the repo: put it on NODE_PATH to redraw the word, e.g.
+//   NODE_PATH=/path/to/scratch/node_modules node docs/brand/src/build.mjs
+// Without it, the build uses the outlines last drawn, stored in wordmark.json.
 import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
 import { chromium } from '/home/user/identlayer/node_modules/.pnpm/playwright@1.63.0/node_modules/playwright/index.mjs';
-import { markPath, wordPath, n } from './geometry.mjs';
 
-const ROOT = '/home/user/identlayer/';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../../..') + '/';
 const PUB = ROOT + 'apps/compliance/public/brand/';
 const APP = ROOT + 'apps/compliance/src/app/';
-const COBALT = '#2E48D6', INK = '#15203A', WHITE = '#FFFFFF';
+const ID = JSON.parse(fs.readFileSync(HERE + '/identity.json', 'utf8'));
+const { ink: INK, white: WHITE, mist: MIST, cobalt: COBALT } = ID.colour;
 
-// The mark, 64 grid. Radii: 12 sheet, 4 tab top and wall top, 2 slot mouth, 1 cut edges.
-export const MARK = { rt: 4, rb: 1, a: 4, b: 4, c: 2, e: 1 };
-// The 16 px drawing, on a 16 grid: every straight edge on a whole pixel.
-export const MARK16 = { x0: 2, x1: 14, y0: 4, y1: 16, R: 3, sx0: 4, sx1: 7, sy1: 12, a: 1.5, b: 0.5, c: 0.5, e: 0.25,
-  tx0: 4, tx1: 7, ty0: 0, ty1: 3, rt: 0.75, rb: 0.25 };
-// The wordmark: Readex Pro 540, tab dot, spacing set by eye.
-const SCALE = 48 / 700, GAP = 22;
-const WORD = { wght: 540, scale: SCALE, track: -3, pairs: { id: -6, tl: 6 }, by: 64,
-  dot: { w: 1.25, h: 1.0, top: 740, rt: 0.42, rb: 0.08 } };
+// ---------- the mark: one bar, two cuts of one blade (32 grid) ----------
+const markPath = (m, k = 1, dx = 0, dy = 0) => {
+  const [x0, x1] = m.bar, t = m.top, r = m.rise, d = m.dot, g = m.gap;
+  const X = (v) => +(dx + v * k).toFixed(3), Y = (v) => +(dy + v * k).toFixed(3);
+  return `M${X(x0)} ${Y(t)}L${X(x1)} ${Y(t - r)}V${Y(t - r + d)}L${X(x0)} ${Y(t + d)}Z` +
+    `M${X(x0)} ${Y(t + d + g)}L${X(x1)} ${Y(t + d + g - r)}V${Y(m.base)}H${X(x0)}Z`;
+};
+const MARK32 = markPath(ID.mark);           // the master, viewBox 0 0 32 32
+const MARK64 = markPath(ID.mark, 2);        // the same, viewBox 0 0 64 64 (Logo keeps its 64 box)
+const MARK16 = ID.mark16;                   // drawn by hand on the 16 px grid
 
-const markD = markPath(MARK), markLockD = markPath(MARK, -8, 0), mark16D = markPath(MARK16);
-const probe = wordPath({ ...WORD, x: 0 });
-const word = wordPath({ ...WORD, x: 48 + GAP - probe.iStemX[0] });
-const LOCK_W = Math.ceil(48 + GAP - probe.iStemX[0] + word.width - word.rsb), LOCK_H = 80;
+// ---------- the wordmark ----------
+const L = ID.lockup, kU = L.height / (L.bottom - L.top);
+let word;
+const req = createRequire(import.meta.url);
+let draw = null;
+try { draw = req(HERE + '/glyphs.cjs'); } catch (e) { if (!/paper/.test(String(e))) throw e; }
+if (draw) {
+  const { i, rest, width, P } = draw.set(ID.word);
+  const left = i.bounds.left, right = rest.bounds.right;
+  const abs = (item) => {
+    const out = [];
+    const f = (v) => String(+v.toFixed(2));
+    const pt = (p) => `${f((p.x - left) * kU)} ${f((p.y - L.top) * kU)}`;
+    for (const c of item.children ?? [item]) {
+      const segs = c.segments; if (!segs.length) continue;
+      out.push('M' + pt(segs[0].point));
+      for (const cv of c.curves) {
+        if (cv.isStraight()) out.push('L' + pt(cv.point2));
+        else out.push('C' + [cv.point1.add(cv.handle1), cv.point2.add(cv.handle2), cv.point2].map(pt).join(' '));
+      }
+      out.push('Z');
+    }
+    return out.join('');
+  };
+  word = { i: abs(i), rest: abs(rest), width: Math.ceil((right - left) * kU), height: L.height,
+    xHeight: +(ID.word.X * kU).toFixed(2), baseline: +(-L.top * kU).toFixed(2), stem: +(ID.word.S * kU).toFixed(2), advance: width };
+  fs.writeFileSync(HERE + '/wordmark.json', JSON.stringify(word, null, 1) + '\n');
+} else {
+  word = JSON.parse(fs.readFileSync(HERE + '/wordmark.json', 'utf8'));
+  console.warn('paper not found: using the outlines stored in wordmark.json');
+}
+const LW = word.width, LH = word.height;
 
-const svg = (vb, body, w, h) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${w}" height="${h}" role="img" direction="ltr"><title>identlayer</title>${body}</svg>\n`;
-const markSvg = (fill) => svg('0 0 64 64', `<path fill="${fill}" d="${markD}"/>`, 64, 64);
-const lockSvg = (m, w) => svg(`0 0 ${LOCK_W} ${LOCK_H}`, `<path fill="${m}" d="${markLockD}"/><path fill="${w}" d="${word.d}"/>`, LOCK_W, LOCK_H);
-const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><title>identlayer</title><style>path{fill:${COBALT}}@media (prefers-color-scheme:dark){path{fill:#DDE5FF}}</style><path d="${mark16D}"/></svg>\n`;
+// ---------- files ----------
+const svg = (vb, w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${w}" height="${h}" role="img"><title>identlayer</title>${body}</svg>\n`;
+const markSvg = (fill) => svg('0 0 32 32', 64, 64, `<path fill="${fill}" d="${MARK32}"/>`);
+const lockSvg = (fill) => svg(`0 0 ${LW} ${LH}`, LW, LH, `<path fill="${fill}" d="${word.i}${word.rest}"/>`);
+const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><title>identlayer</title><style>path{fill:${INK}}@media (prefers-color-scheme:dark){path{fill:${WHITE}}}</style><path d="${MARK16}"/></svg>\n`;
+const icon = (size) => { const a = ID.appIcon[size]; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="${INK}"/><path fill="${WHITE}" d="${markPath(ID.mark, a.scale, a.x, a.y)}"/></svg>\n`; };
 
 fs.mkdirSync(PUB, { recursive: true });
 const files = {
-  [PUB + 'logo-mark.svg']: markSvg(COBALT), [PUB + 'logo-mark-ink.svg']: markSvg(INK), [PUB + 'logo-mark-white.svg']: markSvg(WHITE),
-  [PUB + 'logo-lockup.svg']: lockSvg(COBALT, INK), [PUB + 'logo-lockup-white.svg']: lockSvg(WHITE, WHITE),
+  [PUB + 'logo-mark.svg']: markSvg(INK), [PUB + 'logo-mark-ink.svg']: markSvg(INK), [PUB + 'logo-mark-white.svg']: markSvg(WHITE),
+  [PUB + 'logo-lockup.svg']: lockSvg(INK), [PUB + 'logo-lockup-white.svg']: lockSvg(WHITE),
   [PUB + 'favicon.svg']: favicon, [APP + 'icon.svg']: favicon,
 };
 for (const [p, s] of Object.entries(files)) fs.writeFileSync(p, s);
 
-// React component paths
-fs.writeFileSync(ROOT + 'packages/ui/src/logo-paths.ts', `// Generated by docs/brand/src/build.mjs. Do not edit by hand.
-/** The mark on a 64 grid: viewBox 0 0 64 64, mark occupies x 8 to 56. */
-export const LOGO_MARK = '${markD}'
-/** The mark redrawn on a 16 grid for sizes under 24 px: viewBox 0 0 16 16. */
-export const LOGO_MARK_SMALL = '${mark16D}'
-/** The mark placed at the leading edge of the lockup: viewBox 0 0 ${LOCK_W} ${LOCK_H}. */
-export const LOGO_LOCKUP_MARK = '${markLockD}'
-/** The wordmark as outlines (Readex Pro 540 with the tab dot), in lockup coordinates. */
-export const LOGO_LOCKUP_WORD = '${word.d}'
-export const LOGO_LOCKUP_WIDTH = ${LOCK_W}
-export const LOGO_LOCKUP_HEIGHT = ${LOCK_H}
+fs.writeFileSync(ROOT + 'packages/ui/src/logo-paths.ts', `// Generated by docs/brand/src/build.mjs from docs/brand/src/identity.json. Do not edit by hand.
+/** The mark, a lowercase i cut from one bar by one blade: viewBox 0 0 64 64, the bar runs x 20 to 44, y 2 to 62. */
+export const LOGO_MARK = '${MARK64}'
+/** The mark drawn by hand on the 16 px grid for sizes under 24 px, every edge on a whole pixel: viewBox 0 0 16 16. */
+export const LOGO_MARK_SMALL = '${MARK16}'
+/** The first letter of the wordmark, the i, which is the mark at text weight: lockup coordinates, viewBox 0 0 ${LW} ${LH}. */
+export const LOGO_LOCKUP_MARK = '${word.i}'
+/** The rest of the wordmark, "dentlayer", drawn letter by letter (no typeface): lockup coordinates. */
+export const LOGO_LOCKUP_WORD = '${word.rest}'
+export const LOGO_LOCKUP_WIDTH = ${LW}
+export const LOGO_LOCKUP_HEIGHT = ${LH}
 `);
-console.log('lockup', LOCK_W, LOCK_H, 'stem', n(word.stem), 'i stem x', word.iStemX.map(n).join('..'), 'xh', n(word.xh));
+console.log('lockup', LW, 'x', LH, 'x-height', word.xHeight, 'baseline', word.baseline, 'stem', word.stem);
 
-// ---------- renders ----------
+// ---------- rasters ----------
 const uri = (s) => 'data:image/svg+xml;base64,' + Buffer.from(s).toString('base64');
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 180, height: 180 }, deviceScaleFactor: 1 });
-
-// apple-icon.png: 180 square, white, mark 104 px tall (58%), lifted 2 px because the tab makes the box top-light.
-await page.setContent(`<body style="margin:0;background:#fff"><svg viewBox="0 0 64 64" width="104" height="104" style="position:absolute;left:38px;top:36px"><path fill="${COBALT}" d="${markD}"/></svg>`);
-await page.screenshot({ path: APP + 'apple-icon.png', clip: { x: 0, y: 0, width: 180, height: 180 } });
-
-const shot = async (s, px, bg) => {
-  await page.setContent(`<body style="margin:0;background:${bg}"><img src="${uri(s)}" width="${px}" height="${px}" style="display:block">`);
-  return 'data:image/png;base64,' + (await page.screenshot({ clip: { x: 0, y: 0, width: px, height: px } })).toString('base64');
+const one = await browser.newPage({ viewport: { width: 512, height: 512 }, deviceScaleFactor: 1 });
+const shoot = async (s, w, h, bg, file) => {
+  await one.setContent(`<body style="margin:0;background:${bg}"><img src="${uri(s)}" width="${w}" height="${h}" style="display:block">`);
+  await one.waitForTimeout(50);
+  const b = await one.screenshot({ clip: { x: 0, y: 0, width: w, height: h }, ...(file ? { path: file } : {}) });
+  return 'data:image/png;base64,' + b.toString('base64');
 };
-const fav = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="${fill}" d="${mark16D}"/></svg>`;
-const zooms = [
-  ['16 px, small drawing', await shot(fav(COBALT), 16, '#fff'), 16], ['16 px, on cobalt', await shot(fav(WHITE), 16, COBALT), 16],
-  ['16 px, dark tab bar', await shot(fav('#DDE5FF'), 16, '#202124'), 16], ['16 px, main drawing (not used)', await shot(markSvg(COBALT), 16, '#fff'), 16],
-  ['32 px, main drawing', await shot(markSvg(COBALT), 32, '#fff'), 32],
-];
+await shoot(icon(180), 180, 180, INK, APP + 'apple-icon.png');
+const ICON512 = await shoot(icon(512), 512, 512, INK);
+const ICON180 = await shoot(icon(180), 180, 180, INK);
+const fav = (fill, d = MARK16, vb = 16) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vb} ${vb}"><path fill="${fill}" d="${d}"/></svg>`;
+const Z = {
+  f16: await shoot(fav(INK), 16, 16, '#fff'), f16d: await shoot(fav(WHITE), 16, 16, '#202124'),
+  m16: await shoot(fav(INK, MARK32, 32), 16, 16, '#fff'), m24: await shoot(fav(INK, MARK32, 32), 24, 24, '#fff'),
+  m32: await shoot(fav(INK, MARK32, 32), 32, 32, '#fff'),
+};
 
+// ---------- the sheet ----------
+const W = (fill, h) => `<img src="${uri(lockSvg(fill))}" height="${h}" alt="">`;
+const markAt = (fill, s) => `<img src="${uri(s < 24 ? fav(fill) : fav(fill, MARK32, 32))}" width="${s}" height="${s}" alt="">`;
 let grid = '';
-for (let i = 0; i <= 64; i += 4) grid += `<path d="M${i} 0V64M0 ${i}H64" stroke="${i % 16 === 0 ? '#C5CCDB' : '#E6E9EF'}" stroke-width=".15"/>`;
-const construction = `<svg viewBox="-12 -6 132 76" width="973" height="560">${grid}<path fill="${COBALT}" fill-opacity=".92" d="${markD}"/>
-<g font-family="system-ui" font-size="2.1" fill="#56607A"><text x="67" y="7">tab: 12 x 12, x 16 to 28, y 0 to 12</text><text x="67" y="15">gap: 4</text><text x="67" y="33">slot: 12 x 32, the same edges as the tab</text><text x="67" y="41">sheet: 48 x 48, x 8 to 56, y 16 to 64</text><text x="67" y="57">floor: 16</text><text x="-11" y="41">wall: 8</text></g></svg>`;
-const lock = lockSvg(COBALT, INK), lockW = lockSvg(WHITE, WHITE), lockI = lockSvg(INK, INK);
-const cs = 24; // clear space = half the sheet
-const clear = `<svg viewBox="${-cs} ${-cs} ${LOCK_W + 2 * cs} ${LOCK_H + 2 * cs}" height="190"><rect x="${-cs}" y="${-cs}" width="${LOCK_W + 2 * cs}" height="${LOCK_H + 2 * cs}" fill="#EEF2FF"/><rect width="${LOCK_W}" height="${LOCK_H}" fill="#fff"/><path d="M0 16H${LOCK_W}M0 28H${LOCK_W}M0 64H${LOCK_W}" stroke="#3B5BFD" stroke-width=".3" stroke-dasharray="1.5 1.5"/><path fill="${COBALT}" d="${markLockD}"/><path fill="${INK}" d="${word.d}"/></svg>`;
-const sizes = [16, 20, 24, 32, 48, 64, 128];
-const row = (fill, bg, label) => `<div class="band" style="background:${bg};color:${bg === '#fff' || bg === '#F5F7FA' ? '#56607A' : '#DDE5FF'}"><span class="lab">${label}</span>${sizes.map((s) => `<img src="${uri(s < 24 ? fav(fill) : markSvg(fill))}" width="${s}" height="${s}">`).join('')}</div>`;
-const lrow = (s, bg) => `<div class="band" style="background:${bg}">${[24, 32, 48, 96].map((h) => `<img src="${uri(s)}" height="${h}">`).join('')}</div>`;
-const html = `<style>body{margin:56px 64px;font:13px/1.5 system-ui;color:#56607A;width:1472px}h1{font:600 30px system-ui;color:${INK};margin:0}h2{font:600 15px system-ui;color:${INK};margin:56px 0 16px}.band{display:flex;align-items:center;gap:40px;padding:36px 40px;border-radius:20px}.w{border:1px solid #E6E9EF}.lab{width:120px}.z{display:flex;gap:32px}.z img{image-rendering:pixelated;width:160px;height:160px;border:1px solid #E6E9EF;display:block}.two{display:flex;gap:56px;align-items:center}</style>
-<h1>identlayer</h1><p>Logo, final. A file with its index tab: the tab is the dot of an i, and the stem is a slot of light cut through the sheet.</p>
-<div class="band w" style="padding:72px 40px;justify-content:center"><img src="${uri(lock)}" height="200"></div>
-<h2>Construction: 64 grid, 4 unit module</h2><div>${construction}<div><p>Radii: sheet 12, tab top and wall top 4, slot mouth 2, cut edges 1.</p></div></div>
-<h2>The mark from 16 to 128 px (the small drawing is used under 24 px)</h2>${row(COBALT, '#fff', 'Cobalt on white').replace('class="band"', 'class="band w"')}${row(COBALT, '#F5F7FA', 'On mist')}${row(WHITE, COBALT, 'White on cobalt')}${row(WHITE, INK, 'White on ink')}${row(INK, '#fff', 'One colour, ink').replace('class="band"', 'class="band w"')}
-<h2>Pixel-true enlargements</h2><div class="z">${zooms.map(([t, src]) => `<div><img src="${src}">${t}</div>`).join('')}<div><img src="file://${APP}apple-icon.png" style="image-rendering:auto;border-radius:36px">apple-icon, 180 px</div></div>
-<h2>Lockup at 24, 32, 48 and 96 px box height</h2>${lrow(lock, '#fff').replace('class="band"', 'class="band w"')}${lrow(lockW, COBALT)}${lrow(lockI, '#F5F7FA')}
-<h2>Alignment and clear space</h2>${clear}<p>Dashed lines: cap line (sheet top), x-height and baseline (sheet base). The tinted border is the clear space, half the sheet height on every side.</p>`;
-fs.writeFileSync('/tmp/claude-0/s/055897259651/scratchpad/sheet.html', html);
-const big = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
-await big.goto('file:///tmp/claude-0/s/055897259651/scratchpad/sheet.html');
+for (let v = 0; v <= 32; v += 1) grid += `<path d="M${v} 0V32M0 ${v}H32" stroke="${v % 8 === 0 ? '#C5CCDB' : '#E9ECF2'}" stroke-width="${v % 8 === 0 ? 0.06 : 0.04}"/>`;
+const m = ID.mark, t = m.top, d = m.dot, g = m.gap;
+const blade = (y) => `<path d="M2 ${y + 2}L30 ${y - 5}" stroke="#2E48D6" stroke-width=".06" stroke-dasharray=".3 .3"/>`;
+const construction = `<svg viewBox="-1 -1 34 34" width="520" height="520">${grid}<path fill="${INK}" d="${MARK32}"/>${blade(t)}${blade(t + d)}${blade(t + d + g)}${[[10, t], [22, t - 3], [22, t - 3 + d], [10, t + d], [10, t + d + g], [22, t + d + g - 3], [22, 31], [10, 31]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".35" fill="#fff" stroke="#2E48D6" stroke-width=".08"/>`).join('')}</svg>`;
+const wl = (y, label) => `<path d="M0 ${y}H${LW}" stroke="#2E48D6" stroke-width=".25" stroke-dasharray="1 1"/><text x="${LW + 3}" y="${y + 1.2}" font-size="3.4" fill="#2E48D6" font-family="Inter,system-ui">${label}</text>`;
+const bl = word.baseline, xh = bl - word.xHeight, asc = bl - ID.word.A * kU, des = bl + ID.word.D * kU;
+const wordLines = `<svg viewBox="-4 -4 ${LW + 40} ${LH + 8}" width="1320">${wl(asc, 'ascender 740')}${wl(xh, 'x-height 520')}${wl(bl, 'baseline 0')}${wl(des, 'descender 210')}<path fill="${INK}" d="${word.i}${word.rest}"/></svg>`;
+const cs = word.xHeight;
+const clear = `<svg viewBox="${-cs} ${-cs} ${LW + 2 * cs} ${LH + 2 * cs}" height="200"><rect x="${-cs}" y="${-cs}" width="${LW + 2 * cs}" height="${LH + 2 * cs}" fill="#EEF2FF"/><rect width="${LW}" height="${LH}" fill="#fff"/><path fill="${INK}" d="${word.i}${word.rest}"/></svg>`;
+const sizes = [16, 20, 24, 32, 48, 64, 128, 256];
+const band = (fill, bg, label, border) => `<div class="band${border ? ' w' : ''}" style="background:${bg};color:${bg === INK || bg === COBALT ? '#C9D2E8' : '#56607A'}"><span class="lab">${label}</span>${sizes.map((s) => `<div class="cell">${markAt(fill, s)}<i>${s}</i></div>`).join('')}</div>`;
+const tabs = (dark) => {
+  const bg = dark ? '#202124' : '#DEE1E6', act = dark ? '#35363A' : '#fff', fg = dark ? '#E8EAED' : '#3C4043', dot = dark ? '#5F6368' : '#9AA0A6';
+  const other = (n) => `<div class="tab" style="color:${fg}"><span class="gf" style="background:${dot}"></span>${n}</div>`;
+  return `<div class="chrome" style="background:${bg}"><div class="tabs">${other('Inbox (3)')}<div class="tab act" style="background:${act};color:${fg}"><img src="${uri(fav(dark ? WHITE : INK))}" width="16" height="16" alt="">Buyer files · identlayer</div>${other('Calendar')}${other('Bank portal')}</div><div class="url" style="background:${act};color:${fg}">identlayer.example/app</div></div>`;
+};
+const html = `<!doctype html><meta charset="utf-8"><title>identlayer logo</title><style>
+body{margin:72px 80px;font:15px/1.55 Inter,system-ui,sans-serif;color:#56607A;width:1440px;background:#fff}
+h1{font:600 15px Inter;color:${INK};margin:0}h2{font:600 15px Inter;color:${INK};margin:96px 0 8px}p{margin:0 0 24px;max-width:860px}
+.hero{border:1px solid #E6E9EF;border-radius:24px;height:520px;display:flex;align-items:center;justify-content:center;margin-top:40px}
+.band{display:flex;align-items:flex-end;gap:36px;padding:32px 40px;border-radius:20px;margin-bottom:8px}.w{border:1px solid #E6E9EF}.lab{width:130px;align-self:center;font-size:13px}.cell{display:flex;flex-direction:column;align-items:center;gap:8px}.cell i{font-style:normal;font-size:11px}
+.row{display:flex;gap:48px;align-items:flex-start}.mono{font:13px/1.9 ui-monospace,Menlo,monospace;color:#3C4560;white-space:pre}
+.z{display:flex;gap:28px;flex-wrap:wrap}.z figure{margin:0;font-size:12px}.z img{width:176px;height:176px;image-rendering:pixelated;border:1px solid #E6E9EF;display:block;margin-bottom:8px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.tile{height:200px;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:40px}
+.chrome{border-radius:10px 10px 0 0;padding:8px 8px 10px;width:700px}.tabs{display:flex;gap:2px}.tab{display:flex;align-items:center;gap:8px;padding:9px 12px;font:12px system-ui;white-space:nowrap;width:110px;overflow:hidden}.tab.act{width:200px;border-radius:8px 8px 0 0}.gf{width:16px;height:16px;border-radius:50%;flex:none}.url{border-radius:99px;padding:7px 16px;font:13px system-ui;margin-top:6px}
+.nav{display:flex;align-items:center;border:1px solid #E6E9EF;border-radius:16px;padding:0 48px;height:72px;gap:36px;color:#3C4560;font-size:15px}.nav b{font-weight:500}.btn{margin-left:auto;background:${INK};color:#fff;border-radius:99px;padding:9px 18px;font-weight:500}
+.phone{width:390px;height:300px;border-radius:44px;background:linear-gradient(#B9C3D4,#CDD4E0);padding:56px 26px 0;box-sizing:border-box;display:grid;grid-template-columns:repeat(4,60px);gap:22px 30px}.app{display:flex;flex-direction:column;align-items:center;gap:6px;font:11px system-ui;color:#fff}.app span{width:60px;height:60px;border-radius:13.5px;background:#E8ECF2;display:block}
+.paper{width:794px;border:1px solid #E6E9EF;box-shadow:0 2px 12px rgba(21,32,58,.06);padding:56px 64px;box-sizing:border-box;color:${INK};font-size:12px}.ph{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:14px;border-bottom:1px solid ${INK}}.facts{display:grid;grid-template-columns:110px 1fr 110px 1fr;gap:8px 16px;margin-top:18px}.facts span:nth-child(odd){color:#8A93A8}
+.scale{display:flex;align-items:baseline;gap:56px;border:1px solid #E6E9EF;border-radius:20px;padding:48px}.scale span{font:600 47px Inter;color:#B4BCCB;letter-spacing:-.01em}
+</style>
+<h1>identlayer</h1><p>Logo, version 2. December 2026.</p>
+<div class="hero">${W(INK, 150)}</div>
+<h2>The idea</h2><p>The i of identlayer is one bar cut by one blade. The dot is the part that goes with the person, the stem is the part the record keeps, and the same blade cuts the top of every tall letter in the word.</p>
+<h2>The mark: 32 unit grid</h2><p>At 32 px one unit is one pixel. Every edge is either straight up, straight across, or on the blade.</p>
+<div class="row">${construction}<div class="mono">bar      12 wide, x 10 to 22, base on y 31
+blade    rises 1 in 4 (14.04 degrees)
+top      (10,4) to (22,1)
+dot      8 tall at every point
+gap      3, measured upright
+stem     (10,15) to (22,12), down to 31
+corners  none rounded
+path     ${MARK32}</div></div>
+<h2>The wordmark</h2><p>Drawn letter by letter, not set in a typeface. Stem 92 and bowl strokes 80 where the x-height is 520. The tops of i, d, t and l are cut on the mark's blade; nothing at the x-height is cut.</p>${wordLines}
+<h2>The mark from 16 to 256 px</h2><p>Under 24 px the drawing made on the 16 px grid is used; from 24 px up, the master.</p>
+${band(INK, '#fff', 'Ink on white', true)}${band(INK, MIST, 'Ink on mist')}${band(WHITE, INK, 'White on ink')}${band(WHITE, COBALT, 'White on cobalt')}
+<h2>Small sizes, true pixels</h2><p>Rendered at 1x and enlarged. The 16 px drawing turns the blade into one step at the centre so no edge goes grey.</p>
+<div class="z"><figure><img src="${Z.f16}">16 px drawing</figure><figure><img src="${Z.f16d}">16 px, dark tab bar</figure><figure><img src="${Z.m16}">master at 16 (not used)</figure><figure><img src="${Z.m24}">master at 24</figure><figure><img src="${Z.m32}">master at 32</figure></div>
+<h2>App icon</h2><p>Ink square, white mark, full bleed; the platform applies its own corner mask. Drawn at 10 units per grid unit at 512 and 3.5 at 180 so every upright edge lands on a whole pixel.</p>
+<div class="row" style="align-items:flex-end"><img src="${ICON512}" width="256" height="256" style="border-radius:57px"><img src="${ICON180}" width="180" height="180" style="border-radius:40px"><img src="${ICON180}" width="60" height="60" style="border-radius:13.5px"><img src="${ICON180}" width="29" height="29" style="border-radius:6.5px"></div>
+<h2>One colour and reversed</h2><p>The logo is always one colour. Ink on light surfaces, white on ink or cobalt.</p>
+<div class="tiles"><div class="tile w">${W(INK, 44)}</div><div class="tile" style="background:${INK}">${W(WHITE, 44)}</div><div class="tile" style="background:${COBALT}">${W(WHITE, 44)}</div><div class="tile" style="background:${MIST}">${W(INK, 44)}</div>
+<div class="tile w">${markAt(INK, 64)}</div><div class="tile" style="background:${INK}">${markAt(WHITE, 64)}</div><div class="tile" style="background:${COBALT}">${markAt(WHITE, 64)}</div><div class="tile" style="background:${MIST}">${markAt(INK, 64)}</div></div>
+<h2>Clear space</h2><p>One x-height on every side of the wordmark's box (ascender to descender, i to r).</p>${clear}
+<h2>In a browser tab</h2><p>The favicon at 16 px among generic tabs, light and dark.</p><div class="row">${tabs(false)}${tabs(true)}</div>
+<h2>Site navigation at 1440</h2><div class="nav">${W(INK, 26)}<b style="margin-left:24px">Product</b><b>How it works</b><b>Coming next</b><b>Security</b><span class="btn">Talk to us</span></div>
+<h2>Site navigation at 390 and the home screen</h2><div class="row"><div class="nav" style="width:390px;box-sizing:border-box;padding:0 20px">${W(INK, 24)}<span style="margin-left:auto">Menu</span></div>
+<div class="phone">${['Mail', 'Calendar', 'Photos', 'Camera', 'Maps', 'identlayer', 'Notes', 'Files'].map((n) => `<div class="app">${n === 'identlayer' ? `<img src="${ICON180}" width="60" height="60" style="border-radius:13.5px">` : '<span></span>'}${n}</div>`).join('')}</div></div>
+<h2>Printed buyer file, top of page one</h2><p>A4 at 96 dpi. The wordmark is 18 px high (about 4.8 mm). All names are demo data.</p>
+<div class="paper"><div class="ph">${W(INK, 18)}<div style="text-align:right"><b style="font-size:14px">Buyer file</b><br>DEMO-2026-0142</div></div><div class="facts"><span>Buyer</span><span>Mariam Demo Khalil</span><span>Prepared</span><span>9 December 2026</span><span>Property</span><span>Demo Tower, unit 1204</span><span>Brokerage</span><span>Demo Realty</span><span>Decision</span><span>For the named officer</span><span>Officer</span><span>Omar Demo Saeed</span></div></div>
+<h2>Beside five well-known names, same height</h2><p>Plain grey type standing in for other companies' logos, for scale only, set so its x-height matches the wordmark's.</p>
+<div class="scale"><img src="${uri(lockSvg(INK))}" height="48" alt="" style="position:relative;top:${((LH - word.baseline) / LH * 48).toFixed(1)}px"><span>Apple</span><span>Stripe</span><span>Linear</span><span>Notion</span><span>Vercel</span></div>`;
+fs.writeFileSync(ROOT + 'docs/brand/logo-sheet.html', html);
+const big = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
+await big.goto('file://' + ROOT + 'docs/brand/logo-sheet.html');
+await big.waitForTimeout(300);
 await big.screenshot({ path: ROOT + 'docs/brand/logo-sheet.png', fullPage: true });
 await browser.close();

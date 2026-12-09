@@ -157,9 +157,12 @@ test.describe('an agent works a deal', () => {
     await ready.getByRole('button', { name: 'Copy link' }).click()
     await expect(page.getByText('Link copied').first()).toBeVisible()
     await expect(party.getByTestId('stage')).toHaveText('Completing steps')
+    /* The page refreshed to the new stage, and the link shown once is still there to copy. */
+    await expect(shown(page, 'link-ready').getByRole('textbox')).toHaveValue(/\/l\/[A-Za-z0-9_-]+$/)
     await expect(shown(page, 'deal-next')).toContainText('The parties are completing their steps')
 
     /* Record a payment: AED 60,000 in cash. */
+    await page.locator('summary').filter({ hasText: 'Record a payment', visible: true }).click()
     const form = shown(page, 'record-payment')
     await form.getByRole('radio', { name: 'Cash' }).check()
     await form.getByLabel('Amount in AED').fill('60,000')
@@ -186,6 +189,7 @@ test.describe('an agent works a deal', () => {
     await page.goto('/app/deals?q=Demo%20Lakes')
     await shown(page, 'deal-list').getByRole('link').first().click()
     await expect(heading(page)).toHaveText('Demo Lakes, unit 4402')
+    await page.locator('summary').filter({ hasText: 'Add a party', visible: true }).click()
     const add = shown(page, 'add-party')
     await add.getByRole('radio', { name: 'Seller' }).check()
     await add.getByLabel('Full name or company name').fill('Demo Seller Park')
@@ -257,6 +261,64 @@ test.describe('a viewer', () => {
   })
 })
 
+test.describe('a viewer calling the server directly', () => {
+  /**
+   * A server action is a public endpoint. The agent's own "Record payment" and
+   * "Create link to copy" requests are caught before they reach the server,
+   * then sent again, unchanged, with the viewer's session. The server must
+   * refuse both and change nothing.
+   */
+  test('is refused when replaying the agent own payment and link requests', async ({ page }) => {
+    const { deals } = seed()
+    const caught: Array<{ url: string; headers: Record<string, string>; body: string }> = []
+    await page.route('**/app/deals/**', async (route) => {
+      const request = route.request()
+      if (request.method() === 'POST' && request.headers()['next-action'] !== undefined) {
+        caught.push({ url: request.url(), headers: request.headers(), body: request.postData() ?? '' })
+        await route.abort()
+        return
+      }
+      await route.continue()
+    })
+
+    /* Palm Court is agent-2's deal, and its buyer is still completing steps, so both forms are on the page. */
+    await signInAs(page, 'agent-2')
+    await page.goto(`/app/deals/${deals.palmCourt}`)
+    await expect(heading(page)).toBeVisible()
+    const paymentsBefore = await page.getByTestId('payments').locator('> li').count()
+    await page.locator('summary').filter({ hasText: 'Record a payment', visible: true }).click()
+    const form = shown(page, 'record-payment')
+    await form.getByRole('radio', { name: 'Cash' }).check()
+    await form.getByLabel('Amount in AED').fill('55,000')
+    await page.getByRole('button', { name: 'Record payment' }).click()
+    await expect.poll(() => caught.length).toBe(1)
+    const party = shown(page, 'deal-party').first()
+    await party.getByText('Send a new link').click()
+    await party.getByRole('button', { name: 'Create link to copy' }).click()
+    await expect.poll(() => caught.length).toBe(2)
+    await page.unroute('**/app/deals/**')
+
+    /* Control: the same payment request, replayed by agent-2 themselves, is accepted. So the replay is a real request. */
+    const [payment] = caught
+    const { cookie: _agentCookie, ...agentHeaders } = payment?.headers ?? {}
+    const accepted = await page.request.post(payment?.url ?? '', { headers: agentHeaders, data: payment?.body ?? '', maxRedirects: 0 })
+    expect(await accepted.text()).toContain('"recorded":true')
+
+    await signInAs(page, 'viewer')
+    for (const request of caught) {
+      const { cookie: _cookie, ...headers } = request.headers
+      const response = await page.request.post(request.url, { headers, data: request.body, maxRedirects: 0 })
+      const text = await response.text()
+      expect(text, 'the server refuses the viewer').toContain('not_permitted')
+      expect(text, 'no link reaches the viewer').not.toMatch(/\/l\/[A-Za-z0-9_-]{16,}/)
+      expect(text).not.toContain('"recorded":true')
+    }
+    await page.goto(`/app/deals/${deals.palmCourt}`)
+    await expect(heading(page)).toBeVisible()
+    await expect(page.getByTestId('payments').locator('> li')).toHaveCount(paymentsBefore + 1)
+  })
+})
+
 test.describe('team and settings', () => {
   test('show the named officer to an agent, and let the owner invite and set the link colour', async ({ page }) => {
     await signInAs(page, 'agent')
@@ -304,11 +366,68 @@ test.describe('layout and keyboard', () => {
   test('the deal filters are reachable by keyboard, with a visible focus ring', async ({ page }) => {
     await signInAs(page, 'agent')
     await page.goto('/app/deals')
-    const filter = shown(page, 'deal-filters').getByRole('link').nth(1)
-    await filter.focus()
-    const outline = await filter.evaluate((node) => getComputedStyle(node).outlineStyle)
-    expect(outline).not.toBe('none')
+    await expect(heading(page)).toBeVisible()
+    const target = shown(page, 'deal-filters').getByRole('link').nth(1)
+    /* Tab from the top of the page until the second filter has focus: no mouse, no programmatic focus. */
+    let reached = false
+    for (let step = 0; step < 60 && !reached; step += 1) {
+      await page.keyboard.press('Tab')
+      reached = await target.evaluate((node) => node === document.activeElement)
+    }
+    expect(reached, 'the filter is in the tab order').toBe(true)
+    const ring = await target.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth), focusVisible: node.matches(':focus-visible') }
+    })
+    expect(ring.focusVisible).toBe(true)
+    expect(ring.style).not.toBe('none')
+    expect(ring.width).toBeGreaterThanOrEqual(2)
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/filter=you/)
+  })
+})
+
+/**
+ * Screenshots of every workspace route at 1440 and 390, for design review.
+ * Off by default. WORKSPACE_SCREENS=<directory> turns it on; WORKSPACE_SCREENS_SCALE sets the device scale (default 2).
+ */
+test.describe('screenshots', () => {
+  const directory = process.env['WORKSPACE_SCREENS']
+  test.skip(directory === undefined || directory === '', 'Set WORKSPACE_SCREENS to a directory to take them')
+
+  test('every workspace route at 1440 and 390', async ({ browser }) => {
+    test.setTimeout(600_000)
+    const { deals, parties } = seed()
+    const scale = Number(process.env['WORKSPACE_SCREENS_SCALE'] ?? 2)
+    const routes: Array<{ name: string; path: string; persona: 'agent' | 'owner' | 'viewer' | 'agent-2' }> = [
+      { name: 'home', path: '/app', persona: 'agent' },
+      { name: 'deals', path: '/app/deals', persona: 'agent' },
+      { name: 'deals-empty-search', path: '/app/deals?q=nothing-like-this', persona: 'agent' },
+      { name: 'deals-new', path: '/app/deals/new', persona: 'agent' },
+      { name: 'deal', path: `/app/deals/${deals.creekVista}`, persona: 'agent' },
+      { name: 'deal-not-available', path: `/app/deals/${deals.creekVista}`, persona: 'agent-2' },
+      { name: 'deal-viewer', path: `/app/deals/${deals.palmCourt}`, persona: 'viewer' },
+      { name: 'parties', path: '/app/parties', persona: 'agent' },
+      { name: 'party', path: `/app/parties/${parties.creekVistaBuyer}`, persona: 'agent' },
+      { name: 'team', path: '/app/team', persona: 'owner' },
+      { name: 'settings', path: '/app/settings', persona: 'owner' },
+    ]
+    fs.mkdirSync(directory ?? '', { recursive: true })
+    for (const width of [1440, 390]) {
+      for (const persona of ['agent', 'agent-2', 'owner', 'viewer'] as const) {
+        const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: scale, locale: 'en-AE', timezoneId: 'Asia/Dubai', reducedMotion: 'reduce' })
+        const page = await context.newPage()
+        await signInAs(page, persona)
+        for (const route of routes.filter((item) => item.persona === persona)) {
+          await page.goto(route.path)
+          await expect(heading(page)).toBeVisible()
+          await page.waitForLoadState('networkidle')
+          /* The dev server's own badge is not part of the product. */
+          await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
+          await page.screenshot({ path: path.join(directory ?? '', `${route.name}-${width}.png`), fullPage: true })
+        }
+        await context.close()
+      }
+    }
   })
 })

@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { APPROVAL_STATUS, EMERGENCY_STATUS, Facts, Note, Section, StatePill } from '@/components/account/parts'
+import { PLANS } from '@/config/plans'
 import { formatDate, formatDateTime, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { platformOrganisation, UseCaseError } from '@/server/usecases'
@@ -53,6 +54,11 @@ export default async function AdminOrganisation({ params }: { params: Promise<{ 
   const t = await getTranslations('admin')
   const org = view.organisation
   const notSet = t('common.notSet')
+  const b = await getTranslations('billing')
+  const planName = (planId: string) => {
+    const plan = PLANS.find((item) => item.id === planId)
+    return plan === undefined ? planId : b(`plans.${plan.nameKey}`)
+  }
   return (
     <div className="flex flex-col gap-12" data-testid="admin-organisation">
       <div className="flex flex-col gap-4">
@@ -78,7 +84,7 @@ export default async function AdminOrganisation({ params }: { params: Promise<{ 
               [t('organisation.authority'), org.licensingAuthority ?? notSet],
               [t('organisation.jurisdiction'), org.jurisdictionKind === null ? notSet : org.jurisdictionKind === 'mainland' ? t('organisation.mainland') : t('organisation.freeZone')],
               [t('organisation.packs'), org.sectorPackIds.length === 0 ? notSet : org.sectorPackIds.map((pack) => t(`packs.names.${pack.replace('.', '_') as 'ae_real_estate'}`)).join(', ')],
-              [t('organisation.plan'), org.plan ?? notSet],
+              [t('organisation.plan'), org.plan === null ? notSet : planName(org.plan)],
               [t('organisation.onboarding'), org.onboardingCompleted ? t('organisation.onboardingDone') : t('organisation.onboardingOpen')],
               [t('organisation.officer'), t(`approval.${org.approval.status}`)],
               [t('organisation.state'), t(`emergencyState.${org.emergency}`)],

@@ -122,6 +122,8 @@
     "uploaded": "Uploaded {date}",
     "approvedOn": "Accepted {date}",
     "returnedOn": "Returned {date}",
+    "officer": "Named officer: {name}",
+    "officerUnknown": "The named officer has no account name on this server",
     "reference": "Approval reference: {reference}",
     "noReference": "No approval reference given",
     "open": "Open the document",
@@ -197,7 +199,8 @@
       "ae_csp": "Corporate service providers",
       "ae_auditors": "Accountants and auditors"
     },
-    "effectiveLabel": "In use from"
+    "effectiveLabel": "In use from",
+    "gapsShow": "{count, plural, one {Show the one known gap} other {Show the {n} known gaps}}"
   },
   "lists": {
     "title": "List health",

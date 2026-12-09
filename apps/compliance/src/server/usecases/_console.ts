@@ -129,6 +129,14 @@ export function reportDeadline(report: ReportRow, pack: SectorPack, asOf: string
   return { kind: 'not_confirmed', openQuestion: gap?.openQuestion ?? null }
 }
 
+/**
+ * The open question about how soon a possible match must be called
+ * (docs/OPEN_QUESTIONS.md, question 64). No source read gives a period for
+ * the call itself; the five business days for a partial match report start at
+ * the suspension, after the call.
+ */
+export const MATCH_CALL_QUESTION = 64
+
 /** Who an id on a record names. A person's name where one is known, otherwise what kind of actor it is. */
 export type ActorView = { kind: 'person'; name: string } | { kind: 'person_unnamed' } | { kind: 'link' } | { kind: 'system' }
 

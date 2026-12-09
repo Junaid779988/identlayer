@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>identlayer: a buyer file you would hand to an inspector</title>
+<meta name="description" content="identlayer checks the buyers and sellers on a UAE property deal and keeps what it finds as one file. Your compliance officer reads it and decides.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2315203A' d='M5 2H8V1H11V5H8V6H5Z M5 8H8V7H11V15H5Z'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Readex";src:url(fonts/readex-pro-latin-wght-normal.woff2) format("woff2");font-weight:160 700;font-display:block}
+@font-face{font-family:"Plex Mono";src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:block}
+@font-face{font-family:"Plex Mono";src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:block}
+
+:root{
+  --ink:#15203A;--ink-2:#56607A;--ink-3:#8A93A8;--line:#E6E9EF;--canvas:#fff;
+  --cobalt:#2E48D6;--cobalt-700:#2238B8;
+  --lagoon-100:#C8EEE7;--lagoon-500:#0E9D8A;--lagoon-700:#0A6B5E;
+  --declined-700:#A51D1D;--cleared-700:#13693A;
+  --pad:48px;--gut:24px;
+  --sans:"Readex",system-ui,sans-serif;--mono:"Plex Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility}
+body{font-family:var(--sans);font-weight:340;color:var(--ink);background:var(--canvas);font-size:19px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+main,footer{overflow-x:clip}
+.wrap{max-width:1440px;margin-inline:auto;padding-inline:var(--pad)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gut)}
+.mono{font-family:var(--mono);font-weight:400;letter-spacing:0}
+.cite{font-size:13px;line-height:1.5;color:var(--ink-2);font-weight:360}
+.cite b{font-weight:500;color:var(--ink)}
+h1,h2,h3{font-weight:480;letter-spacing:-.022em;text-wrap:balance}
+p{text-wrap:pretty;max-width:34em}
+:focus-visible{outline:2px solid #3B5BFD;outline-offset:2px;border-radius:2px}
+
+/* Nav */
+.nav{position:sticky;top:0;z-index:50;background:#fff;transition:box-shadow .2s}
+.nav.scrolled{box-shadow:0 1px 0 var(--line)}
+.nav .wrap{height:76px;display:flex;align-items:center;gap:40px}
+.nav .logo{display:block;height:28px;flex:none}
+.nav .logo svg{height:28px;width:auto;display:block}
+.nav ul{display:flex;gap:32px;list-style:none;font-size:15px;font-weight:400}
+.nav ul a{text-decoration:none;color:var(--ink)}
+.nav ul a:hover{color:var(--cobalt-700)}
+.nav .end{margin-inline-start:auto;display:flex;align-items:center;gap:28px;font-size:15px;font-weight:400}
+.nav .end a{text-decoration:none}
+.btn{display:inline-flex;align-items:center;gap:10px;height:44px;padding-inline:20px;border-radius:10px;font:inherit;font-weight:450;font-size:16px;text-decoration:none;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+.btn-primary{background:var(--cobalt);color:#fff}
+.btn-primary:hover{background:var(--cobalt-700)}
+.btn-line{border-color:#C9CEDA;color:var(--ink)}
+.btn-line:hover{border-color:var(--ink-3)}
+.menu{display:none;background:none;border:0;font:inherit;font-size:15px;color:var(--ink);height:44px;padding-inline:4px}
+.link{color:var(--cobalt-700);text-decoration:none;font-weight:420}
+.link:hover{text-decoration:underline;text-underline-offset:4px}
+
+/* Hero */
+.hero{padding-top:40px;padding-bottom:72px}
+.hero .grid{align-items:center}
+.hero-copy{grid-column:1 / span 5;padding-bottom:40px}
+.hero h1{font-size:66px;line-height:1.02;letter-spacing:-.032em;font-weight:500}
+.hero .lede{margin-top:28px;font-size:20px;line-height:1.5;max-width:25em}
+.hero .actions{margin-top:36px;display:flex;align-items:center;gap:28px}
+.film-col{grid-column:6 / span 7;position:relative;margin-inline-end:calc(var(--pad) * -1)}
+.film-ui{padding-inline-end:var(--pad)}
+
+/* Film */
+.film{position:relative;height:640px;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent);contain:layout paint;user-select:none}
+.scene{position:absolute;inset:0;perspective:2000px;perspective-origin:50% 10%}
+.desk{position:absolute;left:50%;top:47%;width:0;height:0;transform-style:preserve-3d}
+.d3{position:absolute;transform-style:preserve-3d}
+.shadow{position:absolute;left:-14px;top:-262px;width:428px;height:556px;background:rgba(21,32,58,.34);filter:blur(26px);border-radius:12px;transform:translate3d(18px,26px,-8px)}
+.shadow.cov{transform-origin:14px 50%}
+.board{position:absolute;left:0;top:-270px;width:400px;height:540px;border-radius:3px 10px 10px 3px;background:#1A2644;transform-style:preserve-3d}
+.board::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(255,255,255,0) 40%,rgba(0,0,0,.18));}
+.board .edge{position:absolute;left:0;right:0;bottom:-4px;height:6px;background:#0C1226;border-radius:0 0 8px 3px;transform:translateZ(-3px)}
+.paper-grain{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+.board-grain{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+.cover{position:absolute;left:0;top:-270px;width:400px;height:540px;transform-origin:0 50%;transform-style:preserve-3d}
+.face{position:absolute;inset:0;border-radius:3px 10px 10px 3px;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#1B2848;overflow:visible}
+.face .light{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.face.front .light{background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,0) 45%,rgba(0,0,0,.16))}
+.face.inside{transform:rotateY(180deg);background:#202D50}
+.face.inside .light{background:linear-gradient(200deg,rgba(255,255,255,.08),rgba(0,0,0,.12))}
+.face.inside .pocket{position:absolute;left:0;right:0;bottom:0;height:150px;border-top:1px solid rgba(255,255,255,.10);background:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,0) 30%);border-radius:0 0 10px 3px}
+.tab{position:absolute;top:-22px;left:24px;height:23px;padding:0 14px;border-radius:10px 10px 0 0;background:var(--lagoon-100);color:var(--lagoon-700);font-size:12px;font-weight:500;line-height:24px;white-space:nowrap}
+.face.inside .tab{left:auto;right:24px;color:transparent}
+.cover-label{position:absolute;left:36px;top:46px;right:36px;color:#fff}
+.cover-label .who{font-size:23px;font-weight:450;letter-spacing:-.012em;line-height:1.2}
+.cover-label .what{margin-top:8px;font-size:12.5px;color:rgba(255,255,255,.72);line-height:1.5}
+.cover .wm{position:absolute;left:36px;bottom:36px;width:92px}
+.cover .wm svg{display:block;width:100%;height:auto}
+.seal{position:absolute;right:30px;bottom:30px;width:200px;padding:14px 16px 13px;background:#FBFBFA;border-radius:2px;color:var(--ink);box-shadow:0 1px 1px rgba(0,0,0,.25)}
+.seal .k{font-size:9.5px;color:var(--ink-2);line-height:1.3}
+.seal .num{font-family:var(--mono);font-size:14.5px;font-weight:500;margin-top:3px;letter-spacing:.01em;white-space:nowrap}
+.seal .when{font-size:9.5px;color:var(--ink-2);margin-top:6px;line-height:1.35}
+
+.sheet{position:absolute;left:12px;top:-258px;width:372px;height:516px;background:#FDFDFC;border-radius:2px;color:var(--ink);transform-style:preserve-3d;box-shadow:0 0 0 .5px rgba(21,32,58,.10),0 1px 2px rgba(21,32,58,.12),0 6px 14px -4px rgba(21,32,58,.14);visibility:hidden;padding:26px 28px}
+.sheet::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(150deg,rgba(255,255,255,0) 40%,rgba(21,32,58,.035))}
+.sheet .stab{position:absolute;right:-21px;width:22px;height:70px;background:#FDFDFC;border-radius:0 7px 7px 0;box-shadow:1px 0 0 rgba(21,32,58,.10),2px 2px 4px -2px rgba(21,32,58,.2);display:flex;align-items:center;justify-content:center}
+.sheet .stab span{transform:rotate(90deg);font-size:8.5px;font-weight:500;white-space:nowrap;color:var(--ink-2)}
+.sh-head{display:flex;justify-content:space-between;align-items:center;font-size:8.5px;color:var(--ink-2)}
+.sh-head svg{height:10px;width:auto;display:block}
+.sh-rule{height:1px;background:var(--ink);margin:12px 0 20px;opacity:.9}
+.sh-title{font-size:21px;font-weight:480;letter-spacing:-.015em;line-height:1.15}
+.sh-sub{font-size:10.5px;color:var(--ink-2);margin-top:4px}
+.sh-rows{margin-top:20px;font-size:10.5px;line-height:1.35}
+.sh-rows .r{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.sh-rows .r:last-child{border-bottom:1px solid var(--line)}
+.sh-rows .r span:first-child{color:var(--ink-2)}
+.sh-foot{position:absolute;left:28px;right:28px;bottom:22px;display:flex;justify-content:space-between;align-items:flex-end;font-size:8.5px;color:var(--ink-2)}
+.done{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:450;color:var(--ink)}
+.done svg{width:12px;height:12px}
+.sh-check{position:absolute;left:28px;bottom:48px;opacity:0}
+.portrait{width:62px;height:78px;border-radius:2px;background:#E9ECF2;position:relative;overflow:hidden;flex:none}
+.portrait::before{content:"";position:absolute;left:50%;top:18px;width:24px;height:28px;border-radius:50% 50% 46% 46%;background:#C9CFDB;transform:translateX(-50%)}
+.portrait::after{content:"";position:absolute;left:50%;bottom:-14px;width:52px;height:34px;border-radius:50%;background:#C9CFDB;transform:translateX(-50%)}
+.mrz{font-family:var(--mono);font-size:7.5px;letter-spacing:.08em;color:var(--ink-2);line-height:1.5;margin-top:14px;word-break:break-all}
+.tree text{font-family:var(--sans)}
+.ledger{margin-top:18px;font-size:10.5px}
+.ledger .l{display:grid;grid-template-columns:52px 1fr auto;gap:8px;padding:7px 0;border-top:1px solid var(--line);align-items:baseline}
+.ledger .amt{font-family:var(--mono);font-size:10px}
+.ledger .cash .amt{font-weight:500}
+.ledger .sum{border-top:1.5px solid var(--ink);margin-top:4px;font-weight:480}
+.mark{position:absolute;border:1.5px solid var(--ink);border-radius:50%;pointer-events:none}
+.screen{margin-top:18px;font-size:10.5px}
+.screen .l{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.sigbox{position:absolute;left:28px;right:28px;bottom:58px}
+.sigbox svg{display:block;width:230px;height:70px;margin-left:-6px}
+.sigline{height:1px;background:var(--ink);margin-top:-6px}
+.signame{font-size:9.5px;color:var(--ink-2);margin-top:6px;line-height:1.4}
+.sig{color:#1b2a6b}.sig use{stroke-width:2.1}
+
+.film-ui{margin-top:8px;display:grid;grid-template-columns:44px 1fr;gap:16px;align-items:start}
+.playbtn{width:44px;height:44px;border-radius:50%;border:1px solid #C9CEDA;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)}
+.playbtn:hover{border-color:var(--ink-3)}
+.playbtn svg{width:14px;height:14px}
+.caption{font-size:17px;line-height:1.45;min-height:50px;font-weight:380}
+.scrub{position:relative;margin-top:14px;display:grid;grid-template-columns:repeat(6,1fr);font-size:12.5px;color:var(--ink-3)}
+.scrub button{all:unset;cursor:pointer;padding:12px 0 0;position:relative;border-top:1px solid var(--line);font-weight:400}
+.scrub button.on{color:var(--ink)}
+.scrub button.past{color:var(--ink-2)}
+.scrub .bar{position:absolute;left:0;top:0;height:1.5px;background:var(--ink);width:0}
+
+/* Close-ups */
+section.cu{padding-block:168px}
+.cu h2{font-size:52px;line-height:1.04;letter-spacing:-.03em;font-weight:500}
+.cu .body{margin-top:28px}
+.cu .body p+p{margin-top:18px}
+.cu .cite{margin-top:28px;max-width:30em}
+
+/* 1. the cover */
+.c1 .copy{grid-column:1 / span 5;align-self:center}
+.c1 .obj{grid-column:7 / span 6;position:relative;height:740px}
+.macro{position:absolute;left:40px;top:96px;width:560px;height:600px;transform:rotate(-3.5deg);transform-origin:0 0}
+.macro-cover{position:absolute;inset:0;border-radius:4px 16px 16px 4px;background:#1B2848;box-shadow:0 40px 60px -30px rgba(21,32,58,.55),0 2px 4px rgba(21,32,58,.3)}
+.macro-cover::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,0) 42%,rgba(0,0,0,.2))}
+.macro-cover .tab{top:-38px;left:48px;height:39px;padding:0 26px;border-radius:16px 16px 0 0;font-size:20px;line-height:40px}
+.macro-cover .lbl{position:absolute;left:64px;top:72px;color:#fff}
+.macro-cover .lbl .who{font-size:44px;font-weight:450;letter-spacing:-.02em;line-height:1.1}
+.macro-cover .lbl .what{font-size:20px;color:rgba(255,255,255,.74);margin-top:14px;line-height:1.5}
+.macro-cover .sheets{position:absolute;left:24px;right:-30px;top:-6px;height:12px}
+.macro .under{position:absolute;left:10px;right:-9px;top:14px;bottom:-7px;background:#FDFDFC;border-radius:2px 6px 6px 2px;box-shadow:0 1px 2px rgba(21,32,58,.25),0 30px 50px -30px rgba(21,32,58,.4)}
+.edges{position:absolute;right:-38px;top:40px;width:40px}
+.edges i{display:block;height:92px;margin-bottom:12px;background:#FDFDFC;border-radius:0 10px 10px 0;box-shadow:1px 1px 3px rgba(21,32,58,.25);position:relative}
+.edges i b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg);font-size:12px;font-weight:500;white-space:nowrap;color:var(--ink-2);font-style:normal}
+
+/* 2. owners */
+.c2 .obj{grid-column:1 / span 7;position:relative;height:720px}
+.c2 .copy{grid-column:9 / span 4;align-self:center}
+.big-sheet{position:absolute;background:#FDFDFC;border-radius:3px;box-shadow:0 0 0 .5px rgba(21,32,58,.10),0 2px 3px rgba(21,32,58,.10),0 40px 60px -36px rgba(21,32,58,.40);color:var(--ink)}
+.big-sheet::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(150deg,rgba(255,255,255,0) 45%,rgba(21,32,58,.04))}
+.c2 .big-sheet{right:0;top:0;width:980px;height:720px;transform:rotate(1.2deg);padding:56px 64px}
+.c2 svg.tree{position:absolute;right:56px;top:150px;width:720px;height:520px;overflow:visible}
+
+/* 3. money */
+.c3 .copy{grid-column:1 / span 5}
+.c3 .obj{grid-column:6 / span 7;position:relative;height:640px}
+.c3 .big-sheet{left:24px;top:0;width:840px;height:700px;transform:rotate(-1.6deg);padding:56px 64px}
+.pay{margin-top:36px;font-size:21px}
+.pay .l{display:grid;grid-template-columns:120px 1fr auto;gap:24px;padding:18px 0;border-top:1px solid var(--line);align-items:baseline}
+.pay .d{color:var(--ink-2);font-size:17px}
+.pay .amt{font-family:var(--mono);font-size:20px}
+.pay .cash .amt{font-weight:500}
+.pay .tot{border-top:2px solid var(--ink);font-weight:480;padding-top:22px}
+.pay .tot .amt{font-size:22px}
+.threshold{position:relative;margin-top:40px;height:120px}
+.threshold .track{position:absolute;left:0;right:0;top:56px;height:1px;background:var(--ink-3)}
+.threshold .fill{position:absolute;left:0;top:52px;height:9px;background:var(--ink)}
+.threshold .tick{position:absolute;top:28px;width:1.5px;height:58px;background:var(--ink)}
+.threshold .tl{position:absolute;top:0;font-size:15px;white-space:nowrap}
+.threshold .bl{position:absolute;top:96px;font-size:15px;color:var(--ink-2);white-space:nowrap}
+
+/* 4. decision */
+.c4 .copy{grid-column:1 / span 4;align-self:start;padding-top:40px}
+.c4 .obj{grid-column:5 / -1;position:relative;height:640px}
+.c4 .big-sheet{left:48px;right:calc(var(--pad) * -1 - 40px);top:0;height:640px;padding:56px 64px;transform:rotate(-.9deg)}
+.c4 .rec{display:grid;grid-template-columns:4fr 6fr;gap:48px}
+.c4 .rec h4{font-size:15px;font-weight:450;color:var(--ink-2)}
+.c4 .rec .big{font-size:40px;font-weight:480;letter-spacing:-.02em;margin-top:6px;line-height:1.1}
+.c4 .rec ol{list-style:none;margin-top:18px;font-size:18px;line-height:1.45}
+.c4 .rec ol li{padding:12px 0;border-top:1px solid var(--line)}
+.c4 .sig-wrap{position:absolute;left:64px;right:110px;bottom:64px;display:grid;grid-template-columns:4fr 6fr;gap:48px;align-items:end}
+.c4 .sig-wrap svg{width:100%;max-width:520px;height:160px;display:block;margin:0 0 -18px -12px}
+.c4 .sig-wrap .sigline{height:1.5px;margin-top:0}
+.c4 .sig-wrap .signame{font-size:16px;margin-top:12px}
+.c4 .sig use{stroke-width:2.4}
+
+/* 5. seal (pinned) */
+.c5{background:var(--ink);color:#fff;position:relative}
+.c5 .track{height:340vh;position:relative}
+.c5 .pin{position:sticky;top:0;height:100vh;min-height:680px;display:flex;align-items:center;overflow:hidden}
+.c5 .grid{width:100%;align-items:center}
+.c5 .copy{grid-column:1 / span 4;position:relative;min-height:440px}
+.c5 .step{position:absolute;inset:0 0 auto 0;transition:opacity .35s ease,transform .35s ease}
+.c5 h2{font-size:52px;line-height:1.04;letter-spacing:-.03em;font-weight:500;color:#fff}
+.c5 p{color:rgba(255,255,255,.86)}
+.c5 .cite{color:rgba(255,255,255,.62)}
+.c5 .obj{grid-column:6 / span 7;position:relative}
+.record{background:#FDFDFC;color:var(--ink);border-radius:3px;padding:48px 52px 40px;box-shadow:0 50px 80px -40px rgba(0,0,0,.6);transform:rotate(.8deg)}
+.record .sh-head{font-size:13px}
+.record .sh-head svg{height:16px}
+.record .sh-rule{margin:16px 0 26px}
+.record h3{font-size:30px;font-weight:480;letter-spacing:-.02em}
+.record .sub{font-size:15px;color:var(--ink-2);margin-top:4px}
+.entries{margin-top:28px;font-size:16px}
+.entry{display:grid;grid-template-columns:62px 1fr 128px 132px;gap:16px;padding:15px 0;border-top:1px solid var(--line);align-items:baseline;position:relative}
+.entry:last-child{border-bottom:1px solid var(--line)}
+.entry .t{font-family:var(--mono);font-size:15px;position:relative}
+.entry .who{color:var(--ink-2);font-size:13px;display:block;margin-top:2px}
+.entry .h{font-family:var(--mono);font-size:13.5px;color:var(--ink-2)}
+.entry .v{font-size:13.5px;display:flex;align-items:center;gap:6px;opacity:0;white-space:nowrap}
+.entry .v svg{width:15px;height:15px;flex:none}
+.entry .v.ok{color:var(--cleared-700)}
+.entry .v.bad{color:var(--declined-700);font-weight:450}
+.entry .v.na{color:var(--ink-3)}
+.entry .old{position:absolute;left:0;top:0;opacity:0}
+.entry .strike{position:absolute;left:-3px;right:-3px;top:52%;height:1.5px;background:var(--declined-700);transform-origin:0 50%;transform:scaleX(0)}
+.entry .hand{position:absolute;left:0;top:-21px;font-family:var(--mono);font-weight:500;color:var(--declined-700);font-size:15px;opacity:0}
+.entry .scan{position:absolute;left:-52px;right:-52px;top:0;bottom:0;background:rgba(46,72,214,.06);opacity:0}
+.recfoot{margin-top:22px;display:flex;justify-content:space-between;font-size:13px;color:var(--ink-2)}
+.recfoot .root{font-family:var(--mono)}
+
+/* 6. handed over */
+.c6 .head{grid-column:1 / span 6}
+.c6 .pair{grid-column:1 / -1;margin-top:96px;display:grid;grid-template-columns:7fr 5fr;gap:96px;align-items:end}
+.c6 figure{position:relative}
+.c6 figcaption{margin-top:40px;max-width:30em}
+.c6 figcaption h3{font-size:24px;letter-spacing:-.015em;line-height:1.2}
+.c6 figcaption p{margin-top:10px;font-size:17px}
+.c6 figcaption p.cite{font-size:13px}
+.stack{position:relative;height:420px}
+.stack .s{position:absolute;left:0;right:56px;height:470px;bottom:0;background:#FDFDFC;border-radius:3px;box-shadow:0 0 0 .5px rgba(21,32,58,.12),0 1px 2px rgba(21,32,58,.12)}
+.stack .s .stab{position:absolute;right:-37px;width:38px;height:92px;background:#FDFDFC;border-radius:0 10px 10px 0;box-shadow:1px 0 0 rgba(21,32,58,.12),2px 2px 5px -2px rgba(21,32,58,.25);display:flex;align-items:center;justify-content:center}
+.stack .s .stab b{transform:rotate(90deg);font-size:12.5px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+.stack .front{padding:44px 48px}
+.thin{position:relative;height:420px}
+.thin .big-sheet{position:absolute;inset:auto 0 0 0;height:470px;padding:40px 40px;transform:rotate(1.4deg)}
+.bf-title{font-size:26px;font-weight:480;letter-spacing:-.015em}
+.bf-rows{margin-top:22px;font-size:15px}
+.bf-rows .r{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.bf-num{font-family:var(--mono);font-size:13px;color:var(--ink-2);margin-top:6px}
+.bf-blank{margin-top:22px;font-size:13px;color:var(--ink-2);line-height:1.5}
+.c6 .note{grid-column:1 / span 7;margin-top:96px;font-size:17px;color:var(--ink-2)}
+
+/* 7. sectors line + close */
+.sectors{border-top:1px solid var(--line);padding-block:72px}
+.sectors .grid p{grid-column:1 / span 8;font-size:24px;line-height:1.4;letter-spacing:-.01em;max-width:none}
+.close{padding-block:150px 170px}
+.close h2{grid-column:1 / span 7;font-size:76px;line-height:1;letter-spacing:-.035em;font-weight:500}
+.close .side{grid-column:9 / span 4;align-self:end}
+.close .side p{font-size:19px}
+.close .side .btn{margin-top:28px}
+
+footer{border-top:1px solid var(--line);padding-block:56px 64px;font-size:14px}
+footer .grid{row-gap:40px}
+footer .f-logo{grid-column:1 / span 4}
+footer .f-logo svg{height:24px;width:auto}
+footer nav{grid-column:5 / span 6;display:grid;grid-template-columns:repeat(3,1fr);gap:10px 24px}
+footer nav a{text-decoration:none;color:var(--ink-2)}
+footer nav a:hover{color:var(--ink)}
+footer .small{grid-column:1 / -1;display:flex;justify-content:space-between;color:var(--ink-2);font-size:13px;padding-top:24px;border-top:1px solid var(--line)}
+
+/* 390 */
+@media (max-width:760px){
+  :root{--pad:20px;--gut:16px}
+  body{font-size:17px}
+  .nav .wrap{height:64px;gap:0}
+  .nav .logo,.nav .logo svg{height:24px}
+  .nav ul,.nav .end .signin{display:none}
+  .nav .end{gap:8px}
+  .nav .end .btn{display:none}
+  .menu{display:block}
+  .hero{padding-top:28px;padding-bottom:40px}
+  .hero-copy{display:contents}
+  .hero h1,.hero .lede,.hero .actions,.film-col{grid-column:1 / -1}
+  .hero h1{order:1}.film-col{order:2;margin-inline-end:0}.hero .lede{order:3;margin-top:28px}.hero .actions{order:4}
+  .film-ui{padding-inline-end:0}
+  .hero h1{font-size:42px;line-height:1.04}
+  .hero .lede{font-size:17.5px;margin-top:20px}
+  .hero .actions{margin-top:28px;gap:20px}
+  .film{height:440px;margin-top:8px;margin-inline:calc(var(--pad) * -1)}
+  .caption{font-size:15.5px;min-height:46px}
+  .film-ui{grid-template-columns:44px 1fr;gap:12px}
+  .scrub{font-size:0}
+  .scrub button{padding-top:0;height:14px}
+  section.cu{padding-block:96px}
+  .cu h2,.c5 h2{font-size:36px}
+  .c1 .copy,.c1 .obj,.c2 .obj,.c2 .copy,.c3 .copy,.c3 .obj,.c4 .copy,.c4 .obj,.c5 .copy,.c5 .obj,.c6 .head,.c6 .note{grid-column:1 / -1}
+  .c1 .obj{height:330px;margin-top:56px}
+  .edges{right:-30px;width:31px;top:28px}.edges i{height:66px;margin-bottom:8px}.edges i b{font-size:10px}
+  .macro{width:296px;height:400px;top:40px;left:4px}
+  .macro-cover .tab{height:30px;line-height:31px;font-size:15px;top:-29px;left:32px;padding:0 18px;border-radius:12px 12px 0 0}
+  .macro-cover .lbl{left:36px;top:44px}
+  .macro-cover .lbl .who{font-size:28px}
+  .macro-cover .lbl .what{font-size:14px}
+  .c2 .copy{order:-1}
+  .c2 .obj{height:520px;margin-top:56px;margin-inline:calc(var(--pad) * -1)}
+  .c2 .big-sheet{width:640px;height:560px;padding:32px 36px;right:-260px;transform:rotate(1.2deg) scale(.82);transform-origin:100% 0}
+  .c2 svg.tree{right:20px;top:110px;width:560px;height:400px}
+  .c3 .obj{height:560px;margin-top:56px;margin-inline:calc(var(--pad) * -1)}
+  .c3 .obj{height:470px}
+  .c3 .big-sheet{left:28px;width:430px;height:auto;padding:30px 28px 36px;transform:rotate(-1.6deg) scale(.84);transform-origin:0 0}
+  .pay{font-size:16px;margin-top:20px}.pay .l{grid-template-columns:62px 1fr auto;gap:12px;padding:12px 0}.pay .d{font-size:13px}.pay .amt{font-size:15px}.pay .tot .amt{font-size:16px}
+  .threshold{margin-top:28px;height:110px}.threshold .tl,.threshold .bl{font-size:12.5px}
+  .c4 .obj{height:470px;margin-top:48px;margin-inline:calc(var(--pad) * -1)}
+  .c4 .big-sheet{left:12px;right:-120px;height:600px;padding:32px 30px;transform:rotate(-.6deg) scale(.74);transform-origin:0 0}
+  .c4 .rec{grid-template-columns:1fr;gap:28px}
+  .c4 .rec .col2{display:none}
+  .c4 .sig-wrap{left:30px;right:30px;grid-template-columns:1fr;bottom:60px}
+  .c4 .sig-wrap svg{width:100%;height:130px}
+  .c4 .sig-wrap{right:150px}
+  .c5 .track{height:320vh}
+  .c5 .pin{align-items:flex-start;padding-top:72px}
+  .c5 .copy{min-height:276px}
+  .c5 h2{font-size:30px}
+  .c5 .body p{font-size:15.5px}
+  .c5 .body{margin-top:16px!important}
+  .c5 .cite{display:none}
+  .record .sub{display:none}
+  .record .sh-rule{margin:10px 0 14px}
+  .c5 .obj{margin-top:0}
+  .record{padding:22px 20px 18px;transform:none}
+  .record h3{font-size:20px}
+  .record .sub{font-size:12.5px}
+  .record .sh-head{font-size:10px}
+  .record .sh-head svg{height:12px}
+  .entries{font-size:12.5px;margin-top:16px}
+  .entry{grid-template-columns:44px 1fr 74px;gap:8px;padding:9px 0}
+  .entry .t{font-size:12px}
+  .entry .scan{left:-20px;right:-20px}
+  .entry .who{font-size:11px}
+  .entry .h{display:none}
+  .entry .v{font-size:11px;gap:4px}
+  .entry .v svg{width:12px;height:12px}
+  .entry .hand{font-size:11px;top:-14px}
+  .entry .who{display:inline;margin-left:6px}
+  .recfoot{font-size:10.5px}
+  .c6 .pair{grid-template-columns:1fr;gap:72px;margin-top:56px}
+  .stack{height:340px}
+  .thin{height:auto}
+  .thin .big-sheet{position:relative;inset:auto}
+  .stack .s{right:40px;height:380px}
+  .stack .s .stab{right:-30px;width:31px;height:74px}
+  .stack .front{padding:28px 26px}
+  .thin .big-sheet{height:auto;padding:28px 26px}
+  .c6 .note{margin-top:64px}
+  .sectors .grid p{grid-column:1 / -1;font-size:19px}
+  .close{padding-block:96px 110px}
+  .close h2{grid-column:1 / -1;font-size:46px}
+  .close .side{grid-column:1 / -1;margin-top:28px}
+  footer .f-logo,footer nav{grid-column:1 / -1}
+  footer nav{grid-template-columns:1fr 1fr}
+  footer .small{flex-direction:column;gap:8px}
+}
+@media (prefers-reduced-motion:reduce){.c5 .step{transition:none}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <path id="wm" d="M0 62.54L0 22.08L7.65 20.17L7.65 62.54L0 62.54ZM0 18.42L0 3.95L7.65 2.04L7.65 16.51L0 18.42ZM33.7 18.46C39.19 18.46 43.7 20.99 46.74 25.37L46.74 1.950L54.39 0.04L54.39 62.54L46.74 62.54L46.74 56.46C43.7 60.84 39.19 63.37 33.7 63.37C23.36 63.37 16.47 54.39 16.47 40.91C16.47 27.440 23.36 18.46 33.7 18.46ZM46.74 40.91C46.74 31.43 42.21 25.11 35.43 25.11C28.64 25.11 24.12 31.43 24.12 40.91C24.12 50.4 28.64 56.72 35.43 56.72C42.21 56.72 46.74 50.4 46.74 40.91ZM82.49 18.46C93.87 18.46 101.46 27.44 101.46 40.91C101.46 41.65 101.43 42.37 101.39 43.08L71.11 43.08C71.76 51.34 76.15 56.72 82.49 56.72C87.3 56.72 90.98 53.63 92.77 48.54L99.37 52.05C96.37 59.11 90.33 63.37 82.49 63.37C71.12 63.37 63.53 54.39 63.53 40.91C63.53 27.44 71.12 18.46 82.49 18.46ZM93.74 37.42C92.74 29.91 88.49 25.11 82.49 25.11C76.5 25.11 72.25 29.91 71.25 37.42L93.74 37.42ZM110.27 62.54L110.27 19.29L117.92 19.29L117.92 25.05C120.68 20.86 124.66 18.46 129.46 18.46C138.86 18.46 145.15 27.7 145.2 41.58L145.2 41.58L145.2 62.54L137.55 62.54L137.55 41.75C137.55 31.77 133.62 25.11 127.73 25.11C121.85 25.11 117.92 31.77 117.92 41.75L117.92 62.54L110.27 62.54ZM160 62.54L160 25.11L150.85 25.11L150.85 19.29L160 19.29L160 9.44L167.65 7.53L167.65 19.29L180.12 19.29L180.12 25.11L167.65 25.11L167.65 62.54L160 62.54ZM186.94 62.54L186.94 1.95L194.59 0.04L194.59 62.54L186.94 62.54ZM220.15 18.46C225.63 18.46 230.15 20.99 233.18 25.37L233.18 19.29L240.83 19.29L240.83 62.54L233.18 62.54L233.18 56.46C230.15 60.84 225.63 63.37 220.15 63.37C209.81 63.37 202.91 54.39 202.91 40.91C202.91 27.44 209.81 18.46 220.15 18.46ZM233.18 40.91C233.18 31.43 228.66 25.11 221.87 25.11C215.09 25.11 210.56 31.43 210.56 40.91C210.56 50.4 215.09 56.72 221.87 56.72C228.66 56.72 233.18 50.4 233.18 40.91ZM243.99 19.29L252.08 19.29L262.7 50.61L273.32 19.29L281.41 19.29L260.830 80L252.73 80L258.66 62.54L243.99 19.29ZM303.04 18.46C314.41 18.46 322 27.44 322 40.91C322 41.65 321.97 42.37 321.93 43.08L291.66 43.08C292.3 51.34 296.69 56.72 303.04 56.72C307.84 56.72 311.53 53.63 313.31 48.54L319.91 52.05C316.91 59.11 310.87 63.37 303.04 63.37C291.66 63.37 284.07 54.39 284.07 40.91C284.07 27.44 291.66 18.46 303.04 18.46ZM314.28 37.42C313.28 29.91 309.03 25.11 303.04 25.11C297.04 25.11 292.79 29.91 291.8 37.42L314.28 37.42ZM330.81 62.54L330.81 19.29L338.46 19.29L338.46 25.05C341.22 20.86 345.2 18.46 350 18.46C352.08 18.46 354.01 18.92 355.76 19.77L355.76 30.36C354.03 27.03 351.44 25.11 348.27 25.11C342.39 25.11 338.46 31.77 338.46 41.75L338.46 62.54L330.81 62.54Z"/>
+    <symbol id="check" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="cross" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.7 5.7l4.6 4.6M10.3 5.7l-4.6 4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="dash" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.4 8h5.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="signature" viewBox="0 0 300 90"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 66C26 46 34 18 42 13C48 9 46 34 40 54C36 66 42 68 52 58C58 51 63 44 68 46C73 48 64 62 71 62C77 62 82 47 88 46C94 45 87 62 94 62C101 62 106 34 114 24C120 17 118 48 114 62C112 70 124 60 130 52C135 46 141 46 138 56C135 64 146 62 152 56"/>
+      <path d="M177 22C179 38 178 56 175 68"/>
+      <path d="M168 27C190 12 226 20 222 44C219 62 196 70 172 66"/>
+      <path d="M226 58C231 51 238 49 237 56C236 62 229 61 234 55C239 49 246 47 246 58C248 50 254 47 256 56C257 49 263 47 264 56C265 63 273 59 272 53C271 47 264 52 268 58C272 63 280 57 286 52"/>
+      <path d="M60 80C120 72 200 70 292 62"/>
+    </g></symbol>
+  </defs>
+</svg>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="logo" href="#" aria-label="identlayer, home"><svg viewBox="0 0 356 80" role="img" aria-hidden="true"><use href="#wm" fill="#15203A"/></svg></a>
+    <ul>
+      <li><a href="#real-estate">Real estate</a></li>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#inspection">Inspection</a></li>
+      <li><a href="#pricing">Pricing</a></li>
+    </ul>
+    <div class="end">
+      <a class="signin" href="#signin">Sign in</a>
+      <a class="btn btn-line" href="#walkthrough">Book a walkthrough</a>
+      <button class="menu" aria-label="Open menu">Menu</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<!-- HERO -->
+<section class="hero">
+  <div class="wrap grid">
+    <div class="hero-copy">
+      <h1>A buyer file you would hand to an inspector.</h1>
+      <p class="lede">identlayer checks each buyer and seller on a UAE property deal and keeps what it finds as one file, in order. Your compliance officer reads it and decides.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#walkthrough">Book a walkthrough</a>
+        <a class="link" href="#how">How it works</a>
+      </div>
+    </div>
+
+    <div class="film-col">
+      <div class="film" id="film" role="img" aria-label="A film of one file. An ink folder for Demo Holdings Ltd, buyer of Marina Gate 2, unit 1804, lies open. Five sheets are placed in it one at a time: the buyer and its signatory, the owners traced to two people, the source of funds with AED 60,000 in cash, the screening of four names with no match, and the compliance officer's decision, signed by Layla Demo. The folder closes and a label is printed with its file number.">
+        <div class="scene">
+          <div class="desk" id="desk">
+            <div class="d3 shadow" id="shBack"></div>
+            <div class="d3 shadow cov" id="shCover"></div>
+            <div class="d3 board board-grain"><div class="edge"></div></div>
+
+            <!-- Sheet 1: the buyer -->
+            <div class="d3 sheet paper-grain" data-i="0">
+              <div class="stab" style="top:22px"><span>Buyer</span></div>
+              <div class="sh-head"><svg viewBox="0 0 356 80"><use href="#wm" fill="#15203A"/></svg><span>Marina Gate 2, unit 1804</span></div>
+              <div class="sh-rule"></div>
+              <div class="sh-title">The buyer</div>
+              <div class="sh-sub">A company, and the person who signs for it</div>
+              <div class="sh-rows">
+                <div class="r"><span>Company</span><span>Demo Holdings Ltd</span></div>
+                <div class="r"><span>Trade licence</span><span class="mono">DEMO-TL-48213</span></div>
+                <div class="r"><span>Signs for it</span><span>Sara Demo</span></div>
+              </div>
+              <div style="display:flex;gap:14px;margin-top:18px;align-items:flex-start">
+                <div class="portrait"></div>
+                <div style="font-size:10.5px;line-height:1.5">
+                  <div style="font-weight:480">Sara Demo</div>
+                  <div style="color:var(--ink-2)">Passport <span class="mono">DEMO-P-5521907</span></div>
+                  <div style="color:var(--ink-2)">Read from the document, matched to her face</div>
+                </div>
+              </div>
+              <div class="mrz">P&lt;DEMDEMO&lt;&lt;SARA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<br>DEMO55219070DEM8806125F3104227&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</div>
+              <div class="sh-check done"><svg><use href="#check"/></svg>Done, 10:19</div>
+              <div class="sh-foot"><span>Sheet 1 of 5</span><span class="mono" data-hash="0">entry</span></div>
+            </div>
+
+            <!-- Sheet 2: owners -->
+            <div class="d3 sheet paper-grain" data-i="1">
+              <div class="stab" style="top:100px"><span>Owners</span></div>
+              <div class="sh-head"><svg viewBox="0 0 356 80"><use href="#wm" fill="#15203A"/></svg><span>Marina Gate 2, unit 1804</span></div>
+              <div class="sh-rule"></div>
+              <div class="sh-title">Who owns the buyer</div>
+              <div class="sh-sub">Followed down until it reaches people</div>
+              <svg class="tree" viewBox="0 0 316 250" style="width:316px;height:250px;margin-top:22px;overflow:visible">
+                <g fill="none" stroke="#15203A" stroke-width="1">
+                  <path class="tl" d="M158 46V92" pathLength="1"/>
+                  <path class="tl" d="M158 138V160H72V186M158 160H244V186" pathLength="1"/>
+                </g>
+                <g class="tn" data-n="0"><rect x="83" y="10" width="150" height="36" rx="2" fill="#fff" stroke="#15203A"/><text x="158" y="32" font-size="11" text-anchor="middle" fill="#15203A" font-weight="480">Demo Holdings Ltd</text></g>
+                <text class="tn" data-n="1" x="166" y="74" font-size="9.5" fill="#56607A">100%</text>
+                <g class="tn" data-n="1"><rect x="73" y="92" width="170" height="46" rx="2" fill="#fff" stroke="#15203A"/><text x="158" y="112" font-size="11" text-anchor="middle" fill="#15203A" font-weight="480">Demo Family Holdings Ltd</text><text x="158" y="128" font-size="9" text-anchor="middle" fill="#56607A">holds all the shares</text></g>
+                <g class="tn" data-n="2"><circle cx="72" cy="204" r="18" fill="#fff" stroke="#15203A"/><text x="72" y="208" font-size="10" text-anchor="middle" fill="#15203A">SD</text><text x="72" y="240" font-size="11" text-anchor="middle" fill="#15203A" font-weight="480">Sara Demo, 60%</text></g>
+                <g class="tn" data-n="3"><circle cx="244" cy="204" r="18" fill="#fff" stroke="#15203A"/><text x="244" y="208" font-size="10" text-anchor="middle" fill="#15203A">KD</text><text x="244" y="240" font-size="11" text-anchor="middle" fill="#15203A" font-weight="480">Karim Demo, 40%</text></g>
+              </svg>
+              <div class="sh-check done"><svg><use href="#check"/></svg>Done, 10:36. Both owners checked</div>
+              <div class="sh-foot"><span>Sheet 2 of 5</span><span class="mono" data-hash="2">entry</span></div>
+            </div>
+
+            <!-- Sheet 3: money -->
+            <div class="d3 sheet paper-grain" data-i="2">
+              <div class="stab" style="top:178px"><span>Funds</span></div>
+              <div class="sh-head"><svg viewBox="0 0 356 80"><use href="#wm" fill="#15203A"/></svg><span>Marina Gate 2, unit 1804</span></div>
+              <div class="sh-rule"></div>
+              <div class="sh-title">Where the money came from</div>
+              <div class="sh-sub">Price AED 3,450,000. Payments so far</div>
+              <div class="ledger">
+                <div class="l"><span style="color:var(--ink-2)">12 Nov</span><span>Bank transfer, Demo Bank</span><span class="amt">345,000</span></div>
+                <div class="l cash"><span style="color:var(--ink-2)">19 Nov</span><span>Cash</span><span class="amt">40,000</span></div>
+                <div class="l cash"><span style="color:var(--ink-2)">26 Nov</span><span>Cash</span><span class="amt">20,000</span></div>
+                <div class="l sum"><span></span><span>Cash, both payments</span><span class="amt" style="font-weight:500;position:relative">AED 60,000<i class="mark" id="cashMark" style="left:-12px;right:-12px;top:-9px;bottom:-9px;opacity:0"></i></span></div>
+              </div>
+                            <div style="margin-top:18px;font-size:10.5px;line-height:1.5;color:var(--ink-2)">Funds from the sale of a villa, with the sale agreement and bank statement attached.</div>
+              <div class="sh-check done"><svg><use href="#check"/></svg>Done, 10:31</div>
+              <div class="sh-foot"><span>Sheet 3 of 5</span><span class="mono" data-hash="1">entry</span></div>
+            </div>
+
+            <!-- Sheet 4: screening -->
+            <div class="d3 sheet paper-grain" data-i="3">
+              <div class="stab" style="top:256px"><span>Screening</span></div>
+              <div class="sh-head"><svg viewBox="0 0 356 80"><use href="#wm" fill="#15203A"/></svg><span>Marina Gate 2, unit 1804</span></div>
+              <div class="sh-rule"></div>
+              <div class="sh-title">Names against the lists</div>
+              <div class="sh-sub">Lists as published at 06:00, 9 December 2026</div>
+              <div class="screen">
+                <div class="l"><span>Demo Holdings Ltd</span><span class="done sc"><svg><use href="#check"/></svg>No match</span></div>
+                <div class="l"><span>Demo Family Holdings Ltd</span><span class="done sc"><svg><use href="#check"/></svg>No match</span></div>
+                <div class="l"><span>Sara Demo</span><span class="done sc"><svg><use href="#check"/></svg>No match</span></div>
+                <div class="l" style="border-bottom:1px solid var(--line)"><span>Karim Demo</span><span class="done sc"><svg><use href="#check"/></svg>No match</span></div>
+              </div>
+              <div style="margin-top:18px;font-size:10.5px;line-height:1.5;color:var(--ink-2)">Screened again whenever a list changes.</div>
+              <div class="sh-foot"><span>Sheet 4 of 5</span><span class="mono" data-hash="3">entry</span></div>
+            </div>
+
+            <!-- Sheet 5: decision -->
+            <div class="d3 sheet paper-grain" data-i="4">
+              <div class="stab" style="top:334px"><span>Decision</span></div>
+              <div class="sh-head"><svg viewBox="0 0 356 80"><use href="#wm" fill="#15203A"/></svg><span>Marina Gate 2, unit 1804</span></div>
+              <div class="sh-rule"></div>
+              <div style="font-size:10.5px;color:var(--ink-2)">identlayer recommends</div>
+              <div class="sh-title" style="margin-top:4px">Proceed. Risk medium.</div>
+              <div class="sh-rows" style="margin-top:14px">
+                <div class="r"><span>Why medium</span><span>AED 60,000 paid in cash</span></div>
+                <div class="r"><span></span><span>Owned through one holding company</span></div>
+                <div class="r"><span></span><span>No list match on four names</span></div>
+              </div>
+              <div class="sigbox">
+                <div style="font-size:10.5px;color:var(--ink-2);margin-bottom:2px">Decision: proceed</div>
+                <svg class="sig" id="sigFilm" viewBox="0 0 300 90"><use href="#signature"/></svg>
+                <div class="sigline"></div>
+                <div class="signame">Layla Demo, compliance officer. 9 December 2026, 10:42</div>
+              </div>
+              <div class="sh-foot"><span>Sheet 5 of 5</span><span class="mono" data-hash="4">entry</span></div>
+            </div>
+
+            <!-- Cover -->
+            <div class="d3 cover" id="cover">
+              <div class="face front board-grain">
+                <div class="tab">Real estate</div>
+                <div class="light"></div>
+                <div class="cover-label">
+                  <div class="who">Demo Holdings Ltd</div>
+                  <div class="what">Buyer. Marina Gate 2, unit 1804<br>Freehold sale, AED 3,450,000</div>
+                </div>
+                <div class="wm"><svg viewBox="0 0 356 80"><use href="#wm" fill="rgba(255,255,255,.9)"/></svg></div>
+                <div class="seal" id="seal">
+                  <div class="k">File number</div>
+                  <div class="num" id="sealNum"></div>
+                  <div class="when" id="sealWhen">Decided by Layla Demo, 10:42.<br>Five sheets, five record entries.</div>
+                </div>
+              </div>
+              <div class="face inside board-grain"><div class="tab"></div><div class="pocket"></div><div class="light"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="film-ui">
+        <button class="playbtn" id="play" aria-label="Pause the film"><svg viewBox="0 0 14 14" id="playIcon"><rect x="3" y="2" width="2.6" height="10" fill="currentColor"/><rect x="8.4" y="2" width="2.6" height="10" fill="currentColor"/></svg></button>
+        <div>
+          <p class="caption" id="caption" aria-live="polite"></p>
+          <div class="scrub" id="scrub">
+            <div class="bar" id="bar"></div>
+            <button data-t="1.0">The buyer</button>
+            <button data-t="3.6">Owners</button>
+            <button data-t="6.4">Funds</button>
+            <button data-t="9.0">Screening</button>
+            <button data-t="11.4">Decision</button>
+            <button data-t="15.2">Sealed</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 1. THE COVER -->
+<section class="cu c1" id="how">
+  <div class="wrap grid">
+    <div class="copy">
+      <h2>Compliance work is files.</h2>
+      <div class="body">
+        <p>For each sale, a broker has to be able to show who the buyer was, who stands behind them, where the money came from and who said yes.</p>
+        <p>identlayer keeps one file for each party, and fills it while the deal is being worked: the buyer completes their part on a phone, your agent adds the deal, your compliance officer adds the decision.</p>
+      </div>
+    </div>
+    <div class="obj" aria-hidden="true">
+      <div class="macro">
+        <div class="edges"><i><b>Buyer</b></i><i><b>Owners</b></i><i><b>Funds</b></i><i><b>Screening</b></i><i><b>Decision</b></i></div>
+        <div class="under"></div>
+        <div class="macro-cover board-grain">
+          <div class="tab">Real estate</div>
+          <div class="lbl"><div class="who">Demo Holdings Ltd</div><div class="what">Buyer. Marina Gate 2, unit 1804<br>Freehold sale, AED 3,450,000</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. OWNERS -->
+<section class="cu c2">
+  <div class="wrap grid">
+    <div class="obj" aria-hidden="true">
+      <div class="big-sheet paper-grain">
+        <div class="sh-head" style="font-size:14px"><svg viewBox="0 0 356 80" style="height:17px"><use href="#wm" fill="#15203A"/></svg><span>Demo Holdings Ltd. Sheet 2 of 5</span></div>
+        <div class="sh-rule" style="margin:18px 0 0"></div>
+        <svg class="tree" viewBox="0 0 720 520">
+          <g fill="none" stroke="#15203A" stroke-width="1.4">
+            <path d="M360 84V184"/><path d="M360 272V318H156V372M360 318H564V372"/>
+          </g>
+          <rect x="210" y="12" width="300" height="72" rx="3" fill="#fff" stroke="#15203A" stroke-width="1.4"/>
+          <text x="360" y="45" font-size="24" text-anchor="middle" fill="#15203A" font-weight="480">Demo Holdings Ltd</text>
+          <text x="360" y="70" font-size="15" text-anchor="middle" fill="#56607A">The buyer</text>
+          <text x="374" y="140" font-size="18" fill="#15203A" font-family="Plex Mono">100%</text>
+          <rect x="180" y="184" width="360" height="88" rx="3" fill="#fff" stroke="#15203A" stroke-width="1.4"/>
+          <text x="360" y="222" font-size="24" text-anchor="middle" fill="#15203A" font-weight="480">Demo Family Holdings Ltd</text>
+          <text x="360" y="250" font-size="15" text-anchor="middle" fill="#56607A">A company, so the file keeps going</text>
+          <text x="170" y="352" font-size="18" fill="#15203A" font-family="Plex Mono">60%</text>
+          <text x="578" y="352" font-size="18" fill="#15203A" font-family="Plex Mono">40%</text>
+          <circle cx="156" cy="412" r="40" fill="#fff" stroke="#15203A" stroke-width="1.4"/>
+          <text x="156" y="420" font-size="20" text-anchor="middle" fill="#15203A">SD</text>
+          <text x="156" y="484" font-size="22" text-anchor="middle" fill="#15203A" font-weight="480">Sara Demo</text>
+          <text x="156" y="510" font-size="15" text-anchor="middle" fill="#56607A">Passport read and checked</text>
+          <circle cx="564" cy="412" r="40" fill="#fff" stroke="#15203A" stroke-width="1.4"/>
+          <text x="564" y="420" font-size="20" text-anchor="middle" fill="#15203A">KD</text>
+          <text x="564" y="484" font-size="22" text-anchor="middle" fill="#15203A" font-weight="480">Karim Demo</text>
+          <text x="564" y="510" font-size="15" text-anchor="middle" fill="#56607A">Passport read and checked</text>
+        </svg>
+      </div>
+    </div>
+    <div class="copy">
+      <h2>There is a person behind the company.</h2>
+      <div class="body">
+        <p>When the buyer is a company, the file follows the shares down, a layer at a time, until it reaches people. Anyone holding 25% or more is named in the file and goes through the same identity check as a buyer.</p>
+      </div>
+      <p class="cite"><b>The rule.</b> Identify the natural person who owns 25% or more of a legal person, alone or jointly. Cabinet Resolution No. 134 of 2025, Article 10(1)(a).</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3. MONEY -->
+<section class="cu c3">
+  <div class="wrap grid">
+    <div class="copy">
+      <h2>Where the money came from.</h2>
+      <div class="body">
+        <p>The Ministry's guidance for brokers asks for the source of funds on every property transaction, whatever the price.</p>
+        <p>Cash is counted across payments. At AED 55,000 the deal needs a real estate activity report, and the draft goes to your compliance officer. The agent, the buyer and the developer never see that it exists.</p>
+      </div>
+      <p class="cite"><b>The rules.</b> Supplemental Guidance for Real Estate Agents and Brokers, 2026, section 2.2. Ministry Circular No. 5 of 2022, item 1: cash of AED 55,000 or more, in one payment or several.</p>
+    </div>
+    <div class="obj" aria-hidden="true">
+      <div class="big-sheet paper-grain">
+        <div class="sh-head" style="font-size:14px"><svg viewBox="0 0 356 80" style="height:17px"><use href="#wm" fill="#15203A"/></svg><span>Demo Holdings Ltd. Sheet 3 of 5</span></div>
+        <div class="sh-rule" style="margin:18px 0 30px"></div>
+        <div style="font-size:16px;color:var(--ink-2)">Price AED 3,450,000. Payments so far</div>
+        <div class="pay">
+          <div class="l"><span class="d">12 Nov</span><span>Bank transfer, Demo Bank</span><span class="amt">345,000</span></div>
+          <div class="l cash"><span class="d">19 Nov</span><span>Cash</span><span class="amt">40,000</span></div>
+          <div class="l cash"><span class="d">26 Nov</span><span>Cash</span><span class="amt">20,000</span></div>
+          <div class="l tot"><span class="d"></span><span>Cash, both payments</span><span class="amt">AED 60,000</span></div>
+        </div>
+        <div class="threshold">
+          <div class="tl" style="left:0">Cash on this deal</div>
+          <div class="track"></div>
+          <div class="fill" style="width:84%"></div>
+          <div class="tick" style="left:77%"></div>
+          <div class="tl" style="left:77%;transform:translateX(-50%)">AED 55,000</div>
+          <div class="bl" style="left:0">AED 0</div>
+          <div class="bl" style="left:84%;transform:translateX(-50%);color:var(--ink);font-weight:480">60,000</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. DECISION -->
+<section class="cu c4">
+  <div class="wrap grid">
+    <div class="copy">
+      <h2>Then a person decides.</h2>
+      <div class="body">
+        <p>identlayer recommends, and shows its reasons. The decision belongs to your compliance officer, and it goes into the file with their name and the minute they made it. There is no setting that lets the software decide in their place.</p>
+      </div>
+    </div>
+    <div class="obj" aria-hidden="true">
+      <div class="big-sheet paper-grain">
+        <div class="rec">
+          <div>
+            <h4>identlayer recommends</h4>
+            <div class="big">Proceed.<br>Risk medium.</div>
+          </div>
+          <div class="col2">
+            <h4>Why</h4>
+            <ol>
+              <li>AED 60,000 of the price paid in cash</li>
+              <li>Owned through one holding company</li>
+              <li>No list match on four names</li>
+            </ol>
+          </div>
+        </div>
+        <div class="sig-wrap">
+          <div style="font-size:16px;color:var(--ink-2);padding-bottom:4px">Decision</div>
+          <div>
+            <svg class="sig" viewBox="0 0 300 90"><use href="#signature"/></svg>
+            <div class="sigline"></div>
+            <div class="signame">Proceed. Layla Demo, compliance officer. 9 December 2026, 10:42</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. SEAL (scroll moment) -->
+<section class="c5" id="inspection">
+  <div class="track" id="sealTrack">
+    <div class="pin">
+      <div class="wrap grid">
+        <div class="copy">
+          <div class="step" data-step="0">
+            <h2>Written once, in order.</h2>
+            <div class="body" style="margin-top:28px"><p>Each entry in the record carries a fingerprint of itself and of the entry before it. Nobody edits the record. A correction is a new entry, with its own name and time.</p></div>
+          </div>
+          <div class="step" data-step="1" style="opacity:0">
+            <h2>Change one, and the record says where.</h2>
+            <div class="body" style="margin-top:28px"><p>Someone moves the owners entry from 10:36 to 10:12. The fingerprints are worked out again from the words on the page. The first two still match. The third does not, and nothing after it can be trusted.</p></div>
+          </div>
+          <div class="step" data-step="2" style="opacity:0">
+            <h2>What a fingerprint cannot do.</h2>
+            <div class="body" style="margin-top:28px"><p>It shows that the record was not changed after it was written. It cannot show that what was written was true. That part is still your compliance officer's work, and it is why their name is on it.</p></div>
+            <p class="cite">The hashes on this page are SHA-256, worked out in your browser from the entries as shown.</p>
+          </div>
+        </div>
+        <div class="obj">
+          <div class="record paper-grain" aria-label="The record of Demo Holdings Ltd's file: five entries, each with its time, who made it and its hash.">
+            <div class="sh-head"><svg viewBox="0 0 356 80"><use href="#wm" fill="#15203A"/></svg><span>Demo Holdings Ltd. The record</span></div>
+            <div class="sh-rule"></div>
+            <h3>The record</h3>
+            <div class="sub">Five entries, 9 December 2026</div>
+            <div class="entries" id="entries"></div>
+            <div class="recfoot"><span id="recState">Record checked</span><span class="root" id="rootShort"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. HANDED OVER -->
+<section class="cu c6" id="real-estate">
+  <div class="wrap grid">
+    <div class="head">
+      <h2>Two people will ask to see it.</h2>
+      <div class="body"><p>An inspector from the Ministry, who may read everything. And the developer selling the unit, who may read very little. Each gets the file meant for them.</p></div>
+    </div>
+    <div class="pair">
+      <figure>
+        <div class="stack" aria-hidden="true">
+          <div class="s" style="transform:translate(16px,-24px) rotate(.6deg)"><div class="stab" style="top:354px"><b>Decision</b></div></div>
+          <div class="s" style="transform:translate(12px,-18px) rotate(.3deg)"><div class="stab" style="top:262px"><b>Screening</b></div></div>
+          <div class="s" style="transform:translate(8px,-12px) rotate(-.2deg)"><div class="stab" style="top:170px"><b>Funds</b></div></div>
+          <div class="s" style="transform:translate(4px,-6px) rotate(.2deg)"><div class="stab" style="top:78px"><b>Owners</b></div></div>
+          <div class="s front paper-grain" style="transform:rotate(-.8deg)"><div class="stab" style="top:-14px;height:80px"><b>Buyer</b></div>
+            <div class="sh-head" style="font-size:12px"><svg viewBox="0 0 356 80" style="height:14px"><use href="#wm" fill="#15203A"/></svg><span>For the officer and an inspector</span></div>
+            <div class="sh-rule"></div>
+            <div class="bf-title">Demo Holdings Ltd</div>
+            <div class="bf-rows">
+              <div class="r"><span>Passport, Sara Demo</span><span>What it said</span></div>
+              <div class="r"><span>Owners</span><span>Who, and how much</span></div>
+              <div class="r"><span>Source of funds</span><span>Each payment</span></div>
+              <div class="r"><span>Screening</span><span>Each name, each list</span></div>
+              <div class="r"><span>Decision</span><span>Who, when, why</span></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          <h3>What an inspector reads</h3>
+          <p>The whole file: what each check found, each decision with its reasons, and the record beneath it in the order it happened. It is kept for at least five years, counted from the latest of the dates the regulations name.</p>
+          <p class="cite" style="margin-top:14px">Cabinet Resolution No. 134 of 2025, Article 25.</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <div class="thin" aria-hidden="true">
+          <div class="big-sheet paper-grain">
+            <div class="sh-head" style="font-size:12px"><svg viewBox="0 0 356 80" style="height:14px"><use href="#wm" fill="#15203A"/></svg><span>Buyer file</span></div>
+            <div class="sh-rule"></div>
+            <div class="bf-title">Demo Holdings Ltd</div>
+            <div class="bf-num" id="bfNum"></div>
+            <div class="bf-rows">
+              <div class="r"><span>Identity</span><span class="done"><svg><use href="#check"/></svg>Done</span></div>
+              <div class="r"><span>Owners behind the company</span><span class="done"><svg><use href="#check"/></svg>Done</span></div>
+              <div class="r"><span>Source of funds</span><span class="done"><svg><use href="#check"/></svg>Done</span></div>
+              <div class="r"><span>Screening</span><span class="done"><svg><use href="#check"/></svg>Done</span></div>
+            </div>
+            <div class="bf-blank">Cleared by Layla Demo on 9 December 2026.<br>This file shows which checks were done and who decided. It does not show what any check found.</div>
+          </div>
+        </div>
+        <figcaption>
+          <h3>What the developer receives</h3>
+          <p>One sheet, and only once the buyer agrees: which checks were done and who decided. Nothing a check found. Its file number is the start of its fingerprint, so anyone holding it can ask whether it is the file that was issued.</p>
+        </figcaption>
+      </figure>
+    </div>
+    <p class="note">A single export of the whole programme for inspection day, with policies, risk assessment and training log beside the files, is coming next.</p>
+  </div>
+</section>
+
+<section class="sectors" id="pricing">
+  <div class="wrap grid">
+    <p>Real estate brokerages first. Dealers in precious metals and stones, corporate service providers and auditors are coming next: their rules are written, their screens are not.</p>
+  </div>
+</section>
+
+<section class="close" id="walkthrough">
+  <div class="wrap grid">
+    <h2>Bring one of your deals.</h2>
+    <div class="side">
+      <p>We will rebuild it as a file with made-up names, on your screen, from the first buyer link to the officer's signature. A person reads every request.</p>
+      <a class="btn btn-primary" href="#contact">Book a walkthrough</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap grid">
+    <div class="f-logo"><svg viewBox="0 0 356 80" role="img" aria-label="identlayer"><use href="#wm" fill="#15203A"/></svg></div>
+    <nav aria-label="Footer">
+      <a href="#real-estate">Real estate</a><a href="#security">Security</a><a href="#about">About</a>
+      <a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#contact">Contact</a>
+      <a href="#inspection">What an inspector sees</a><a href="#guides">Guides</a><a href="#privacy">Privacy</a>
+    </nav>
+    <div class="small"><span>Every name, number and file on this site is made up.</span><span>identlayer</span></div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2 };
+  const out = x => 1 - Math.pow(1 - clamp(x), 3);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const params = new URLSearchParams(location.search);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- the record and its hashes (real SHA-256) ---------- */
+  const ENTRIES = [
+    ['10:19', 'Sara Demo', 'Passport read and checked'],
+    ['10:31', 'Sara Demo', 'Source of funds sent, sale of a villa'],
+    ['10:36', 'Sara Demo', 'Owners declared, two people'],
+    ['10:39', 'identlayer', 'Four names screened, no match'],
+    ['10:42', 'Layla Demo', 'Decision recorded: proceed']
+  ];
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const chain = async list => { let prev = '0'.repeat(64); const o = []; for (const e of list) { prev = await sha(prev + JSON.stringify(e)); o.push(prev) } return o };
+  let stored = [], tampered = [];
+  const ready = (async () => {
+    stored = await chain(ENTRIES);
+    const t = ENTRIES.map(e => [...e]); t[2][0] = '10:12';
+    // recomputed from the altered words, each against the stored hash of the entry before
+    tampered = []; for (let i = 0; i < t.length; i++) tampered.push(await sha((i ? stored[i - 1] : '0'.repeat(64)) + JSON.stringify(t[i])));
+    const root = await sha(stored.join(''));
+    const fn = 'IL-' + root.slice(0, 4).toUpperCase() + '-' + root.slice(4, 8).toUpperCase() + '-' + root.slice(8, 12).toUpperCase();
+    $('#sealNum').dataset.full = fn; $('#bfNum').textContent = 'File number ' + fn;
+    $('#rootShort').textContent = 'Root ' + root.slice(0, 16);
+    $$('[data-hash]').forEach(el => el.textContent = 'Entry ' + (+el.dataset.hash + 1) + ', ' + stored[+el.dataset.hash].slice(0, 8));
+    $('#entries').innerHTML = ENTRIES.map((e, i) => `
+      <div class="entry" data-e="${i}">
+        <div class="scan"></div>
+        <span class="t"><span class="now">${e[0]}</span>${i === 2 ? '<span class="strike"></span><span class="hand">10:12</span>' : ''}</span>
+        <span>${e[2]}<span class="who">${e[1]}</span></span>
+        <span class="h">${stored[i].slice(0, 12)}</span>
+        <span class="v"></span>
+      </div>`).join('');
+    renderSeal(); renderFilm(T);
+  })();
+
+  /* ---------- the film: a pure function of time ---------- */
+  const DUR = 18.5;
+  const S = [1.0, 3.6, 6.4, 9.0, 11.4];   // sheet arrivals
+  const CLOSE = 14.3, PRINT = 16.0;
+  const CAPS = [
+    [0, 'A sale at Marina Gate 2, unit 1804. The buyer is a company, so the file starts with it.'],
+    [S[0] + .2, 'The buyer: Demo Holdings Ltd, and Sara Demo, who signs for it. Her passport is read and checked.'],
+    [S[1] + .2, 'The owners, followed down through a holding company to two people. Both are checked.'],
+    [S[2] + .2, 'The money. AED 60,000 of it arrived in cash, over two payments, and is added up.'],
+    [S[3] + .2, 'Four names screened against the lists of that morning. No match.'],
+    [S[4] + .2, 'identlayer recommends. Layla Demo, the compliance officer, reads the file and decides.'],
+    [CLOSE + .3, 'Closed and numbered. Change a word now and the file will say so.']
+  ];
+  const desk = $('#desk'), cover = $('#cover'), sheets = $$('.sheet'), film = $('#film');
+  const sigPaths = $$('#sigFilm use'); // drawn via clip below
+  let T = 0, playing = true, last = null, started = false;
+  const frozen = params.has('t');
+  if (frozen) { T = parseFloat(params.get('t')) || 0; playing = false }
+  if (reduce && !frozen) { T = DUR; playing = false }
+
+  // the signature in the film is drawn by revealing a clip rectangle from left to right
+  const sigSvg = $('#sigFilm'); const NS = 'http://www.w3.org/2000/svg';
+  const cp = document.createElementNS(NS, 'clipPath'); cp.id = 'sigClip';
+  const cr = document.createElementNS(NS, 'rect'); cr.setAttribute('x', 0); cr.setAttribute('y', 0); cr.setAttribute('height', 90); cr.setAttribute('width', 0);
+  cp.appendChild(cr); const dd = document.createElementNS(NS, 'defs'); dd.appendChild(cp); sigSvg.prepend(dd);
+  sigSvg.querySelector('use').setAttribute('clip-path', 'url(#sigClip)');
+
+  function layout() {
+    const w = film.clientWidth, mobile = w < 600;
+    return { mobile, s: mobile ? w / 500 : Math.min(1, w / 960) };
+  }
+  function renderFilm(t) {
+    const { mobile, s } = layout();
+    const c = ease((t - CLOSE) / 1.5);            // cover closing
+    const z = ease((t - (CLOSE + 1.3)) / 1.6);    // camera settles on the closed file
+    // camera
+    const camX = mobile ? -200 * s + lerp(0, 0, c) : lerp(-0, -200, ease((t - CLOSE) / 1.9)) * s;
+    const camY = mobile ? 10 : lerp(10, 0, z);
+    const zoom = s * (1 + .10 * z);
+    desk.style.transform = `translate(${camX * (1 + .10 * z)}px,${camY}px) scale(${zoom}) rotateX(${lerp(40, 34, z)}deg) rotateZ(${lerp(-9, -7, z)}deg)`;
+    // cover
+    const ang = lerp(-176, 0, c);
+    cover.style.transform = `translateZ(${lerp(1, 12, clamp(c * 3))}px) rotateY(${ang}deg)`;
+    const shc = $('#shCover');
+    shc.style.opacity = c < .5 ? 1 - c * 2 : (c - .5) * 2;
+    shc.style.transform = c < .5 ? `translate3d(${lerp(-400, -200, c * 2) + 18}px,26px,-8px) scaleX(${1 - c * 1.6})` : `translate3d(18px,26px,-8px) scaleX(${.2 + (c - .5) * 1.6})`;
+    shc.style.transformOrigin = '0 50%';
+    if (c < .5) { shc.style.transformOrigin = '100% 50%'; shc.style.left = '-414px'; shc.style.transform = `translate3d(18px,26px,-8px) scaleX(${1 - c * 1.8})` }
+    else { shc.style.transformOrigin = '0 50%'; shc.style.left = '-14px'; shc.style.transform = `translate3d(18px,26px,-8px) scaleX(${(c - .5) * 2})`; shc.style.opacity = 0 }
+    shc.style.opacity = c < .5 ? .9 * (1 - c * 2) : 0;
+    // sheets
+    const rest = [[0, 0, -.5], [3, -2, .6], [-2, 2, -.3], [2, 1, .4], [0, -1, -.2]];
+    sheets.forEach((el, i) => {
+      const k = (t - S[i]) / 1.15;
+      if (k <= 0) { el.style.visibility = 'hidden'; return }
+      el.style.visibility = 'visible';
+      const e = out(k);
+      const [rx, ry, rr] = rest[i];
+      el.style.transform = `translate3d(${rx + (1 - e) * 90}px,${ry + (1 - e) * -170}px,${2 + i * 1.6 + (1 - e) * 360}px) rotateZ(${rr + (1 - e) * 8}deg) rotateX(${(1 - e) * -10}deg)`;
+      el.style.opacity = clamp(k * 5);
+      const chk = el.querySelector('.sh-check');
+      if (chk) chk.style.opacity = clamp((t - S[i] - 1.5) / .3);
+    });
+    // owners tree draws
+    const tk = t - S[1] - 1.0;
+    $$('.sheet[data-i="1"] .tn').forEach(n => n.style.opacity = clamp((tk - (+n.dataset.n) * .28) / .25));
+    $$('.sheet[data-i="1"] .tl').forEach((p, j) => { p.style.strokeDasharray = 1; p.style.strokeDashoffset = 1 - clamp((tk - .15 - j * .45) / .4) });
+    // cash circled
+    $('#cashMark').style.opacity = clamp((t - S[2] - 1.6) / .3);
+    // screening results tick in
+    $$('.sheet[data-i="3"] .sc').forEach((n, j) => n.style.opacity = clamp((t - S[3] - 1.0 - j * .22) / .2));
+    // signature
+    cr.setAttribute('width', 300 * clamp((t - S[4] - 1.2) / 1.5));
+    // seal prints
+    renderSeal(t);
+    // captions + scrubber
+    let cap = CAPS[0][1]; for (const [at, txt] of CAPS) if (t >= at) cap = txt;
+    const capEl = $('#caption'); if (capEl.textContent !== cap) capEl.textContent = cap;
+    const marks = [S[0], S[1], S[2], S[3], S[4], CLOSE, DUR];
+    $$('#scrub button').forEach((b, i) => { b.classList.toggle('on', t >= marks[i] && t < marks[i + 1] || (i === 5 && t >= CLOSE)); b.classList.toggle('past', t >= marks[i + 1]) });
+    // the bar runs over the six stops
+    let seg = 0, f = 0; for (let i = 0; i < 6; i++) if (t >= marks[i]) { seg = i; f = clamp((t - marks[i]) / (marks[i + 1] - marks[i])) }
+    $('#bar').style.width = (t < marks[0] ? 0 : (seg + f) / 6 * 100) + '%';
+  }
+  function renderSeal(t = T) {
+    const el = $('#sealNum'); const full = el.dataset.full || '';
+    const k = clamp((t - PRINT) / 1.1);
+    el.textContent = full.slice(0, Math.round(full.length * k));
+    $('#seal').style.opacity = clamp((t - (PRINT - .4)) / .3);
+    $('#sealWhen').style.opacity = clamp((t - PRINT - 1.1) / .3);
+  }
+  function tick(now) {
+    if (playing) {
+      if (last != null) T = Math.min(DUR, T + (now - last) / 1000);
+      last = now;
+      if (T >= DUR) { playing = false; setIcon() }
+    } else last = null;
+    renderFilm(T);
+    requestAnimationFrame(tick);
+  }
+  const play = $('#play');
+  function setIcon() {
+    $('#playIcon').innerHTML = playing ? '<rect x="3" y="2" width="2.6" height="10" fill="currentColor"/><rect x="8.4" y="2" width="2.6" height="10" fill="currentColor"/>'
+      : (T >= DUR ? '<path d="M7 2.2a4.8 4.8 0 1 1-4.6 3.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.6 2.6v3.4h3.4" fill="none" stroke="currentColor" stroke-width="1.5"/>' : '<path d="M3.5 2l8 5-8 5z" fill="currentColor"/>');
+    play.setAttribute('aria-label', playing ? 'Pause the film' : (T >= DUR ? 'Play the film again' : 'Play the film'));
+  }
+  play.addEventListener('click', () => { if (T >= DUR) T = 0; playing = !playing; setIcon() });
+  $$('#scrub button').forEach(b => b.addEventListener('click', () => { T = parseFloat(b.dataset.t); playing = !reduce; setIcon() }));
+  setIcon();
+  if (!frozen) {
+    // start when the film is on screen
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !started) { started = true } }));
+    io.observe(film);
+  }
+  requestAnimationFrame(tick);
+
+  /* ---------- nav hairline ---------- */
+  const nav = $('#nav'); addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), { passive: true });
+
+  /* ---------- the seal: one scroll moment ---------- */
+  const track = $('#sealTrack');
+  const steps = $$('.c5 .step');
+  const SVG = id => `<svg><use href="#${id}"/></svg>`;
+  function renderRecord() {
+    if (!stored.length) return;
+    const r = track.getBoundingClientRect();
+    let p = params.has('s') ? parseFloat(params.get('s')) : clamp(-r.top / (r.height - innerHeight));
+    const edit = ease((p - .22) / .14);       // the time is changed
+    const sweep = clamp((p - .42) / .3) * 5;  // the check runs down the entries
+    const stepIdx = p < .26 ? 0 : p < .78 ? 1 : 2;
+    steps.forEach((s, i) => { s.style.opacity = i === stepIdx ? 1 : 0; s.style.transform = `translateY(${i === stepIdx ? 0 : (i < stepIdx ? -12 : 12)}px)`; s.style.pointerEvents = i === stepIdx ? 'auto' : 'none' });
+    $$('.entry').forEach((row, i) => {
+      const v = row.querySelector('.v'); const scan = row.querySelector('.scan');
+      if (i === 2) {
+        row.querySelector('.strike').style.transform = `scaleX(${clamp(edit * 1.6)})`;
+        row.querySelector('.hand').style.opacity = clamp(edit * 2 - .8);
+      }
+      const reached = sweep - i;
+      scan.style.opacity = reached > 0 && reached < 1 ? .9 : 0;
+      if (p < .26) { // the first state: every entry checked once, quietly
+        v.className = 'v ok'; v.innerHTML = SVG('check') + 'Matches'; v.style.opacity = clamp((p - .02) / .1);
+        return;
+      }
+      if (reached <= 0) { v.style.opacity = 0; return }
+      v.style.opacity = clamp(reached * 3);
+      if (i < 2) { v.className = 'v ok'; v.innerHTML = SVG('check') + 'Matches' }
+      else if (i === 2) { v.className = 'v bad'; v.innerHTML = SVG('cross') + 'Changed' }
+      else { v.className = 'v na'; v.innerHTML = SVG('dash') + 'Unproven' }
+      if (i === 2) row.querySelector('.h').textContent = reached > .5 ? tampered[2].slice(0, 12) : stored[3].slice(0, 12);
+    });
+    if (p < .26) $$('.entry .h').forEach((h, i) => h.textContent = stored[i].slice(0, 12));
+    const st = $('#recState');
+    st.textContent = p < .26 ? 'Record checked. All five entries match.' : sweep < 2.6 ? 'Checking the record' : 'Entry 3 no longer matches what was written at 10:36.';
+    st.style.color = sweep >= 2.6 && p >= .26 ? 'var(--declined-700)' : '';
+  }
+  ready.then(() => { renderRecord(); addEventListener('scroll', renderRecord, { passive: true }); addEventListener('resize', renderRecord) });
+})();
+</script>
+</body>
+</html>

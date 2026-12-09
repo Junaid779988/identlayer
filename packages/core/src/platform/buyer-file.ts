@@ -35,7 +35,7 @@ export interface BuyerFileSummary {
   unit: string | null
   buyer: string
   buyerKind?: 'individual' | 'company' | 'legal_arrangement'
-  /** The deal's status as the agent sees it, from the latest decision on the deal. */
+  /** The buyer's status. A file is issued only about a cleared buyer, so it is "cleared"; never the deal's wider status. */
   status: BuyerFileStatus
   issuedAt: string
   /** The named officer who issued the file. Null when no name is on record in this data mode. */
@@ -161,7 +161,6 @@ const INK_2: PdfColour = [0x56, 0x60, 0x7a]
 const INK_3: PdfColour = [0x8a, 0x93, 0xa8]
 const LINE: PdfColour = [0xe6, 0xe9, 0xef]
 const MIST: PdfColour = [0xf5, 0xf7, 0xfa]
-const COBALT_600: PdfColour = [0x2e, 0x48, 0xd6]
 const COBALT_700: PdfColour = [0x22, 0x38, 0xb8]
 const TONES: Readonly<Record<BuyerFileTone, { tint: PdfColour; text: PdfColour }>> = {
   cleared: { tint: [0xea, 0xf8, 0xef], text: [0x13, 0x69, 0x3a] },
@@ -195,7 +194,7 @@ export function buyerFilePdfPages(model: BuyerFilePdfModel): PdfOp[][] {
   const header = (): void => {
     const logoHeight = 20
     const scale = logoHeight / model.logo.height
-    ops.push({ kind: 'path', d: model.logo.mark, x: MARGIN, y: MARGIN, scale, fill: COBALT_600 })
+    ops.push({ kind: 'path', d: model.logo.mark, x: MARGIN, y: MARGIN, scale, fill: INK })
     ops.push({ kind: 'path', d: model.logo.word, x: MARGIN, y: MARGIN, scale, fill: INK })
     const labelWidth = textWidth(model.documentLabel, 'bold', 10)
     ops.push({ kind: 'text', x: A4.width - MARGIN - labelWidth, y: MARGIN + 7, text: model.documentLabel, font: 'bold', size: 10, colour: INK })

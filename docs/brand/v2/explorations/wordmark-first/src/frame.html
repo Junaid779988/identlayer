@@ -1,0 +1,4 @@
+<!doctype html><html><body style="margin:0;background:transparent"><img id="i" style="display:block"><script>
+const q = new URLSearchParams(location.search); const i = document.getElementById('i');
+i.style.width = i.style.height = q.get('size') + 'px'; i.src = '../' + q.get('src');
+</script></body></html>

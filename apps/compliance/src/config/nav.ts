@@ -156,3 +156,18 @@ export function navItemFor(surface: ShellSurface, path: string): { id: string; h
   for (const group of NAV[surface]) for (const item of group.items) if (item.href === path) return item
   return null
 }
+
+/**
+ * The paths each surface's catch-all route may serve: the rail items not
+ * built yet. The catch-all exports these with `dynamicParams = false`, so any
+ * other path is refused with a real 404 before rendering starts. (A surface's
+ * loading.tsx starts streaming first, after which notFound() can only answer
+ * 200.)
+ */
+export function plannedRestParams(surface: ShellSurface): { rest: string[] }[] {
+  const base = SURFACE_BASE[surface]
+  return NAV[surface]
+    .flatMap((group) => group.items as readonly { href: string; built: boolean }[])
+    .filter((item) => !item.built && item.href.startsWith(`${base}/`))
+    .map((item) => ({ rest: item.href.slice(base.length + 1).split('/') }))
+}

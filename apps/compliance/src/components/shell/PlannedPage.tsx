@@ -9,6 +9,12 @@ import { navItemFor, SURFACE_BASE, type ShellSurface } from '../../config/nav'
  * Served by each surface's catch-all route. A path that is in the rail but
  * not built yet gets a plain "not built yet" page, so the rail never leads to
  * a 404. Any other path is a real 404.
+ *
+ * A 404 needs notFound() before streaming starts. A surface's loading.tsx
+ * starts streaming at once, so it must not sit above the catch-all: the
+ * console keeps its pages and loading.tsx in the `(main)` route group, and
+ * the catch-alls with no planned items are fully static (dynamicParams =
+ * false), so unknown paths never reach this component.
  */
 export async function PlannedPage({ surface, rest }: { surface: ShellSurface; rest: string[] }) {
   /* The page gates itself: the layout's gate does not stop a page from rendering (see getPageContext). */

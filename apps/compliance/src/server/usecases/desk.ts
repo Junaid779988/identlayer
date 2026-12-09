@@ -6,7 +6,7 @@ export interface DeskClient {
   orgId: string
   name: string
   namedAsOfficer: boolean
-  /** Items waiting in this client's queue. Null for someone who may not see the queue (the desk's owner or admin). */
+  /** Items waiting in this client's queue. Null for someone who may not see the queue: the desk's owner or admin, or an officer who only assists. */
   waiting: number | null
   /** Of those, the ones that must be filed without delay or are due today or overdue. Null as above. */
   urgent: number | null
@@ -25,8 +25,8 @@ export async function clientsForDesk(ctx: Ctx): Promise<DeskClient[]> {
   for (const assignment of assignments) {
     const org = await ctx.store.organisations.get(assignment.clientOrgId)
     if (org === null) continue
-    /* The queue holds reports and matches, so only the desk's officers get its size. */
-    const queue = roleMayDecide(user.role) ? await queueForOfficer({ ...ctx, orgId: org.id }) : null
+    /* The queue holds reports and matches, so only the client's named officer gets its size (the desk's client page opens it to them alone). */
+    const queue = roleMayDecide(user.role) && assignment.namedAsOfficer ? await queueForOfficer({ ...ctx, orgId: org.id }) : null
     clients.push({
       orgId: org.id,
       name: org.name,

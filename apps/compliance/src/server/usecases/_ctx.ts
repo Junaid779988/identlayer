@@ -15,6 +15,7 @@ import {
   roleMayDecide,
   type Caller,
   type EventRecord,
+  type OfficerApprovalState,
   type OrganisationRow,
   type SectorPack,
   type SectorPackId,
@@ -148,7 +149,9 @@ export async function requireNamedOfficer(ctx: Ctx): Promise<UserActor> {
     const assignments = await ctx.store.managedAssignments.list(user.orgId, { clientOrgId: ctx.orgId, userId: user.userId })
     if (!assignments.some((row) => row.namedAsOfficer)) throw notPermitted()
   }
-  await requireApprovedOfficer(ctx)
+  const approval = await requireApprovedOfficer(ctx)
+  /* The approval names one person. An officer (or managed officer) it does not name, for example one replaced by a newer approved upload, is not the named officer. Deputies are not separately approved yet (open question 58). */
+  if (user.role === 'officer' && approval.officerUserId !== user.userId) throw notPermitted()
   return user
 }
 
@@ -163,9 +166,10 @@ export const OFFICER_NOT_APPROVED =
  * then people can work, and nobody can decide. `blocked`, not
  * `not_permitted`: the person is the right one, the organisation is not ready.
  */
-export async function requireApprovedOfficer(ctx: Ctx): Promise<void> {
+export async function requireApprovedOfficer(ctx: Ctx): Promise<OfficerApprovalState> {
   const state = officerApprovalState(await ctx.store.officerApprovals.list(ctx.orgId))
   if (!officerMayDecide(state)) throw new UseCaseError('blocked', 'The compliance officer is not approved yet', [OFFICER_NOT_APPROVED])
+  return state
 }
 
 /** True when the actor may see officer-only material of the organisation in hand. */

@@ -358,7 +358,7 @@ async function DoneStep({ view, t, errors }: { view: OnboardingView; t: T; error
     <section className="flex flex-col gap-8">
       <Heading title={t('done.title')} body={t('done.body')} />
       <div className="grid gap-6 md:grid-cols-12">
-        <IndexCard className="flex flex-col gap-4 md:col-span-7" data-testid="setup-checklist">
+        <IndexCard wrapperClassName="flex flex-col md:col-span-6" className="flex flex-1 flex-col gap-4" data-testid="setup-checklist">
           <h2 className="text-card text-ink">{t('done.checklist')}</h2>
           <ul className="flex flex-col gap-3">
             {work.map((item) => (
@@ -366,12 +366,12 @@ async function DoneStep({ view, t, errors }: { view: OnboardingView; t: T; error
                 <Link asChild quiet>
                   <NextLink href={`/onboarding/${item.id}`}>{t(`steps.${item.id}`)}</NextLink>
                 </Link>
-                <StatusPill size="sm" status={item.done ? 'cleared' : 'hold'} label={item.done ? t('frame.done') : t('officer.status.none')} />
+                <StatusPill size="sm" status={item.done ? 'cleared' : 'hold'} label={item.done ? t('steps.done') : t('officer.status.none')} />
               </li>
             ))}
           </ul>
         </IndexCard>
-        <div className="flex flex-col gap-4 rounded-summary bg-cobalt-50 p-8 md:col-span-5" data-testid="done-officer">
+        <div className="flex flex-col items-start gap-4 rounded-summary bg-cobalt-50 p-8 md:col-span-6 md:mt-[var(--tab-rise)]" data-testid="done-officer">
           <h2 className="text-card text-ink">{t('done.officerTitle')}</h2>
           <StatusPill status={APPROVAL_STATUS[view.officer.status]} label={t(`officer.status.${view.officer.status}`)} />
           {view.officer.officerName !== null ? <p className="text-label text-ink">{t('officer.named', { name: view.officer.officerName })}</p> : null}

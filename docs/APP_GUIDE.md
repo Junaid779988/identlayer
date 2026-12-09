@@ -34,7 +34,7 @@ export default async function ReportsPage() {
 `Ctx` (`src/server/usecases/_ctx.ts`) is `{ store, caller, orgId, now, gateways, system, baseUrl, random? }`.
 
 - `caller` is a `UserActor` (a signed-in person: the core `Caller` plus `kind: 'user'`), a `LinkActor` (the holder of a party link) or a `SystemActor` (a webhook or job inside one organisation).
-- `store` is scoped before the use-case sees it (`src/server/ctx-factory.ts`): `scopeStoreToCaller` from core for a person, then `maskOfficerMaterial` (`src/server/org-store.ts`) for anyone who is not an officer, deputy or owner; `scopeStoreToOrg` and then `maskOfficerMaterial`, always, for link and system actors. On top of every one of them sits `guardDecidedStatus`: a deal or party can be written as `cleared` or `declined` only when the latest recorded decision on it went that way.
+- `store` is scoped before the use-case sees it (`src/server/ctx-factory.ts`): `scopeStoreToCaller` from core for a person, then `maskOfficerMaterial` (in core, `packages/core/src/platform/officer-mask.ts`, re-exported from `src/server/org-store.ts`) for anyone who is not an officer, deputy or owner; `scopeStoreToOrg` and then `maskOfficerMaterial`, always, for link and system actors. On top of every one of them sits `guardDecidedStatus`: a deal or party can be written as `cleared` or `declined` only when the latest recorded decision on it went that way.
 - `orgId` is the person's own organisation. Only someone from the managed service can name another one, and `buildUserCtx` refuses anyone else before anything is read.
 - `system` is the `SystemPort` (`src/server/system.ts`): the few operations that need more than the caller's own rights, each one narrow. Add to it rarely, and never return officer-only content from it.
 - `now` is the time of the request. Use-cases never read the clock.
@@ -67,6 +67,7 @@ Rules that hold in every use-case:
 - The software recommends and a named officer decides. `recordDecision`, `recordMatchDecision`, `flagSuspicion`, `markReportReady`, `markReportFiled`, `verifySourceOfFunds` and `shareBuyerFile` record a human decision. All start with `await requireNamedOfficer(ctx)`: an officer or deputy of the brokerage, or a managed officer the client names as its officer. A managed officer who is only assigned may read the queue and prepare (`assessPartyRisk`, `recordEnhancedCheck`, `issueBuyerFile` use `requireOfficer`), and may not decide. Any new use-case that records a judgement uses `requireNamedOfficer`.
 - Never write `status: 'cleared'` or `'declined'` yourself. `recordDecision` does it after appending the decision, and the store refuses it from anyone else. `completePartyLink` moves a party to `submitted` only from `invited` or `in_progress`.
 - No tipping off. Anything an agent, buyer, seller or developer can receive must hold no report id, type, count or wording. `recordPayment` shows the pattern: the report draft is synced through `ctx.system.syncReportDrafts`, which returns nothing, and if that step fails the failure goes to an officer-only event (`report.draft_sync_failed`) while the agent gets the same answer as always. Extend the sweep "no tipping off, for everyone outside compliance" in `src/server/review.test.ts` when you add a return value an agent, viewer, link holder or developer can get, and add the route to `paths()` in `e2e/review.spec.ts` when you add a page.
+- Screening runs on every party: `submitLinkFlow` screens the party as it sends (through `runScreening`) and answers the same whatever screening finds. A failure there goes to an officer-only event (`screening.failed`).
 - Consent is personal. `recordConsent` takes a consent only through the link of the party it is about.
 - Links: only `issuePartyLink` (a signed-in writer) and `addOwner` create one, both through `createPartyLink` in `_links.ts`. A link holder cannot issue a link.
 - Uploads go through `uploadPartyDocument` and nothing else: PDF, JPEG or PNG, checked against the file's first bytes, at most 10 MB (our limit, not a rule), stored at `uploads/<org>/<party>/<sha256>.<ext>`. The browser's file name is never used. `submitSourceOfFunds` accepts only paths of that form for the same party. No route serves these files: a page that shows one reads it through a new use-case that checks the reader first.
@@ -120,7 +121,7 @@ On a buyer link page use `runLinkAction(token, { revalidate }, (ctx) => useCase(
 
 ## Copy
 
-- All copy is in `src/messages/en/<surface>.json`: `marketing`, `buyer`, `workspace`, `console`, `developer`, `desk`, `admin`, `billing`, `system`, `common`.
+- All copy is in `src/messages/en/<surface>.json`: `marketing`, `link`, `workspace`, `console`, `developer`, `files`, `desk`, `admin`, `billing`, `auth`, `onboarding`, `system`, `common`. (`buyer.json`, the M2 placeholder for the link page, was removed when `link.json` replaced it.)
 - Keys are typed (`src/i18n/types.d.ts`). A missing key fails `tsc`. Use `getTranslations('<surface>')` in server components.
 - Only `common` and `system` are sent to the browser (`clientMessages`). A client component that needs other words takes them as props. This keeps console wording away from people who must not see it.
 - No key contains a dot. Sentence case, plain words, no em dashes, no exclamation marks. `src/i18n/messages.test.ts` checks these.
@@ -156,6 +157,7 @@ Webhook: `POST /api/webhooks/sumsub`. Logic in `src/server/webhooks/sumsub.ts`. 
 | `pnpm --filter @identlayer/compliance typecheck` | `tsc`, including `e2e` and `scripts` |
 | `pnpm --filter @identlayer/compliance test` | Vitest: use-cases, the review's tests (`src/server/review.test.ts`), seed, gates, gateways, webhook, messages, nav, boundaries |
 | `pnpm --filter @identlayer/compliance build` | Production build |
+| `E2E_PORT=3206 E2E_DATA_NAME=story-e2e E2E_SERVER_COMMAND='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p 3206' node_modules/.bin/playwright test --project=story` | One deal across every surface (`e2e/story.spec.ts`), against the build already made. Each surface's own spec (`link`, `console`, `workspace`, `files`, `account`) runs the same way; see the top of each file |
 | `pnpm --filter @identlayer/compliance e2e` | Playwright, `e2e/smoke.spec.ts` and `e2e/review.spec.ts`, against a production build on port 3217, local mode, fresh seed, own data directory. The review file fetches every rail path as each person outside compliance and searches the HTML and the router payload for report ids, types and wording |
 | `MILESTONE=m3 pnpm --filter @identlayer/compliance screens` | Screenshots at 1440 and 390 into `docs/screens/m3/`. Add pages in `e2e/screens.spec.ts` |
 
@@ -165,7 +167,12 @@ Webhook: `POST /api/webhooks/sumsub`. Logic in `src/server/webhooks/sumsub.ts`. 
 |---|---|
 | `/` | `SECTOR_PACKS`, `PLANS` |
 | `/sign-in`, `/sign-up` | Demo personas (local mode) |
-| `/l/[token]` | `getLinkContext`, `partyLinkView` |
+| `/l/[token]`, `POST /l/[token]/upload` | `getLinkContext`, `linkFlowView`, `giveLinkConsent`, `runIdentityCheck`, `declareOwner`, `declareSourceOfFunds`, `uploadLinkDocument`, `submitLinkFlow` |
+| `/app/deals`, `/app/deals/new`, `/app/deals/[id]`, `/app/parties`, `/app/parties/[id]`, `/app/team`, `/app/settings` | `agentWork`, `dealStatusForAgent`, `createDeal`, `addParty`, `issuePartyLink`, `recordPayment`, `workspaceTeam` |
+| `/console/queue`, `/console/matches`, `/console/matches/[partyId]/[reference]`, `/console/parties`, `/console/parties/[id]`, `/console/decisions`, `/console/decisions/[dealId]`, `/console/reports`, `/console/reports/[id]`, `/console/monitoring`, `/console/audit` | The console use-cases (`_console.ts` helpers) |
+| `/developer/files/[id]`, `/developer/files/[id]/pdf`, `/developer/verify`, `/developer/projects`, `/developer/brokers`, `/developer/settings`, `/app/files/[id]/pdf`, `/f/[fileNumber]` | `buyerFiles`, `developerPortal`, `publicFileCheck` |
+| `/onboarding`, `/onboarding/[step]`, `POST /onboarding/upload`, `/admin/*`, `/desk/queue`, `/desk/clients/[orgId]` | `onboarding`, `officerApproval`, `platformAdmin`, `desk`, `deskAccount`, `billingAccount` |
+| `/contact` (marketing) | `requestWalkthrough` (no Ctx: takes its parts, like `signUpOrganisation`) |
 | `/app` | `dealsForAgent` |
 | `/app/billing` | `plansForBilling` |
 | `/console` | `queueForOfficer` |

@@ -14,6 +14,7 @@ import 'server-only'
 import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
 import { headers } from 'next/headers'
 import type { SessionUser, SurfaceId } from './access'
+import { READ_ONLY_REFUSAL } from './account-store'
 import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import { getStore } from './data'
 import { baseUrl, dataMode } from './env'
@@ -21,7 +22,7 @@ import { getGateways, getOutbox, type StoredEmail } from './gateways'
 import { requireRole } from './session'
 import { createSystemPort } from './system'
 import { SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookDeps } from './webhooks/sumsub'
-import { localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type SignUpDeps, type PublicFileCheck, type PublicFileCheckInput } from './usecases'
+import { localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput } from './usecases'
 
 async function base(): Promise<CtxBase> {
   const store = await getStore()
@@ -53,9 +54,19 @@ async function refuseInEmergency(ctx: Ctx, access: 'read' | 'write'): Promise<vo
   for (const id of new Set([ctx.caller.kind === 'user' ? ctx.caller.orgId : ctx.orgId, ctx.orgId])) {
     const state = await ctx.system.emergencyState(id)
     if (emergencyAllows(state, access)) continue
-    if (state === 'read_only') throw new UseCaseError('blocked', 'Read only', ['This organisation is read only for now. The platform team has paused changes. Nothing was saved.'])
+    if (state === 'read_only') throw new UseCaseError('blocked', 'Read only', [READ_ONLY_REFUSAL])
     throw new UseCaseError('not_permitted', 'Not permitted')
   }
+}
+
+/**
+ * Whether the platform team has suspended the person's own organisation. For
+ * the surface frame, which shows a calm "paused" page instead of an empty one.
+ * Says nothing else about the organisation.
+ */
+export async function isOwnOrganisationSuspended(user: SessionUser): Promise<boolean> {
+  const shared = await base()
+  return (await (shared.system ?? createSystemPort(shared.store)).emergencyState(user.orgId)) === 'suspended'
 }
 
 /**
@@ -108,6 +119,8 @@ export async function getLinkContext(token: string): Promise<LinkContext> {
     { token, clientKey: forwarded && forwarded.length > 0 ? forwarded : 'unknown' },
   )
   if (!opened.ok) return opened
+  /* A suspended organisation's links do not open. The holder reads the same calm page as for any link that does not open. */
+  if ((await (shared.system ?? createSystemPort(shared.store)).emergencyState(opened.actor.orgId)) === 'suspended') return { ok: false, reason: 'unavailable' }
   return { ok: true, ctx: buildLinkCtx(shared, opened.actor), expiresAt: opened.expiresAt }
 }
 
@@ -172,6 +185,17 @@ export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env)
 export async function getSignUpDeps(): Promise<SignUpDeps> {
   const shared = await base()
   return { system: shared.system ?? createSystemPort(shared.store), accounts: shared.gateways.accounts, now: shared.now }
+}
+
+/**
+ * For "Request a walkthrough" on the marketing site. Where requests go is not
+ * decided (open question 66): `IDENTLAYER_WALKTHROUGH_TO` names an inbox; in
+ * local mode they go to a reserved `.invalid` address; elsewhere nowhere.
+ */
+export function getWalkthroughDeps(): RequestWalkthroughDeps {
+  const configured = process.env['IDENTLAYER_WALKTHROUGH_TO']
+  const to = configured !== undefined && configured.trim() !== '' ? configured.trim() : dataMode() === 'local' ? 'walkthrough-requests@identlayer.invalid' : null
+  return { email: getGateways().email, to, now: new Date() }
 }
 
 /** For the local sign-in page: accounts made on this computer, by name and organisation. Empty outside local mode. */

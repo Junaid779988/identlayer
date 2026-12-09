@@ -17,7 +17,7 @@
       "brokerage": "Brokerage",
       "property": "Property",
       "buyerKind": "Buyer",
-      "dealStatus": "Deal status"
+      "buyerStatus": "Buyer status"
     },
     "kind": {
       "individual": "An individual",
@@ -29,7 +29,7 @@
       "identity": "Identity",
       "owners": "Owners behind the company",
       "sourceOfFunds": "Source of funds",
-      "screening": "Sanctions screening"
+      "screening": "Screening"
     },
     "state": {
       "done": "Done",
@@ -38,7 +38,7 @@
       "not_needed": "Not needed"
     },
     "officerTitle": "Who decided",
-    "officerLine": "Cleared by {officer} on {cleared}. Issued by {issuer}, the named compliance officer of {brokerage}, on {issued}.",
+    "officerLine": "Cleared by {officer} on {cleared}. Issued by {issuer} for {brokerage} on {issued}.",
     "nameNotOnRecord": "a named officer",
     "integrityTitle": "How to check this file",
     "integrityBody": "Every part of this file was fingerprinted when it was issued, and the root hash below names the whole file. To confirm it is unchanged, open the address below or upload this PDF in the developer portal. A file with any change is refused.",
@@ -101,7 +101,8 @@
       "conflict": "This has already been done. Reload the page to see it.",
       "not_configured": "This is not set up yet.",
       "error": "Something went wrong on our side. Try again."
-    }
+    },
+    "accessEarlier": "{count, plural, one {One earlier read is kept in the record and not listed here.} other {{n} earlier reads are kept in the record and not listed here.}}"
   },
   "public": {
     "title": "Check a buyer file",

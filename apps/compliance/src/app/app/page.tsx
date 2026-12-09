@@ -5,7 +5,7 @@ import NextLink from 'next/link'
 import { formatAmount, formatDate, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { dealListForAgent } from '@/server/usecases'
-import { dealHref, dealTitle, DealStatusPill, PartyRing, ReadOnlyNote, Section, WaitingTag } from '@/components/workspace/parts'
+import { dealHref, dealTitle, DealStatusPill, PartyRing, ReadOnlyNote, Section, WaitingTag, waitingAddsToStatus } from '@/components/workspace/parts'
 
 /** How many deals the home page shows before "See all deals". */
 const HOME_DEALS = 6
@@ -82,15 +82,13 @@ export default async function WorkspaceHome() {
                   <li key={deal.dealId} className="min-w-0">
                     <IndexCard asChild tab={t('home.tab')} sector="lagoon">
                       <NextLink href={dealHref(deal.dealId)} className="flex flex-col gap-4">
-                        <span className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                        <span className="flex flex-col items-start gap-3 md:flex-row md:justify-between">
                           <span className="min-w-0 text-card text-ink">{dealTitle(c, deal)}</span>
                           <DealStatusPill c={c} status={deal.status} />
                         </span>
-                        <span className="text-body text-ink-2">
-                          {deal.parties.map((party) => party.displayName).join(', ') || t('home.parties', plural(0))}
-                        </span>
+                        <span className="text-body text-ink-2">{deal.parties.map((party) => party.displayName).join(', ') || t('home.parties', plural(0))}</span>
                         <span className="flex flex-wrap items-center gap-3">
-                          <WaitingTag t={t} waitingOn={deal.waitingOn} />
+                          {waitingAddsToStatus(deal.waitingOn) ? <WaitingTag t={t} waitingOn={deal.waitingOn} /> : null}
                           <span className="text-label font-normal text-ink-2">{t(`next.${deal.next}`)}</span>
                         </span>
                         <span className="flex flex-wrap items-center justify-between gap-4">

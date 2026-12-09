@@ -13,6 +13,9 @@ import { openPortalAction, startCheckoutAction } from './actions'
 
 export const dynamic = 'force-dynamic'
 
+/** The period runs to the start of next month, exclusive. People read the last day that counts. */
+const lastDayOf = (exclusiveEnd: string): string => new Date(Date.parse(exclusiveEnd) - 86_400_000).toISOString()
+
 const INVOICE_STATUS = { paid: 'cleared', open: 'hold', void: 'declined' } as const
 
 export default async function BillingPage() {
@@ -43,7 +46,7 @@ export default async function BillingPage() {
         <PageHeader title={t('home.title')} subtitle={t('home.subtitle')} />
 
         {view.gateway === 'not_configured' ? (
-          <Note icon={<Info size={20} strokeWidth={1.75} />} tone="hold" testId="billing-demo">
+          <Note icon={<Info size={20} strokeWidth={1.75} />} testId="billing-demo">
             <span className="flex flex-col gap-1">
               <span className="text-label text-ink">{t('demo.title')}</span>
               <span>{t('demo.body')}</span>
@@ -78,7 +81,7 @@ export default async function BillingPage() {
               <dd className="text-section text-ink tabular-nums">{plural(view.usage.screenings).n}</dd>
             </div>
             <p className="col-span-2 text-caption text-ink-2 tabular-nums">
-              {t('home.usagePeriod', { from: formatDate(view.usage.period.from), to: formatDate(view.usage.period.to) })}
+              {t('home.usagePeriod', { from: formatDate(view.usage.period.from), to: formatDate(lastDayOf(view.usage.period.to)) })}
               {'. '}
               {t('home.usageIncluded', { count: view.usage.verificationsIncluded === null ? t('home.notSetShort') : plural(view.usage.verificationsIncluded).n })}
             </p>
@@ -97,7 +100,7 @@ export default async function BillingPage() {
               const isCurrent = plan.id === view.currentPlanId
               return (
                 <li key={plan.id}>
-                  <IndexCard tab={t('home.tab')} className="flex h-full flex-col gap-4">
+                  <IndexCard tab={t('home.tab')} wrapperClassName="flex h-full flex-col" className="flex flex-1 flex-col gap-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h3 className="text-card text-ink">{t(`plans.${plan.nameKey}`)}</h3>
                       {isCurrent ? <StatusPill size="sm" status="cleared" label={t('home.currentBadge')} /> : null}

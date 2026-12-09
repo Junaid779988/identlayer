@@ -1,100 +1,105 @@
 # identlayer logo
 
-The final sheet is `logo-sheet.png`. The decision and the rejected directions are in `DECISION.md` and `explorations/`.
+Version 2, December 2026. The sheet is `logo-sheet.png` (built from `logo-sheet.html`). Why this logo, and what it replaced, is in `DECISION.md`.
 
 ## The idea
 
-Every record in identlayer is a file with an index tab. The logo is one of those files with a person standing behind it.
-
-- The sheet is the file.
-- The tab above its top edge is the index tab. It is also the dot of a lowercase i.
-- The slot cut through the sheet is the stem of that i. The i is the identity the file is about.
-
-So the mark says "identity" and "layer" with one shape: something stands behind the sheet, and you can see it.
+The i of identlayer is one bar cut by one blade. The dot is the part that goes with the person, the stem is the part the record keeps, and the same blade cuts the top of every tall letter in the word.
 
 ## Files
 
 | File | Use |
 |---|---|
-| `apps/compliance/public/brand/logo-lockup.svg` | Main logo: cobalt mark, ink wordmark |
-| `apps/compliance/public/brand/logo-lockup-white.svg` | All white, for cobalt or ink surfaces |
-| `apps/compliance/public/brand/logo-mark.svg` | Mark alone, cobalt |
-| `apps/compliance/public/brand/logo-mark-ink.svg` | Mark alone, ink (one colour print) |
-| `apps/compliance/public/brand/logo-mark-white.svg` | Mark alone, white |
-| `apps/compliance/public/brand/favicon.svg` | The 16 px drawing. Turns pale cobalt in a dark colour scheme |
+| `apps/compliance/public/brand/logo-lockup.svg` | The logo: the wordmark, ink |
+| `apps/compliance/public/brand/logo-lockup-white.svg` | The wordmark, white, for ink or cobalt surfaces |
+| `apps/compliance/public/brand/logo-mark.svg` | The mark alone, ink |
+| `apps/compliance/public/brand/logo-mark-ink.svg` | The same, kept under its v1 name |
+| `apps/compliance/public/brand/logo-mark-white.svg` | The mark alone, white |
+| `apps/compliance/public/brand/favicon.svg` | The 16 px drawing. Ink, white in a dark colour scheme |
 | `apps/compliance/src/app/icon.svg` | The same favicon, served by Next.js |
-| `apps/compliance/src/app/apple-icon.png` | 180 x 180, mark on white |
+| `apps/compliance/src/app/apple-icon.png` | 180 x 180 app icon: ink square, white mark, full bleed |
 | `packages/ui/src/Logo.tsx` | React component. Paths come from `logo-paths.ts` |
 
-In code, use the component:
+In code, use the component (in the app, through `BrandMark`):
 
 ```tsx
-<Logo />                                  // lockup, brand colours, 32 px high
-<Logo variant="mark" size={24} />
-<Logo tone="white" size={40} />
+<Logo />                                  // the wordmark, ink, 32 px box
+<Logo variant="mark" size={24} />         // the mark alone
+<Logo tone="white" size={40} />           // on ink or cobalt
 <Logo title="" />                         // decorative, hidden from screen readers
 ```
 
-Every file is built by `node docs/brand/src/build.mjs` from the numbers in `src/geometry.mjs` and `src/build.mjs`. Change the numbers there, never the output files. No file depends on a font.
+Every file is built by `node docs/brand/src/build.mjs` from `docs/brand/src/identity.json`. Change the numbers there, never the output files. The wordmark is drawn by `src/glyphs.cjs` with paper.js, which is not a dependency of the repo: put `paper` on `NODE_PATH` to redraw it. Without it the build uses the outlines last drawn, stored in `src/wordmark.json`. No file depends on a font.
 
 ## Construction
 
-The mark sits on a 64 x 64 grid with a 4 unit module. One module is one pixel at 16 px.
+### The mark
 
-| Part | x | y | Size | Corner radius |
-|---|---|---|---|---|
-| Tab (the dot) | 16 to 28 | 0 to 12 | 12 x 12 | 4 top, 1 base |
-| Gap | | 12 to 16 | 4 | |
-| Sheet | 8 to 56 | 16 to 64 | 48 x 48 | 12 |
-| Wall (left of the slot) | 8 to 16 | 16 to 64 | 8 wide | top is a half-round, radius 4 |
-| Slot (the stem) | 16 to 28 | 16 to 48 | 12 x 32 | 1 at the floor, 2 at the right of the mouth |
-| Floor (under the slot) | | 48 to 64 | 16 | |
+A 32 x 32 grid. At 32 px one unit is one pixel.
 
-- The tab and the slot share the same left and right edges.
-- Four radii only: 12 for the sheet, 4 for the tab top and wall top, 2 for the slot mouth, 1 for cut edges.
-- The mark is 48 wide and 64 tall. In the square file it has 8 units free on each side.
+| Part | Geometry |
+|---|---|
+| Bar | 12 wide, x 10 to 22, base on y 31 |
+| Blade | rises 1 in 4 from left to right (14.04 degrees). Every slanted edge in the logo uses this angle |
+| Top cut | (10, 4) to (22, 1) |
+| Dot | 8 tall at every point, base (10, 12) to (22, 9) |
+| Gap | 3, measured upright |
+| Stem | top (10, 15) to (22, 12), down to y 31 |
+| Corners | none rounded |
+
+Path: `M10 4L22 1V9L10 12Z M10 15L22 12V31H10Z`. In `Logo` the same drawing sits in a 64 box at twice the size.
 
 ### The 16 px drawing
 
-Under 24 px the mark uses a second drawing on a 16 x 16 grid, so every straight edge lands on a whole pixel: tab 3 x 3, gap 1, sheet 12 x 12, wall 2, slot 3 x 8, floor 4. Radii are tightened (sheet 3, tab 0.75, wall top 1.5) so small parts stay dense. `Logo` switches to it by itself when `size` is under 24.
+Used under 24 px, and as the favicon. Every edge on a whole pixel: bar 6 (x 5 to 11), dot 4, gap 2, stem 7 to 8, rows 1 to 15. The blade becomes one step of one pixel at the centre, so no edge renders grey on a white or a dark tab bar. Path: `M5 2H8V1H11V5H8V6H5Z M5 8H8V7H11V15H5Z`. `Logo` switches to it by itself when `size` is under 24.
+
+### The wordmark
+
+Drawn letter by letter from rectangles, squared ellipses and one blade; not set in a typeface. Units where the x-height is 520:
+
+- Ascender 740 (d, l), t 650, i 716, descender 210. Overshoot of round letters 10.
+- Stems 92, bowl and arch strokes 80. Bowls are a squared ellipse (curve handles at 0.60 of the radius; a true ellipse is 0.552), which keeps round letters firm beside straight ones.
+- Where a bowl or arch meets a stem (d, a, n, r), its outer curve stops 0.45 of a stem short of the stem's far face, so the join thins without a notch.
+- The tops of i, d, t and l are cut on the mark's blade. Nothing at the x-height is cut.
+- The i is the mark at text weight: the same bar, the same blade, a gap of 44.
+- Single storey a, drawn from the same bowl as d. The e's aperture is cut on a radius at 28 degrees. The y is two straight arms; the right one runs to the descender and is cut level. The r's arm ends in an upright cut.
+- Spacing set by eye at 128 px and checked at 16 px. Pairs: nt -12, tl +6, ay -34, ye -34, la -4.
 
 ### The lockup
 
-The lockup box is 401 x 80 units.
+The lockup is the wordmark. The mark is its first letter, so it never stands in front of the word ("i identlayer").
 
-- The sheet's base is the baseline (y 64). The sheet's top is the cap line (y 16). The tab rises above it.
-- The wordmark is Readex Pro at weight 540, converted to outlines. One unit is 14.58 font units, so the x-height is 36 units.
-- The dot of the i is redrawn as a tab: 1.25 stems wide, 1 stem tall, rounded top, flat base, with its top on the ascender line, level with the d.
-- Spacing was set by eye: tracking -3 per 1000, i to d closed by 6, t to l opened by 6. The font's own kerning is kept.
-- From the sheet's right edge to the stem of the i: 22 units.
+In `Logo` and the SVG files the lockup box is 356 x 80 units, from the left of the i to the right of the r and from the top of the l to the foot of the y. The baseline is at 62.5 and the x-height is 43.2.
 
-### Apple icon
+### App icon
 
-180 x 180, white. The mark is 104 px tall, centred left to right and lifted 2 px, because the small tab makes the top of the box look light.
+Ink square, white mark, full bleed; the platform applies its own corner mask. At 512 the mark is drawn at 10 px per grid unit (bar 120 px, 300 px tall), at 180 at 3.5 px per unit (bar 42 px, 105 px tall), so every upright edge lands on a whole pixel. It sits a few pixels below centre because the slanted top makes the upper part look heavier.
 
 ## Clear space
 
-Keep half the sheet's height clear on every side: 24 units, measured from the edge of the box. Nothing else enters that space: no text, no line, no edge of a card or image.
+One x-height on every side of the wordmark's box. For the mark alone, half the bar's width (6 grid units) on every side. Nothing enters that space: no text, no line, no edge of a card or image.
 
 ## Minimum sizes
 
 | Form | Smallest size |
 |---|---|
-| Lockup | 24 px box height on screen (the mark is then 19 px tall). 8 mm in print |
-| Mark | 16 px on screen, using the 16 px drawing. 5 mm in print |
+| Wordmark | 16 px box height on screen (x-height about 9 px). 4 mm box height in print |
+| Mark | 16 px on screen, using the 16 px drawing. 4 mm in print |
 
 Below these, write the name in text and leave the logo out.
 
 ## Colour
 
-| Surface | Mark | Wordmark |
-|---|---|---|
-| White or mist | Cobalt `#2E48D6` | Ink `#15203A` |
-| Cobalt `#2E48D6` or ink `#15203A` | White | White |
-| One colour print | Ink | Ink |
+The logo is always one colour.
 
-- These are the only combinations.
-- The mark is never drawn in a sector colour (lagoon, saffron, iris, rose) or a status colour. Those colours mean something in the product.
+| Surface | Logo |
+|---|---|
+| White, mist or paper | Ink `#15203A` |
+| Ink `#15203A` or cobalt `#2E48D6` | White |
+| One colour print | Black or ink |
+
+- Cobalt belongs to the interface (links and actions), not to the logo. Never colour the i, or any letter, differently from the rest.
+- Never in a sector colour (lagoon, saffron, iris, rose) or a status colour. Those colours mean something in the product.
 - On the buyer link, the brokerage's own colour never recolours the identlayer logo.
 - On a photograph or a busy surface, put the logo on a white card first.
 
@@ -106,19 +111,14 @@ Always lowercase, one word: identlayer. This holds at the start of a sentence an
 
 Do not:
 
-- stretch, squash, slant or rotate the logo;
-- change the gap between the mark and the word, or stack them;
-- redraw the tab as a circle, centre it over the sheet, or move it to the right;
-- fill the slot, or give the slot a different colour from the surface behind the logo;
+- stretch, squash, slant, rotate, mirror or flip the logo;
+- change the angle of the blade, close the gap in the i, or round any corner;
+- cut letters the blade does not cut (nothing at the x-height is cut);
+- put a symbol in front of the wordmark, or the mark in front of the word;
+- colour one letter differently, or use two colours;
 - add a gradient, a shadow, an outline or a glow;
-- put the mark inside a tile, a circle or a shield;
-- set the word in another typeface or weight, or type it with a capital letter;
-- use the cobalt mark on ink or on a dark photograph (use the white one);
+- put the mark in a tile other than the app icon, or in a circle or a shield;
+- set the word in a typeface, or type it with a capital letter;
+- use the ink logo on ink or on a dark photograph (use the white one);
 - use the main drawing under 24 px, or the 16 px drawing at large sizes;
-- mirror or flip it;
 - use the mark as a bullet, a status icon or a loading spinner in the product.
-
-## Open points
-
-- No trademark or image search has been run. See `DECISION.md`.
-- Print minimums are estimates and have not been proofed.

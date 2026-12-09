@@ -1,7 +1,7 @@
 import type { MatchReasonCode, SanctionsRule } from '@identlayer/core'
 import { z } from 'zod'
 import { notFound, packFor, parse, type Ctx } from './_ctx'
-import { actorView, dealRef, listLabel, mayDecide, partyPlaces, requireOfficerView, sourceView, type ActorView, type DeadlineView, type DealRef, type ListLabel, type SourceView } from './_console'
+import { MATCH_CALL_QUESTION, actorView, dealRef, listLabel, mayDecide, partyPlaces, requireOfficerView, sourceView, type ActorView, type DeadlineView, type DealRef, type ListLabel, type SourceView } from './_console'
 import { matchesFor, type OpenMatch } from './_facts'
 
 export type MatchCall = 'false_positive' | 'partial' | 'confirmed'
@@ -22,7 +22,7 @@ export interface MatchSummary {
   screenedAt: string
   /** The call in force, or null while the match waits. */
   decision: { decision: MatchCall; decidedAt: string; decidedBy: ActorView } | null
-  /** For a waiting match. The procedure and its timing sit in guidance not yet read (open question 5). */
+  /** For a waiting match. No source read gives a period for the call itself (open question 64). */
   deadline: DeadlineView
 }
 
@@ -48,7 +48,7 @@ async function summarise(ctx: Ctx, found: readonly OpenMatch[]): Promise<MatchSu
       deal: deal ? dealRef(deal) : null,
       screenedAt: screening?.createdAt ?? ctx.now.toISOString(),
       decision: open.decision ? { decision: open.decision.decision, decidedAt: open.decision.decidedAt, decidedBy: actorView(open.decision.decidedBy) } : null,
-      deadline: open.decision ? { kind: 'none' } : { kind: 'not_confirmed', openQuestion: 5 },
+      deadline: open.decision ? { kind: 'none' } : { kind: 'not_confirmed', openQuestion: MATCH_CALL_QUESTION },
     })
   }
   return summaries

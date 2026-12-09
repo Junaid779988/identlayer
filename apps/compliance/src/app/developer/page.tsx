@@ -2,7 +2,7 @@ import { Button, EmptyState, FilesIllustration, IndexCard, Input, Link, PageHead
 import { ArrowRight, Search, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
-import { FILE_STATUS, IntactTag } from '@/components/files/parts'
+import { FILE_STATUS, IntactTag, RefusedTag } from '@/components/files/parts'
 import { formatDate, formatNumber, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { sharedFilesForDeveloper } from '@/server/usecases'
@@ -16,14 +16,14 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
   const t = await getTranslations('developer')
   const c = await getTranslations('common')
   const shown = files.filter((file) => file.summary !== null)
-  const cleared = shown.filter((file) => file.summary?.status === 'cleared').length
+  const projects = new Set(shown.map((file) => file.summary?.community ?? '')).size
   const brokers = new Set(files.map((file) => file.fromOrgId)).size
 
   return (
     <div className="flex flex-col gap-12">
       <PageHeader
         title={t('home.title')}
-        subtitle={t('home.subtitle', plural(files.length))}
+        subtitle={query === '' ? t('home.subtitle', plural(files.length)) : t('home.subtitleSearch')}
         action={
           <Button asChild variant="secondary" icon={<ShieldCheck aria-hidden size={20} strokeWidth={1.75} />}>
             <NextLink href="/developer/verify">{t('home.verifyLink')}</NextLink>
@@ -34,7 +34,7 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
       {query === '' && files.length > 0 ? (
         <div className="grid gap-6 md:grid-cols-12" data-testid="developer-summary">
           <SummaryCard className="md:col-span-6" tone="lagoon" label={t('home.summaryFiles')} figure={formatNumber(files.length)} note={t('home.logNote')} />
-          <SummaryCard className="md:col-span-3" tone="cleared" label={t('home.summaryCleared')} figure={formatNumber(cleared)} />
+          <SummaryCard className="md:col-span-3" tone="cleared" label={t('home.summaryProjects')} figure={formatNumber(projects)} />
           <SummaryCard className="md:col-span-3" tone="cobalt" label={t('home.summaryBrokers')} figure={formatNumber(brokers)} />
         </div>
       ) : null}
@@ -48,7 +48,7 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
             {t('home.searchLabel')}
           </label>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Input id="file-query" name="q" type="search" defaultValue={query} aria-describedby="file-query-hint" autoComplete="off" className="min-w-0 flex-1" />
+            <Input id="file-query" name="q" type="search" defaultValue={query} aria-describedby="file-query-hint" autoComplete="off" className="w-full min-w-0 sm:flex-1" />
             <Button type="submit" variant="secondary" icon={<Search aria-hidden size={20} strokeWidth={1.75} />}>
               {t('home.search')}
             </Button>
@@ -60,7 +60,7 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
 
         {query !== '' ? (
           <div className="flex flex-wrap items-center gap-4" role="status">
-            <p className="text-body text-ink-2">{t('home.results', plural(files.length))}</p>
+            {files.length > 0 ? <p className="text-body text-ink-2">{t('home.results', plural(files.length))}</p> : null}
             <Link asChild className="text-label">
               <NextLink href="/developer">{t('home.clear')}</NextLink>
             </Link>
@@ -82,7 +82,7 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
                     <>
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="text-card text-ink">{t('home.refusedTitle')}</h3>
-                        <StatusPill status="hold" label={c('status.on_hold')} size="sm" />
+                        <RefusedTag>{t('home.refusedTag')}</RefusedTag>
                       </div>
                       <p className="max-w-reading text-body text-ink-2">{t('home.refused')}</p>
                       <p className="font-mono text-caption text-ink-2">{file.fileNumber}</p>
@@ -124,7 +124,7 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
         )}
       </section>
 
-      <section aria-labelledby="verify-title" className="flex flex-col gap-3 rounded-summary bg-mist p-8">
+      <section aria-labelledby="verify-title" className="flex flex-col gap-3 rounded-index border border-line bg-canvas p-7">
         <h2 id="verify-title" className="text-card text-ink">
           {t('home.verifyTitle')}
         </h2>

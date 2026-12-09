@@ -386,7 +386,45 @@ describe('submitLinkFlow', () => {
     expect(await submitLinkFlow(await open(buyer.token))).toEqual({ submitted: true })
     expect((await h.host.store.parties.get(REALTY, buyer.party.id))?.status).toBe('submitted')
     await expect(open(buyer.token)).rejects.toThrow('unavailable')
-    expect(await eventKinds(buyer.party.id)).toEqual(['party.added', 'link.issued', 'consent.checks', 'verification.started', 'verification.passed', 'source_of_funds.submitted', 'party.submitted'])
+    expect(await eventKinds(buyer.party.id)).toEqual(['party.added', 'link.issued', 'consent.checks', 'verification.started', 'verification.passed', 'source_of_funds.submitted', 'party.submitted', 'screening.run'])
+  })
+
+  it('screens the party it sends, and answers the same whether or not screening finds anything', async () => {
+    const { buyer, seller } = await deal()
+    h.gateways.outcomes.set(seller.party.id, 'partial_match')
+    const answers: unknown[] = []
+    for (const party of [buyer, seller]) {
+      await giveLinkConsent(await open(party.token), consent)
+      await runIdentityCheck(await open(party.token), { simulatedOutcome: 'pass' })
+      await declareSourceOfFunds(await open(party.token), source)
+      answers.push(await submitLinkFlow(await open(party.token)))
+    }
+    expect(answers[0]).toEqual(answers[1])
+    const officer = h.as('officer')
+    const rows = async (partyId: string) => officer.store.screenings.list(REALTY, { partyId })
+    expect((await rows(buyer.party.id)).length).toBeGreaterThan(0)
+    expect((await rows(buyer.party.id)).every((row) => row.result === 'clear')).toBe(true)
+    expect((await rows(seller.party.id)).some((row) => row.result === 'possible_match')).toBe(true)
+    /* The match is for the officer only: the agent's view of the events has the run, never the match. */
+    expect(await eventKinds(seller.party.id)).toContain('screening.possible_match')
+    const agent = h.as('agent')
+    const seen = (await agent.store.events.list(agent.caller as never, REALTY, { subjectId: seller.party.id })).map((event) => event.kind)
+    expect(seen).toContain('screening.run')
+    expect(seen).not.toContain('screening.possible_match')
+  })
+
+  it('still sends when screening fails, and tells only the officer', async () => {
+    const { buyer } = await deal()
+    await giveLinkConsent(await open(buyer.token), consent)
+    await runIdentityCheck(await open(buyer.token), { simulatedOutcome: 'pass' })
+    await declareSourceOfFunds(await open(buyer.token), source)
+    const ctx = await open(buyer.token)
+    ctx.gateways = { ...ctx.gateways, identity: { ...ctx.gateways.identity, screen: async () => { throw new Error('provider down') } } }
+    expect(await submitLinkFlow(ctx)).toEqual({ submitted: true })
+    expect((await h.host.store.parties.get(REALTY, buyer.party.id))?.status).toBe('submitted')
+    expect(await eventKinds(buyer.party.id)).toContain('screening.failed')
+    const agent = h.as('agent')
+    expect((await agent.store.events.list(agent.caller as never, REALTY, { subjectId: buyer.party.id })).map((event) => event.kind)).not.toContain('screening.failed')
   })
 
   it('walks a company buying with one owner from link to submitted, and decides nothing', async () => {

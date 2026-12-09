@@ -25,6 +25,10 @@
     "in_progress": "In progress",
     "on_hold": "On hold"
   },
+  "paused": {
+    "title": "This organisation is paused",
+    "body": "The identlayer platform team has paused {org} for now. Nothing can be opened or changed until it is reinstated. Your records are kept as they are."
+  },
   "notForYou": {
     "workspace": "This area is for brokerage teams",
     "console": "This area is for compliance officers",

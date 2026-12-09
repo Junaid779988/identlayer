@@ -19,7 +19,7 @@
  * thing a real brokerage would do.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { signInAs } from './helpers'
+import { REPORT_WORDS, signInAs } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -32,6 +32,7 @@ const REFUSAL = /Decisions open once your compliance officer's approval is on re
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n')
 
 let sampleDealPath = ''
+let documentPath = ''
 
 async function signInAsAccount(page: Page, name: string) {
   await page.goto('/sign-in', { waitUntil: 'networkidle' })
@@ -155,6 +156,13 @@ test('the platform admin accepts the approval, sees no party data, and the decis
   await page.goto('/admin/approvals', { waitUntil: 'networkidle' })
   const card = page.locator(`li[data-org="${ORG}"]`).filter({ visible: true })
   await expect(card).toContainText('Waiting for the check')
+  /* The check is of the approval of the person named, so the person is named. */
+  await expect(card.getByTestId('approval-officer')).toHaveText(`Named officer: ${OFFICER}`)
+  documentPath = (await card.getByRole('link', { name: 'Open the document' }).getAttribute('href')) ?? ''
+  expect(documentPath).toMatch(/^\/admin\/approvals\/document\//)
+  const opened = await page.request.get(documentPath)
+  expect(opened.status()).toBe(200)
+  expect(opened.headers()['content-type']).toBe('application/pdf')
   await card.getByTestId('accept-approval').click()
   await page.getByTestId('accept-approval-confirm').click()
   await expect(page.getByText('Document accepted').first()).toBeVisible()
@@ -202,8 +210,10 @@ test('read only is confirmed, recorded, and stops changes until reinstated', asy
   await signInAsAccount(page, OWNER)
   await page.goto('/app/billing', { waitUntil: 'networkidle' })
   await page.getByTestId('open-portal').click()
-  await expect(page.getByTestId('form-error').first()).toBeVisible()
+  await expect(page.getByTestId('form-error').first()).toContainText('read only for now')
   await expect(page.getByTestId('form-error').first()).not.toContainText('Nothing was charged')
+  /* Reading still works. */
+  await expect(page.getByTestId('current-plan')).toContainText('Brokerage')
 
   await signOut(page)
   await signInAs(page, 'platform-admin')
@@ -212,6 +222,87 @@ test('read only is confirmed, recorded, and stops changes until reinstated', asy
   await page.getByRole('dialog').getByLabel('Reason').fill('Demo reason: the pattern was explained.')
   await page.getByTestId('set-active-confirm').click()
   await expect(page.getByText('State changed').first()).toBeVisible()
+})
+
+test('a suspended organisation sees one calm page, and opens again when reinstated', async ({ page }) => {
+  await signInAs(page, 'platform-admin')
+  await page.goto('/admin/emergency', { waitUntil: 'networkidle' })
+  await page.locator(`[data-org-actions="${ORG}"]`).getByTestId('set-suspended').click()
+  await page.getByRole('dialog').getByLabel('Reason').fill('Demo reason: the account is under review.')
+  await page.getByTestId('set-suspended-confirm').click()
+  await expect(page.getByText('State changed').first()).toBeVisible()
+
+  await signOut(page)
+  await signInAsAccount(page, OFFICER)
+  for (const path of ['/console', '/app', '/app/billing']) {
+    await page.goto(path, { waitUntil: 'networkidle' })
+    await expect(page.getByTestId('organisation-paused')).toContainText('This organisation is paused')
+    await expect(page.locator('nav')).toHaveCount(0)
+  }
+  /* The page data holds nothing from the surface either: no queue, no deal. */
+  const html = await (await page.request.get('/console')).text()
+  expect(html).not.toContain('Demo Sample Gardens')
+  expect(html).not.toContain('Demo Sample Buyer')
+
+  await signOut(page)
+  await signInAs(page, 'platform-admin')
+  await page.goto('/admin/emergency', { waitUntil: 'networkidle' })
+  await page.locator(`[data-org-actions="${ORG}"]`).getByTestId('set-active').click()
+  await page.getByRole('dialog').getByLabel('Reason').fill('Demo reason: the review is finished.')
+  await page.getByTestId('set-active-confirm').click()
+  await expect(page.getByText('State changed').first()).toBeVisible()
+  await expect(page.getByTestId('emergency-log')).toContainText('Demo reason: the account is under review.')
+
+  await signOut(page)
+  await signInAsAccount(page, OFFICER)
+  await page.goto('/console', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('organisation-paused')).toHaveCount(0)
+})
+
+test('nobody outside the account surfaces gets anything from them, in the page or its data', async ({ page }) => {
+  /* Platform staff: names, states and counts only. No party, no deal, no report wording from a brokerage. */
+  await signInAs(page, 'platform-admin')
+  await page.goto('/admin', { waitUntil: 'networkidle' })
+  const realtyPath = (await page.locator('a[data-org="Demo Realty"]').getAttribute('href')) ?? ''
+  const estatesPath = (await page.locator('a[data-org="Demo Estates"]').getAttribute('href')) ?? ''
+  expect(realtyPath).toMatch(/^\/admin\/organisations\//)
+  const realtyId = decodeURIComponent(realtyPath.split('/').pop() ?? '')
+  const estatesId = decodeURIComponent(estatesPath.split('/').pop() ?? '')
+  const PARTY_DATA = /Demo Buyer|Demo Seller|Demo Holdings|Marina Gate|Creek Vista|Demo Sample Buyer|Demo Sample Gardens|DEMO-TITLE/
+  for (const path of ['/admin', realtyPath, estatesPath, '/admin/approvals', '/admin/plans', '/admin/usage', '/admin/packs', '/admin/lists', '/admin/emergency']) {
+    const html = await (await page.request.get(path)).text()
+    expect(html, path).not.toMatch(PARTY_DATA)
+  }
+
+  /* Agents, viewers and developers: the account pages are closed, in the HTML and the router payload. */
+  for (const persona of ['agent', 'viewer', 'developer-owner'] as const) {
+    await signOut(page)
+    await signInAs(page, persona)
+    for (const path of ['/onboarding/officer', '/app/billing', '/admin', '/admin/approvals', '/admin/emergency', realtyPath, '/desk', '/desk/queue', `/desk/clients/${encodeURIComponent(estatesId)}`]) {
+      const html = await (await page.request.get(path)).text()
+      expect(html, `${persona} ${path}`).not.toMatch(REPORT_WORDS)
+      expect(html, `${persona} ${path}`).not.toMatch(/Waiting for the check|Officer approved|DEMO-MOET|Named officer|Demo Harbour Homes|Hand-off notes/)
+    }
+    expect((await page.request.get(documentPath)).status(), `${persona} document`).toBe(403)
+  }
+
+  /* A brokerage owner: their own billing, nothing of the platform's or the desk's. */
+  await signOut(page)
+  await signInAs(page, 'owner')
+  for (const path of ['/admin/approvals', realtyPath, '/desk/queue', `/desk/clients/${encodeURIComponent(estatesId)}`]) {
+    const html = await (await page.request.get(path)).text()
+    expect(html, `owner ${path}`).not.toMatch(/DEMO-MOET|Named officer|Demo Harbour Homes|Report to prepare|Hand-off notes/)
+  }
+
+  /* A managed officer: only their own clients. Another brokerage is not found, and the admin pages are closed. */
+  await signOut(page)
+  await signInAs(page, 'managed-officer')
+  /* Not found: the page is the 404 page. Next may stream it with status 200, so the content is what is checked. */
+  const other = await (await page.request.get(`/desk/clients/${encodeURIComponent(realtyId)}`)).text()
+  expect(other).not.toMatch(/data-testid="desk-client"|Hand-off notes|Report to prepare|Demo Realty/)
+  const admin = await (await page.request.get('/admin/approvals')).text()
+  expect(admin).not.toMatch(/DEMO-MOET|Named officer|Demo Harbour Homes/)
+  expect((await page.request.get(documentPath)).status()).toBe(403)
 })
 
 test('the desk officer sees the queue and leaves a hand-off note', async ({ page }) => {

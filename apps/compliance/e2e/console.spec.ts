@@ -10,13 +10,16 @@
  *
  * Acceptance (brief section 18, M4):
  *  - AED 60,000 in cash on a freehold deal gives a REAR draft in the console.
- *    The seed records that payment through `recordPayment` as the agent
- *    (Creek Vista, unit 702), exactly as the workspace will. The workspace
- *    deal page is not built yet, so the payment is not typed in here.
+ *    The second agent types the payment on the workspace deal page (Harbour
+ *    Row), and the officer finds the draft. The seeded Creek Vista draft is
+ *    then taken from draft to ready to filed.
  *  - A partial match is in the queue with its deadline state, and the call
  *    "partial" puts a report with the pack's day count in the queue.
  *  - A high rating keeps "proceed" closed until the enhanced checks are on record.
- *  - An agent who asks for any console address is sent nothing of it.
+ *  - Nobody outside compliance (agents, viewer, developers, a managed officer,
+ *    platform staff) is sent anything of any console address, in the page or
+ *    the router payload, and an officer's server action replayed by someone
+ *    else is refused and records nothing.
  */
 import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
@@ -155,7 +158,9 @@ test.describe('the console for a named officer', () => {
     /* Harbour Row is a freehold deal of the second agent with no report on it. */
     await signInAs(page, 'agent-2')
     await page.goto(`/app/deals/${deals.harbourRow}`)
-    const form = page.getByTestId('record-payment')
+    /* The payment form opens from its button on the deal file. */
+    await page.locator('summary').filter({ hasText: 'Record a payment', visible: true }).click()
+    const form = page.getByTestId('record-payment').filter({ visible: true })
     await form.getByRole('radio', { name: 'Cash' }).click()
     await form.getByLabel('Amount in AED').fill('60,000')
     await page.getByRole('button', { name: 'Record payment' }).click()

@@ -1,5 +1,5 @@
 import { type DealRow, type ReportRowType } from '@identlayer/core'
-import { listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
+import { MATCH_CALL_QUESTION, listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
 import { packFor, storeCaller, today, type Ctx } from './_ctx'
 import { identityFailed, matchesFor, proceedFacts } from './_facts'
 
@@ -111,7 +111,7 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
       community: deal?.community ?? null,
       unit: deal?.unit ?? null,
       partyName: partyName(rootOf(open.partyId)),
-      deadline: { kind: 'not_confirmed', openQuestion: 5 },
+      deadline: { kind: 'not_confirmed', openQuestion: MATCH_CALL_QUESTION },
       since: screening?.createdAt ?? ctx.now.toISOString(),
     })
   }

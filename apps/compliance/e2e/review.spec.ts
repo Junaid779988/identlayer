@@ -13,7 +13,13 @@ const DATA_DIR = path.resolve(import.meta.dirname, '..', '.data', 'e2e')
 /** Every path a rail can lead to, on every surface, plus a few with another organisation's ids in them. */
 function paths(): string[] {
   const { deals } = seedInfo()
+  const { parties } = seedInfo() as unknown as { parties: Record<string, string> }
   return [
+    /* Added by the integration review: the pages built in M3 to M6 that sit off the rail. */
+    '/app/deals/new', `/app/parties/${parties['creekVistaBuyer']}`, `/app/parties/${parties['palmCourtBuyer']}`,
+    '/console/queue', `/console/parties/${parties['creekVistaBuyer']}`, `/console/parties/${parties['palmCourtBuyer']}`,
+    `/console/decisions/${deals['creekVista']}`, `/console/matches/${parties['palmCourtBuyer']}/DEMO-LIST-0001`,
+    '/developer/verify', '/admin/plans', '/admin/usage', '/admin/packs', '/admin/lists', '/admin/organisations/org-demo-realty',
     '/app', '/app/deals', '/app/parties', '/app/team', '/app/settings', '/app/billing',
     '/console', '/console/matches', '/console/parties', '/console/decisions', '/console/reports', '/console/monitoring',
     '/console/risk', '/console/policies', '/console/training', '/console/inspection', '/console/audit',

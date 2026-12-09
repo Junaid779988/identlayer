@@ -21,7 +21,7 @@ export default async function AdminUsage() {
   const costsMissing = view.unitCosts.verification === null || view.unitCosts.screening === null
   return (
     <div className="flex flex-col gap-12">
-      <PageHeader title={t('usage.title')} subtitle={t('usage.subtitle', { from: formatDate(view.period.from), to: formatDate(view.period.to) })} />
+      <PageHeader title={t('usage.title')} subtitle={t('usage.subtitle', { from: formatDate(view.period.from), to: formatDate(new Date(Date.parse(view.period.to) - 86_400_000).toISOString()) })} />
       <p className="max-w-reading text-body text-ink-2">{t('usage.body')}</p>
       {costsMissing ? (
         <Note icon={<Info size={20} strokeWidth={1.75} />} tone="hold" testId="costs-not-set">

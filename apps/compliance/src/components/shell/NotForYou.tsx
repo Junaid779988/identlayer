@@ -46,3 +46,20 @@ export async function NotForYou({
     </Frame>
   )
 }
+
+/** The page everyone in a suspended organisation sees, on every surface. It names no reason: that stays on the platform's record. */
+export async function Paused({ user }: { user: SessionUser }) {
+  const t = await getTranslations('common')
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-mist px-6 py-16 text-center text-ink" data-testid="organisation-paused">
+      <BrandMark />
+      <div className="flex max-w-[52ch] flex-col gap-3">
+        <h1 className="text-section">{t('paused.title')}</h1>
+        <p className="text-body text-ink-2">{t('paused.body', { org: user.orgName })}</p>
+      </div>
+      <Link asChild>
+        <NextLink href="/sign-in">{t('notForYou.switchPerson')}</NextLink>
+      </Link>
+    </main>
+  )
+}

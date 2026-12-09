@@ -1,5 +1,5 @@
 import { cx, Link, StatusPill, type Status } from '@identlayer/ui'
-import { CircleCheck, CircleMinus, ShieldCheck } from 'lucide-react'
+import { CircleCheck, CircleMinus, ShieldAlert, ShieldCheck } from 'lucide-react'
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
 
@@ -38,8 +38,8 @@ export function FileSection({ id, title, description, children, className }: { i
 export function FileFacts({ items, columns = 2 }: { items: readonly (readonly [string, ReactNode])[]; columns?: 2 | 3 }) {
   return (
     <dl className={cx('grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2', columns === 3 && 'lg:grid-cols-3')}>
-      {items.map(([label, value]) => (
-        <div key={label} className="flex min-w-0 flex-col gap-1">
+      {items.map(([label, value], index) => (
+        <div key={`${index}-${label}`} className="flex min-w-0 flex-col gap-1">
           <dt className="text-label font-normal text-ink-2">{label}</dt>
           <dd className="min-w-0 text-body break-words text-ink">{value}</dd>
         </div>
@@ -83,6 +83,16 @@ export function IntactTag({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex h-6 items-center gap-1 rounded-full bg-cleared-50 ps-2 pe-3 text-caption whitespace-nowrap text-cleared-700">
       <ShieldCheck aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      {children}
+    </span>
+  )
+}
+
+/** "Refused" or "No longer matches its record", as icon plus words. */
+export function RefusedTag({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-declined-50 ps-2 pe-3 text-caption whitespace-nowrap text-declined-700">
+      <ShieldAlert aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
       {children}
     </span>
   )

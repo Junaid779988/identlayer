@@ -36,7 +36,7 @@ const BANNED: [RegExp, string][] = [
 describe('pages and components', () => {
   it('finds the files to check', () => {
     expect(ui.length).toBeGreaterThan(20)
-    expect(ui.some((file) => rel(file) === 'app/console/page.tsx')).toBe(true)
+    expect(ui.some((file) => rel(file) === 'app/console/(main)/page.tsx')).toBe(true)
   })
 
   it('never import the store, its plumbing or a gateway', () => {
@@ -75,19 +75,37 @@ describe('pages under a surface', () => {
    * page's output travels to the browser in the document's data. So the
    * layout's gate protects nothing by itself: every page gates itself.
    */
-  const SURFACE_DIRS = ['app/app/', 'app/console/', 'app/developer/', 'app/desk/', 'app/admin/']
+  const SURFACE_DIRS = ['app/app/', 'app/console/', 'app/developer/', 'app/desk/', 'app/admin/', 'app/onboarding/']
   const pages = ui.filter((file) => /\/page\.tsx$/.test(rel(file)) && SURFACE_DIRS.some((dir) => rel(file).startsWith(dir)))
+  /* Route handlers under a surface (PDFs, documents) answer data too: each one gates itself the same way. */
+  const routes = ui.filter((file) => /\/route\.ts$/.test(rel(file)) && SURFACE_DIRS.some((dir) => rel(file).startsWith(dir)))
 
   it('each gate themselves with getPageContext(), or are the gated "not built yet" page', () => {
-    expect(pages.length).toBeGreaterThanOrEqual(10)
+    expect(pages.length).toBeGreaterThanOrEqual(40)
+    for (const dir of SURFACE_DIRS) expect(pages.some((file) => rel(file).startsWith(dir)), dir).toBe(true)
     const problems = pages
       .filter((file) => {
         const text = fs.readFileSync(file, 'utf8')
-        const gated = /await getPageContext\(/.test(text) && /=== null\) return/.test(text)
+        /* Either "return null" or, for onboarding, a redirect away inside the same branch. */
+        const gated = /await getPageContext\(/.test(text) && /=== null\) (return|\{[^}]*\bredirect\()/.test(text)
         return !gated && !/<PlannedPage\b/.test(text)
       })
       .map(rel)
     expect(problems).toEqual([])
+  })
+
+  it('route handlers under a surface gate themselves before they read anything', () => {
+    expect(routes.length).toBeGreaterThanOrEqual(3)
+    const problems = routes.filter((file) => !/await (getPageContext|getContext|runAction)\(/.test(fs.readFileSync(file, 'utf8'))).map(rel)
+    expect(problems).toEqual([])
+  })
+
+  it('the buyer link and the public file check read through their own gate and a use-case', () => {
+    const link = ui.filter((file) => rel(file).startsWith('app/l/') && /\/(page|route)\.tsx?$/.test(rel(file)))
+    expect(link.length).toBeGreaterThanOrEqual(2)
+    for (const file of link) expect(fs.readFileSync(file, 'utf8'), rel(file)).toMatch(/getLinkContext\(|runLinkAction\(|uploadLinkDocument|openPartyLink/)
+    const check = fs.readFileSync(path.join(src, 'app/f/[fileNumber]/page.tsx'), 'utf8')
+    expect(check).not.toMatch(/getPageContext\(|ctx\.store/)
   })
 
   it('never call getContext(), which is for server actions and throws where a page should show nothing', () => {

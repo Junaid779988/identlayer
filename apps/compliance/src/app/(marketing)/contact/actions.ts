@@ -6,23 +6,15 @@
  * local mode that is the outbox (`.data/outbox.json`, shown at /dev/outbox),
  * and nothing leaves the machine.
  *
- * Where requests go is not decided (docs/OPEN_QUESTIONS.md, question 58).
+ * Where requests go is not decided (docs/OPEN_QUESTIONS.md, question 66).
  * In local mode they are addressed to a reserved `.invalid` address unless
  * `IDENTLAYER_WALKTHROUGH_TO` names one. Outside local mode nothing is sent
  * until that variable is set, and the form says so.
  */
 import { getTranslations } from 'next-intl/server'
 import { checkWalkthrough, type WalkthroughState } from '@/components/marketing/contact/walkthrough'
-import { dataMode } from '@/server/env'
-import { getGateways } from '@/server/gateways'
-
-const LOCAL_INBOX = 'walkthrough-requests@identlayer.invalid'
-
-function recipient(): string | null {
-  const configured = process.env['IDENTLAYER_WALKTHROUGH_TO']
-  if (configured !== undefined && configured.trim() !== '') return configured.trim()
-  return dataMode() === 'local' ? LOCAL_INBOX : null
-}
+import { getWalkthroughDeps } from '@/server/context'
+import { requestWalkthrough as sendWalkthrough } from '@/server/usecases'
 
 const KEPT = ['name', 'email', 'organisation', 'licence', 'deals', 'topics'] as const
 
@@ -42,8 +34,8 @@ export async function requestWalkthrough(_previous: WalkthroughState, form: Form
   const check = checkWalkthrough(input)
   if (!check.ok) return { status: 'invalid', problems: check.problems, values }
 
-  const to = recipient()
-  if (to === null) return { status: 'closed', values }
+  const deps = getWalkthroughDeps()
+  if (deps.to === null) return { status: 'closed', values }
 
   const t = await getTranslations('marketing.contact')
   const { request } = check
@@ -60,7 +52,7 @@ export async function requestWalkthrough(_previous: WalkthroughState, form: Form
   ].join('\n')
 
   try {
-    await getGateways().email.send({ to, subject: t('email.subject', { organisation: request.organisation }), text, tag: 'walkthrough_request' })
+    await sendWalkthrough(deps, { subject: t('email.subject', { organisation: request.organisation }), text })
     return { status: 'sent' }
   } catch (error) {
     /* The error name only: a provider's message can quote the address. */
