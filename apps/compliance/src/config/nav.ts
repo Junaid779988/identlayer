@@ -72,9 +72,9 @@ export const NAV = {
       labelled: true,
       sector: 'lagoon',
       items: [
-        { id: 'matches', href: '/console/matches', icon: 'matches', built: false },
-        { id: 'parties', href: '/console/parties', icon: 'parties', built: false },
-        { id: 'decisions', href: '/console/decisions', icon: 'decisions', built: false },
+        { id: 'matches', href: '/console/matches', icon: 'matches', built: true },
+        { id: 'parties', href: '/console/parties', icon: 'parties', built: true },
+        { id: 'decisions', href: '/console/decisions', icon: 'decisions', built: true },
       ],
     }),
     section({
@@ -82,8 +82,8 @@ export const NAV = {
       labelled: true,
       sector: 'lagoon',
       items: [
-        { id: 'reports', href: '/console/reports', icon: 'reports', built: false },
-        { id: 'monitoring', href: '/console/monitoring', icon: 'monitoring', built: false },
+        { id: 'reports', href: '/console/reports', icon: 'reports', built: true },
+        { id: 'monitoring', href: '/console/monitoring', icon: 'monitoring', built: true },
       ],
     }),
     section({
@@ -100,7 +100,7 @@ export const NAV = {
       labelled: true,
       items: [
         { id: 'inspection', href: '/console/inspection', icon: 'inspection', built: false },
-        { id: 'audit', href: '/console/audit', icon: 'audit', built: false },
+        { id: 'audit', href: '/console/audit', icon: 'audit', built: true },
         { id: 'workspace', href: '/app', icon: 'workspace', built: true, requires: 'workspace' },
       ],
     }),

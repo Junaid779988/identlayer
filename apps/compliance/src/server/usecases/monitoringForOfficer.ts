@@ -26,6 +26,7 @@ export interface RescreenRow {
   partyName: string
   customer: { partyId: string; name: string } | null
   deal: DealRef | null
+  listId: string
   list: ListLabel
   screenedAt: string
   /** True when the latest screening ran against an earlier version of the list than the one in use. */
@@ -95,6 +96,7 @@ export async function monitoringForOfficer(ctx: Ctx): Promise<MonitoringView> {
         partyName: party.displayName,
         customer: root === party.id ? null : { partyId: root, name: nameOf(root) },
         deal: deal ? dealRef(deal) : null,
+        listId: list.listId,
         list: list.list,
         screenedAt: latest.createdAt,
         behind,

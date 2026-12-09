@@ -498,13 +498,13 @@ describe('ae.real_estate pack', () => {
 
 describe('stub packs', () => {
   it('are typed, coloured and empty', () => {
-    const expected: [SectorPack, string, string][] = [
-      [aeAuditors, 'ae.auditors', 'rose'],
-    ]
-    for (const [pack, id, colour] of expected) {
-      expect(pack.id).toBe(id)
-      expect(pack.colourToken).toBe(colour)
-      expect(pack.status).toBe('not_built')
+    // ae.auditors was built on 9 December 2026: see ae-auditors.test.ts.
+    // No stub is left. The loop stays for any pack added as a stub later.
+    expect(aeAuditors.id).toBe('ae.auditors')
+    expect(aeAuditors.colourToken).toBe('rose')
+    const stubs: SectorPack[] = SECTOR_PACK_IDS.map((id) => SECTOR_PACKS[id]).filter((pack) => pack.status === 'not_built')
+    expect(stubs.map((pack) => pack.id)).toEqual([])
+    for (const pack of stubs) {
       expect(pack.triggers).toEqual([])
       expect(pack.riskFactors).toEqual([])
       expect(pack.redFlags).toEqual([])

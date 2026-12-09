@@ -168,3 +168,38 @@ export async function reportForOfficer(ctx: Ctx, input: ReportForOfficerInput): 
     canDecide: await mayDecide(ctx),
   }
 }
+
+export interface ReportSubjects {
+  deals: (DealRef & { parties: string[] })[]
+  parties: { partyId: string; name: string }[]
+  /** The report types an officer raises on their own judgement, as the pack names them. */
+  types: { code: 'STR' | 'SAR'; name: string; description: string | null }[]
+  canDecide: boolean
+}
+
+/**
+ * What an officer can raise a report about: the organisation's deals and
+ * parties, and the report types the pack leaves to the officer's judgement.
+ * For officers only, so that nobody else learns that the form exists.
+ */
+export async function reportSubjects(ctx: Ctx): Promise<ReportSubjects> {
+  requireOfficerView(ctx)
+  const pack = await packFor(ctx)
+  const places = await partyPlaces(ctx)
+  const parties = await ctx.store.parties.list(ctx.orgId)
+  const links = await ctx.store.dealParties.list(ctx.orgId)
+  const types: ReportSubjects['types'] = []
+  for (const code of ['STR', 'SAR'] as const) {
+    const def = pack.reportTypes.find((item) => item.code === code)
+    if (def) types.push({ code, name: def.name, description: def.description ?? null })
+  }
+  return {
+    deals: places.deals.map((deal) => ({
+      ...dealRef(deal),
+      parties: links.filter((row) => row.dealId === deal.id).map((row) => parties.find((party) => party.id === row.partyId)?.displayName ?? '').filter((name) => name !== ''),
+    })),
+    parties: parties.map((party) => ({ partyId: party.id, name: party.displayName })),
+    types,
+    canDecide: await mayDecide(ctx),
+  }
+}

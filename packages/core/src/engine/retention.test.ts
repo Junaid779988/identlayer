@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aeRealEstate } from '../sectors/ae-real-estate'
-import { aeAuditors } from '../sectors/stubs'
+import { aeAuditors } from '../sectors/ae-auditors'
 import { retentionUntil } from './retention'
 
 const pack = aeRealEstate
@@ -63,6 +63,7 @@ describe('retentionUntil', () => {
   })
 
   it('refuses a pack that is not built', () => {
-    expect(() => retentionUntil({ events: [] }, aeAuditors)).toThrow('not built')
+    // Every pack is built since 9 December 2026, so the test marks a copy as not built.
+    expect(() => retentionUntil({ events: [] }, { ...aeAuditors, status: 'not_built' })).toThrow('not built')
   })
 })

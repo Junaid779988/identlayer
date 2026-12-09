@@ -1,4 +1,4 @@
-import { linkIdentityState } from '@identlayer/core'
+import { latestVerification, linkIdentityState } from '@identlayer/core'
 import { z } from 'zod'
 import { SIMULATED_IDENTITY_OUTCOMES } from '../gateways/types'
 import { notPermitted, parse, UseCaseError, type Ctx } from './_ctx'
@@ -51,7 +51,7 @@ export async function checkIdentityResult(ctx: Ctx) {
   if (ctx.caller.kind !== 'link') throw notPermitted()
   const partyId = ctx.caller.partyId
   const rows = await ctx.store.verifications.list(ctx.orgId, { partyId })
-  const latest = [...rows].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))[0]
+  const latest = latestVerification(rows)
   if (latest !== undefined && latest.status !== 'completed' && latest.providerReference !== null) {
     await applyVerificationResult(ctx, { verificationId: latest.id })
   }

@@ -27,11 +27,13 @@
       "urgent": "File without delay or due today",
       "waiting": "Waiting in the queue",
       "reports": "Reports in draft or ready"
-    }
+    },
+    "queueOrder": "Most urgent first, by the deadline each rule gives.",
+    "seeAll": "{count, plural, one {See the one item in the queue} other {See all {n} items in the queue}}"
   },
   "item": {
-    "match_review": "{party}: possible match on {list}, entry {reference}",
-    "match_review_strong": "{party}: strong match on {list}, entry {reference}",
+    "match_review": "{party}: possible match on {list}",
+    "match_review_strong": "{party}: strong match on {list}",
     "report_draft": "{type} draft to review",
     "report_ready": "{type} ready to file in goAML",
     "report_gaps": "{count, plural, one {One thing still to confirm} other {{n} things still to confirm}}",
@@ -40,12 +42,16 @@
     "identity_failed": "{party}: the identity check did not pass",
     "unknownParty": "A party",
     "unknownList": "a list",
-    "noDeal": "No deal linked"
+    "noDeal": "No deal linked",
+    "decision_on_hold": "{party}: on hold, rating {rating}",
+    "match_entry": "List entry {reference}"
   },
   "rating": {
     "low": "low",
     "medium": "medium",
-    "high": "high"
+    "high": "high",
+    "notAssessed": "Risk not assessed",
+    "tag": "Risk rating: {rating}"
   },
   "deadline": {
     "without_delay": "File without delay",
@@ -59,6 +65,608 @@
   },
   "action": {
     "review": "Review",
-    "open": "Open"
+    "open": "Open",
+    "about": "about {what}",
+    "decide": "Decide"
+  },
+  "toast": {
+    "close": "Close message",
+    "region": "Messages"
+  },
+  "queue": {
+    "title": "Queue",
+    "subtitle": "{count, plural, =0 {Nothing needs an officer right now} one {One item needs an officer} other {{n} items need an officer}}",
+    "filterLabel": "Show",
+    "emptyKind": "Nothing of this kind is waiting.",
+    "kind": {
+      "all": "Everything",
+      "match_review": "Matches",
+      "report": "Reports",
+      "decision_needed": "Decisions",
+      "identity_failed": "Identity checks"
+    }
+  },
+  "actor": {
+    "person_unnamed": "A member of the team",
+    "link": "The party, through their link",
+    "system": "identlayer"
+  },
+  "list": {
+    "provider": "A list checked by {provider}",
+    "demo": "Demo list",
+    "simulated": "Simulated list",
+    "unknown": "A list we cannot name"
+  },
+  "formError": {
+    "invalid_input": "Something in the form is missing or not in the right format. Check the fields and try again.",
+    "not_permitted": "Only the named compliance officer or their deputy can record this.",
+    "not_found": "This record is no longer here. Go back and open it again.",
+    "blocked": "This cannot be recorded yet. These things stand in the way:",
+    "conflict": "This has changed since you opened the page. Reload it and try again.",
+    "not_configured": "This is not set up for your organisation yet.",
+    "error": "This was not saved. Nothing was lost. Try again."
+  },
+  "subjectStatus": {
+    "open": "Open",
+    "on_hold": "On hold",
+    "cleared": "Cleared to proceed",
+    "declined": "Declined",
+    "invited": "Invited",
+    "in_progress": "In progress",
+    "submitted": "Submitted"
+  },
+  "source": {
+    "notConfirmed": "Not confirmed by a source yet (open question {number})",
+    "label": "Source:",
+    "where": ", section {section}, page {page}.",
+    "missing": "No source on record"
+  },
+  "spine": {
+    "title": "File record",
+    "expandHash": "Show the full hash",
+    "collapseHash": "Show the short hash",
+    "empty": "Nothing is on record yet."
+  },
+  "readOnly": "You can read this. Decisions are recorded by the named compliance officer or their deputy.",
+  "partyKind": {
+    "individual": "Person",
+    "company": "Company",
+    "legal_arrangement": "Trust or similar arrangement"
+  },
+  "matches": {
+    "title": "Match review",
+    "subtitle": "{count, plural, =0 {No match is waiting for a call} one {One match is waiting for a call} other {{n} matches are waiting for a call}}",
+    "empty": "No screening has brought up a match. A match appears here as soon as one does.",
+    "waiting": "Waiting for a call",
+    "waitingBody": "Each of these names is close to an entry on a list. An officer decides whether it is the same person.",
+    "noneWaiting": "Every match has a call on record.",
+    "rowStrong": "Strong match on {list}: {entry}",
+    "rowPossible": "Possible match on {list}: {entry}",
+    "rowDecided": "{list}: {entry}",
+    "decided": "Calls on record",
+    "decidedBy": "Recorded by {name} on {date}",
+    "ownerOf": "{party}, an owner of {customer}",
+    "back": "Back to match review",
+    "call": {
+      "false_positive": "Not the same person",
+      "partial": "Partial match, more information needed",
+      "confirmed": "Confirmed match"
+    }
+  },
+  "review": {
+    "title": "Match for {party}",
+    "subtitleOwner": "An owner of {customer}. {deal}",
+    "waiting": "Waiting for a call",
+    "sideBySide": "Side by side",
+    "sideBySideBody": "The party as we hold them, next to the entry on the list.",
+    "partyTab": "Our record",
+    "entryTab": "List entry",
+    "field": {
+      "name": "Name",
+      "date_of_birth": "Date of birth",
+      "nationality": "Nationality"
+    },
+    "notOnRecord": "Not on record",
+    "dobWithProvider": "Held by the identity check provider, not by us",
+    "notOnEntry": "Not on the entry",
+    "kind": "Kind",
+    "list": "List",
+    "reference": "Entry reference",
+    "listVersion": "List version",
+    "matched": "What matched",
+    "matchedBody": "Name similarity is {score} out of 100 against {name}.",
+    "outcome": {
+      "match": "Same",
+      "close": "Close",
+      "mismatch": "Different",
+      "not_compared": "Could not be compared"
+    },
+    "scoreNote": "The score only measures how alike the names are. It is not a finding.",
+    "consequences": "What each call leads to",
+    "consequencesBody": "These are the steps the rules set out after a call. Each one cites its source.",
+    "history": "Earlier calls",
+    "historyBody": "Calls are never changed. A new call is added after the old one.",
+    "form": {
+      "title": "Record your call",
+      "titleAgain": "Record a new call",
+      "body": "Your call and your reason go on the file under your name. Nobody outside compliance sees them.",
+      "submit": "Record call",
+      "submitting": "Recording call",
+      "done": "Call recorded",
+      "decision": "Your call",
+      "decisionRequired": "Choose a call",
+      "reason": "Reason",
+      "reasonHint": "Say what you compared and why you reached this call.",
+      "reasonRequired": "Give your reason",
+      "hint": {
+        "false_positive": "The party is not the person or body on the list.",
+        "partial": "You cannot tell yet. A draft report is created for you to review.",
+        "confirmed": "The party is the person or body on the list. A draft report is created for you to review."
+      }
+    }
+  },
+  "parties": {
+    "title": "Party review",
+    "subtitle": "{count, plural, =0 {No parties on file} one {One party on file} other {{n} parties on file}}",
+    "empty": "No party is on file yet. Parties appear here when an agent adds them to a deal.",
+    "row": "{kind}, {side}. {deal}",
+    "noSide": "No side recorded",
+    "matchesWaiting": "{count, plural, one {One match waiting} other {{n} matches waiting}}",
+    "back": "Back to party review"
+  },
+  "identity": {
+    "title": "Identity check",
+    "tab": "Identity",
+    "none": "No identity check has been started.",
+    "answerPassed": "The check passed.",
+    "answerFailed": "The check did not pass.",
+    "answerPending": "The check has not finished.",
+    "state": {
+      "passed": "Passed",
+      "failed": "Did not pass",
+      "pending": "In progress",
+      "not_started": "Not started"
+    }
+  },
+  "party": {
+    "subtitle": "{kind}. {deal}",
+    "subtitleOwner": "{kind}. An owner of {customer}",
+    "residence": "Country of residence",
+    "nationality": "Nationality",
+    "added": "Added"
+  },
+  "ownership": {
+    "title": "Ownership",
+    "body": "Everyone who holds {percent} percent or more, or controls the company, must be identified.",
+    "customer": "{kind}, the customer",
+    "holder": "{role}, {percent} percent",
+    "holderNoPercent": "{role}",
+    "beneficialOwner": "Beneficial owner",
+    "nominee": "Nominee",
+    "verified": "Identity checked",
+    "notVerified": "Identity not checked",
+    "none": "No owners are on record.",
+    "role": {
+      "owner": "Owner",
+      "director": "Director",
+      "shareholder": "Shareholder",
+      "signatory": "Signatory",
+      "representative": "Representative"
+    }
+  },
+  "funds": {
+    "title": "Source of funds and wealth",
+    "body": "What the party declared, and whether an officer has checked it against documents.",
+    "none": "Nothing has been declared yet.",
+    "verified": "Checked",
+    "notVerified": "Not checked yet",
+    "documents": "{count, plural, =0 {No documents} one {One document} other {{n} documents}}",
+    "verifiedBy": "Checked by {name} on {date}",
+    "kind": {
+      "funds": "Source of funds",
+      "wealth": "Source of wealth"
+    },
+    "type": {
+      "salary": "Salary",
+      "savings": "Savings",
+      "sale_of_property": "Sale of a property",
+      "business_income": "Business income",
+      "inheritance": "Inheritance",
+      "gift": "Gift",
+      "loan_or_mortgage": "Loan or mortgage",
+      "investment": "Investments",
+      "other": "Other"
+    },
+    "form": {
+      "submitting": "Recording check",
+      "note": "What you checked",
+      "noteHint": "Name the documents you read and what they show.",
+      "noteRequired": "Say what you checked",
+      "submit": {
+        "funds": "Mark source of funds as checked",
+        "wealth": "Mark source of wealth as checked"
+      },
+      "done": {
+        "funds": "Source of funds marked as checked",
+        "wealth": "Source of wealth marked as checked"
+      }
+    }
+  },
+  "screening": {
+    "title": "Screening history",
+    "body": "Every screening is kept with the list version it ran against.",
+    "none": "This party has not been screened yet.",
+    "clear": "No match",
+    "possible": "{count, plural, one {One possible match} other {{n} possible matches}}",
+    "match": "{party}: {list}, {entry}"
+  },
+  "risk": {
+    "title": "Risk assessment",
+    "body": "The rating comes from the factors below. Each factor shows its weight and the source it comes from.",
+    "none": "No risk assessment is on record yet.",
+    "tab": "Risk",
+    "summary": "Rating: {rating}",
+    "why": "Why this rating",
+    "score": "Score {score} of {cap}. Medium starts at {medium}, high at {high}.",
+    "assessed": "Assessed on {date} with pack {pack}, engine {engine}",
+    "factors": "{count, plural, one {One factor applies} other {{n} factors apply}}",
+    "noFactors": "No risk factor applies.",
+    "weight": "Weight {weight}",
+    "officerOnly": "Recorded from an officer's observation",
+    "weightsNote": "The weights are identlayer's own scoring. The factors come from the cited sources.",
+    "level": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "form": {
+      "open": "Assess risk",
+      "openAgain": "Assess risk again",
+      "submit": "Record assessment",
+      "submitting": "Recording assessment",
+      "done": "Risk assessment recorded",
+      "body": "Record what you know that the file cannot show. The engine works out the rating. Earlier assessments stay on file.",
+      "channel": "How you dealt with the party",
+      "pep": "Politically exposed person",
+      "pepHint": "Choose what you have established.",
+      "observations": "What you observed",
+      "observationsHint": "Tick only what you have seen yourself.",
+      "channelOption": {
+        "face_to_face": "Met in person",
+        "non_face_to_face": "Not met in person"
+      },
+      "pepOption": {
+        "none": "Not a politically exposed person",
+        "foreign": "Foreign",
+        "domestic": "Domestic",
+        "former": "Former",
+        "international_organisation": "Role in an international organisation",
+        "family_or_close_associate": "Family member or close associate",
+        "unspecified": "Yes, kind not established"
+      },
+      "observation": {
+        "financial_profile_mismatch": "The deal does not fit what the party earns or owns",
+        "offshore_or_opaque_structure": "An offshore structure, or one that is hard to see through",
+        "acts_through_third_party": "Someone else acts for the party",
+        "unusual_urgency_or_funding_pattern": "Unusual hurry or an unusual way of paying",
+        "unusually_high_value": "The value is unusually high",
+        "funds_from_unconnected_jurisdiction": "Money comes from a country with no link to the party",
+        "funds_not_traceable": "The money cannot be traced",
+        "introduced_by_intermediary": "Introduced by an intermediary"
+      }
+    }
+  },
+  "enhanced": {
+    "title": "Enhanced checks",
+    "body": "Extra checks an officer records for a party. They are required when the rating is high.",
+    "bodyRequired": "The rating is high. The deal cannot proceed until the enhanced checks are on record.",
+    "atLeastOne": "Record at least one of these.",
+    "done": "On record",
+    "open": "Not on record",
+    "recordedBy": "Recorded by {name} on {date}",
+    "form": {
+      "title": "Record an enhanced check",
+      "body": "Say which check you did and what you found. It goes on the file under your name.",
+      "submit": "Record check",
+      "submitting": "Recording check",
+      "done": "Enhanced check recorded",
+      "measure": "Check",
+      "measureHint": "Choose the check you carried out.",
+      "measureRequired": "Choose a check",
+      "finding": "What you found",
+      "findingRequired": "Say what you found"
+    }
+  },
+  "wealth": {
+    "title": "Record source of wealth",
+    "body": "Record what the party told you about where their wealth comes from. Mark it as checked once you have read the documents.",
+    "submit": "Record source of wealth",
+    "submitting": "Recording source of wealth",
+    "done": "Source of wealth recorded",
+    "type": "Main source",
+    "typePlaceholder": "Choose a source",
+    "typeRequired": "Choose a source",
+    "description": "What the party told you",
+    "descriptionHint": "Plain words. Name any documents they gave.",
+    "descriptionRequired": "Say what the party told you"
+  },
+  "missing": {
+    "title": "Still missing",
+    "body": "The file is not complete until these are on record. Each one cites its source.",
+    "none": "Nothing is missing from this party's file."
+  },
+  "decisions": {
+    "title": "Decisions",
+    "subtitle": "{count, plural, =0 {No deal is ready for a decision} one {One deal is ready for a decision} other {{n} deals are ready for a decision}}",
+    "empty": "No deal is waiting for a decision. A deal appears here once its parties have sent their details.",
+    "waiting": "Waiting for a decision",
+    "waitingBody": "The engine recommends. You decide, and your reason goes on the file.",
+    "noneWaiting": "Every deal has a decision on record.",
+    "noParties": "No parties yet",
+    "notReady": "The parties have not finished sending their details.",
+    "recorded": "Decisions on record",
+    "recordedBody": "Decisions are never changed. A new one is added after the old one.",
+    "by": "Recorded by {name} on {date}",
+    "back": "Back to decisions",
+    "recommendation": {
+      "may_proceed": "Nothing stands in the way of proceeding.",
+      "may_proceed_after_enhanced_checks": "The enhanced checks are on record. Nothing else stands in the way of proceeding.",
+      "blocked": "Not ready to proceed. See what stands in the way.",
+      "blocked_for_good": "This cannot proceed."
+    },
+    "kind": {
+      "proceed": "Proceed",
+      "proceed_after_enhanced_checks": "Proceed after enhanced checks",
+      "decline": "Decline",
+      "exit_relationship": "End the relationship",
+      "hold": "Put on hold"
+    }
+  },
+  "decision": {
+    "subtitle": "{type}. {price}",
+    "dealType": {
+      "sale": "Sale",
+      "purchase": "Purchase"
+    },
+    "recommendationLabel": "What the engine recommends",
+    "recommendationNote": "A recommendation only. The decision is yours.",
+    "blockersLabel": "In the way of proceeding",
+    "enhancedLabel": "Enhanced checks on record",
+    "blockers": "What stands in the way",
+    "blockersBody": "Proceeding stays closed until each of these is settled. Each one cites its rule.",
+    "noBlockers": "Nothing stands in the way of proceeding.",
+    "absolute": "Cannot be overridden",
+    "parties": "Parties",
+    "partyMissing": "{count, plural, =0 {Nothing missing from the file.} one {One item missing from the file.} other {{n} items missing from the file.}}",
+    "partyEnhanced": "{count, plural, =0 {No enhanced check on record.} one {One enhanced check on record.} other {{n} enhanced checks on record.}}",
+    "payments": "{count, plural, =0 {No payments recorded.} one {One payment recorded.} other {{n} payments recorded.}}",
+    "history": "Earlier decisions",
+    "form": {
+      "title": "Record your decision",
+      "titleAgain": "Record a new decision",
+      "body": "Your decision and your reason go on the file under your name.",
+      "submit": "Record decision",
+      "submitting": "Recording decision",
+      "done": "Decision recorded",
+      "decision": "Your decision",
+      "decisionRequired": "Choose a decision",
+      "reason": "Reason",
+      "reasonHint": "Say what you relied on.",
+      "reasonRequired": "Give your reason",
+      "hint": {
+        "proceed": "The deal may go ahead.",
+        "proceedBlocked": "Closed until nothing stands in the way.",
+        "decline": "The deal does not go ahead.",
+        "hold": "Nothing moves until you decide again."
+      }
+    },
+    "paymentTotals": "Total AED {total}, of which cash AED {cash}."
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "{count, plural, =0 {No report is waiting to be filed} one {One report is not filed yet} other {{n} reports are not filed yet}}",
+    "notFiledHere": "identlayer prepares drafts. It never files a report. You file in goAML yourself and record the reference here.",
+    "empty": "No report is on file. A draft appears here when recorded facts meet a reporting rule, or when you raise one.",
+    "summary": {
+      "drafts": "Drafts to review",
+      "ready": "Ready to file",
+      "filed": "Filed"
+    },
+    "drafts": "Drafts",
+    "draftsBody": "Read each draft against the file, then mark it ready.",
+    "ready": "Ready to file",
+    "readyBody": "File these in goAML, then record the reference you are given.",
+    "filed": "Filed",
+    "filedBody": "Filings are kept and never changed.",
+    "raisedByOfficer": "Raised by an officer.",
+    "raisedByEngine": "Created from recorded facts.",
+    "filedOn": "Filed on {date}.",
+    "status": {
+      "draft": "Draft",
+      "ready": "Ready to file",
+      "filed": "Filed"
+    },
+    "back": "Back to reports"
+  },
+  "raise": {
+    "title": "Raise a report",
+    "body": "Use this when you suspect something. Only compliance can see that a report exists.",
+    "submit": "Create draft",
+    "submitting": "Creating draft",
+    "done": "Draft created",
+    "type": "Report",
+    "typeRequired": "Choose a report",
+    "subject": "About",
+    "subjectHint": "Choose the deal, or a party if no deal fits.",
+    "subjectRequired": "Choose a deal or a party",
+    "subjectPlaceholder": "Choose a deal or a party",
+    "dealOption": "Deal: {deal}",
+    "partyOption": "Party: {party}",
+    "reason": "Your grounds",
+    "reasonHint": "Say what you saw and why it concerns you.",
+    "reasonRequired": "Give your grounds"
+  },
+  "report": {
+    "why": "Why this report exists",
+    "whyOfficer": "An officer raised it.",
+    "whyEngine": "Recorded facts meet the rule below. The engine created the draft. It decided nothing else.",
+    "noTriggers": "No rule is recorded on this draft.",
+    "grounds": "The officer's grounds",
+    "deadline": "Deadline",
+    "deadlineFiled": "This report is filed.",
+    "deadlineNone": "The rules read so far give no deadline for this report.",
+    "deadlineNotConfirmed": "No source read so far confirms the deadline, so no date is shown. Check the regulator's current guidance before you rely on any period.",
+    "deadlineWithoutDelay": "The rule asks for this to be filed without delay.",
+    "deadlineDue": "Due on {date}, counted from the rule below.",
+    "gaps": "Still to confirm",
+    "gapsBody": "The engine could not settle these. Check each one before you file.",
+    "sanctionsActions": "What the rules ask for after this call",
+    "record": "Facts on record",
+    "recordBody": "Copy these into the form in goAML. The form's own fields are not confirmed by a source yet.",
+    "notOnRecord": "Not on record",
+    "fact": {
+      "property": "Property",
+      "emirate": "Emirate",
+      "reference": "Permit or title reference",
+      "dealType": "Deal",
+      "tenure": "Tenure",
+      "price": "Price",
+      "goaml": "Reference from goAML",
+      "filedAt": "Filing recorded",
+      "filedBy": "Recorded by"
+    },
+    "tenure": {
+      "freehold": "Freehold",
+      "other": "Not freehold"
+    },
+    "residence": "Lives in {country}",
+    "nationality": "Nationality {country}",
+    "method": {
+      "cash": "Cash",
+      "bank_transfer": "Bank transfer",
+      "cheque": "Cheque",
+      "managers_cheque": "Manager's cheque",
+      "card": "Card",
+      "virtual_asset": "Virtual asset",
+      "other": "Other payment"
+    },
+    "paidOn": "Paid on {date}",
+    "paidOnMissing": "Payment date not recorded",
+    "payer": "Paid by {name}",
+    "thirdParty": "Paid by a third party",
+    "inTrigger": "Counts towards this report",
+    "documents": "Documents the rules ask for",
+    "filing": "Filing",
+    "filingBody": "Nothing is sent from identlayer. You file in goAML and record what you did here.",
+    "platformNotConfirmed": "No source read so far names where this report is filed.",
+    "ready": {
+      "title": "Mark ready to file",
+      "body": "Do this once you have read the draft against the file. It stays a draft in goAML until you file it there.",
+      "submit": "Mark ready to file",
+      "submitting": "Marking ready",
+      "done": "Report marked ready to file"
+    },
+    "filed": {
+      "title": "Record the filing",
+      "body": "After you file in goAML, enter the reference it gave you. This is kept and cannot be changed.",
+      "submit": "Record filing",
+      "submitting": "Recording filing",
+      "done": "Filing recorded",
+      "reference": "Reference from goAML",
+      "referenceHint": "Type it exactly as goAML shows it.",
+      "referenceRequired": "Enter the reference",
+      "date": "Day you filed",
+      "dateRequired": "Enter the day you filed"
+    }
+  },
+  "monitoring": {
+    "title": "Monitoring",
+    "subtitle": "{count, plural, =0 {Every party is screened against the lists in use} one {One party needs screening again} other {{n} parties need screening again}}",
+    "summary": {
+      "behind": "Screenings behind the lists in use",
+      "found": "New or changed matches",
+      "lists": "Lists in use"
+    },
+    "lists": "Lists in use",
+    "listsBody": "Each screening stores the version of the list it ran against.",
+    "noLists": "No list is set up for screening from here. Screening runs with the identity check provider.",
+    "version": "Version",
+    "listBehind": "{count, plural, one {One party behind} other {{n} parties behind}}",
+    "listUpToDate": "{count, plural, =0 {No party screened yet} one {One party up to date} other {{n} parties up to date}}",
+    "rescreen": {
+      "body": "Screening again adds a new screening to each file. It decides nothing. New matches go to match review.",
+      "bodyNone": "Every party is up to date. You can still screen again.",
+      "submit": "Screen again",
+      "submitting": "Screening",
+      "done": "Screening finished"
+    },
+    "results": "Results",
+    "resultsBody": "Parties screened again after a list changed, and parties still behind.",
+    "empty": "No list has changed since the parties were screened. Results appear here after a list changes.",
+    "screened": "{list}, screened {date}",
+    "newMatch": "New match: {entry}.",
+    "changedMatch": "The list entry changed since the call: {entry}.",
+    "waiting": "{count, plural, =0 {No match waiting.} one {One match waiting for a call.} other {{n} matches waiting for a call.}}",
+    "decided": "{count, plural, =0 {None decided.} one {One already decided.} other {{n} already decided.}}",
+    "gone": "{count, plural, =0 {None dropped.} one {One no longer matches.} other {{n} no longer match.}}",
+    "rowBehind": "Needs screening again",
+    "rowFound": "Needs review",
+    "rowSame": "Nothing new",
+    "listEntries": "{count, plural, one {One entry.} other {{n} entries.}}",
+    "listFetched": "Fetched {date}."
+  },
+  "audit": {
+    "title": "Audit log",
+    "subtitle": "{count, plural, =0 {No events on record} one {One event on record} other {{n} events on record}}",
+    "chain": {
+      "label": "Record check",
+      "checked": "Checked {date}",
+      "ok": "Record intact",
+      "broken": "Record does not verify",
+      "okBody": "Every event links to the one before it and every hash matches.",
+      "brokenBody": "The record did not verify. Tell identlayer support before you rely on it.",
+      "brokenAt": "The record stops verifying at event {number}. Tell identlayer support before you rely on it."
+    },
+    "summary": {
+      "events": "Events on record",
+      "matching": "Events shown by the filter"
+    },
+    "events": "Events",
+    "eventsBody": "Newest first. Events are never edited or removed.",
+    "filter": {
+      "subject": "About",
+      "allSubjects": "Everything",
+      "visibility": "Who can read it",
+      "actor": "Who did it"
+    },
+    "subject": {
+      "party": "Party",
+      "deal": "Deal",
+      "report": "Report",
+      "report_filing": "Report filing",
+      "payment": "Payment"
+    },
+    "visibility": {
+      "all": "All events",
+      "officer_only": "Compliance only",
+      "everyone": "Whole brokerage"
+    },
+    "actor": {
+      "all": "Anyone",
+      "people": "Team members",
+      "links": "Parties",
+      "system": "identlayer"
+    },
+    "empty": "No event is on record yet.",
+    "emptyFilter": "No event matches this filter.",
+    "seq": "Event {number}",
+    "officerOnly": "Compliance only",
+    "by": "{name}. About: {subject}.",
+    "pages": {
+      "label": "Pages of events",
+      "newer": "Newer events",
+      "older": "Older events",
+      "position": "Page {page} of {pages}"
+    }
   }
 }

@@ -1,65 +1,76 @@
-import { IndexCard, StatusPill } from '@identlayer/ui'
+import { BrandScope } from '@identlayer/ui'
 import type { Metadata } from 'next'
-import { getTranslations } from 'next-intl/server'
+import { getMessages, getTranslations } from 'next-intl/server'
+import type { ReactNode } from 'react'
 import { BrandMark } from '@/components/BrandMark'
-import { formatDateTime, plural } from '@/i18n/format'
+import { LinkFlow } from '@/components/link/LinkFlow'
+import { formatDateTime } from '@/i18n/format'
 import { getLinkContext } from '@/server/context'
-import { partyLinkView } from '@/server/usecases'
+import { linkFlowView } from '@/server/usecases'
 
 export const dynamic = 'force-dynamic'
+
 /* A private link: keep it out of search engines and out of the Referer header of anything the page loads. */
-export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: 'no-referrer' }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('link')
+  return { title: t('meta.title'), robots: { index: false, follow: false }, referrer: 'no-referrer' }
+}
+
+/** The one column every link screen sits in: canvas, 560 wide at most, the product's name quiet at the foot. */
+function Sheet({ testId, header, footer, children }: { testId: string; header: ReactNode; footer: ReactNode; children: ReactNode }) {
+  return (
+    <div className="min-h-dvh bg-canvas text-ink">
+      <main id="main-content" className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 px-6 pt-8 pb-12 sm:pt-12" data-testid={testId}>
+        {header}
+        <div className="flex-1">{children}</div>
+        {footer}
+      </main>
+    </div>
+  )
+}
 
 export default async function PartyLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
-  const t = await getTranslations('buyer')
+  const t = await getTranslations('link')
   const opened = await getLinkContext(token)
 
   if (!opened.ok) {
-    /* One page for every reason a link does not open, so a guess learns nothing. Only "slow down" differs. */
+    /* One page for every reason a link does not open: expired, used, wrong or never issued. Only "slow down" differs. */
     const key = opened.reason === 'rate_limited' ? 'rateLimited' : 'unavailable'
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 bg-canvas px-6 py-12 text-ink" data-testid="link-unavailable">
-        <BrandMark />
-        <div className="flex flex-col gap-2">
+      <Sheet testId="link-unavailable" header={<BrandMark />} footer={null}>
+        <div className="flex flex-col gap-3">
           <h1 className="text-section">{t(`${key}.title`)}</h1>
           <p className="text-body text-ink-2">{t(`${key}.body`)}</p>
         </div>
-      </main>
+      </Sheet>
     )
   }
 
-  const view = await partyLinkView(opened.ctx)
-  const steps: { id: 'consent' | 'identity' | 'owners' | 'sourceOfFunds'; state: 'done' | 'open' | 'try_again' }[] = [
-    { id: 'consent', state: view.steps.consent ? 'done' : 'open' },
-    { id: 'identity', state: view.steps.identity },
-    ...(view.steps.owners === null ? [] : [{ id: 'owners' as const, state: view.steps.owners ? ('done' as const) : ('open' as const) }]),
-    { id: 'sourceOfFunds', state: view.steps.sourceOfFunds ? 'done' : 'open' },
-  ]
-  const left = steps.filter((step) => step.state !== 'done').length
-
+  const view = await linkFlowView(opened.ctx)
+  const { link: copy } = await getMessages()
+  const organisation = view.organisation.name
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 bg-canvas px-6 py-12 text-ink" data-testid="link-open">
-      <BrandMark />
-      <div className="flex flex-col gap-3">
-        <h1 className="text-section">{t('welcome.title', { name: view.party.displayName })}</h1>
-        <p className="text-body">{t('welcome.askedBy', { organisation: view.organisation?.name ?? '' })}</p>
-        <p className="text-body text-ink-2">{t('welcome.why')}</p>
-      </div>
-      <IndexCard tab={t('steps.title')} sector="lagoon" className="flex flex-col gap-4">
-        <p className="text-label text-ink">{t('steps.stepsLeft', plural(left))}</p>
-        <ol className="flex flex-col gap-3">
-          {steps.map((step) => (
-            <li key={step.id} className="flex items-center justify-between gap-3">
-              <span className="text-body">{t(`steps.${step.id}`)}</span>
-              <StatusPill status={step.state === 'done' ? 'cleared' : step.state === 'try_again' ? 'hold' : 'progress'} label={t(`steps.${step.state}`)} size="sm" />
-            </li>
-          ))}
-        </ol>
-      </IndexCard>
-      <p className="text-body text-ink-2">{t('next')}</p>
-      {view.identitySimulated ? <p className="text-caption text-ink-2">{t('simulatedNote')}</p> : null}
-      <p className="text-caption text-ink-2">{t('welcome.expires', { date: formatDateTime(opened.expiresAt) })}</p>
-    </main>
+    <BrandScope accent={view.organisation.accentColour}>
+      <Sheet
+        testId="link-open"
+        header={
+          <header className="flex min-w-0 items-center gap-3">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-label text-white">
+              {organisation.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className="truncate text-label text-ink">{organisation}</span>
+          </header>
+        }
+        footer={
+          <footer className="flex items-center justify-center gap-2 text-caption font-normal text-ink-2">
+            <span>{t('shell.footer')}</span>
+            <BrandMark size={16} tone="ink" />
+          </footer>
+        }
+      >
+        <LinkFlow initial={view} copy={copy} expires={formatDateTime(opened.expiresAt)} />
+      </Sheet>
+    </BrandScope>
   )
 }

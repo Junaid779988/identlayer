@@ -24,5 +24,5 @@ export type { Blocker, OfficerChoice, ProceedOptions, ProceedSubject, ReportHold
 export { assertBuilt } from './guard'
 export { checkCountryList, onCountryList } from './countries'
 export type { CountryListCheck } from './countries'
-export { canSubmitLink, LINK_FLOW_STEPS, linkFlowSteps, linkIdentityState, linkStepDone, nextLinkStep, ownershipToDeclare } from './linkFlow'
+export { canSubmitLink, latestVerification, LINK_FLOW_STEPS, linkFlowSteps, linkIdentityState, linkStepDone, nextLinkStep, ownershipToDeclare } from './linkFlow'
 export type { LinkFlowProgress, LinkFlowRole, LinkFlowShape, LinkFlowStepId, LinkIdentityState, LinkVerification, OwnershipNeed, OwnershipToDeclare } from './linkFlow'

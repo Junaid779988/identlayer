@@ -1,6 +1,7 @@
 import {
   canSubmitLink,
   linkFlowSteps,
+  linkStepDone,
   linkIdentityState,
   nextLinkStep,
   ownershipToDeclare,
@@ -59,6 +60,8 @@ export interface LinkFlowView {
   party: { id: string; kind: PartyRow['kind']; displayName: string }
   role: LinkFlowRole
   steps: LinkFlowStepId[]
+  /** The steps the person has nothing more to do on. */
+  stepsDone: LinkFlowStepId[]
   /** The first step still open. `review` when everything before it is done. */
   next: LinkFlowStepId
   canSubmit: boolean
@@ -200,6 +203,7 @@ export async function linkFlowView(ctx: Ctx): Promise<LinkFlowView> {
     party: { id: party.id, kind: party.kind, displayName: party.displayName },
     role,
     steps,
+    stepsDone: steps.filter((step) => linkStepDone(step, progress)),
     next: nextLinkStep(steps, progress),
     canSubmit: canSubmitLink(steps, progress),
     consent: { given: progress.consent },

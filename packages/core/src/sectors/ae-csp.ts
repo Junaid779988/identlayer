@@ -115,7 +115,9 @@ const complianceOfficer: ComplianceOfficerRule = {
 const identityCheck: RequiredCheck = {
   id: 'identity',
   appliesWhen: 'always',
-  text: 'Verify the identity of the customer before the relationship starts or a transaction is carried out.',
+  // The Executive Regulations say "before or during" the set-up of a
+  // relationship. Only the sector guidance says before it (TC-020).
+  text: 'Verify the identity of the customer before or while the relationship is set up, and before any transaction for a customer with no relationship. The sector guidance asks for the checks before the relationship starts.',
   spec: { kind: 'identity_verification' },
   source: row('FL-051'),
   supportingSources: [row('ER-046'), row('ER-038'), row('TC-020')],
@@ -171,7 +173,7 @@ const sourceOfWealthCheck: RequiredCheck = {
 const beneficialOwnershipCheck: RequiredCheck = {
   id: 'beneficial_owners',
   appliesWhen: 'always',
-  text: 'Trace ownership through every layer to the people who hold 25% or more of the shares or voting rights, or who control the customer by other means, and verify each of them. Clear up any gap before an entity is set up.',
+  text: 'Trace ownership through every layer to the people who hold 25% or more of the shares or voting rights, or who control the customer by other means, and verify each of them. The sector guidance says gaps and inconsistencies should be resolved before an entity is set up.',
   spec: {
     kind: 'beneficial_ownership',
     thresholdPercent: BENEFICIAL_OWNER_THRESHOLD_PERCENT,
@@ -200,13 +202,16 @@ const seniorManagingOfficialCheck: RequiredCheck = {
 const nomineeCheck: RequiredCheck = {
   id: 'nominees',
   appliesWhen: 'always',
-  text: 'Where a nominee holds shares or a directorship, identify and verify both the nominee and the owner behind them. Record the agreement between them and the limits of what the nominee may do.',
+  text: 'Where a nominee holds shares or a directorship, identify and verify both the nominee and the owner behind them. Obtain the documents of the arrangement, and assess what it is for and whether it is legitimate. A provider that supplies or arranges the nominee must also record the agreement between the two and the limits of what the nominee may do.',
   spec: { kind: 'nominee_disclosure' },
   // Stated as a duty on the provider only in the guidance. The Executive
   // Regulations define the nominee and put the duty to disclose on the
-  // nominee itself (see AE_CSP_SERVICE_CONTROLS).
-  source: row('TC-039'),
-  supportingSources: [row('TC-040'), row('DG-199')],
+  // nominee itself (see AE_CSP_SERVICE_CONTROLS). The check runs on every
+  // customer with a nominee in its structure, so its source is the Guidelines
+  // row on such customers. The sector rows speak to a provider that supplies
+  // or arranges the nominee, and stand behind it.
+  source: row('DG-199'),
+  supportingSources: [row('TC-039'), row('TC-040')],
 }
 
 // The check for trusts, foundations and similar arrangements. The engine
@@ -591,7 +596,7 @@ const proceedRules: ProceedRule[] = [
   {
     id: 'proceed.cdd_incomplete',
     kind: 'cdd_incomplete',
-    text: 'Customer checks are not complete. They must be finished before the relationship starts or any transaction goes ahead.',
+    text: 'Customer checks are not complete. Identity must be verified before or while a relationship is set up, and before any transaction for a customer with no relationship. The sector guidance asks for the checks before either.',
     absolute: false,
     visibility: 'all',
     // Shown outside the officer view with its source, so the row on timing
@@ -829,7 +834,7 @@ const riskFactors: RiskFactor[] = [
     id: 'csp.virtual_asset',
     category: 'transaction',
     weight: W['csp.virtual_asset'],
-    reason: 'A virtual asset is used to pay, or funds were converted from or to a virtual asset. The guidance lists a preference for unusual payment methods, virtual assets among them, as a red flag.',
+    reason: 'A virtual asset is used to pay, or funds were converted from or to a virtual asset. The sector guidance names a preference for unusual payment methods, virtual assets among them, as a warning sign.',
     condition: { kind: 'virtual_asset_involved' },
     visibility: 'all',
     // A red flag row of the sector guidance, used here as a risk factor.
@@ -840,7 +845,7 @@ const riskFactors: RiskFactor[] = [
     id: 'csp.footprint_does_not_fit',
     category: 'geographic',
     weight: W['csp.footprint_does_not_fit'],
-    reason: "Funds come from or pass through a country that does not fit the customer's business or the stated aims of the structure.",
+    reason: "The countries the structure or its funds touch do not fit the customer's business or the stated aims of the structure.",
     condition: { kind: 'observation', code: 'funds_from_unconnected_jurisdiction' },
     visibility: 'all',
     source: row('TC-216'),
@@ -893,9 +898,13 @@ const riskFactors: RiskFactor[] = [
     id: 'csp.red_flags_recorded',
     category: 'other',
     weight: W['csp.red_flags_recorded'],
-    reason: 'One or more red flags are recorded on the file. A red flag is not proof: it calls for enhanced checks or a closer look.',
+    reason: 'One or more red flags are recorded on the file. A red flag is not proof: it shows that enhanced checks or a closer look may be warranted.',
     condition: { kind: 'red_flags_recorded', atLeast: 1 },
-    visibility: 'all',
+    // Officer only. The guidance has the compliance officer weigh recorded
+    // flags to decide whether to report, so showing that flags exist shows
+    // that a report is being considered. The evidence also names the flags,
+    // and some of them are about sanctions lists.
+    visibility: 'officer_only',
     source: row('TC-113'),
   },
   {
@@ -1010,7 +1019,7 @@ const redFlags: RedFlag[] = [
     ['TC-136', 'Rapid changes in ownership, management or structure shortly after establishment without justification.'],
     ['TC-137', 'Structures that appear designed to circumvent export controls or UN sanctions regimes.'],
     ['TC-138', 'Layered structures involving jurisdictions subject to UN proliferation financing sanctions.'],
-    ['TC-139', 'Changes to ownership, directors or business purpose shortly after sanctions designations affecting related parties.'],
+    ['TC-139', 'Frequent changes to ownership, directors or business purpose shortly after sanctions designations affecting related parties.'],
   ]),
   // 8.1.1. Customer Behaviour - Legal Entities and Arrangements
   ...flags('geographic', 'Foreign incorporation in high-risk jurisdictions', [
@@ -1093,10 +1102,10 @@ const redFlags: RedFlag[] = [
 
 // The general rule of the Executive Regulations, read as in the real estate
 // pack (open question 31). The sector guidance gives no number of years: it
-// points to "the period prescribed under applicable legislation". Where the
-// provider is itself the trustee, Article 41(3) asks it to keep beneficial
-// owner information for at least five years after its dealings with the
-// arrangement end, which the general rule already covers.
+// points to "the period prescribed under applicable legislation". The five
+// years a trustee keeps beneficial owner information under Article 41(3) is
+// a duty of the trustee with its own start date, not this rule: it is in
+// AE_CSP_SERVICE_CONTROLS and is not cited here (open question 39).
 const retention: RetentionRule = {
   years: 5,
   from: 'latest_of',
@@ -1114,7 +1123,7 @@ const retention: RetentionRule = {
   ],
   text: 'Keep records for at least five years from the latest of the six events.',
   source: row('ER-100'),
-  supportingSources: [row('ER-137'), row('DG-343'), row('TC-028')],
+  supportingSources: [row('DG-343'), row('TC-028')],
   extension: {
     text: 'An authority may require a longer period for specific customers, transactions or categories.',
     source: row('DG-344'),
@@ -1159,13 +1168,13 @@ const NOMINEE_CONTROLS: AeCspServiceControl[] = [
   {
     id: 'nominee.owner_behind',
     kind: 'before_acceptance',
-    text: 'Identify and verify the beneficial owner behind the nominee arrangement, so that ownership and control are fully transparent.',
+    text: 'A provider that supplies or arranges a nominee must identify and verify the beneficial owner behind the arrangement, so that ownership and control are fully transparent.',
     source: row('TC-039'),
   },
   {
     id: 'nominee.agreement',
     kind: 'before_acceptance',
-    text: "Document the legal and contractual relationship between the nominee and the beneficial owner, and understand the scope and limits of the nominee's authority.",
+    text: "A provider that supplies or arranges a nominee must document the legal and contractual relationship between the nominee and the beneficial owner, and understand the scope and limits of the nominee's authority.",
     source: row('TC-040'),
   },
   {
@@ -1177,7 +1186,7 @@ const NOMINEE_CONTROLS: AeCspServiceControl[] = [
   {
     id: 'nominee.monitoring',
     kind: 'monitoring',
-    text: 'Keep track of how the entity is used: changes in control, instructions given to the nominee, and activity that departs from the expected profile.',
+    text: 'The provider should keep track of how the entity is used: changes in control, instructions given to the nominee, and activity that departs from the expected profile.',
     source: row('TC-042'),
   },
   {
@@ -1199,7 +1208,7 @@ export const AE_CSP_SERVICE_CONTROLS: Record<AeCspServiceId, AeCspServiceControl
     {
       id: 'formation.purpose',
       kind: 'before_acceptance',
-      text: 'Record the purpose and intended use of the entity, the reason for the legal form and the jurisdictions chosen, the roles of everyone involved, and how ownership and control work in practice.',
+      text: 'The provider is expected to look harder when an entity is formed or structured, and to hold a clear, documented understanding of: the purpose and intended use of the entity, the reason for the legal form and the jurisdictions chosen, the roles of everyone involved, and how ownership and control work in practice.',
       source: row('TC-034'),
     },
     {
@@ -1211,13 +1220,13 @@ export const AE_CSP_SERVICE_CONTROLS: Record<AeCspServiceId, AeCspServiceControl
     {
       id: 'formation.owners_before_set_up',
       kind: 'before_acceptance',
-      text: 'Identify and verify beneficial ownership across every layer, and resolve gaps or inconsistencies before the entity is set up.',
+      text: 'Beneficial ownership should be identified and verified across every layer, and gaps or inconsistencies resolved before the entity is set up.',
       source: row('TC-036'),
     },
     {
       id: 'formation.corroborate',
       kind: 'before_acceptance',
-      text: 'Check what the customer or an intermediary says against independent sources where feasible.',
+      text: 'What the customer or an intermediary says should be checked against independent sources where feasible.',
       source: row('TC-037'),
     },
     {
@@ -1232,7 +1241,7 @@ export const AE_CSP_SERVICE_CONTROLS: Record<AeCspServiceId, AeCspServiceControl
     {
       id: 'office.not_only_administrative',
       kind: 'before_acceptance',
-      text: "Do not treat the service as purely administrative: understand what the entity does, verify its beneficial owners and key controllers, and assess whether the use of the address fits the customer's business.",
+      text: "The service should not be treated as purely administrative: the provider should understand what the entity does, verify its beneficial owners and key controllers, and assess whether the use of the address fits the customer's business.",
       source: row('TC-051'),
     },
     {
@@ -1244,7 +1253,7 @@ export const AE_CSP_SERVICE_CONTROLS: Record<AeCspServiceId, AeCspServiceControl
     {
       id: 'office.monitoring',
       kind: 'monitoring',
-      text: 'Watch for unusual patterns, such as many entities registered at one address or frequent changes in entity details.',
+      text: 'The provider should watch for unusual patterns, such as many entities registered at one address or frequent changes in entity details.',
       source: row('TC-053'),
     },
   ],
@@ -1252,25 +1261,25 @@ export const AE_CSP_SERVICE_CONTROLS: Record<AeCspServiceId, AeCspServiceControl
     {
       id: 'trust.parties',
       kind: 'before_acceptance',
-      text: 'Identify and verify every relevant party: settlors, trustees, beneficiaries, protectors and anyone else who exercises control.',
+      text: 'Every relevant party must be identified and verified: settlors, trustees, beneficiaries, protectors and anyone else who exercises control.',
       source: row('TC-045'),
     },
     {
       id: 'trust.purpose_assets_control',
       kind: 'before_acceptance',
-      text: 'Establish and record the purpose of the arrangement, the source of the assets placed in it and how control is exercised.',
+      text: 'The purpose of the arrangement, the source of the assets placed in it and how control is exercised must be established and recorded.',
       source: row('TC-046'),
     },
     {
       id: 'trust.deed',
       kind: 'before_acceptance',
-      text: 'Review the trust deed or equivalent document in detail and clear up anything unclear or inconsistent before accepting the relationship.',
+      text: 'The trust deed or equivalent document should be reviewed in detail, and anything unclear or inconsistent cleared up before the relationship is accepted.',
       source: row('TC-047'),
     },
     {
       id: 'trust.monitoring',
       kind: 'monitoring',
-      text: 'Review distributions, changes in beneficiaries and amendments to the structure.',
+      text: 'Ongoing monitoring should include a review of distributions, changes in beneficiaries and amendments to the structure.',
       source: row('TC-048'),
     },
     {
@@ -1283,13 +1292,13 @@ export const AE_CSP_SERVICE_CONTROLS: Record<AeCspServiceId, AeCspServiceControl
     {
       id: 'trustee.own_records',
       kind: 'own_duty',
-      text: 'A trustee, or a person in an equivalent position, must keep beneficial owner information on the arrangement accurate, update it within fifteen working days of a change, and keep it for at least five years after its dealings with the arrangement end.',
+      text: 'A trustee, or a person in an equivalent position, of an arrangement established or managed in the UAE must keep beneficial owner information on the arrangement accurate, update it within fifteen working days of a change, and keep it for at least five years after its dealings with the arrangement end.',
       source: row('ER-137'),
     },
     {
       id: 'trustee.own_disclosure',
       kind: 'own_duty',
-      text: 'A trustee, or a person in an equivalent position, must disclose that status to financial institutions and other regulated businesses when it starts a relationship with them.',
+      text: 'A trustee, or a person in an equivalent position, must disclose that status to financial institutions and other regulated businesses when it starts a relationship with them, or carries out a one-off transaction above the threshold the Regulations set.',
       source: row('ER-109'),
     },
   ],
@@ -1390,17 +1399,17 @@ const gaps: PackGap[] = [
   },
   {
     openQuestion: 37,
-    text: 'The sector guidance names foreign clients, politically exposed persons and layered structures as scenarios in which enhanced checks are required, with no exception. The Executive Regulations make them automatic for foreign politically exposed persons only. The pack scores a non-resident, a foreign legal person and a layered structure and does not force the rating to high. The officer should consider enhanced checks whenever one of these factors applies.',
+    text: 'The sector guidance names foreign clients, politically exposed persons and layered structures as scenarios in which enhanced checks are required, with no exception. The Executive Regulations make them automatic for foreign politically exposed persons only. The pack scores a non-resident, a foreign legal person and a layered structure and does not force the rating to high. The officer should consider enhanced checks whenever one of these factors applies. For a person with a prominent function in an international organisation the pack goes the other way: the Executive Regulations ask for the enhanced measures only where the relationship is high risk, and the pack follows the Guidelines, which ask for them for every politically exposed person.',
     affects: ['csp.non_resident', 'csp.foreign_legal_person', 'csp.complex_or_layered_structure', 'csp.pep', 'csp.pep_domestic_or_former', 'source_of_wealth'],
   },
   {
     openQuestion: 38,
-    text: 'The engine was built around a property deal and does not know which of the five services is provided. The controls the guidance sets per service (purpose and rationale of a new entity, the nominee agreement, the trust deed, registered office monitoring) are listed with their rows and are not evaluated: the officer confirms them. The engine finds a nominee only among shareholders and owners, so a nominee director must be checked by hand. Patterns across customers, such as many entities set up in a short time or at one address, can only be recorded as red flags.',
-    affects: ['scope.company_and_trust_services', 'nominees', 'arrangement_parties', 'csp.red_flags_recorded'],
+    text: 'The engine was built around a property deal and does not know which of the five services is provided. The controls the guidance sets per service (purpose and rationale of a new entity, the nominee agreement, the trust deed, registered office monitoring) are listed with their rows and are not evaluated: the officer confirms them. The engine finds a nominee only among shareholders and owners, so a nominee director raises the score but must be verified by hand. The engine looks for owners behind a trust as it does behind a company: a trust whose trustee, settlor and beneficiaries are all verified still shows an item until the person who controls it is also recorded as holding control. Patterns across customers, such as many entities set up in a short time or at one address, can only be recorded as red flags.',
+    affects: ['scope.company_and_trust_services', 'nominees', 'arrangement_parties', 'beneficial_owners', 'csp.nominee_arrangement', 'csp.red_flags_recorded'],
   },
   {
     openQuestion: 39,
-    text: 'A provider that is itself the nominee or the trustee has duties of its own: to disclose its capacity, to notify changes within fifteen working days, and as trustee to keep beneficial owner information for five years after its dealings end. The pack lists them with their rows. The engine does not count the fifteen working days.',
+    text: 'A provider that is itself the nominee or the trustee has duties of its own: to disclose its capacity, to notify changes within fifteen working days, and as trustee to keep beneficial owner information for five years after its dealings end. The pack lists them with their rows. The engine does not count the fifteen working days, and the retention rule does not count the five years from the end of a trustee\'s dealings: where that date is later than the six events, the officer must keep the information longer.',
     affects: ['scope.company_and_trust_services', 'ae.csp.retention'],
   },
 ]

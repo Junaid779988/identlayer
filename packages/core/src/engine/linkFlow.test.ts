@@ -47,6 +47,12 @@ describe('linkIdentityState', () => {
     expect(linkIdentityState([row('completed', 'RED', '2026-12-09T06:00:00.000Z', 'FINAL')])).toBe('failed')
   })
 
+  it('takes the later row when two were written in the same instant', () => {
+    const at = '2026-12-09T06:00:00.000Z'
+    expect(linkIdentityState([row('completed', 'RED', at, 'RETRY'), row('completed', 'RED', at, 'FINAL')])).toBe('failed')
+    expect(linkIdentityState([row('completed', 'RED', at, 'FINAL'), row('pending', null, at)])).toBe('pending')
+  })
+
   it('goes by the latest check', () => {
     expect(linkIdentityState([row('completed', 'RED', '2026-12-09T06:00:00.000Z', 'FINAL'), row('pending', null, '2026-12-09T06:05:00.000Z')])).toBe('pending')
     expect(linkIdentityState([row('completed', 'RED', '2026-12-09T06:05:00.000Z', 'FINAL'), row('completed', 'RED', '2026-12-09T06:00:00.000Z', 'RETRY')])).toBe('failed')

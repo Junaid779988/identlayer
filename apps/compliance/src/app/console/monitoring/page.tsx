@@ -1,0 +1,124 @@
+import { ArcsIllustration, EmptyState, Link, PageHeader, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import { getTranslations } from 'next-intl/server'
+import NextLink from 'next/link'
+import { OfficerForm } from '@/components/console/OfficerForm'
+import { dealTitle, formErrors, listName, matchHref, Section, SourceCite } from '@/components/console/parts'
+import { formatDateTime, plural } from '@/i18n/format'
+import { getPageContext } from '@/server/context'
+import { monitoringForOfficer } from '@/server/usecases'
+import { rescreenAction } from './actions'
+
+export default async function MonitoringPage() {
+  const page = await getPageContext('console')
+  if (page === null) return null
+  const view = await monitoringForOfficer(page.ctx)
+  const t = await getTranslations('console')
+  const c = await getTranslations('common')
+  const behind = view.rows.filter((row) => row.behind).length
+  const found = view.rows.reduce((sum, row) => sum + row.newMatches.length + row.changedMatches.length, 0)
+
+  return (
+    <div className="flex flex-col gap-12">
+      <PageHeader title={t('monitoring.title')} subtitle={t('monitoring.subtitle', plural(behind))} />
+
+      {/* 6 + 3 + 3 of twelve columns (brief 6.5). */}
+      <div className="grid gap-6 md:grid-cols-12">
+        <SummaryCard className="md:col-span-6" tone={behind > 0 ? 'hold' : 'cleared'} label={t('monitoring.summary.behind')} figure={plural(behind).n} data-testid="count-behind" />
+        <SummaryCard className="md:col-span-3" tone="lagoon" label={t('monitoring.summary.found')} figure={plural(found).n} />
+        <SummaryCard className="md:col-span-3" tone="lagoon" label={t('monitoring.summary.lists')} figure={plural(view.lists.length).n} />
+      </div>
+
+      {view.rule ? (
+        <div className="flex max-w-reading flex-col gap-2">
+          <p className="text-body text-ink">{view.rule.text}</p>
+          <SourceCite t={t} source={view.rule.source} />
+        </div>
+      ) : null}
+
+      <Section id="lists" title={t('monitoring.lists')} description={t('monitoring.listsBody')}>
+        {!view.ownScreening ? (
+          <p className="max-w-reading text-body text-ink-2" data-testid="no-lists">
+            {t('monitoring.noLists')}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-3" data-testid="monitored-lists">
+            {view.lists.map((list) => (
+              <li key={list.listId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="text-label text-ink">{listName(t, list.list)}</p>
+                  <p className="text-caption font-normal text-ink-2">{t('monitoring.listEntries', plural(list.entries))} {t('monitoring.listFetched', { date: formatDateTime(list.fetchedAt) })}</p>
+                  <p className="text-caption font-normal text-ink-2">
+                    {t('monitoring.version')} <span className="font-mono break-all">{list.versionHash}</span>
+                  </p>
+                </div>
+                <StatusPill
+                  size="sm"
+                  status={list.behind > 0 ? 'hold' : 'cleared'}
+                  label={list.behind > 0 ? t('monitoring.listBehind', plural(list.behind)) : t('monitoring.listUpToDate', plural(list.upToDate))}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {view.ownScreening && view.canPrepare ? (
+          <OfficerForm
+            testId="rescreen-form"
+            action={rescreenAction}
+            intro={<p className="max-w-reading text-body text-ink-2">{behind > 0 ? t('monitoring.rescreen.body') : t('monitoring.rescreen.bodyNone')}</p>}
+            submit={t('monitoring.rescreen.submit')}
+            submitting={t('monitoring.rescreen.submitting')}
+            done={t('monitoring.rescreen.done')}
+            errors={formErrors(t)}
+            buttonVariant="secondary"
+            fields={[]}
+          />
+        ) : null}
+      </Section>
+
+      <Section id="results" title={t('monitoring.results')} description={t('monitoring.resultsBody')}>
+        {view.rows.length === 0 ? (
+          <EmptyState illustration={<ArcsIllustration />} message={t('monitoring.empty')} />
+        ) : (
+          <ul className="flex flex-col gap-3" data-testid="rescreen-rows">
+            {view.rows.map((row) => (
+              <li key={`${row.partyId}:${row.listId}`} data-behind={row.behind ? 'yes' : 'no'}>
+                <RowCard className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p className="text-label text-ink">
+                      <Link asChild inline>
+                        <NextLink href={`/console/parties/${encodeURIComponent(row.partyId)}`}>{row.partyName}</NextLink>
+                      </Link>
+                    </p>
+                    <p className="text-body text-ink-2">
+                      {row.customer ? t('matches.ownerOf', { party: row.partyName, customer: row.customer.name }) : dealTitle(t, c, row.deal)}
+                    </p>
+                    <p className="text-caption font-normal text-ink-2">{t('monitoring.screened', { list: listName(t, row.list), date: formatDateTime(row.screenedAt) })}</p>
+                    {[...row.newMatches.map((match) => ({ match, isNew: true })), ...row.changedMatches.map((match) => ({ match, isNew: false }))].map(({ match, isNew }) => (
+                      <p key={`${isNew ? 'new' : 'changed'}:${match.listEntryReference}`} className="text-body text-ink">
+                        {isNew ? t('monitoring.newMatch', { entry: match.entryName }) : t('monitoring.changedMatch', { entry: match.entryName })}{' '}
+                        <Link asChild inline>
+                          <NextLink href={matchHref(row.partyId, match.listEntryReference)}>
+                            {t('action.review')}
+                            <span className="sr-only">{t('action.about', { what: match.entryName })}</span>
+                          </NextLink>
+                        </Link>
+                      </p>
+                    ))}
+                    <p className="text-caption font-normal text-ink-2">
+                      {t('monitoring.waiting', plural(row.stillWaiting))} {t('monitoring.decided', plural(row.alreadyDecided))} {t('monitoring.gone', plural(row.noLongerMatching))}
+                    </p>
+                  </div>
+                  <StatusPill
+                    size="sm"
+                    status={row.behind ? 'hold' : row.newMatches.length + row.changedMatches.length > 0 ? 'progress' : 'cleared'}
+                    label={row.behind ? t('monitoring.rowBehind') : row.newMatches.length + row.changedMatches.length > 0 ? t('monitoring.rowFound') : t('monitoring.rowSame')}
+                  />
+                </RowCard>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </div>
+  )
+}

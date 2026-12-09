@@ -83,7 +83,7 @@ describe('message files', () => {
   })
 
   it('never tells a buyer, an agent or a developer about reports', () => {
-    for (const [key, value] of all.filter(([name]) => /^(buyer|workspace|developer|marketing\.hero)\./.test(name))) {
+    for (const [key, value] of all.filter(([name]) => /^(buyer|link|workspace|developer|marketing\.hero)\./.test(name))) {
       expect(value, key).not.toMatch(/\b(REAR|STR|SAR|PNMR|CNMR|goAML)\b|suspici|sanction/i)
     }
   })

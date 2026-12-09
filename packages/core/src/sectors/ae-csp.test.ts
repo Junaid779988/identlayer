@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
@@ -269,9 +269,14 @@ describe('ae.csp pack: required checks', () => {
     expect(kinds('individual')).not.toContain('nominee_disclosure')
 
     const nominee = pack.requiredChecks.company.find((check) => check.spec.kind === 'nominee_disclosure')
-    expect(nominee?.source).toMatchObject({ requirementId: 'TC-039' })
-    expect(nominee?.supportingSources?.map(id)).toEqual(['TC-040', 'DG-199'])
+    // The check runs on every customer with a nominee in its structure, so it
+    // cites the Guidelines row on such customers. The sector rows are about a
+    // provider that supplies or arranges the nominee, and stand behind it.
+    expect(nominee?.source).toMatchObject({ requirementId: 'DG-199' })
+    expect(rowsById.get('DG-199')?.quote).toContain('identify and verify both the nominee and ultimate beneficial owner')
+    expect(nominee?.supportingSources?.map(id)).toEqual(['TC-039', 'TC-040'])
     expect(rowsById.get('TC-039')?.section).toContain('Nominee Shareholders and Directors')
+    expect(rowsById.get('TC-039')?.quote).toContain('TCSPs providing nominee services, or arranging for such services')
 
     const trust = pack.requiredChecks.legal_arrangement.find((check) => check.spec.kind === 'arrangement_parties')
     expect(trust?.source).toMatchObject({ requirementId: 'ER-058' })
@@ -524,6 +529,7 @@ describe('ae.csp pack: risk factors', () => {
   it('hides from everyone but the officer the factors that show a sanctions match or a report', () => {
     expect(pack.riskFactors.filter((factor) => factor.visibility === 'officer_only').map((factor) => factor.id)).toEqual([
       'csp.partial_sanctions_match',
+      'csp.red_flags_recorded',
       'csp.suspicion_reported',
     ])
     const shown = assessmentVisibleToAll(assessRisk(CASES['csp.suspicion_reported'].input, pack))
@@ -606,7 +612,7 @@ describe('ae.csp pack: the engine runs against it', () => {
     expect(result.complete).toBe(false)
     const items = result.missing.filter((item) => item.checkId === 'nominees')
     expect(items.length).toBeGreaterThan(0)
-    expect(items.map((item) => id(item.source))).toEqual(items.map(() => 'TC-039'))
+    expect(items.map((item) => id(item.source))).toEqual(items.map(() => 'DG-199'))
     expect(items.some((item) => /owner behind/.test(item.text))).toBe(true)
   })
 
@@ -675,7 +681,11 @@ describe('ae.csp pack: the engine runs against it', () => {
       'final_judgment',
       'entity_dissolved',
     ])
-    expect(pack.retention?.supportingSources?.map(id)).toEqual(['ER-137', 'DG-343', 'TC-028'])
+    // Article 41(3) is a trustee's own duty with its own start date. It is a
+    // service control, not a source of the general rule.
+    expect(pack.retention?.supportingSources?.map(id)).toEqual(['DG-343', 'TC-028'])
+    expect(listSourcedRules(pack).filter((rule) => rule.id.startsWith('ae.csp.retention')).map((rule) => id(rule.source))).not.toContain('ER-137')
+    expect(AE_CSP_SERVICE_CONTROLS.trustee.map((control) => id(control.source))).toContain('ER-137')
     const result = retentionUntil(
       {
         events: [
@@ -720,5 +730,427 @@ describe('ae.csp pack: gaps', () => {
       expect(gap.affects.length, `question ${gap.openQuestion}`).toBeGreaterThan(0)
       for (const affected of gap.affects) expect(known.has(affected), `question ${gap.openQuestion}: ${affected}`).toBe(true)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Added by the independent review of the pack
+// ---------------------------------------------------------------------------
+
+describe('ae.csp pack: review of wording against the sources', () => {
+  it('says "must" in a service control only for the rows that say must or shall, and "should" or "expected" for the rest', () => {
+    const unique = new Map(serviceControls.map(({ control }) => [control.id, control]))
+    const strong = [...unique.values()].filter((control) => /\bmust\b/.test(control.text)).map((control) => `${control.id} ${id(control.source)}`)
+    expect(strong.sort()).toEqual(
+      [
+        'nominee.owner_behind TC-039',
+        'nominee.agreement TC-040',
+        'trust.parties TC-045',
+        'trust.purpose_assets_control TC-046',
+        'nominee.own_disclosure ER-107',
+        'trustee.own_records ER-137',
+        'trustee.own_disclosure ER-109',
+      ].sort(),
+    )
+    for (const control of unique.values()) {
+      if (/\bmust\b/.test(control.text)) continue
+      // The guidance words these as "should" or "expected". A bare
+      // instruction would read as a duty the row does not state.
+      expect(control.text, control.id).toMatch(/\bshould\b|\bexpected\b/)
+    }
+  })
+
+  // The retrieved source text sits beside the repository. Where it is not
+  // present the rows of requirements.json, checked above, stand alone.
+  const sectorGuidancePath = `${root}../identlayer-m0/sources/tcsp-supplemental-guidance-2026.txt`
+  it.skipIf(!existsSync(sectorGuidancePath))('finds in the sector guidance itself the "must", "should" and "expected" its controls repeat', () => {
+    const text = readFileSync(sectorGuidancePath, 'utf8').replace(/\s+/g, ' ')
+    expect(text).toContain('TCSPs providing nominee services, or arranging for such services, must ensure full transparency')
+    expect(text).toContain('TCSPs must ensure that all relevant parties to the arrangement are identified and verified')
+    expect(text).toContain('the mechanism by which control is exercised must be established and documented')
+    // The rows worded as "should" or "expected" in the guidance.
+    expect(text).toContain('TCSPs are expected to apply enhanced scrutiny at the point of company formation')
+    expect(text).toContain('TCSPs should ensure that beneficial ownership is identified and verified across all layers')
+    expect(text).toContain('TCSPs should also ensure that trust deeds or equivalent documentation are reviewed in detail')
+    expect(text).toContain('TCSPs should ensure that the provision of such services is not treated as a purely administrative function')
+    expect(text).toContain('TCSPs should maintain awareness of how the entity is being used')
+  })
+
+  it('does not say checks must be finished before a relationship starts: the Executive Regulations say before or during', () => {
+    expect(rowsById.get('ER-038')?.quote).toContain('before or during the establishment of a Business Relationship')
+    const identity = pack.requiredChecks.individual.find((check) => check.id === 'identity')
+    expect(identity?.text).toContain('before or while the relationship is set up')
+    const blocker = pack.proceedRules.find((rule) => rule.kind === 'cdd_incomplete')
+    expect(blocker?.source).toMatchObject({ requirementId: 'ER-038' })
+    expect(blocker?.text).toContain('before or while a relationship is set up')
+    expect(blocker?.text).not.toMatch(/must be finished before the relationship starts/)
+  })
+
+  it('words the step taken from a "should" row of the guidance as should, inside a check sourced to the regulations', () => {
+    const ownership = pack.requiredChecks.company.find((check) => check.id === 'beneficial_owners')
+    expect(ownership?.text).toContain('should be resolved before an entity is set up')
+    expect(rowsById.get('TC-036')?.quote).toContain('TCSPs should ensure')
+    const flags = pack.riskFactors.find((factor) => factor.id === 'csp.red_flags_recorded')
+    expect(flags?.reason).toContain('may be warranted')
+    expect(flags?.reason).not.toMatch(/calls for/)
+  })
+
+  it('keeps "frequent" in the flag on changes after a sanctions designation', () => {
+    const flag = pack.redFlags.find((item) => item.id === 'csp.flag.TC-139')
+    expect(rowsById.get('TC-139')?.quote).toMatch(/^Frequent changes/)
+    expect(flag?.text).toMatch(/^Frequent changes/)
+  })
+
+  it('states the limits the Executive Regulations put on the duties of a trustee', () => {
+    const control = (controlId: string) => AE_CSP_SERVICE_CONTROLS.trustee.find((item) => item.id === controlId)
+    expect(control('trustee.own_records')?.text).toContain('established or managed in the UAE')
+    expect(rowsById.get('ER-137')?.requirement).toContain('established or managed in the State')
+    expect(control('trustee.own_disclosure')?.text).toContain('one-off transaction above the threshold')
+    expect(rowsById.get('ER-109')?.quote).toContain('Occasional Transaction exceeding the prescribed threshold')
+  })
+
+  it('cites only rows written for every DNFBP, for this sector or for nominees and trustees', () => {
+    const allowed = /^(FL|ER|TF|DG|SR|GA|TC)-\d+$/
+    const cited = [
+      ...listSourcedRules(pack).map((rule) => rule.source),
+      ...serviceControls.map(({ control }) => control.source),
+    ]
+    for (const source of cited) {
+      const requirementId = id(source)
+      expect(requirementId, requirementId).toMatch(allowed)
+      const original = rows.find((row) => row.id === requirementId) as (RequirementRow & { applies_to?: string }) | undefined
+      // No row written only for real estate, precious metals or auditors.
+      const appliesTo = original?.applies_to ?? ''
+      const otherSector = /real estate|REAB|precious|DPMS|accountant|auditor|IAA/i.test(appliesTo)
+      expect(otherSector && !/TCSP|trust and compan/i.test(appliesTo), `${requirementId}: ${appliesTo}`).toBe(false)
+    }
+    // The four red flags taken from the STR/SAR guidance are its list for this sector.
+    for (const requirementId of ['SR-318', 'SR-319', 'SR-320', 'SR-321']) {
+      const original = rows.find((row) => row.id === requirementId) as (RequirementRow & { applies_to?: string }) | undefined
+      expect(original?.applies_to).toBe('Trust and corporate service providers')
+    }
+  })
+
+  it('holds no day count, hour count or percentage that its cited row does not print', () => {
+    const numbers: [string, string, RegExp][] = []
+    for (const trigger of pack.triggers) {
+      for (const other of trigger.otherStatedDeadlines ?? []) {
+        if (other.deadline?.kind === 'business_days') {
+          const words = ['zero', 'one', 'two', 'three', 'four', 'five'][other.deadline.days] ?? ''
+          numbers.push([`${trigger.id} other`, id(other.source), new RegExp(`\\b(${other.deadline.days}|${words})\\b`, 'i')])
+        }
+      }
+    }
+    for (const rule of pack.sanctionsRules) {
+      if (rule.withinHours !== undefined) {
+        const behind = [rule.source, ...(rule.supportingSources ?? [])].map((source) => rowsById.get(id(source))?.quote ?? '').join(' ')
+        expect(behind, rule.id).toMatch(new RegExp(`\\b${rule.withinHours} hours`, 'i'))
+      }
+    }
+    for (const report of pack.reportTypes) {
+      if (report.holdAfterReporting) numbers.push([`${report.code} hold`, id(report.holdAfterReporting.source), /three working days/])
+    }
+    for (const [label, requirementId, pattern] of numbers) {
+      const original = rowsById.get(requirementId)
+      expect(`${original?.quote ?? ''} ${original?.requirement ?? ''}`, `${label} ${requirementId}`).toMatch(pattern)
+    }
+    expect(numbers.length).toBeGreaterThan(5)
+    // The only deadline with a day count that the engine counts.
+    expect(pack.triggers.filter((trigger) => trigger.deadline?.kind === 'business_days').map((trigger) => trigger.id)).toEqual(['tfs.partial_match_report'])
+    // Suspicion reports have no day count in any source read.
+    for (const triggerId of ['suspicion.str', 'suspicion.sar']) {
+      expect(pack.triggers.find((trigger) => trigger.id === triggerId)?.deadline).toEqual({ kind: 'without_delay' })
+    }
+  })
+})
+
+describe('ae.csp pack: nothing shown outside the officer view reveals a report', () => {
+  const WORDS = /sanction|\bmatch|FIU|\breport|suspic|freez|goAML|red flag/i
+  const graph = (overrides: Partial<PartyNode> = {}): PartyGraph => ({ rootId: 'client', parties: [person('client', { sourceOfFunds: { verified: true }, ...overrides })], links: [] })
+
+  it('hides recorded red flags, whose evidence would name the flag', () => {
+    const sanctionsFlag = pack.redFlags.find((flag) => id(flag.source) === 'TC-125')
+    expect(sanctionsFlag?.text).toMatch(/sanctions or watchlists/)
+    const full = assessRisk(
+      { subjectType: 'party', subjectId: 'client', parties: [graph()], redFlags: [{ flagId: sanctionsFlag!.id, evidenceRefs: ['event:flag'] }] },
+      pack,
+    )
+    expect(full.reasons.map((reason) => reason.factorId)).toEqual(['csp.red_flags_recorded'])
+    expect(full.score).toBe(W['csp.red_flags_recorded'])
+    const shown = assessmentVisibleToAll(full)
+    expect(shown).toMatchObject({ score: 0, rating: 'low', reasons: [], floors: [] })
+    expect(JSON.stringify(shown)).not.toContain(sanctionsFlag!.id)
+    // The guidance has the compliance officer weigh the flags to decide whether to report.
+    expect(rowsById.get('TC-113')?.quote).toContain('does not automatically imply')
+  })
+
+  it('shows the same view whether or not a match, a flag or a reported suspicion sits on the file', () => {
+    const base: RiskSubject = {
+      subjectType: 'party',
+      subjectId: 'client',
+      parties: [graph({ residenceCountry: 'QQ', onboardingChannel: 'non_face_to_face' })],
+      payments: [payment({ id: 'p-1', thirdPartyPayer: true })],
+      highRiskCountries: DEMO_COUNTRY_LIST,
+    }
+    const loaded: RiskSubject = {
+      ...base,
+      redFlags: pack.redFlags.slice(0, 5).map((flag) => ({ flagId: flag.id, evidenceRefs: ['event:f'] })),
+      sanctionsDecisions: [
+        { kind: 'sanctions_match', id: 'm-1', partyId: 'client', decision: 'partial', officerUserId: 'o', decidedOn: '2026-12-07' },
+        { kind: 'sanctions_match', id: 'm-2', partyId: 'client', decision: 'undecided' },
+      ],
+      suspicionReported: { evidenceRefs: ['event:s'] },
+    }
+    const quiet = assessmentVisibleToAll(assessRisk(base, pack))
+    const hidden = assessmentVisibleToAll(assessRisk(loaded, pack))
+    expect(hidden).toEqual(quiet)
+    expect(assessRisk(loaded, pack).rating).toBe('high')
+    expect(quiet.reasons.length).toBe(3)
+    for (const reason of hidden.reasons) expect(`${reason.reason} ${reason.evidenceRefs.join(' ')}`, reason.factorId).not.toMatch(WORDS)
+    for (const floor of hidden.floors) expect(floor.text, floor.factorId).not.toMatch(WORDS)
+  })
+
+  it('has no word of a report, a match or a flag in any reason, floor or blocker marked for everyone', () => {
+    for (const factor of pack.riskFactors) {
+      if (factor.visibility !== 'all') continue
+      expect(factor.reason, factor.id).not.toMatch(WORDS)
+      if (factor.minimumRating) expect(factor.minimumRating.text, factor.id).not.toMatch(WORDS)
+      // The row shown with the reason must not speak of a report either.
+      expect(factor.source.kind === 'guidance' ? factor.source.quote : '', factor.id).not.toMatch(/FIU|STR|SAR|goAML/)
+    }
+    for (const rule of pack.proceedRules) {
+      if (rule.visibility !== 'all') continue
+      expect(rule.text, rule.id).not.toMatch(WORDS)
+      expect(rule.source.kind === 'guidance' ? rule.source.quote : '', rule.id).not.toMatch(/FIU|Suspicious|STR|SAR|goAML/)
+    }
+    // Every factor or blocker that rests on a match, a flag or a report is officer only.
+    for (const factor of pack.riskFactors) {
+      const kind = factor.condition.kind
+      if (kind === 'partial_sanctions_match' || kind === 'red_flags_recorded' || kind === 'suspicion_reported') {
+        expect(factor.visibility, factor.id).toBe('officer_only')
+      }
+    }
+    for (const rule of pack.proceedRules) {
+      if (/sanctions|high_risk_country_hold|partial_match/.test(rule.kind)) expect(rule.visibility, rule.id).toBe('officer_only')
+    }
+  })
+
+  it('shows no blocker that gives away a match or a hold, whatever sits on the file', () => {
+    const cdd = [cddCompleteness(graph(), pack)]
+    const options = canProceed(
+      {
+        rating: 'high',
+        enhancedChecksRecorded: 0,
+        cdd,
+        payments: [],
+        sanctionsDecisions: [
+          { kind: 'sanctions_match', id: 'm-1', partyId: 'client', decision: 'confirmed', officerUserId: 'o', decidedOn: '2026-12-07' },
+          { kind: 'sanctions_match', id: 'm-2', partyId: 'client', decision: 'partial', officerUserId: 'o', decidedOn: '2026-12-07' },
+          { kind: 'sanctions_match', id: 'm-3', partyId: 'client', decision: 'undecided' },
+        ],
+        holds: [{ reportType: 'HRC', reportedOn: '2026-12-07' }],
+        reportsNotYetMade: ['HRCA'],
+        asOf: '2026-12-08',
+      },
+      pack,
+    )
+    expect(options.blockers.map((blocker) => blocker.kind).sort()).toEqual([
+      'confirmed_sanctions_match',
+      'high_rating_needs_enhanced_checks',
+      'high_risk_country_hold',
+      'high_risk_country_hold',
+      'partial_match_suspended',
+      'sanctions_match_unresolved',
+    ])
+    expect(options.officerMayChoose).toEqual(['decline', 'exit_relationship'])
+    // The viewer is shown a low rating, so even the high-rating blocker is held back.
+    expect(blockersVisibleToAll(options, 'low')).toEqual([])
+    const shown = blockersVisibleToAll(options, 'high')
+    expect(shown.map((blocker) => blocker.kind)).toEqual(['high_rating_needs_enhanced_checks'])
+    for (const blocker of shown) expect(blocker.text).not.toMatch(WORDS)
+  })
+
+  it('marks the whole result of requiredReports as officer only, with or without a decision', () => {
+    expect(requiredReports(file(), [], pack, context).officerOnly).toBe(true)
+    const result = requiredReports(file([payment({ originCountry: 'XX' })]), [suspicion('SAR')], pack, context)
+    expect(result.officerOnly).toBe(true)
+    for (const report of result.reports) expect(report.officerOnly).toBe(true)
+  })
+})
+
+describe('ae.csp pack: edge cases of the triggers', () => {
+  const fired = (payments: Parameters<typeof evaluateTriggers>[1], ctx: Parameters<typeof evaluateTriggers>[3] = context) =>
+    evaluateTriggers(deal(), payments, pack, ctx)
+
+  it('fires nothing for a service with no payment and no party from a listed country', () => {
+    expect(fired([])).toEqual({ fired: [], gaps: [] })
+    expect(fired([], { ...context, parties: [{ id: 'client', residenceCountry: 'AE', incorporationCountry: 'AE' }] })).toEqual({ fired: [], gaps: [] })
+  })
+
+  it('fires the high-risk country report for a service with no payment when a party is from a listed country, and asks the officer to confirm', () => {
+    const result = fired([], { ...context, parties: [{ id: 'client', residenceCountry: 'zz' }] })
+    expect(result.fired.map((item) => item.triggerId)).toEqual(['hrc.high_risk_country'])
+    expect(result.fired[0]?.paymentIds).toEqual([])
+    expect(result.fired[0]?.gaps.map((gap) => gap.code)).toEqual(['high_risk_country_party_link_only', 'open_question_12', 'open_question_28'])
+    expect(result.fired[0]?.dueOn).toBeNull()
+    expect(result.fired[0]?.deadlineConfirmed).toBe(false)
+  })
+
+  it('matches a country code in any case, whatever the amount, and ignores payments on other files', () => {
+    expect(fired([payment({ originCountry: ' xx ' })]).fired).toHaveLength(1)
+    expect(fired([payment({ originCountry: 'XX', amountAed: 0 })]).fired).toHaveLength(1)
+    expect(fired([payment({ originCountry: 'XX', amountAed: 1 })]).fired).toHaveLength(1)
+    expect(fired([payment({ originCountry: 'XX', dealId: 'another-file' })]).fired).toEqual([])
+    expect(fired([payment({ originCountry: 'AE' }), payment({ originCountry: undefined })]).fired).toEqual([])
+  })
+
+  it('makes one report, not two, when two payments and a party all link to listed countries', () => {
+    const result = requiredReports(
+      file([payment({ id: 'a', originCountry: 'XX' }), payment({ id: 'b', originCountry: 'ZZ' })]),
+      [],
+      pack,
+      { ...context, parties: [{ id: 'client', nationalityCountry: 'XX' }] },
+    )
+    expect(result.reports.map((report) => report.reportType)).toEqual(['HRC'])
+    expect(result.reports[0]?.triggers[0]?.paymentIds).toEqual(['a', 'b'])
+    expect(result.reports[0]).toMatchObject({ dueOn: null, withoutDelay: false })
+  })
+
+  it('reports a gap, and fires nothing, when no country list or an undated one is supplied', () => {
+    const none = fired([payment({ originCountry: 'XX' })], {})
+    expect(none.fired).toEqual([])
+    expect(none.gaps.map((gap) => gap.code)).toEqual(['high_risk_country_list_missing'])
+    const undated = fired([payment({ originCountry: 'XX' })], { highRiskCountries: { ...DEMO_COUNTRY_LIST, asOf: '' } })
+    expect(undated.fired).toEqual([])
+    expect(undated.gaps.map((gap) => gap.code)).toEqual(['high_risk_country_list_unsourced'])
+  })
+
+  it('fires no amount-based report however much cash is paid: the sources give this sector no amount', () => {
+    const result = fired([
+      payment({ method: 'cash', amountAed: 54_999 }),
+      payment({ method: 'cash', amountAed: 55_000 }),
+      payment({ method: 'cash', amountAed: 50_000_000 }),
+      payment({ method: 'virtual_asset', virtualAssetConversion: 'from_virtual_asset' }),
+    ])
+    expect(result.fired).toEqual([])
+    for (const dealType of ['sale', 'purchase'] as const) {
+      for (const tenure of ['freehold', 'leasehold', 'other', 'unknown'] as const) {
+        const any = evaluateTriggers(deal({ type: dealType, tenure }), [payment({ method: 'cash', amountAed: 1_000_000 })], pack, context)
+        expect(any, `${dealType} ${tenure}`).toEqual({ fired: [], gaps: [] })
+      }
+    }
+  })
+
+  it('raises no report from a decision with no officer, an undecided match or a false positive', () => {
+    const result = requiredReports(
+      file(),
+      [
+        { kind: 'suspicion', id: 's-1', reportType: 'SAR', officerUserId: ' ', decidedOn: '2026-12-07' },
+        { kind: 'sanctions_match', id: 'm-1', partyId: 'client', decision: 'undecided' },
+        { kind: 'sanctions_match', id: 'm-2', partyId: 'client', decision: 'false_positive', officerUserId: 'o', decidedOn: '2026-12-07' },
+      ],
+      pack,
+      context,
+    )
+    expect(result.reports).toEqual([])
+    expect(result.sanctionsActions).toEqual([])
+    expect(result.gaps.map((gap) => gap.code)).toContain('decision_without_officer')
+  })
+
+  it('counts the five business days of a partial match from the suspension, across a weekend, and gives no date for a confirmed one', () => {
+    const result = requiredReports(
+      file([]),
+      [
+        { kind: 'sanctions_match', id: 'p', partyId: 'client', decision: 'partial', officerUserId: 'o', decidedOn: '2026-12-10', measureAppliedOn: '2026-12-11' },
+        { kind: 'sanctions_match', id: 'c', partyId: 'client', decision: 'confirmed', officerUserId: 'o', decidedOn: '2026-12-10' },
+      ],
+      pack,
+      context,
+    )
+    const report = (code: string) => result.reports.find((item) => item.reportType === code)
+    // Friday 11 December 2026 plus five business days is Friday 18 December.
+    expect(report('PNMR')).toMatchObject({ dueOn: '2026-12-18', withoutDelay: false })
+    expect(report('CNMR')).toMatchObject({ dueOn: null, withoutDelay: true })
+    expect(report('CNMR')?.triggers[0]?.otherStatedDeadlines).toHaveLength(5)
+    expect(report('PNMR')?.gaps.map((gap) => gap.openQuestion)).toEqual(expect.arrayContaining([6, 27]))
+  })
+
+  it('gives one STR and one SAR when the officer records both, each without delay and with no date', () => {
+    const result = requiredReports(file(), [suspicion('STR'), suspicion('SAR')], pack, context)
+    expect(result.reports.map((report) => `${report.reportType} ${report.withoutDelay} ${String(report.dueOn)}`).sort()).toEqual([
+      'SAR true null',
+      'STR true null',
+    ])
+    for (const report of result.reports) expect(report.gaps.map((gap) => gap.openQuestion)).toContain(11)
+  })
+})
+
+describe('ae.csp pack: limits of the engine for this sector (open question 38)', () => {
+  const funded = { sourceOfFunds: { verified: true } }
+
+  it('scores a nominee director but does not check them: the officer verifies them by hand', () => {
+    const graph: PartyGraph = {
+      rootId: 'co',
+      parties: [company('co', funded), person('owner'), person('nominee-director', { identityVerified: false })],
+      links: [owns('owner', 'co', 100), { id: 'director-link', entityId: 'co', holderId: 'nominee-director', role: 'director', isNominee: true }],
+    }
+    const risk = assessRisk({ subjectType: 'party', subjectId: 'co', parties: [graph] }, pack)
+    expect(risk.reasons.map((reason) => reason.factorId)).toEqual(['csp.nominee_arrangement'])
+    expect(cddCompleteness(graph, pack).missing.filter((item) => item.checkId === 'nominees')).toEqual([])
+    const gap = pack.gaps.find((item) => item.openQuestion === 38)
+    expect(gap?.text).toContain('a nominee director raises the score but must be verified by hand')
+    expect(gap?.affects).toEqual(expect.arrayContaining(['nominees', 'csp.nominee_arrangement']))
+  })
+
+  it('still shows an item for a fully verified trust until the person who controls it is recorded as holding control', () => {
+    const trust: PartyNode = { ...company('trust', funded), kind: 'legal_arrangement', displayName: 'Demo Trust' }
+    const parties = [trust, person('trustee'), person('settlor'), person('beneficiary')]
+    const links = (trusteeControl: boolean): PartyGraph['links'] => [
+      { id: 'l-1', entityId: 'trust', holderId: 'trustee', role: 'trustee', ...(trusteeControl ? { controlBasis: 'other_control' as const } : {}) },
+      { id: 'l-2', entityId: 'trust', holderId: 'settlor', role: 'settlor' },
+      { id: 'l-3', entityId: 'trust', holderId: 'beneficiary', role: 'beneficiary' },
+    ]
+    const bare = cddCompleteness({ rootId: 'trust', parties, links: links(false) }, pack)
+    expect(bare.missing.map((item) => item.checkId)).toEqual(['beneficial_owners'])
+    expect(bare.missing.filter((item) => item.checkId === 'arrangement_parties')).toEqual([])
+    const recorded = cddCompleteness({ rootId: 'trust', parties, links: links(true) }, pack)
+    expect(recorded).toMatchObject({ complete: true, missing: [] })
+    const gap = pack.gaps.find((item) => item.openQuestion === 38)
+    expect(gap?.text).toContain('a trust whose trustee, settlor and beneficiaries are all verified still shows an item')
+    expect(gap?.affects).toContain('beneficial_owners')
+  })
+
+  it('accepts a class of beneficiaries in place of named ones, as the Executive Regulations allow', () => {
+    const trust: PartyNode = { ...company('trust', funded), kind: 'legal_arrangement', displayName: 'Demo Trust', beneficiaryClassRecorded: true }
+    const result = cddCompleteness(
+      {
+        rootId: 'trust',
+        parties: [trust, person('trustee'), person('settlor')],
+        links: [
+          { id: 'l-1', entityId: 'trust', holderId: 'trustee', role: 'trustee', controlBasis: 'other_control' },
+          { id: 'l-2', entityId: 'trust', holderId: 'settlor', role: 'settlor' },
+        ],
+      },
+      pack,
+    )
+    expect(result.missing).toEqual([])
+    expect(rowsById.get('ER-058')?.quote).toContain('classes of Beneficiaries')
+  })
+
+  it('asks for the source of wealth when a politically exposed person stands behind a company, and for a person of an international organisation as the Guidelines do', () => {
+    const behind = (category: NonNullable<PartyNode['pep']>['category']): PartyGraph => ({
+      rootId: 'co',
+      parties: [company('co', funded), person('owner', { pep: { category } })],
+      links: [owns('owner', 'co', 100)],
+    })
+    const wealth = (graph: PartyGraph): string[] => cddCompleteness(graph, pack).missing.map((item) => item.checkId)
+    expect(wealth(behind('foreign'))).toEqual(['source_of_wealth'])
+    expect(wealth(behind('international_organisation'))).toEqual(['source_of_wealth'])
+    expect(wealth(behind('domestic'))).toEqual([])
+    expect(assessRisk({ subjectType: 'party', subjectId: 'co', parties: [behind('international_organisation')] }, pack).rating).toBe('high')
+    expect(assessRisk({ subjectType: 'party', subjectId: 'co', parties: [behind('domestic')] }, pack).rating).toBe('medium')
+    // Stricter than the Executive Regulations for international organisations: said in the gap.
+    expect(rowsById.get('ER-069')?.requirement).toContain('international organisation')
+    expect(pack.gaps.find((item) => item.openQuestion === 37)?.text).toContain('international organisation')
   })
 })

@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
+import { ConsoleProviders } from '@/components/console/ConsoleProviders'
 import { SurfaceFrame } from '@/components/shell/SurfaceFrame'
 import { NAV } from '@/config/nav'
 
@@ -13,7 +14,9 @@ export default async function Layout({ children }: { children: ReactNode }) {
   }))
   return (
     <SurfaceFrame surface="console" sections={sections}>
-      {children}
+      <ConsoleProviders closeLabel={t('toast.close')} regionLabel={t('toast.region')}>
+        {children}
+      </ConsoleProviders>
     </SurfaceFrame>
   )
 }

@@ -22,6 +22,7 @@ import {
   markReportFiled,
   markReportReady,
   openPartyLink,
+  linkFlowView,
   partyLinkView,
   queueForOfficer,
   recomputeRetention,
@@ -403,6 +404,7 @@ describe('no tipping off, for everyone outside compliance', () => {
     /* The buyer on Palm Court, whose screening holds a possible match. */
     const link = await open(h.seed.openLink.token)
     await check('link view', await partyLinkView(link))
+    await check('link flow view', await linkFlowView(link))
     await check('link screening', await runScreening(link, { partyId: h.seed.openLink.partyId }))
     for (const name of ['parties', 'screenings', 'riskAssessments', 'decisions', 'payments', 'verifications'] as const) await check(`link store.${name}`, await link.store[name].list(REALTY))
 

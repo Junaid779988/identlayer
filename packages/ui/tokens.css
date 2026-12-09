@@ -76,6 +76,10 @@
   --text-label: 14px;
   --text-caption: 12px;
   --text-figure: 49px;
+  /* Marketing site only (owner decision, 9 December 2026): two steps above display on the same 1.25 scale. */
+  --text-display-xl: 76px;
+  --text-display-2xl: 95px;
+  --tracking-display-xl: -0.025em;
 
   --leading-display: 1.05;
   --leading-page: 1.15;
@@ -127,6 +131,24 @@
   --motion-spine: 200ms;
   --motion-check: 600ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Marketing site motion (docs/site/DIRECTION.md, section 5). The product keeps the three durations above. */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* things that travel between two resting places, and things that leave */
+  --motion-hover: 160ms;
+  --motion-enter: 600ms; /* a card or window entering */
+  --motion-reveal: 700ms; /* a section revealed on scroll */
+  --motion-hero: 900ms; /* the hero stage; nothing is longer */
+  --motion-stagger: 80ms;
+  --rise-enter: 18px;
+  --rise-reveal: 20px;
+
+  /* Marketing site: the top of a major section on desktop (128 + 32), and the hero stage */
+  --section-top: 160px;
+  --stage-pad: 64px;
+
+  /* Marketing site navigation */
+  --nav-h: 72px;
+  --nav-h-stuck: 56px;
 }
 
 @media (max-width: 1023px) {

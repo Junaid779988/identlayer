@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AE_REAL_ESTATE_DEFAULT_WEIGHTS, aeRealEstate } from '../sectors/ae-real-estate'
 import type { AeRealEstateRiskFactorId } from '../sectors/ae-real-estate'
-import { aeAuditors } from '../sectors/stubs'
+import { aeAuditors } from '../sectors/ae-auditors'
 import { cleanIndividual, company, DEMO_COUNTRY_LIST, owns, payment, person } from './fixtures'
 import { assessRisk, ratingForScore, reasonsVisibleToAll, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP } from './risk'
 import type { RiskSubject } from './risk'
@@ -252,7 +252,8 @@ describe('assessRisk: tipping off', () => {
 
 describe('assessRisk: guards', () => {
   it('refuses a pack that is not built', () => {
-    expect(() => assessRisk(subject(), aeAuditors)).toThrow('not built')
+    // Every pack is built since 9 December 2026, so the test marks a copy as not built.
+    expect(() => assessRisk(subject(), { ...aeAuditors, status: 'not_built' })).toThrow('not built')
   })
 
   it('gives the same answer for the same input', () => {

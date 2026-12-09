@@ -56,9 +56,16 @@ export interface LinkVerification {
   createdAt: string
 }
 
+/** The newest row. Rows written in the same instant keep the order they were stored in, so the later one wins. */
+export function latestVerification<T extends { createdAt: string }>(rows: readonly T[]): T | undefined {
+  let latest: T | undefined
+  for (const row of rows) if (latest === undefined || row.createdAt >= latest.createdAt) latest = row
+  return latest
+}
+
 export function linkIdentityState(verifications: readonly LinkVerification[]): LinkIdentityState {
   if (verifications.some((row) => row.status === 'completed' && row.reviewAnswer === 'GREEN')) return 'passed'
-  const latest = [...verifications].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))[0]
+  const latest = latestVerification(verifications)
   if (latest === undefined) return 'open'
   if (latest.status !== 'completed') return 'pending'
   if (latest.reviewAnswer === 'RED') return latest.rejectType === 'FINAL' ? 'failed' : 'retry'

@@ -1,0 +1,139 @@
+'use client'
+
+import { Button } from '@identlayer/ui'
+import { ExternalLink } from 'lucide-react'
+import type { LinkFlowView, SimulatedIdentityOutcome } from '@/server/usecases'
+import { fill, type LinkCopy } from './copy'
+import { Notice, Problem, Reason, ScreenTitle } from './parts'
+
+/**
+ * The identity step. With a real provider the person opens the provider's own
+ * hosted check (the Sumsub Web SDK link) and comes back to say they have
+ * finished. In the local demo there is no provider, so a clearly marked panel
+ * lets them choose how the simulated check ends.
+ */
+export function IdentityScreen({
+  view,
+  copy,
+  hostedUrl,
+  busy,
+  error,
+  onStart,
+  onCheck,
+  onContinue,
+}: {
+  view: LinkFlowView
+  copy: LinkCopy
+  /** Where the provider's check opens, once one has been started on this visit. */
+  hostedUrl: string | null
+  busy: string | null
+  error: string | null
+  onStart: (outcome?: SimulatedIdentityOutcome) => void
+  onCheck: () => void
+  onContinue: () => void
+}) {
+  const t = copy.identity
+  const state = view.identity.state
+  const company = view.party.kind !== 'individual'
+  const organisation = view.organisation.name
+  const settled = state === 'passed' || state === 'failed' || state === 'pending'
+  const demo: { outcome: SimulatedIdentityOutcome; label: string }[] = [
+    { outcome: 'pass', label: t.demoPass },
+    { outcome: 'retry', label: t.demoRetry },
+    { outcome: 'fail', label: t.demoFail },
+  ]
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        <ScreenTitle>{company ? t.titleCompany : t.title}</ScreenTitle>
+        {state === 'open' ? (
+          <p className="text-body text-ink">
+            {t.time} {company ? t.needCompany : t.need}
+          </p>
+        ) : null}
+      </div>
+
+      {state === 'passed' ? (
+        <Notice status="cleared" title={t.passedTitle} testId="identity-state">
+          {t.passedBody}
+        </Notice>
+      ) : null}
+      {state === 'pending' ? (
+        <Notice status="progress" title={t.pendingTitle} testId="identity-state">
+          {t.pendingBody}
+        </Notice>
+      ) : null}
+      {state === 'retry' ? (
+        <Notice status="hold" title={t.retryTitle} testId="identity-state">
+          {t.retryBody}
+        </Notice>
+      ) : null}
+      {state === 'failed' ? (
+        <Notice status="hold" title={t.failedTitle} testId="identity-state">
+          {fill(t.failedBody, { organisation })}
+        </Notice>
+      ) : null}
+
+      {state === 'open' ? <Reason>{t.why}</Reason> : null}
+      {error !== null ? <Problem>{error}</Problem> : null}
+
+      {settled ? (
+        <div className="flex flex-col gap-3">
+          <Button variant="brand" size="lg" fullWidth onClick={onContinue}>
+            {t.continue}
+          </Button>
+          {state === 'pending' ? (
+            <Button variant="secondary" size="lg" fullWidth loading={busy === 'check'} loadingLabel={t.checkingNow} onClick={onCheck}>
+              {t.finished}
+            </Button>
+          ) : null}
+        </div>
+      ) : view.identity.simulated ? (
+        <section aria-labelledby="demo-check" className="flex flex-col gap-4 rounded-index border border-dashed border-ink-3 p-6" data-testid="identity-demo">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-6 items-center rounded-full bg-cobalt-50 px-2 text-caption text-cobalt-700">{t.demoTag}</span>
+              <h2 id="demo-check" className="text-label text-ink">
+                {t.demoTitle}
+              </h2>
+            </div>
+            <p className="text-label font-normal text-ink-2">{t.demoBody}</p>
+          </div>
+          <div className="flex flex-col gap-3">
+            {demo.map((choice, index) => (
+              <Button
+                key={choice.outcome}
+                variant={index === 0 ? 'brand' : 'secondary'}
+                size="lg"
+                fullWidth
+                loading={busy === choice.outcome}
+                loadingLabel={t.starting}
+                disabled={busy !== null && busy !== choice.outcome}
+                data-outcome={choice.outcome}
+                onClick={() => onStart(choice.outcome)}
+              >
+                {choice.label}
+              </Button>
+            ))}
+          </div>
+        </section>
+      ) : hostedUrl !== null ? (
+        <div className="flex flex-col gap-3">
+          <Button asChild variant="brand" size="lg" fullWidth trailingIcon={<ExternalLink aria-hidden size={20} strokeWidth={1.75} />}>
+            <a href={hostedUrl} target="_blank" rel="noopener noreferrer">
+              {t.open}
+            </a>
+          </Button>
+          <p className="text-center text-caption font-normal text-ink-2">{t.openHint}</p>
+          <Button variant="secondary" size="lg" fullWidth loading={busy === 'check'} loadingLabel={t.checkingNow} onClick={onCheck}>
+            {t.finished}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="brand" size="lg" fullWidth loading={busy === 'start'} loadingLabel={t.starting} onClick={() => onStart()}>
+          {state === 'retry' ? t.tryAgain : t.start}
+        </Button>
+      )}
+    </div>
+  )
+}

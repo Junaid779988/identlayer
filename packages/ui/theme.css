@@ -56,6 +56,14 @@
   --text-display--line-height: 1.05;
   --text-display--letter-spacing: -0.02em;
   --text-display--font-weight: 600;
+  --text-display-xl: 76px;
+  --text-display-xl--line-height: 1.05;
+  --text-display-xl--letter-spacing: -0.025em;
+  --text-display-xl--font-weight: 600;
+  --text-display-2xl: 95px;
+  --text-display-2xl--line-height: 1.05;
+  --text-display-2xl--letter-spacing: -0.025em;
+  --text-display-2xl--font-weight: 600;
   --text-page: 39px;
   --text-page--line-height: var(--leading-page);
   --text-page--font-weight: 600;
@@ -96,6 +104,7 @@
   --container-content: 1280px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 @layer base {

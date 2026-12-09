@@ -9,8 +9,9 @@ import path from 'node:path'
  *   pnpm --filter @identlayer/compliance e2e                 smoke tests
  *   MILESTONE=m2 pnpm --filter @identlayer/compliance screens   screenshots into docs/screens/m2
  */
-export const E2E_PORT = 3217
-export const E2E_DATA_DIR = path.resolve(import.meta.dirname, '.data', 'e2e')
+/* E2E_PORT, E2E_DATA_NAME and E2E_SERVER_COMMAND let one surface's spec run on its own port, data directory and server. */
+export const E2E_PORT = Number(process.env['E2E_PORT'] ?? 3217)
+export const E2E_DATA_DIR = path.resolve(import.meta.dirname, '.data', process.env['E2E_DATA_NAME'] ?? 'e2e')
 export const E2E_SEED_CLOCK = '2026-12-09T06:00:00.000Z'
 const baseURL = `http://localhost:${E2E_PORT}`
 
@@ -35,11 +36,13 @@ export default defineConfig({
   use: { baseURL, trace: 'off', video: 'off', screenshot: 'off', locale: 'en-AE', timezoneId: 'Asia/Dubai' },
   projects: [
     { name: 'smoke', testMatch: /(smoke|review)\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the buyer and seller link flow, on its own server. See the top of e2e/link.spec.ts. */
+    { name: 'link', testMatch: /link\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
-    command: `node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next build && node_modules/.bin/next start -p ${E2E_PORT}`,
+    command: process.env['E2E_SERVER_COMMAND'] ?? `node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next build && node_modules/.bin/next start -p ${E2E_PORT}`,
     url: `${baseURL}/status`,
     reuseExistingServer: false,
     timeout: 300_000,

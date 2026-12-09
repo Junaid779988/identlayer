@@ -1,5 +1,6 @@
 {
   "brand": "identlayer",
+  "loading": "Loading",
   "shell": {
     "navigation": "Main",
     "collapse": "Collapse sidebar",
@@ -54,5 +55,10 @@
     "buyer": "Buyer",
     "seller": "Seller"
   },
-  "simulated": "Simulated check"
+  "simulated": "Simulated check",
+  "linkError": {
+    "title": "This page did not load",
+    "body": "Nothing you gave was lost. Your progress is saved on this link.",
+    "retry": "Try again"
+  }
 }

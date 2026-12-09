@@ -1920,6 +1920,7 @@ export const aeDpms: SectorPack = {
     GUIDANCE_DOCUMENTS['gold-sourcing'],
     GUIDANCE_DOCUMENTS['circular-05-2021'],
     GUIDANCE_DOCUMENTS['circular-02-2022'],
+    GUIDANCE_DOCUMENTS['circular-07-2025'],
     GUIDANCE_DOCUMENTS['circular-08-2021'],
     GUIDANCE_DOCUMENTS['circular-02-2023'],
     GUIDANCE_DOCUMENTS['dnfbp-guidelines'],
