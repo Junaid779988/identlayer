@@ -19,6 +19,7 @@
  * rule sits with the other store rules and is tested in core.
  */
 import { OrgAccessError } from './scoped-store'
+import { hideInspectionPacks } from './inspection'
 import type { DecisionRow, ReadableCollection, ScreeningRow, Store } from './store'
 
 function refuse(): never {
@@ -40,7 +41,8 @@ export function maskOfficerMaterial(store: Store): Store {
   function hidden<T>(): ReadableCollection<T> {
     return { get: async () => null, list: async () => [] }
   }
-  return {
+  /* Inspection packs hold report material: hidden whole, with their access log rows (./inspection.ts). */
+  return hideInspectionPacks({
     ...store,
     screenings: {
       ...store.screenings,
@@ -73,5 +75,5 @@ export function maskOfficerMaterial(store: Store): Store {
       list: async (org, where) => (await store.decisions.list(org, where)).map(maskDecision),
       append: store.decisions.append,
     },
-  }
+  })
 }

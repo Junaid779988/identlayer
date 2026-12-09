@@ -227,3 +227,80 @@ Needs the owner:
 - The domain and hosting, including where data will be hosted and which company processes identity checks (security page, section 5).
 - Analytics. The site has none; choose whether to add any, and what the privacy notice should then say.
 - A trademark search for the name and the new logo before it is used in public.
+
+## M7. Inspection pack (9 December 2026)
+
+Delivered: `/console/inspection` (export form, past packs, what a pack holds and what it does not), `/console/inspection/[id]` (preview, integrity, contents, access log), and the route handlers `/console/inspection/[id]/zip` (ZIP with `manifest.json`) and `/console/inspection/[id]/pdf` (PDF index). Use-cases `exportInspectionPack`, `inspectionPageForOfficer`, `inspectionPackForOfficer`, `downloadInspectionPack`; core rules in `packages/core/src/platform/inspection.ts`.
+
+- Only the named officer or deputy can export or download. Everyone else gets an empty 404 from both download addresses, and a refused download writes nothing. A changed pack answers 409.
+- The review found that the business risk assessment, policies and training were listed as "not held" although M8 holds them. Fixed: each goes into the pack once the organisation holds it (`programmeRecordsHeld`); the independent audit is always listed as not held, with its requirement ids.
+- Not done: the managed officer cannot export through the desk (no desk route; the use-cases allow only the organisation's named officer or deputy). Only 390 px is asserted by a test; 1440 px was checked by eye.
+
+## M8. Compliance programme (9 December 2026)
+
+Delivered: `/console/risk` and `/console/risk/versions/[version]` (business risk assessment: draft, sign-off, revise, every version kept), `/console/policies` and `/console/policies/[topic]` (register, versions, PDF upload through the `save` route handler, approval, the `document/[version]` handler), `/console/training` and `/console/training/[courseId]` (courses, completions, outstanding and overdue).
+
+- The review fixed: saving an unchanged assessment made a new version; the policy upload read the body before the gate (it now refuses a declared body over 10.5 MB with 413 and reads the form inside `runAction`); viewers were labelled "Not required" with no source (now "Not confirmed", open question 71).
+- Seamed or not done: programme records are stored as `programme` rows in `riskAssessments` (open question 67). There is no screen to edit an existing course (`saveCourse` accepts one). The seed holds no programme records, so a fresh start shows the empty states. Review intervals and training frequency are the officer's dates, not rules (questions 69, 70).
+
+## M9. Managed service desk (9 December 2026)
+
+Delivered: `/desk` (summary and one service card per client), `/desk/queue` (every client's items by deadline, deadlines not confirmed marked, an Open button per item), `/desk/clients/[orgId]`, and the client console: `/desk/console`, `/desk/console/decisions/[dealId]`, `/desk/console/matches/[partyId]/[reference]`, `/desk/console/reports/[id]`. Use-cases in `deskConsole.ts`.
+
+- Opening a queue item opens the client's console on that item (`openDeskClientAction`). Decisions carry the managed officer's name, and every desk action is written to the desk's record.
+- The review closed an access hole: the reused identity actions in the client console skipped the named-officer check and were not logged. They now go through `deskRunScreening` and `deskAssessPartyRisk`.
+- Not done: the desk console has no party, monitoring, audit, inspection or programme pages, and its pages are copies of the console's rather than shared components. No service level targets are set (question 73). The e2e uses the env-gated seed `IDENTLAYER_SEED_DESK_DEMO=1`.
+
+## M10. Reusing a verified identity across brokerages (9 December 2026)
+
+Delivered: a reuse step at the front of `/l/[token]`, `/console/reused` and `/desk/console/reused`, behind the `reusableIdentity` flag, which is only ever on for demo organisations. Use-cases `reuseOfferForLink`, `shareReusedIdentity`, `withdrawReuseConsent`, `reusedIdentitiesForOfficer`; core rule `reuseOffer`.
+
+- The review fixed: a share could override a final identity refusal at the receiving brokerage (now refused, reason `identity_refused`); an unassigned managed officer could read a client's reused identities; the owner could not open `/console/reused`.
+- Seamed: Sumsub reusable sharing is not configured (questions 80, 21, 22c); only the simulator recognises one person across brokerages (question 81). Companies are not offered reuse (question 85). The consent wording needs legal review (question 82).
+
+## M12. Dealer workspace for precious metals and stones (9 December 2026)
+
+Delivered: `/dealer` (sales list), `/dealer/sales/new`, `/dealer/sales/[id]`, `/dealer/customers`, `/dealer/customers/[id]` for sales staff; `/dealer/officer` (queue), `/dealer/officer/sales/[id]` (DPMSR draft citing DP-192, goAML reference recorded by the officer), `/dealer/officer/customers`, `/dealer/officer/customers/[id]`, `/dealer/officer/suppliers`, `/dealer/officer/suppliers/[id]` (gold origin and chain of custody, citing GS rows). Use-cases in `dealerSales.ts`, `dealerOfficer.ts`, `dealerSuppliers.ts`. Seed: Demo Gold and Gems.
+
+- A cash sale at AED 55,000 gives an officer-only draft; sales staff see the same words for it as for a sale below the amount.
+- Seamed or not done: open only to demo organisations (`DEMO_ONLY_WORKSPACES`); the site still lists the sector as coming next. A sale is a deal row of sector `ae.dpms` (question 87). The DPMSR deadline shows as not confirmed (question 40); there is no goAML schema or submission. Matches for dealer customers are decided on the console's match pages. Further refiner due diligence items are open (question 86).
+
+## M13. Engagement workspaces for corporate service providers and auditors (9 December 2026)
+
+Delivered: `/provider`, `/provider/engagements/new`, `/provider/engagements/[id]` for staff; `/provider/officer` and `/provider/officer/[id]` for the officer (red flags, matches, risk, decision, reporting path with each deadline's start point and source). Use-cases in `engagements.ts` and `engagementReview.ts`; core in `packages/core/src/platform/engagement.ts`. Seed: Demo Corporate Services and Demo Audit and Accounting.
+
+- Staff reads are byte for byte the same after a red flag, a control confirmation, a high rating or a suspicion report.
+- Seamed or not done: open only to demo organisations. An engagement is a deal row of sector `ae.csp` or `ae.auditors`, and officer-only records sit in risk assessment rows (question 88). `homePathFor` in `access.ts` still sends these people to `/app` and `/console` for the "go home" link; sign-in lands on `/provider` through the persona's home. The red flag picker has no search.
+
+## M14. Public API and webhooks (9 December 2026)
+
+Delivered: `/api/v1` (deals, parties, payments, links, webhook endpoints; `openapi.json`, OpenAPI 3.1.0; a scheduler-only `jobs/webhooks`), `/app/settings/api` (keys shown once, webhooks, delivery and request logs) and `/app/settings/api/reference`. See `docs/API.md`.
+
+- An API client acts as an agent on a masked store: a party whose deal has a REAR draft reads exactly like one without, in every answer and every webhook message. The API cannot read deals started in the workspace.
+- The review fixed: a retried webhook endpoint creation returned the signing secret again (now 409); private addresses got past the webhook address check; a wrong method returned an empty 405; a bad `limit` showed the parser's words.
+- Seamed or not done: no scheduler calls the webhook job (question 74); the API answers 503 in supabase mode (question 75); signing secrets are stored as given (question 76); webhook hosts are not resolved before sending (question 77); the rate limit counts per process (question 78); API actions show "System" as the actor (question 79).
+
+## M15. First non-UAE pack: comparison (9 December 2026)
+
+Delivered: `docs/M15_COMPARISON.md`, ranking Saudi Arabia first and Kuwait second, and questions 89 to 100. No code.
+
+- Every fact rests on search extracts: the session's network blocked `rega.gov.sa`, `www.aml.gov.sa`, `www.gov.uk` and `www.legislation.gov.uk`, so no primary text was read in full. The review corrected six claims (among them Qatar's 20% ownership threshold, now "not confirmed", and Oman's repealed Decision 113/2021).
+- Not done: no Saudi or Kuwait pack; it waits on questions 89 to 96.
+
+## Supabase store and auth seam (9 December 2026)
+
+Delivered: the Postgres store (`packages/db`), the alignment migration `supabase/migrations/20261209100000_store_alignment.sql`, the Supabase Auth provider, session mapping, sign-up and `/auth/callback` (`src/server/auth`). See `docs/SUPABASE.md`.
+
+- The review closed four holes in the database layer: a managed officer who was assigned but not named could file a report; the officer's risk rating was copied to a column agents read; an exit showed as `exited`; a free-text status could name a report.
+- Seamed or not done: never run against a hosted project. No sign-in or second-factor screens. Signed-in people do not yet get a store bound to them. The accounts gateway and storage are still seams. The status page says "Local demo store" in either mode.
+
+## Integration of M7 to M15 (9 December 2026)
+
+- A page for one record with an unknown id answered 200: the surface's `loading.tsx` started streaming before the page could call `notFound()`. The console's record pages now sit in `src/app/console/(detail)`, and the desk, admin, onboarding and provider surfaces keep their list pages and `loading.tsx` in a `(main)` group (addresses unchanged). `/console/parties/nope` and the other record pages now answer 404. `src/test/boundaries.test.ts` fails if a record page that calls `notFound()` sits under a `loading.tsx`. The workspace, dealer and developer record pages still show their own "not found" card with status 200.
+- `/onboarding/upload` read the form body before checking the session. It now refuses a declared body over 10 MB plus 64 KB with 413 and reads the form inside `runAction`, after the gate. `e2e/account.spec.ts` checks both.
+- Sign-up and officer approval acceptance made ids the Postgres store refuses. `newOrgId()` now returns a uuid and `approvedRowId()` (core) a uuid derived from the submission; `sign-up.postgres.test.ts` passes instead of being an expected failure.
+- A supplier file could show an earlier check as the latest one: `readSupplierRows` (core) broke a tie of equal times by the rows' random ids. It now keeps the order the store appended them; a core test pins it. The use-case test that caught it failed about one run in three under load. On the Postgres store a tie keeps the order the query returns, which is not pinned.
+- Checked, no change needed: the desk opens a queue item into the client console (M9), and the inspection pack includes the M8 records once held (M7 review).
+- Tests extended: the tipping-off sweep in `src/server/review.test.ts` now covers dealer sales staff, engagement staff (after a red flag and a suspicion report), an API client with a REAR draft on its own deal, and the reuse step. `e2e/review.spec.ts` covers the reuse, API settings, desk console, dealer and provider pages, for dealer sales and engagement staff too. `e2e/story.spec.ts` follows every link on the new surfaces' pages as the new personas. `src/test/boundaries.test.ts` covers `/provider` pages and pins every `/api/v1` handler to `serveOperation`. `src/i18n/messages.test.ts` fails on a duplicate key.
+- Stale tests brought up to date, not loosened: `e2e/smoke.spec.ts` (seven customer organisations on the admin home; no rail item is "not built yet" since M8; the rebuilt home page). The dealer and workspace specs read only finished response bodies, because in a production build the router leaves some prefetch bodies unfinished and waiting on them never ended; they now also fetch the page's router payloads in full.
+- Not changed: the marketing site's "coming next" page says the other sectors' "screens are not built", although demo-only workspaces now exist. Marketing copy belongs to the site work.

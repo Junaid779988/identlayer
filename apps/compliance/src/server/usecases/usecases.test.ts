@@ -537,7 +537,7 @@ describe('isolation between organisations', () => {
 
   it('gives the platform admin names and counts, and no officer-only content', async () => {
     const orgs = await organisationsForPlatform(h.as('platform-admin'))
-    expect(orgs.map((org) => org.name)).toEqual(['Demo Compliance Desk', 'Demo Developments', 'Demo Estates', 'Demo Platform', 'Demo Realty'])
+    expect(orgs.map((org) => org.name)).toEqual(['Demo Audit and Accounting', 'Demo Compliance Desk', 'Demo Corporate Services', 'Demo Developments', 'Demo Estates', 'Demo Gold and Gems', 'Demo Platform', 'Demo Realty'])
     expect(await code(organisationsForPlatform(h.as('owner')))).toBe('not_permitted')
     const admin = h.as('platform-admin')
     expect(await admin.store.reports.list(admin.caller as never, REALTY)).toEqual([])

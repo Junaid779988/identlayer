@@ -1,7 +1,7 @@
-import { DeadlineChip } from '@identlayer/ui'
 import type { getTranslations } from 'next-intl/server'
+import type { ReactNode } from 'react'
 import type { AccountErrorWords } from '@/components/account/AccountForm'
-import { formatDate } from '@/i18n/format'
+import { DeskDeadline } from '@/components/desk/parts'
 import type { QueueItem } from '@/server/usecases'
 
 type T = Awaited<ReturnType<typeof getTranslations<'desk'>>>
@@ -18,11 +18,10 @@ export function deskErrors(t: T): AccountErrorWords {
   }
 }
 
-/** One queue item without party names: what kind of work, which deal, and its deadline from the pack. */
-export function DeskQueueRow({ item, t, client }: { item: QueueItem; t: T; client?: string }) {
-  const deadline = item.deadline
+/** One queue item without party names: what kind of work, which deal, its deadline from the pack, and the way in. */
+export function DeskQueueRow({ item, t, client, action }: { item: QueueItem; t: T; client?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6" data-deadline-kind={item.deadline.kind}>
       <div className="flex min-w-0 flex-col gap-1">
         <span className="text-label text-ink">{t(`kind.${item.kind}`)}</span>
         <span className="text-caption text-ink-2">
@@ -30,11 +29,10 @@ export function DeskQueueRow({ item, t, client }: { item: QueueItem; t: T; clien
           {item.community !== null && item.unit !== null ? t('client.deal', { community: item.community, unit: item.unit }) : t('client.noDeal')}
         </span>
       </div>
-      {deadline.kind === 'due' ? (
-        <DeadlineChip businessDaysRemaining={deadline.businessDaysRemaining} label={deadline.businessDaysRemaining < 0 ? t('deadline.overdue', { date: formatDate(deadline.dueOn) }) : t('deadline.due', { date: formatDate(deadline.dueOn) })} />
-      ) : (
-        <span className="text-caption text-ink-2">{t(`deadline.${deadline.kind}`)}</span>
-      )}
+      <div className="flex shrink-0 flex-wrap items-center gap-4 md:justify-end">
+        <DeskDeadline t={t} deadline={item.deadline} />
+        {action}
+      </div>
     </div>
   )
 }

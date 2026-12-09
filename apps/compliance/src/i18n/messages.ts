@@ -9,23 +9,30 @@
  *  - plurals use `{count, plural, ...}` with the preformatted `{n}` inside
  */
 import admin from '../messages/en/admin.json'
+import api from '../messages/en/api.json'
 import auth from '../messages/en/auth.json'
 import billing from '../messages/en/billing.json'
 import common from '../messages/en/common.json'
 import consoleMessages from '../messages/en/console.json'
+import dealer from '../messages/en/dealer.json'
 import desk from '../messages/en/desk.json'
 import developer from '../messages/en/developer.json'
 import files from '../messages/en/files.json'
+import inspection from '../messages/en/inspection.json'
 import link from '../messages/en/link.json'
 import marketing from '../messages/en/marketing.json'
 import onboarding from '../messages/en/onboarding.json'
+import programme from '../messages/en/programme.json'
+import reuse from '../messages/en/reuse.json'
+import csp from '../messages/en/csp.json'
+import auditors from '../messages/en/auditors.json'
 import system from '../messages/en/system.json'
 import workspace from '../messages/en/workspace.json'
 
-export const MESSAGE_SURFACES = ['marketing', 'link', 'workspace', 'console', 'developer', 'files', 'desk', 'admin', 'billing', 'auth', 'onboarding', 'system', 'common'] as const
+export const MESSAGE_SURFACES = ['marketing', 'link', 'workspace', 'console', 'developer', 'files', 'desk', 'admin', 'billing', 'auth', 'onboarding', 'system', 'common', 'inspection', 'programme', 'api', 'reuse', 'dealer', 'csp', 'auditors'] as const
 export type MessageSurface = (typeof MESSAGE_SURFACES)[number]
 
-export const messages = { marketing, link, workspace, console: consoleMessages, developer, files, desk, admin, billing, auth, onboarding, system, common } satisfies Record<MessageSurface, unknown>
+export const messages = { marketing, link, workspace, console: consoleMessages, developer, files, desk, admin, billing, auth, onboarding, system, common, inspection, programme, api, reuse, dealer, csp, auditors } satisfies Record<MessageSurface, unknown>
 export type Messages = typeof messages
 
 export const LOCALE = 'en'

@@ -10,6 +10,7 @@
  * platform team checks that the upload is what it says it is. That check is
  * about the document, never a compliance decision about a party.
  */
+import { sha256Hex } from './hash'
 import type { OfficerApprovalRow } from './store'
 
 /* Officer approval ---------------------------------------------------------- */
@@ -36,9 +37,16 @@ export function parseReturnEventKind(kind: string): OfficerApprovalReturnReason 
   return (OFFICER_APPROVAL_RETURN_REASONS as readonly string[]).includes(reason) ? (reason as OfficerApprovalReturnReason) : null
 }
 
-/** The id of the row that records the platform's approval of a submission. One per submission, so approving twice is idempotent. */
+/**
+ * The id of the row that records the platform's approval of a submission.
+ * One per submission, so approving twice is idempotent. A uuid derived from
+ * the submission's id (name-based, from its SHA-256), because the Postgres
+ * store keys every row by uuid.
+ */
 export function approvedRowId(submissionId: string): string {
-  return `${submissionId}.approved`
+  const hex = sha256Hex(`officer-approval:${submissionId}:approved`)
+  const variant = ((parseInt(hex.charAt(16), 16) & 0x3) | 0x8).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
 export interface OfficerApprovalReturn {
@@ -98,7 +106,7 @@ export function officerApprovalState(rows: readonly OfficerApprovalRow[], return
   const latest = officerRows[officerRows.length - 1]
   if (latest === undefined) return NONE
   if (latest.approvedAt !== null) {
-    const submission = latest.id.endsWith('.approved') ? officerRows.find((row) => approvedRowId(row.id) === latest.id) : undefined
+    const submission = officerRows.find((row) => row.approvedAt === null && approvedRowId(row.id) === latest.id)
     return {
       status: 'approved',
       officerUserId: latest.userId,

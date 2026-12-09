@@ -2,7 +2,9 @@
   "nav": {
     "clients": "Clients",
     "queue": "Queue",
-    "sectionDesk": "Managed service"
+    "sectionDesk": "Managed service",
+    "console": "Client console",
+    "reused": "Reused identities"
   },
   "home": {
     "title": "Clients",
@@ -14,15 +16,30 @@
     "notNamed": "You assist the named officer",
     "tab": "Client",
     "queueClosed": "The queue opens to this client's named officer",
-    "open": "Open {name}"
+    "open": "Open {name}",
+    "summaryOpen": "Open at clients you are named for",
+    "summaryOpenNote": "Items waiting for your decision, across your named clients",
+    "summaryOverdue": "Overdue",
+    "summaryOverdueNote": "Past a deadline the sector pack sets",
+    "summaryClients": "Clients",
+    "summaryClientsNote": "{count, plural, =0 {None named to you} one {One named to you} other {{n} named to you}}",
+    "roleNamed": "Named officer",
+    "roleAssisting": "Assisting",
+    "openConsole": "Open console",
+    "openingConsole": "Opening console",
+    "service": "Service and notes",
+    "serviceFor": "Service and notes for {name}"
   },
   "queue": {
     "title": "Queue",
     "subtitle": "{count, plural, =0 {Nothing waiting at your clients} one {One item waiting at your clients} other {{n} items waiting at your clients}}",
-    "body": "Items at the clients you are the named officer for, most urgent first.",
+    "body": "Items at the clients you are the named officer for, ordered by deadline. Items whose deadline is not confirmed come after every dated item.",
     "empty": "Nothing waiting. New items appear here when a client's queue fills.",
     "assisted": "{count, plural, =0 {You assist at no other client} one {You assist at one more client, whose queue opens to its named officer} other {You assist at {n} more clients, whose queues open to their named officers}}",
-    "closed": "The queue opens to the named officers of your clients. You are not the named officer for any client yet."
+    "closed": "The queue opens to the named officers of your clients. You are not the named officer for any client yet.",
+    "open": "Open",
+    "openAbout": "Open {what} at {client}",
+    "client": "Client"
   },
   "kind": {
     "match_review": "Name match to review",
@@ -35,7 +52,11 @@
     "due": "Due {date}",
     "overdue": "Overdue since {date}",
     "not_confirmed": "Deadline not confirmed",
-    "none": "No deadline"
+    "none": "No deadline",
+    "due_today": "Due today",
+    "due_days": "{count, plural, one {One business day left} other {{n} business days left}}",
+    "overdue_days": "{count, plural, one {Overdue by one business day} other {Overdue by {n} business days}}",
+    "dueOn": "Due {date}"
   },
   "client": {
     "back": "All clients",
@@ -47,7 +68,7 @@
     "queueTitle": "Queue",
     "queueBody": "What is waiting at this client, most urgent first.",
     "queueEmpty": "Nothing waiting at this client.",
-    "queueClosed": "The queue opens to the client's named officer. Leave a note below for them.",
+    "queueClosed": "Open to the named officer only.",
     "deal": "{community}, unit {unit}",
     "noDeal": "No deal",
     "notesTitle": "Hand-off notes",
@@ -61,7 +82,16 @@
     "added": "Note added",
     "by": "{name}, {when}",
     "you": "You",
-    "someone": "A desk officer"
+    "someone": "A desk officer",
+    "openConsole": "Open console",
+    "openingConsole": "Opening console",
+    "consoleBody": "Work on this client's queue in its own console. Everything you do there is recorded under your name in this client's record.",
+    "consoleClosed": "The console opens to this client's named officer. Leave a note below for them.",
+    "serviceTitle": "Service",
+    "serviceBody": "How this client's queue stands against its service target.",
+    "activityTitle": "Recorded through the desk",
+    "activityBody": "What the desk's officers did for this client, newest first.",
+    "activityEmpty": "Nothing done through the desk yet."
   },
   "errors": {
     "invalid_input": "The note needs at least 3 characters and at most 1000.",
@@ -73,5 +103,62 @@
     "error": "Nothing was saved. Try again."
   },
   "toastRegion": "Notifications",
-  "toastClose": "Close"
+  "toastClose": "Close",
+  "service": {
+    "open": "Open items",
+    "overdue": "Overdue",
+    "notConfirmed": "Deadline not confirmed",
+    "lastActivity": "Last activity",
+    "noActivity": "Nothing recorded yet",
+    "target": "Service target",
+    "targetNotSet": "Not set",
+    "targetDays": "{count, plural, one {Within one business day} other {Within {n} business days}}",
+    "targetMet": "Every open item is within the target",
+    "targetOutside": "{count, plural, one {One open item is past the target} other {{n} open items are past the target}}",
+    "targetHint": "The owner sets this per client. It is our service promise, not a rule.",
+    "closed": "Opens to the named officer",
+    "queue": "Queue"
+  },
+  "activity": {
+    "console_opened": "Opened the console",
+    "decision_recorded": "Recorded a decision",
+    "match_decision_recorded": "Recorded a match decision",
+    "report_marked_ready": "Marked a report ready to file",
+    "report_filed": "Recorded a report filing",
+    "party_screened": "Screened a party",
+    "risk_assessed": "Assessed a risk rating",
+    "line": "{name}, {when}"
+  },
+  "console": {
+    "title": "{name} console",
+    "subtitle": "Managed client. Its records only.",
+    "bannerLabel": "Client in hand",
+    "banner": "You are working in {client}",
+    "bannerBody": "Everything you do here is recorded as {officer}, in the record of {client}.",
+    "bannerBodyUnnamed": "Everything you do here is recorded under your own name, in the record of {client}.",
+    "back": "Back to the desk",
+    "leaving": "Leaving",
+    "home": "Console home",
+    "summaryOpen": "Open items",
+    "summaryOpenNote": "{count, plural, =0 {Nothing urgent} one {One must be dealt with today} other {{n} must be dealt with today}}",
+    "summaryOverdue": "Overdue",
+    "summaryOverdueNote": "{count, plural, =0 {Every deadline confirmed} one {One deadline not confirmed} other {{n} deadlines not confirmed}}",
+    "summaryTarget": "Service target",
+    "lastActivity": "Last activity {when}",
+    "noActivity": "No activity on record",
+    "queueTitle": "Queue",
+    "queueBody": "What is waiting at this client, ordered by deadline.",
+    "queueEmpty": "Nothing waiting at this client. New items appear here as they arrive.",
+    "approvalClosed": "This client's officer approval is not on record. You can prepare work, and decisions stay closed until it is.",
+    "notesLink": "Hand-off notes for this client",
+    "noClientTitle": "Client console",
+    "noClient": "No client is open. Open one from the queue or from your clients.",
+    "toQueue": "Go to the queue",
+    "closedTitle": "This console is closed to you",
+    "closed": "A client's console opens only to its named officer or approved deputy. Ask the named officer, or leave a hand-off note.",
+    "toClients": "Back to your clients",
+    "decisionBack": "Console home",
+    "partiesNoLink": "Party records open in the client's own console",
+    "openDeal": "Open the deal"
+  }
 }

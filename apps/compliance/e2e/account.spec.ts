@@ -297,8 +297,10 @@ test('nobody outside the account surfaces gets anything from them, in the page o
   /* A managed officer: only their own clients. Another brokerage is not found, and the admin pages are closed. */
   await signOut(page)
   await signInAs(page, 'managed-officer')
-  /* Not found: the page is the 404 page. Next may stream it with status 200, so the content is what is checked. */
-  const other = await (await page.request.get(`/desk/clients/${encodeURIComponent(realtyId)}`)).text()
+  /* Not found: the page is the 404 page, with status 404 (the desk's loading state no longer sits above it). */
+  const otherAnswer = await page.request.get(`/desk/clients/${encodeURIComponent(realtyId)}`)
+  expect(otherAnswer.status()).toBe(404)
+  const other = await otherAnswer.text()
   expect(other).not.toMatch(/data-testid="desk-client"|Hand-off notes|Report to prepare|Demo Realty/)
   const admin = await (await page.request.get('/admin/approvals')).text()
   expect(admin).not.toMatch(/DEMO-MOET|Named officer|Demo Harbour Homes/)
@@ -339,4 +341,18 @@ test('the account pages fit a 390px phone screen without sideways scrolling', as
   await signInAs(page, 'managed-officer')
   await fits('/desk')
   await fits('/desk/queue')
+})
+
+test('the approval upload refuses a body before reading it from anyone without a workspace session', async ({ page, baseURL }) => {
+  /* Signed out: refused by the gate, whatever the body holds. */
+  const pdf = { name: 'approval.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% Demo approval letter, synthetic.\n') }
+  const signedOut = await page.request.post('/onboarding/upload', { multipart: { officer: 'current', document: pdf }, headers: { origin: baseURL ?? '' } })
+  expect(await signedOut.json()).toMatchObject({ ok: false, code: 'not_permitted' })
+  /* A developer has no workspace: refused the same way. */
+  await signInAs(page, 'developer-owner')
+  const developer = await page.request.post('/onboarding/upload', { multipart: { officer: 'current', document: pdf }, headers: { origin: baseURL ?? '' } })
+  expect(await developer.json()).toMatchObject({ ok: false, code: 'not_permitted' })
+  /* A body declared larger than an approval letter can be is refused before it is read. */
+  const large = await page.request.post('/onboarding/upload', { data: Buffer.alloc(11 * 1024 * 1024), headers: { origin: baseURL ?? '', 'content-type': 'application/octet-stream' } })
+  expect(large.status()).toBe(413)
 })

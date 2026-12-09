@@ -11,6 +11,11 @@ export const DEMO_ORGS = {
   developments: { id: 'org-demo-developments', name: 'Demo Developments', type: 'developer' },
   desk: { id: 'org-demo-compliance-desk', name: 'Demo Compliance Desk', type: 'managed_service' },
   platform: { id: 'org-demo-platform', name: 'Demo Platform', type: 'platform' },
+  /* M12: a dealer in precious metals and stones. A demo organisation only: the sector is not open to customers (src/config/availability.ts). */
+  dealer: { id: 'org-demo-gold', name: 'Demo Gold and Gems', type: 'brokerage' },
+  /* M13: a corporate service provider and an audit firm, on one engagement workspace (/provider). Demo organisations only: neither sector is open to customers (src/config/availability.ts). */
+  csp: { id: 'org-demo-corporate-services', name: 'Demo Corporate Services', type: 'brokerage' },
+  auditors: { id: 'org-demo-audit', name: 'Demo Audit and Accounting', type: 'brokerage' },
 } as const satisfies Record<string, { id: string; name: string; type: OrgType }>
 
 export interface DemoPerson {
@@ -23,6 +28,8 @@ export interface DemoPerson {
 export interface Persona extends DemoPerson {
   /** The value of the persona cookie, and the id of the button on the demo sign-in page. */
   id: string
+  /** Where this person lands after sign-in, when it is not the home of their surface (the dealer workspace). */
+  home?: string
 }
 
 /** The people you can sign in as in local mode. There are no passwords. */
@@ -37,6 +44,12 @@ export const PERSONAS = [
   { id: 'developer-member', userId: 'user-demo-developer-member', displayName: 'Mariam Demo', orgId: DEMO_ORGS.developments.id, role: 'viewer' },
   { id: 'managed-officer', userId: 'user-demo-managed-officer', displayName: 'Fatima Demo', orgId: DEMO_ORGS.desk.id, role: 'officer' },
   { id: 'platform-admin', userId: 'user-demo-platform-admin', displayName: 'Adam Demo', orgId: DEMO_ORGS.platform.id, role: 'admin' },
+  { id: 'dealer-officer', userId: 'user-demo-dealer-officer', displayName: 'Rashid Demo', orgId: DEMO_ORGS.dealer.id, role: 'officer', home: '/dealer/officer' },
+  { id: 'dealer-sales', userId: 'user-demo-dealer-sales', displayName: 'Aisha Demo', orgId: DEMO_ORGS.dealer.id, role: 'agent', home: '/dealer' },
+  { id: 'csp-officer', userId: 'user-demo-csp-officer', displayName: 'Hamdan Demo', orgId: DEMO_ORGS.csp.id, role: 'officer', home: '/provider/officer' },
+  { id: 'csp-staff', userId: 'user-demo-csp-staff', displayName: 'Reem Demo', orgId: DEMO_ORGS.csp.id, role: 'agent', home: '/provider' },
+  { id: 'auditors-officer', userId: 'user-demo-auditors-officer', displayName: 'Zayed Demo', orgId: DEMO_ORGS.auditors.id, role: 'officer', home: '/provider/officer' },
+  { id: 'auditors-staff', userId: 'user-demo-auditors-staff', displayName: 'Dana Demo', orgId: DEMO_ORGS.auditors.id, role: 'agent', home: '/provider' },
 ] as const satisfies readonly Persona[]
 
 export type PersonaId = (typeof PERSONAS)[number]['id']

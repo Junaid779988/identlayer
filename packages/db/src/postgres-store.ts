@@ -1,0 +1,618 @@
+/**
+ * The Store (packages/core/src/platform/store.ts) on Postgres, for the
+ * `supabase` data mode. It meets the same contract as the local store
+ * (./contract.ts runs one suite against both), and the database enforces the
+ * rules a second time underneath it (supabase/migrations):
+ *
+ *  - Every statement runs in its own transaction under a database role. The
+ *    store's own identity is `service_role` (the server's key: row-level
+ *    security is bypassed, the integrity triggers are not), or a signed-in
+ *    person as `authenticated` with their user id and assurance level in the
+ *    JWT claims, exactly as PostgREST would run it. Then row-level security
+ *    decides what they see.
+ *  - The methods that take a caller (reports, report filings, decisions and
+ *    event lists) always run as that caller, so the database refuses
+ *    officer-only rows to anyone who may not read them, whatever this code
+ *    does. The store first confirms the caller against its own membership
+ *    rows, as the local store does, so a refusal looks the same in both.
+ *  - Append-only collections have no update and no remove here, and the
+ *    database rejects update, delete and truncate on their tables for every
+ *    role (IL001).
+ *
+ * Differences from the local store, all deliberate:
+ *  - Ids must be uuids (the schema's keys). A get or list by an id that is not
+ *    a uuid finds nothing; writing one throws.
+ *  - Times of events, decisions and filings are the database's clock, not the
+ *    `at` the caller passed: the event chain is computed by the database.
+ *  - The database refuses some writes the local store accepts: a deal without
+ *    an agent, a deal or party with evidence against it being removed, a
+ *    filing without a goAML reference, a share without consent.
+ */
+import {
+  appendEvent,
+  callerSeesOfficerOnly,
+  DecisionRefusedError,
+  ReportAccessError,
+  ReportFiledError,
+  roleMayDecide,
+  RowNotFoundError,
+  type AppendOnlyCollection,
+  type Caller,
+  type ChainCheck,
+  type DecisionRow,
+  type EventRecord,
+  type MutableCollection,
+  type OrganisationRow,
+  type OrgType,
+  type RedactedEvent,
+  type ReportFilingRow,
+  type ReportRow,
+  type Store,
+} from '@identlayer/core'
+import { isUuid, sqlState, type SqlClient, type SqlParam, type SqlTx } from './sql'
+import { decode, encode, placeholder, selectExpression, TABLES, type Column, type Table, type TableName } from './tables'
+
+/** Who the database sees. */
+export type DbIdentity = { kind: 'service' } | { kind: 'user'; userId: string; aal: 'aal1' | 'aal2' }
+
+export interface PostgresStoreOptions {
+  /** Who generic reads and writes run as. Default: the service role. */
+  identity?: DbIdentity
+  /**
+   * The assurance level to claim for a caller in the methods that take one.
+   * The app only builds a caller after its own session check (src/server/auth),
+   * which reads the level from Supabase Auth. Default: aal2.
+   */
+  callerAal?: (caller: Caller) => 'aal1' | 'aal2'
+}
+
+/** A write the database refused under one of its own rules (IL001 to IL005), or a constraint. */
+export class DatabaseRuleError extends Error {
+  readonly code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'DatabaseRuleError'
+    this.code = code
+  }
+}
+
+/** A value the Postgres store cannot hold, such as an id that is not a uuid. */
+export class StoreValueError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'StoreValueError'
+  }
+}
+
+const SERVICE: DbIdentity = { kind: 'service' }
+const SHA256 = /^[0-9a-f]{64}$/
+type AnyRow = Record<string, unknown>
+/** Columns the schema has and the Store row does not, written but never read back (such as `created_by`). */
+type RawColumns = ReadonlyArray<readonly [string, Column, unknown]>
+
+function translate(error: unknown, table: string): Error {
+  const code = sqlState(error)
+  const message = error instanceof Error ? error.message : String(error)
+  if (code === '23505' && /_pkey/.test(message + String((error as { constraint?: unknown }).constraint ?? ''))) {
+    return new Error(`A row with this id already exists in ${table}`)
+  }
+  if (code !== null && (code.startsWith('IL') || code === '42501' || code.startsWith('23'))) return new DatabaseRuleError(code, message)
+  return error instanceof Error ? error : new Error(message)
+}
+
+export function createPostgresStore(client: SqlClient, options: PostgresStoreOptions = {}): Store {
+  const identity = options.identity ?? SERVICE
+  const callerAal = options.callerAal ?? (() => 'aal2' as const)
+
+  /* Running statements */
+
+  async function run<T>(who: DbIdentity, fn: (tx: SqlTx) => Promise<T>): Promise<T> {
+    return client.transaction(async (tx) => {
+      if (who.kind === 'service') {
+        await tx.query(`select set_config('request.jwt.claims', $1::text, true), set_config('role', 'service_role', true)`, [JSON.stringify({ role: 'service_role' })])
+      } else {
+        const claims = JSON.stringify({ sub: who.userId, role: 'authenticated', aal: who.aal })
+        await tx.query(`select set_config('request.jwt.claims', $1::text, true), set_config('role', 'authenticated', true)`, [claims])
+      }
+      return fn(tx)
+    })
+  }
+
+  function asCaller(caller: Caller): DbIdentity {
+    return { kind: 'user', userId: caller.userId, aal: callerAal(caller) }
+  }
+
+  /* SQL building */
+
+  function columnsOf(name: TableName): Array<[string, Column]> {
+    return Object.entries((TABLES[name] as Table).columns)
+  }
+
+  function selectList(name: TableName): string {
+    const table = TABLES[name] as Table
+    const parts = [`id::text as "id"`, selectExpression('createdAt', { col: 'created_at', kind: 'ts' })]
+    if (table.orgColumn !== null) parts.push(`${table.orgColumn}::text as "orgId"`)
+    for (const [field, column] of columnsOf(name)) {
+      if (name === 'shares' && field === 'consentEventId') parts.push(`coalesce(consent_event_hash, consent_event_id::text) as "consentEventId"`)
+      else parts.push(selectExpression(field, column))
+    }
+    return parts.join(', ')
+  }
+
+  function decodeRow<T>(name: TableName, raw: AnyRow): T {
+    const table = TABLES[name] as Table
+    const row: AnyRow = { id: raw['id'], createdAt: raw['createdAt'] }
+    if (table.orgColumn !== null) row['orgId'] = raw['orgId']
+    for (const [field, column] of columnsOf(name)) row[field] = decode(column, raw[field])
+    return row as T
+  }
+
+  function columnFor(name: TableName, field: string): Column | null {
+    if (field === 'id') return { col: 'id', kind: 'uuid' }
+    if (field === 'createdAt') return { col: 'created_at', kind: 'ts' }
+    const column = (TABLES[name] as Table).columns[field]
+    return column ?? null
+  }
+
+  /**
+   * The where clause for a list. Returns null when no row can match (a uuid
+   * column compared with a value that is not a uuid), so the caller answers
+   * with an empty list rather than an error, as the local store does.
+   */
+  function whereClause(name: TableName, orgId: string | null, where: AnyRow | undefined, params: SqlParam[]): string | null {
+    const table = TABLES[name] as Table
+    const clauses: string[] = []
+    if (table.orgColumn !== null && orgId !== null) {
+      if (!isUuid(orgId)) return null
+      params.push(orgId)
+      clauses.push(`${table.orgColumn} = $${params.length}::text::uuid`)
+    }
+    for (const [field, value] of Object.entries(where ?? {})) {
+      if (value === undefined) continue
+      if (field === 'orgId') {
+        if (value !== orgId) return null
+        continue
+      }
+      const column = columnFor(name, field)
+      if (column === null) return null
+      if (value === null) {
+        clauses.push(`${column.col} is null`)
+        continue
+      }
+      if (column.kind === 'uuid' && !isUuid(value)) return null
+      if (name === 'shares' && field === 'consentEventId') {
+        params.push(String(value))
+        clauses.push(`coalesce(consent_event_hash, consent_event_id::text) = $${params.length}::text`)
+        continue
+      }
+      params.push(encode(column, value))
+      clauses.push(`${column.col} = ${placeholder(column, params.length)}`)
+    }
+    return clauses.length === 0 ? 'true' : clauses.join(' and ')
+  }
+
+  function requireUuid(value: unknown, what: string): string {
+    if (!isUuid(value)) throw new StoreValueError(`${what} must be a uuid in the Postgres store`)
+    return value.toLowerCase()
+  }
+
+  async function selectRows<T>(who: DbIdentity, name: TableName, orgId: string | null, where?: AnyRow): Promise<T[]> {
+    const params: SqlParam[] = []
+    const clause = whereClause(name, orgId, where, params)
+    if (clause === null) return []
+    const table = TABLES[name] as Table
+    const rows = await run(who, (tx) => tx.query(`select ${selectList(name)} from public.${table.name} where ${clause} order by created_at, id`, params))
+    return rows.map((row) => decodeRow<T>(name, row))
+  }
+
+  async function selectOne<T>(who: DbIdentity, name: TableName, orgId: string | null, id: string): Promise<T | null> {
+    if (!isUuid(id)) return null
+    const [row] = await selectRows<T>(who, name, orgId, { id })
+    return row ?? null
+  }
+
+  /** Column names and placeholders for an insert of `input`. */
+  function insertParts(name: TableName, orgId: string | null, input: AnyRow, params: SqlParam[], forced: AnyRow = {}, raw: RawColumns = []) {
+    const table = TABLES[name] as Table
+    const cols: string[] = []
+    const values: string[] = []
+    const add = (col: string, column: Column, value: unknown) => {
+      params.push(encode(column, value))
+      cols.push(col)
+      values.push(placeholder(column, params.length))
+    }
+    const { id, ...rest } = { ...input, ...forced }
+    if (id !== undefined && id !== null && id !== '') add('id', { col: 'id', kind: 'uuid' }, requireUuid(id, `${name}.id`))
+    if (table.orgColumn !== null && orgId !== null) add(table.orgColumn, { col: table.orgColumn, kind: 'uuid' }, requireUuid(orgId, `${name}.orgId`))
+    for (const [field, value] of Object.entries(rest)) {
+      if (value === undefined || field === 'orgId' || field === 'createdAt') continue
+      const column = (table.columns as Record<string, Column>)[field]
+      if (column === undefined) continue
+      if (column.kind === 'uuid' && value !== null) requireUuid(value, `${name}.${field}`)
+      if (name === 'shares' && field === 'consentEventId') {
+        if (value === null) continue
+        if (SHA256.test(String(value))) add('consent_event_hash', { col: 'consent_event_hash', kind: 'text' }, value)
+        else add('consent_event_id', { col: 'consent_event_id', kind: 'uuid' }, requireUuid(value, 'shares.consentEventId'))
+        continue
+      }
+      add(column.col, column, value)
+    }
+    for (const [col, column, value] of raw) add(col, column, value)
+    if (name === 'files') {
+      /* The schema keeps what a file is about. A Store row says it through its kind: an inspection pack is about the organisation, a buyer file about a party or a deal. */
+      cols.push('subject_type')
+      if (rest['kind'] === 'inspection_pack') {
+        values.push(`'organisation'::public.file_subject_kind`)
+      } else {
+        params.push(isUuid(rest['subjectId']) ? String(rest['subjectId']) : null)
+        values.push(`(case when exists (select 1 from public.parties p where p.id = $${params.length}::text::uuid) then 'party' else 'deal' end)::public.file_subject_kind`)
+      }
+    }
+    return { cols, values }
+  }
+
+  async function insertRow<T>(who: DbIdentity, name: TableName, orgId: string | null, input: object, forced: AnyRow = {}, raw: RawColumns = []): Promise<T> {
+    const params: SqlParam[] = []
+    const { cols, values } = insertParts(name, orgId, input as AnyRow, params, forced, raw)
+    const table = TABLES[name] as Table
+    try {
+      const [row] = await run(who, (tx) =>
+        tx.query(`insert into public.${table.name} (${cols.join(', ')}) values (${values.join(', ')}) returning ${selectList(name)}`, params),
+      )
+      if (row === undefined) throw new DatabaseRuleError('42501', 'Not permitted')
+      return decodeRow<T>(name, row)
+    } catch (error) {
+      throw translate(error, name)
+    }
+  }
+
+  async function updateRow<T>(who: DbIdentity, name: TableName, orgId: string | null, id: string, patch: object, allowed?: readonly string[]): Promise<T> {
+    if (!isUuid(id) || (orgId !== null && !isUuid(orgId))) throw new RowNotFoundError(name)
+    const table = TABLES[name] as Table
+    const params: SqlParam[] = []
+    const sets: string[] = []
+    for (const [field, value] of Object.entries(patch as AnyRow)) {
+      if (value === undefined || field === 'id' || field === 'orgId' || field === 'createdAt') continue
+      if (allowed !== undefined && !allowed.includes(field)) continue
+      const column = (table.columns as Record<string, Column>)[field]
+      if (column === undefined) continue
+      if (column.kind === 'uuid' && value !== null) requireUuid(value, `${name}.${field}`)
+      params.push(encode(column, value))
+      sets.push(`${column.col} = ${placeholder(column, params.length)}`)
+    }
+    params.push(id)
+    let where = `id = $${params.length}::text::uuid`
+    if (table.orgColumn !== null && orgId !== null) {
+      params.push(orgId)
+      where += ` and ${table.orgColumn} = $${params.length}::text::uuid`
+    }
+    /* A patch with nothing to change still answers with the row, or not found. */
+    const statement =
+      sets.length === 0
+        ? `select ${selectList(name)} from public.${table.name} where ${where}`
+        : `update public.${table.name} set ${sets.join(', ')} where ${where} returning ${selectList(name)}`
+    try {
+      const [row] = await run(who, (tx) => tx.query(statement, params))
+      if (row === undefined) throw new RowNotFoundError(name)
+      return decodeRow<T>(name, row)
+    } catch (error) {
+      if (error instanceof RowNotFoundError) throw error
+      throw translate(error, name)
+    }
+  }
+
+  async function deleteRow(who: DbIdentity, name: TableName, orgId: string, id: string): Promise<void> {
+    if (!isUuid(id) || !isUuid(orgId)) throw new RowNotFoundError(name)
+    const table = TABLES[name] as Table
+    try {
+      const rows = await run(who, (tx) =>
+        tx.query(`delete from public.${table.name} where id = $1::text::uuid and ${table.orgColumn ?? 'id'} = $2::text::uuid returning id::text as id`, [id, orgId]),
+      )
+      if (rows.length === 0) throw new RowNotFoundError(name)
+    } catch (error) {
+      if (error instanceof RowNotFoundError) throw error
+      throw translate(error, name)
+    }
+  }
+
+  function readable<T>(name: TableName) {
+    return {
+      get: (orgId: string, id: string) => selectOne<T>(identity, name, orgId, id),
+      list: (orgId: string, where?: Partial<T>) => selectRows<T>(identity, name, orgId, where as AnyRow | undefined),
+    }
+  }
+
+  /** Tables whose insert policy names the person who wrote the row. */
+  const CREATED_BY: ReadonlySet<TableName> = new Set<TableName>(['parties', 'links', 'officerApprovals', 'files'])
+  function author(name: TableName): RawColumns {
+    return identity.kind === 'user' && CREATED_BY.has(name) ? [['created_by', { col: 'created_by', kind: 'uuid' }, identity.userId]] : []
+  }
+
+  function mutable<T>(name: TableName): MutableCollection<T> {
+    return {
+      ...readable<T>(name),
+      insert: (orgId, row) => insertRow<T>(identity, name, orgId, row, {}, author(name)),
+      update: (orgId, id, patch) => updateRow<T>(identity, name, orgId, id, patch),
+      remove: (orgId, id) => deleteRow(identity, name, orgId, id),
+    }
+  }
+
+  function appendOnly<T>(name: TableName): AppendOnlyCollection<T> {
+    return {
+      ...readable<T>(name),
+      append: (orgId, row) => insertRow<T>(identity, name, orgId, row, {}, author(name)),
+    }
+  }
+
+  /* Access rules: the same as the local store, read from the database as the service role. */
+
+  async function confirmed(caller: Caller): Promise<Caller | null> {
+    if (!isUuid(caller.userId) || !isUuid(caller.orgId)) return null
+    const rows = await run(SERVICE, (tx) =>
+      tx.query(
+        `select o.type::text as "orgType" from public.memberships m join public.organisations o on o.id = m.org_id
+         where m.org_id = $1::text::uuid and m.user_id = $2::text::uuid and m.role::text = $3::text`,
+        [caller.orgId, caller.userId, caller.role],
+      ),
+    )
+    const [row] = rows
+    if (row === undefined) return null
+    return { ...caller, orgType: String(row['orgType']) as OrgType }
+  }
+
+  async function assignment(caller: Caller, targetOrgId: string): Promise<{ namedAsOfficer: boolean } | null> {
+    if (!isUuid(targetOrgId)) return null
+    const [row] = await run(SERVICE, (tx) =>
+      tx.query(
+        `select named_as_officer::text as "named" from public.managed_assignments
+         where managed_org_id = $1::text::uuid and client_org_id = $2::text::uuid and user_id = $3::text::uuid`,
+        [caller.orgId, targetOrgId, caller.userId],
+      ),
+    )
+    return row === undefined ? null : { namedAsOfficer: row['named'] === 'true' }
+  }
+
+  async function seesOfficerOnly(claimed: Caller, orgId: string): Promise<boolean> {
+    const caller = await confirmed(claimed)
+    if (caller === null) return false
+    return callerSeesOfficerOnly(caller, orgId, (await assignment(caller, orgId)) !== null)
+  }
+
+  async function mayReadOrg(claimed: Caller, orgId: string): Promise<boolean> {
+    const caller = await confirmed(claimed)
+    if (caller === null) return false
+    return caller.orgId === orgId || (caller.orgType === 'managed_service' && (await assignment(caller, orgId)) !== null)
+  }
+
+  async function mayDecide(claimed: Caller, orgId: string): Promise<boolean> {
+    const caller = await confirmed(claimed)
+    if (caller === null || !roleMayDecide(caller.role)) return false
+    if (caller.orgType === 'developer' || caller.orgType === 'platform') return false
+    if (caller.orgId === orgId) return true
+    return caller.orgType === 'managed_service' && (await assignment(caller, orgId))?.namedAsOfficer === true
+  }
+
+  const DECISION_KINDS: readonly string[] = ['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship', 'hold']
+  const DECISION_SUBJECTS: Readonly<Record<string, TableName>> = { deal: 'deals', party: 'parties' }
+  const REPORT_UPDATABLE = ['type', 'dealId', 'partyId', 'status', 'triggerRuleId', 'dueAt', 'holdUntil', 'payload'] as const
+
+  function assertNotFiling(row: { status?: unknown; filedBy?: unknown; filedAt?: unknown }): void {
+    const sets = (value: unknown): boolean => value !== undefined && value !== null
+    if (row.status === 'filed' || sets(row.filedBy) || sets(row.filedAt)) {
+      throw new ReportFiledError('A report is marked as filed by recording a filing, not by editing it')
+    }
+  }
+
+  /* Events */
+
+  const EVENT_SELECT = `org_id::text as "orgId", seq::text as "seq", subject_type as "subjectType", subject_id::text as "subjectId", kind, actor, summary,
+    payload_hash as "payloadHash", officer_only::text as "officerOnly", prev_hash as "prevHash", hash,
+    to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "at"`
+
+  function eventRecord(raw: AnyRow): EventRecord {
+    return {
+      orgId: String(raw['orgId']),
+      seq: Number(raw['seq']),
+      subjectType: String(raw['subjectType']),
+      subjectId: String(raw['subjectId']),
+      kind: String(raw['kind']),
+      actor: String(raw['actor']),
+      summary: String(raw['summary']),
+      payloadHash: String(raw['payloadHash']),
+      at: String(raw['at']),
+      officerOnly: raw['officerOnly'] === 'true',
+      prevHash: String(raw['prevHash']),
+      hash: String(raw['hash']),
+    }
+  }
+
+  function matchesWhere(event: AnyRow, where: AnyRow | undefined): boolean {
+    for (const [key, value] of Object.entries(where ?? {})) {
+      if (value !== undefined && event[key] !== value) return false
+    }
+    return true
+  }
+
+  /* The store */
+
+  const store: Store = {
+    organisations: {
+      get: (id) => selectOne<OrganisationRow>(identity, 'organisations', null, id),
+      list: (where) => selectRows<OrganisationRow>(identity, 'organisations', null, where as AnyRow | undefined),
+      insert: (row) => insertRow<OrganisationRow>(identity, 'organisations', null, row),
+      update: (id, patch) => updateRow<OrganisationRow>(identity, 'organisations', null, id, patch),
+    },
+    memberships: mutable('memberships'),
+    managedAssignments: mutable('managedAssignments'),
+    officerApprovals: appendOnly('officerApprovals'),
+    parties: mutable('parties'),
+    partyLinks: mutable('partyLinks'),
+    deals: mutable('deals'),
+    dealParties: mutable('dealParties'),
+    payments: mutable('payments'),
+    links: mutable('links'),
+    verifications: mutable('verifications'),
+    screenings: mutable('screenings'),
+    matchDecisions: appendOnly('matchDecisions'),
+    sourceOfFunds: mutable('sourceOfFunds'),
+    riskAssessments: appendOnly('riskAssessments'),
+    enhancedChecks: mutable('enhancedChecks'),
+
+    decisions: {
+      ...readable<DecisionRow>('decisions'),
+      async append(caller, orgId, row) {
+        if (!(await mayDecide(caller, orgId))) throw new DecisionRefusedError()
+        if (typeof row.reason !== 'string' || row.reason.trim().length === 0) throw new DecisionRefusedError('A decision needs a written reason')
+        if (!DECISION_KINDS.includes(row.decision)) throw new DecisionRefusedError('This is not a decision the record knows')
+        const subjects = Object.hasOwn(DECISION_SUBJECTS, row.subjectType) ? DECISION_SUBJECTS[row.subjectType] : undefined
+        if (subjects === undefined || (await selectOne(SERVICE, subjects, orgId, row.subjectId)) === null) {
+          throw new DecisionRefusedError('A decision needs a deal or party of this organisation as its subject')
+        }
+        const { officerUserId: _ignored, ...clean } = row as typeof row & { officerUserId?: unknown }
+        try {
+          /* As the officer: row-level security and the decision guard (IL002) check them again. */
+          return await insertRow<DecisionRow>(asCaller(caller), 'decisions', orgId, clean, { officerUserId: caller.userId })
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new DecisionRefusedError()
+          throw error
+        }
+      },
+    },
+
+    reports: {
+      async get(caller, orgId, id) {
+        if (!(await seesOfficerOnly(caller, orgId))) return null
+        return selectOne<ReportRow>(asCaller(caller), 'reports', orgId, id)
+      },
+      async list(caller, orgId, where) {
+        if (!(await seesOfficerOnly(caller, orgId))) return []
+        return selectRows<ReportRow>(asCaller(caller), 'reports', orgId, where as AnyRow | undefined)
+      },
+      async insert(caller, orgId, row) {
+        if (!(await seesOfficerOnly(caller, orgId))) throw new ReportAccessError()
+        assertNotFiling(row)
+        if (row.goamlReference !== null && row.goamlReference !== undefined) {
+          throw new ReportFiledError('A goAML reference is recorded with the filing')
+        }
+        try {
+          return await insertRow<ReportRow>(asCaller(caller), 'reports', orgId, { ...row, filedBy: undefined, filedAt: undefined, goamlReference: undefined }, {}, [
+            ['created_by', { col: 'created_by', kind: 'uuid' }, caller.userId],
+          ])
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && error.code === '42501') throw new ReportAccessError()
+          throw error
+        }
+      },
+      async update(caller, orgId, id, patch) {
+        if (!(await seesOfficerOnly(caller, orgId))) throw new ReportAccessError()
+        assertNotFiling(patch)
+        const current = await selectOne<ReportRow>(asCaller(caller), 'reports', orgId, id)
+        if (current === null) throw new RowNotFoundError('reports')
+        if (current.status === 'filed') throw new ReportFiledError('A filed report cannot be changed')
+        if (patch.goamlReference !== undefined && patch.goamlReference !== null) {
+          throw new ReportFiledError('A goAML reference is recorded with the filing')
+        }
+        try {
+          return await updateRow<ReportRow>(asCaller(caller), 'reports', orgId, id, patch, REPORT_UPDATABLE)
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && error.code === '42501') throw new ReportAccessError()
+          throw error
+        }
+      },
+    },
+
+    reportFilings: {
+      async list(caller, orgId, where) {
+        if (!(await seesOfficerOnly(caller, orgId))) return []
+        return selectRows<ReportFilingRow>(asCaller(caller), 'reportFilings', orgId, where as AnyRow | undefined)
+      },
+      async append(caller, orgId, row) {
+        if (!(await seesOfficerOnly(caller, orgId))) throw new ReportAccessError()
+        if (!(await mayDecide(caller, orgId))) throw new ReportFiledError('Only an officer or deputy officer can mark a report as filed')
+        const report = await selectOne<ReportRow>(asCaller(caller), 'reports', orgId, row.reportId)
+        if (report === null) throw new RowNotFoundError('reports')
+        if (typeof row.filedAt !== 'string' || Number.isNaN(Date.parse(row.filedAt))) throw new ReportFiledError('A filing needs the time it was filed')
+        if (typeof row.goamlReference !== 'string' || row.goamlReference.trim().length === 0) {
+          throw new ReportFiledError('A filing needs the goAML reference')
+        }
+        /* The database stamps the time of the filing itself (and the column is not writable by an officer). */
+        const { filedBy: _ignored, filedAt: _stamped, ...clean } = row as typeof row & { filedBy?: unknown }
+        try {
+          return await insertRow<ReportFilingRow>(asCaller(caller), 'reportFilings', orgId, clean, { filedBy: caller.userId })
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new ReportFiledError('Only an officer or deputy officer can mark a report as filed')
+          if (error instanceof DatabaseRuleError && error.code === 'IL003') throw new ReportFiledError(error.message)
+          throw error
+        }
+      },
+    },
+
+    events: {
+      async append(orgId, event) {
+        /* The same checks as the local store, with the same messages. The database checks them again and computes the chain. */
+        appendEvent(null, { ...event, orgId, at: event.at ?? new Date().toISOString() })
+        requireUuid(orgId, 'events.orgId')
+        requireUuid(event.subjectId, 'events.subjectId')
+        try {
+          const [row] = await run(SERVICE, (tx) =>
+            tx.query(
+              `insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash, officer_only)
+               values ($1::text::uuid, $2::text, $3::text::uuid, $4::text, $5::text, $6::text, $7::text, $8::text::boolean)
+               returning ${EVENT_SELECT}`,
+              [orgId, event.subjectType, event.subjectId, event.kind, event.actor, event.summary, event.payloadHash, event.officerOnly ? 'true' : 'false'],
+            ),
+          )
+          if (row === undefined) throw new DatabaseRuleError('42501', 'Not permitted')
+          return Object.freeze(eventRecord(row))
+        } catch (error) {
+          throw translate(error, 'events')
+        }
+      },
+      async list(caller, orgId, where) {
+        if (!isUuid(orgId) || !(await mayReadOrg(caller, orgId))) return []
+        if (await seesOfficerOnly(caller, orgId)) {
+          const rows = await run(asCaller(caller), (tx) => tx.query(`select ${EVENT_SELECT} from public.events where org_id = $1::text::uuid order by seq`, [orgId]))
+          return rows.map(eventRecord).filter((event) => matchesWhere(event as unknown as AnyRow, where as AnyRow | undefined))
+        }
+        /* Everyone else reads the timeline: no officer-only rows, and no seq or hashes, so a gap cannot show. */
+        const rows = await run(asCaller(caller), (tx) =>
+          tx.query(
+            `select org_id::text as "orgId", subject_type as "subjectType", subject_id::text as "subjectId", kind, actor, summary,
+               payload_hash as "payloadHash", to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "at"
+             from public.event_timeline($1::text::uuid) order by created_at, id`,
+            [orgId],
+          ),
+        )
+        return rows
+          .map(
+            (raw): RedactedEvent => ({
+              orgId: String(raw['orgId']),
+              subjectType: String(raw['subjectType']),
+              subjectId: String(raw['subjectId']),
+              kind: String(raw['kind']),
+              actor: String(raw['actor']),
+              summary: String(raw['summary']),
+              payloadHash: String(raw['payloadHash']),
+              at: String(raw['at']),
+              officerOnly: false,
+            }),
+          )
+          .filter((event) => matchesWhere(event as unknown as AnyRow, where as AnyRow | undefined))
+      },
+      async verify(orgId): Promise<ChainCheck> {
+        if (!isUuid(orgId)) return { ok: true, firstBrokenIndex: null, reason: null }
+        const [row] = await run(SERVICE, (tx) => tx.query(`select public.verify_event_chain($1::text::uuid)::text as broken`, [orgId]))
+        const broken = row?.['broken']
+        if (broken === null || broken === undefined) return { ok: true, firstBrokenIndex: null, reason: null }
+        return { ok: false, firstBrokenIndex: Number(broken) - 1, reason: 'The event does not fit the chain recorded before it' }
+      },
+    },
+
+    files: appendOnly('files'),
+    shares: appendOnly('shares'),
+    accessLog: appendOnly('accessLog'),
+    retentionEvents: mutable('retentionEvents'),
+    legalHolds: mutable('legalHolds'),
+  }
+  return store
+}

@@ -1,0 +1,66 @@
+/**
+ * What the API route handlers and the settings page need: the API store, the
+ * per-key rate limiter, the webhook sender and a base for contexts. Server
+ * only. In `supabase` mode the API store is a seam and every API call answers
+ * 503 `not_configured` until it is filled (docs/API.md).
+ */
+import 'server-only'
+import { API_RATE_LIMIT_PER_MINUTE, createApiStore, createSlidingWindowRateLimiter, type ApiStore, type RateLimiter } from '@identlayer/core'
+import path from 'node:path'
+import type { CtxBase } from '../ctx-factory'
+import { getStore } from '../data'
+import { baseUrl, dataDir, dataMode } from '../env'
+import { getGateways, NotConfiguredError } from '../gateways'
+import { createSystemPort } from '../system'
+import type { ApiDeps, WebhookRequest, WebhookSendResult } from '../usecases'
+import { buildApiCtx } from './ctx'
+
+const slot = globalThis as unknown as { __identlayerApiStore?: Promise<ApiStore>; __identlayerApiLimiter?: RateLimiter }
+
+/** Seam for `supabase` mode: the API tables beside the rest of the schema. */
+export async function getSupabaseApiStore(): Promise<ApiStore> {
+  throw new NotConfiguredError('The API store in Supabase mode')
+}
+
+function apiStore(): Promise<ApiStore> {
+  if (dataMode() === 'supabase') return getSupabaseApiStore()
+  slot.__identlayerApiStore ??= createApiStore({ path: path.join(dataDir(), 'api.json') }).catch((error: unknown) => {
+    slot.__identlayerApiStore = undefined
+    throw error
+  })
+  return slot.__identlayerApiStore
+}
+
+/** 120 requests a minute per key, per process. Our number, not a rule. A shared counter is a seam, as for links. */
+export function apiRateLimiter(): RateLimiter {
+  slot.__identlayerApiLimiter ??= createSlidingWindowRateLimiter({ limit: API_RATE_LIMIT_PER_MINUTE, windowMs: 60_000, now: Date.now })
+  return slot.__identlayerApiLimiter
+}
+
+/** POST a signed delivery. Redirects are not followed and the answer's body is never read. */
+export async function sendWebhook(request: WebhookRequest): Promise<WebhookSendResult> {
+  const started = performance.now()
+  try {
+    const response = await fetch(request.url, { method: 'POST', headers: request.headers, body: request.body, redirect: 'manual', signal: AbortSignal.timeout(request.timeoutMs) })
+    await response.body?.cancel().catch(() => undefined)
+    return { status: response.status, durationMs: Math.round(performance.now() - started) }
+  } catch (error) {
+    const timeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    return { error: timeout ? 'timeout' : 'network', durationMs: Math.round(performance.now() - started) }
+  }
+}
+
+export async function getApiDeps(): Promise<ApiDeps> {
+  const local = dataMode() === 'local'
+  return { store: await apiStore(), mode: local ? 'test' : 'live', allowLocalWebhooks: local, send: sendWebhook }
+}
+
+export async function apiCtxBase(): Promise<CtxBase> {
+  const store = await getStore()
+  return { store, gateways: getGateways(), baseUrl: baseUrl(), now: new Date(), system: createSystemPort(store) }
+}
+
+/** The API client's context for an organisation, for the settings page's "Check for new events". */
+export async function getApiClientContext(orgId: string) {
+  return buildApiCtx(await apiCtxBase(), orgId)
+}

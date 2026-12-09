@@ -11,7 +11,7 @@ test.describe('signing in', () => {
   }
 
   test('a signed-out visitor is sent to sign in', async ({ page }) => {
-    for (const path of ['/console', '/app', '/developer', '/desk', '/admin', '/app/billing']) {
+    for (const path of ['/console', '/app', '/developer', '/desk', '/admin', '/app/billing', '/dealer', '/dealer/officer', '/provider', '/provider/officer']) {
       await page.goto(path)
       await expect(page, path).toHaveURL(/\/sign-in$/)
     }
@@ -109,18 +109,30 @@ test.describe('what each surface shows', () => {
     await signInAs(page, 'managed-officer')
     await expect(page.getByTestId('clients')).toContainText('Demo Estates')
     await signInAs(page, 'platform-admin')
-    /* The four customer organisations; the platform's own is not listed as a customer. */
-    await expect(page.getByTestId('organisations').locator('> li')).toHaveCount(4)
+    /* The seven customer organisations (the dealer and the two engagement firms since M12 and M13); the platform's own is not listed as a customer. */
+    await expect(page.getByTestId('organisations').locator('> li')).toHaveCount(7)
+    for (const name of ['Demo Realty', 'Demo Estates', 'Demo Developments', 'Demo Compliance Desk', 'Demo Gold and Gems', 'Demo Corporate Services', 'Demo Audit and Accounting']) {
+      await expect(page.getByTestId('organisations')).toContainText(name)
+    }
     await expect(page.getByTestId('organisations')).not.toContainText('Demo Platform')
   })
 
-  test('a rail page that is not built yet says so, and an unknown page is a 404', async ({ page }) => {
+  test('every rail item is built, and an unknown page or record is a 404', async ({ page }) => {
     await signInAs(page, 'officer')
+    /* Risk assessment was the last rail item not built (M8 built it). No rail item leads to the "not built yet" page now. */
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Risk assessment' }).click()
-    await expect(page.getByTestId('planned-page')).toContainText('Risk assessment is not built yet')
+    await expect(page).toHaveURL(/\/console\/risk$/)
+    await expect(page.locator('#main-content h1')).toBeVisible()
+    await expect(page.getByTestId('planned-page')).toHaveCount(0)
     const missing = await page.goto('/console/no-such-page')
     expect(missing?.status()).toBe(404)
     await expect(page.getByTestId('not-found')).toBeVisible()
+    /* A record page with an id that does not exist answers 404 too, before any loading state is sent. */
+    for (const path of ['/console/parties/nope', '/console/decisions/nope', '/console/reports/nope', '/console/matches/nope/nope', '/console/inspection/nope', '/console/policies/nope', '/console/risk/versions/99', '/console/training/nope']) {
+      const response = await page.goto(path)
+      expect(response?.status(), path).toBe(404)
+      await expect(page.getByTestId('not-found'), path).toBeVisible()
+    }
   })
 
   test('the command palette opens with Ctrl+K and goes to a page', async ({ page }) => {
@@ -137,15 +149,18 @@ test.describe('public pages', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every buyer checked. Every report drafted. Every record kept.')
-    const sectors = page.locator('section#sectors')
-    await expect(sectors).toContainText('Real estate brokers and agents')
-    await expect(sectors).toContainText('Available now')
-    await expect(sectors).toContainText('Coming next')
-    /* No invented price: every plan without a set price says to talk to us. */
-    const pricing = page.getByRole('region', { name: 'Pricing is being finalised.' })
-    await expect(pricing).toContainText('Talk to us for pricing')
-    expect(await pricing.innerText()).not.toMatch(/AED\s?[0-9]/)
+    /* The home page since the site rebuild (docs/site/v2/DIRECTION.md): one sale, unit 1804. e2e/site.spec.ts covers the site in full. */
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Who paid for unit 1804?')
+    /* Only real estate is open; the other three sectors are listed as coming next. */
+    await page.goto('/coming-next')
+    for (const name of ['Dealers in precious metals and stones', 'Corporate service providers', 'Auditors and accountants']) await expect(page.locator('main')).toContainText(name)
+    /* No invented price. */
+    await page.goto('/pricing')
+    await expect(page.locator('main')).toContainText('Prices are not set yet.')
+    /* The plans name no amount (AED 55,000 appears on the page only as the cited cash threshold, in a footnote). */
+    const plans = page.locator('main li.ed-pr-plan')
+    await expect(plans).not.toHaveCount(0)
+    for (const plan of await plans.all()) expect(await plan.innerText()).not.toMatch(/AED|\d/)
     const arabic = await page.goto('/ar')
     expect(arabic?.status()).toBe(404)
   })

@@ -48,8 +48,24 @@ export default defineConfig({
     { name: 'account', testMatch: /account\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: one deal from first link to the developer's access log, across every surface. See the top of e2e/story.spec.ts. */
     { name: 'story', testMatch: /story\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the inspection pack export (M7), on its own server. See the top of e2e/inspection.spec.ts. */
+    { name: 'inspection', testMatch: /inspection\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the managed service desk (M9), on its own server. See the top of e2e/desk.spec.ts. */
+    { name: 'desk', testMatch: /desk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the compliance programme (M8), on its own server. See the top of e2e/programme.spec.ts. */
+    { name: 'programme', testMatch: /programme\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the public API and webhooks (M14), on its own server. See the top of e2e/api.spec.ts. */
+    { name: 'api', testMatch: /\/api\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the marketing site, on its own server. See the top of e2e/site.spec.ts. */
     { name: 'site', testMatch: /site\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: reusing a verified identity across brokerages (M10), on two servers. See the top of e2e/reuse.spec.ts. */
+    { name: 'reuse', testMatch: /reuse\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: engagement workspaces for corporate service providers and auditors (M13), on its own server. See the top of e2e/csp-auditors.spec.ts. */
+    { name: 'csp-auditors', testMatch: /csp-auditors\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the dealer workspace for precious metals and stones (M12), on its own server. See the top of e2e/dealer.spec.ts. */
+    { name: 'dealer', testMatch: /dealer\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the supabase data mode with no keys, and the store on a real Postgres. See the top of e2e/store.spec.ts. */
+    { name: 'store', testMatch: /store\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
   ],

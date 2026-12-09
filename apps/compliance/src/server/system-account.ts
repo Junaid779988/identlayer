@@ -81,9 +81,13 @@ export interface AccountSystemPort {
 
 const PLATFORM_KINDS = /^(organisation\.|officer_approval\.|membership\.added|onboarding\.|plan\.)/
 
-/** A short, url-safe id for a new organisation. Random, never derived from the name. */
+/**
+ * The id of a new organisation: a random uuid, never derived from the name.
+ * A plain uuid because the Postgres store keys organisations by uuid; the
+ * demo organisations' readable ids (org-demo-...) exist only in local mode.
+ */
 function newOrgId(): string {
-  return `org-${crypto.randomUUID()}`
+  return crypto.randomUUID()
 }
 
 function slugFor(name: string): string {

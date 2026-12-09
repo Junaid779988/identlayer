@@ -16,7 +16,7 @@
  * Reading a suspended organisation is closed where a context is made
  * (getPageContext, getLinkContext in ./context.ts).
  */
-import { EMERGENCY_EVENT, OFFICER_APPROVAL_EVENT, OrgAccessError, type OrganisationEmergencyState, type Store } from '@identlayer/core'
+import { approvedRowId, EMERGENCY_EVENT, OFFICER_APPROVAL_EVENT, OrgAccessError, type OrganisationEmergencyState, type Store } from '@identlayer/core'
 import { UseCaseError } from './usecases/_ctx'
 
 /** What a person reads when the platform has set their organisation to read only. Plain words. */
@@ -71,7 +71,9 @@ export function guardAccountRecords(store: Store, stateOf: StateOf): Store {
     officerApprovals: {
       ...officerApprovals,
       async append(orgId, row) {
-        if (row.approvedAt !== null || (typeof (row as { id?: unknown }).id === 'string' && (row as { id: string }).id.endsWith('.approved'))) throw new OrgAccessError()
+        if (row.approvedAt !== null) throw new OrgAccessError()
+        /* Nor may it take the id the platform's approval of an earlier upload will use. */
+        if ((await officerApprovals.list(orgId)).some((earlier) => approvedRowId(earlier.id) === row.id)) throw new OrgAccessError()
         return officerApprovals.append(orgId, row)
       },
     },

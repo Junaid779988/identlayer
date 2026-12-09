@@ -14,6 +14,13 @@ export const PERSONA_HOMES = {
   'developer-member': '/developer',
   'managed-officer': '/desk',
   'platform-admin': '/admin',
+  /* The sector workspaces (M12, M13): demo organisations only, not open to customers. */
+  'dealer-officer': '/dealer/officer',
+  'dealer-sales': '/dealer',
+  'csp-officer': '/provider/officer',
+  'csp-staff': '/provider',
+  'auditors-officer': '/provider/officer',
+  'auditors-staff': '/provider',
 } as const
 export type PersonaId = keyof typeof PERSONA_HOMES
 

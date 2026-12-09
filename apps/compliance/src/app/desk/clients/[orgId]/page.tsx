@@ -1,14 +1,14 @@
-import { Link, PageHeader, RowCard } from '@identlayer/ui'
-import { ArrowLeft, CircleCheck, CircleSlash } from 'lucide-react'
+import { PageHeader, RowCard } from '@identlayer/ui'
+import { ArrowRight, CircleCheck, CircleSlash, Lock } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
-import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { AccountForm } from '@/components/account/AccountForm'
 import { Note, Section } from '@/components/account/parts'
+import { ActionButton, ActivityList, DeskBackLink, deskConsoleHref, RolePill, ServiceFacts } from '@/components/desk/parts'
 import { formatDateTime } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { deskClient, UseCaseError } from '@/server/usecases'
-import { addHandoffNoteAction } from '../../actions'
+import { deskClient, deskClientService, UseCaseError } from '@/server/usecases'
+import { addHandoffNoteAction, openDeskClientAction } from '../../actions'
 import { deskErrors, DeskQueueRow } from '../../parts'
 
 export const dynamic = 'force-dynamic'
@@ -18,8 +18,10 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
   if (page === null) return null
   const { orgId } = await params
   let view: Awaited<ReturnType<typeof deskClient>>
+  let service: Awaited<ReturnType<typeof deskClientService>>
   try {
     view = await deskClient(page.ctx, { orgId: decodeURIComponent(orgId) })
+    service = await deskClientService(page.ctx, { orgId: view.client.orgId })
   } catch (error) {
     if (error instanceof UseCaseError && (error.code === 'not_found' || error.code === 'not_permitted')) notFound()
     throw error
@@ -28,17 +30,35 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
   return (
     <div className="flex flex-col gap-12" data-testid="desk-client">
       <div className="flex flex-col gap-4">
-        <Link asChild quiet>
-          <NextLink href="/desk" className="inline-flex items-center gap-2">
-            <ArrowLeft aria-hidden size={16} strokeWidth={1.75} />
-            {t('client.back')}
-          </NextLink>
-        </Link>
+        <DeskBackLink href="/desk">{t('client.back')}</DeskBackLink>
         <PageHeader title={view.client.name} subtitle={t('client.subtitle')} />
-        <p className="text-body text-ink-2">{view.namedAsOfficer ? t('client.named') : t('client.notNamed')}</p>
+        <RolePill t={t} named={view.namedAsOfficer} />
         <Note icon={view.officerApproved ? <CircleCheck size={20} strokeWidth={1.75} /> : <CircleSlash size={20} strokeWidth={1.75} />} tone={view.officerApproved ? 'cleared' : 'hold'} testId="desk-approval">
           {view.officerApproved ? t('client.approvalOpen') : t('client.approvalClosed')}
         </Note>
+      </div>
+
+      <div className="grid gap-12 lg:grid-cols-12">
+        <Section id="service" title={t('client.serviceTitle')} description={t('client.serviceBody')} className="lg:col-span-7">
+          <ServiceFacts t={t} service={service.service} testId="client-service" />
+          {view.namedAsOfficer ? (
+            <div className="mt-2 flex flex-col gap-4 rounded-index bg-cobalt-50 p-7" data-testid="console-entry">
+              <p className="max-w-reading text-body text-ink">{t('client.consoleBody')}</p>
+              <div>
+                <ActionButton action={openDeskClientAction.bind(null, view.client.orgId, '/desk/console')} label={t('client.openConsole')} pendingLabel={t('client.openingConsole')} icon={<ArrowRight aria-hidden size={20} strokeWidth={1.75} />} testId="open-console" />
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2">
+              <Note icon={<Lock size={20} strokeWidth={1.75} />} testId="console-entry-closed">
+                {t('client.consoleClosed')}
+              </Note>
+            </div>
+          )}
+        </Section>
+        <Section id="activity" title={t('client.activityTitle')} description={t('client.activityBody')} className="lg:col-span-5">
+          <ActivityList t={t} activity={service.activity} empty={t('client.activityEmpty')} />
+        </Section>
       </div>
 
       <div className="grid gap-12 lg:grid-cols-12">
@@ -54,7 +74,11 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
               {view.queue.map((item) => (
                 <li key={item.id}>
                   <RowCard>
-                    <DeskQueueRow item={item} t={t} />
+                    <DeskQueueRow
+                      item={item}
+                      t={t}
+                      action={<ActionButton action={openDeskClientAction.bind(null, view.client.orgId, deskConsoleHref(item))} label={t('queue.open')} pendingLabel={t('client.openingConsole')} variant="quiet" ariaLabel={t('queue.openAbout', { what: t(`kind.${item.kind}`), client: view.client.name })} />}
+                    />
                   </RowCard>
                 </li>
               ))}
@@ -62,7 +86,7 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
           )}
         </Section>
 
-        <Section id="notes" title={t('client.notesTitle')} description={t('client.notesBody')} className="lg:col-span-5">
+        <Section id="notes" title={t('client.notesTitle')} description={t('client.notesBody')} className="scroll-mt-24 lg:col-span-5">
           <AccountForm
             testId="handoff-form"
             action={addHandoffNoteAction.bind(null, view.client.orgId)}

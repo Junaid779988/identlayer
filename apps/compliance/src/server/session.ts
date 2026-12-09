@@ -5,19 +5,19 @@
  * The cookie names a persona, and the persona's membership is read from the
  * store, so removing a membership signs the persona out of that role.
  *
- * Supabase mode: a seam (readSupabaseSession). It will read the Supabase
- * session, take the user id and the `aal` claim from it, and read the
- * membership from the database. The gate logic it feeds is already written
+ * Supabase mode: readSupabaseSession reads the Supabase session, takes the
+ * user id and the assurance level from it, and reads the membership from the
+ * database (./auth). The gate logic it feeds is already written
  * and tested in ./access.ts.
  */
 import 'server-only'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
 import { gateFor, type Gate, type SessionUser, type SurfaceId } from './access'
+import { readSupabaseSessionUser } from './auth/supabase-session'
 import { getStore } from './data'
 import { dataMode } from './env'
 import { getGateways } from './gateways'
-import { NotConfiguredError } from './gateways/types'
 import { demoDisplayName, personaById } from './personas'
 
 export const PERSONA_COOKIE = 'il_persona'
@@ -62,13 +62,13 @@ async function readLocalSession(): Promise<SessionUser | null> {
 }
 
 /**
- * Seam. To fill in: create the server client from @supabase/ssr, call
- * `auth.getUser()` (never trust `getSession()` alone on the server), read the
- * assurance level with `auth.mfa.getAuthenticatorAssuranceLevel()` and pass it
- * through aalFromClaim(), then load the membership and organisation rows.
+ * Supabase mode: the server client from @supabase/ssr, `auth.getUser()` (never
+ * `getSession()` alone on the server), the assurance level through
+ * aalFromClaim(), then the membership and organisation rows.
  */
 async function readSupabaseSession(): Promise<SessionUser | null> {
-  throw new NotConfiguredError('Supabase sign-in')
+  /* ./auth/supabase-session.ts. Without SUPABASE_URL and SUPABASE_ANON_KEY it throws NotConfiguredError, so every gated page fails closed. */
+  return readSupabaseSessionUser()
 }
 
 /** The signed-in person, or null. Read once per request. */

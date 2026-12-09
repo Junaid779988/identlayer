@@ -1,0 +1,303 @@
+/**
+ * The managed service desk's way into a client's console (M9).
+ *
+ * A managed officer opens a client from the desk. openDeskClient checks that
+ * they are the client's named officer or approved deputy (the assignment's
+ * `namedAsOfficer`), and records the opening on the desk's own record. From
+ * then on the desk's console pages run in a context for that client
+ * (getPageContext('desk', { orgId })), and every use-case here checks the
+ * assignment again before it reads or writes. An officer who only assists at
+ * a client, and the desk's owner and admin, cannot open its console.
+ *
+ * Every action taken through the desk is recorded twice: in the client's own
+ * record by the use-case that does the work (with the managed officer as the
+ * actor), and on the desk's record as an officer-only event about the client,
+ * with the officer as the actor and the client as the subject. Neither event
+ * holds the name of anyone the work is about.
+ */
+import { deskServiceSummary, orderDeskItems, roleMayDecide, type DeskServiceSummary, type DeskServiceTargetView, type EventRecord } from '@identlayer/core'
+import { z } from 'zod'
+import { deskServiceTargetFor } from '../../config/desk'
+import { demoDisplayName } from '../personas'
+import { emit, notFound, notPermitted, parse, requireUser, storeCaller, today, type Ctx, type UserActor } from './_ctx'
+import { assessPartyRisk, type AssessPartyRiskInput } from './assessPartyRisk'
+import { markReportFiled, type MarkReportFiledInput } from './markReportFiled'
+import { markReportReady, type MarkReportReadyInput } from './markReportReady'
+import { officerApprovalForOrg } from './officerApproval'
+import { queueForOfficer, type QueueItem } from './queueForOfficer'
+import { recordDecision, type RecordDecisionInput } from './recordDecision'
+import { recordMatchDecision, type RecordMatchDecisionInput } from './recordMatchDecision'
+import { runScreening, type RunScreeningInput } from './runScreening'
+
+/** A managed officer or deputy: the only people at the desk who work on a client's file. */
+function requireDeskOfficer(ctx: Ctx): UserActor {
+  const user = requireUser(ctx)
+  if (user.orgType !== 'managed_service' || !roleMayDecide(user.role)) throw notPermitted()
+  return user
+}
+
+async function assignmentFor(ctx: Ctx, user: UserActor, clientOrgId: string) {
+  const [assignment] = await ctx.store.managedAssignments.list(user.orgId, { clientOrgId, userId: user.userId })
+  return assignment ?? null
+}
+
+/** The desk's own record, in the same request: where desk actions about a client are logged. */
+function deskCtx(ctx: Ctx, user: UserActor): Ctx {
+  return { ...ctx, orgId: user.orgId }
+}
+
+/**
+ * The client open in this context, when the officer may work in its console.
+ * `not_found` when no client is open (the context is the desk's own) or the
+ * officer is not assigned; `not_permitted` when they only assist.
+ */
+async function requireDeskClient(ctx: Ctx): Promise<{ user: UserActor; client: { orgId: string; name: string } }> {
+  const user = requireDeskOfficer(ctx)
+  if (ctx.orgId === user.orgId) throw notFound()
+  const assignment = await assignmentFor(ctx, user, ctx.orgId)
+  if (assignment === null) throw notFound()
+  if (!assignment.namedAsOfficer) throw notPermitted()
+  const org = await ctx.store.organisations.get(ctx.orgId)
+  if (org === null) throw notFound()
+  return { user, client: { orgId: org.id, name: org.name } }
+}
+
+/** What the desk logs for each kind of work done through it. The summary is plain words and never names a person. */
+export const DESK_ACTIONS = {
+  console_opened: 'Client console opened from the desk',
+  decision_recorded: 'Decision recorded through the desk',
+  match_decision_recorded: 'Match decision recorded through the desk',
+  report_marked_ready: 'Report marked ready to file through the desk',
+  report_filed: 'Report filing recorded through the desk',
+  party_screened: 'Party screened through the desk',
+  risk_assessed: 'Risk assessed through the desk',
+} as const
+export type DeskAction = keyof typeof DESK_ACTIONS
+
+async function logDeskAction(ctx: Ctx, user: UserActor, clientOrgId: string, action: DeskAction, subject: { type: string; id: string } | null) {
+  await emit(deskCtx(ctx, user), {
+    subjectType: 'client',
+    subjectId: clientOrgId,
+    kind: `desk.${action}`,
+    summary: DESK_ACTIONS[action],
+    payload: { action, clientOrgId, subjectType: subject?.type ?? null, subjectId: subject?.id ?? null },
+    officerOnly: true,
+  })
+}
+
+/* Opening a client ---------------------------------------------------------- */
+
+export const openDeskClientInput = z.object({ orgId: z.string().min(1).max(120) })
+export type OpenDeskClientInput = z.input<typeof openDeskClientInput>
+
+/**
+ * "Open console" on the desk. Run in the desk's own context. Accepts only a
+ * client this officer is the named officer (or approved deputy) for, and
+ * records the opening on the desk's record. The caller then puts the client
+ * in the session.
+ */
+export async function openDeskClient(ctx: Ctx, input: OpenDeskClientInput): Promise<{ orgId: string; name: string }> {
+  const user = requireDeskOfficer(ctx)
+  const data = parse(openDeskClientInput, input)
+  if (ctx.orgId !== user.orgId) throw notPermitted()
+  const assignment = await assignmentFor(ctx, user, data.orgId)
+  if (assignment === null) throw notFound()
+  if (!assignment.namedAsOfficer) throw notPermitted()
+  const org = await ctx.store.organisations.get(data.orgId)
+  if (org === null) throw notFound()
+  await logDeskAction(ctx, user, org.id, 'console_opened', null)
+  return { orgId: org.id, name: org.name }
+}
+
+/* The client console -------------------------------------------------------- */
+
+export interface DeskConsoleClient {
+  orgId: string
+  name: string
+  /** The managed officer's own name, as the client's record shows it. */
+  officerName: string | null
+}
+
+/** For the banner on every console page: which client is open, and who is working in it. */
+export async function deskConsoleClient(ctx: Ctx): Promise<DeskConsoleClient> {
+  const { user, client } = await requireDeskClient(ctx)
+  return { ...client, officerName: demoDisplayName(user.userId) }
+}
+
+export interface DeskActivity {
+  id: string
+  action: DeskAction
+  /** The desk officer who did it. Null for a person whose name is not on record. */
+  officerName: string | null
+  isYou: boolean
+  at: string
+}
+
+/** What the desk has done on a client, newest first. Read from the desk's own record. */
+async function activityFor(ctx: Ctx, user: UserActor, clientOrgId: string, limit = 20): Promise<DeskActivity[]> {
+  const desk = deskCtx(ctx, user)
+  const events = (await desk.store.events.list(storeCaller(desk), user.orgId, { subjectType: 'client', subjectId: clientOrgId })) as EventRecord[]
+  /* Newest first. Two things done in the same moment keep the order they were written in, the later one first. */
+  return events
+    .map((event, order) => ({ event, order }))
+    .filter(({ event }) => event.kind.startsWith('desk.') && Object.hasOwn(DESK_ACTIONS, event.kind.slice(5)))
+    .sort((a, b) => (a.event.at < b.event.at ? 1 : a.event.at > b.event.at ? -1 : b.order - a.order))
+    .slice(0, limit)
+    .map(({ event, order }) => ({
+      id: `${event.at}:${order}`,
+      action: event.kind.slice(5) as DeskAction,
+      officerName: demoDisplayName(event.actor),
+      isYou: event.actor === user.userId,
+      at: event.at,
+    }))
+}
+
+/** When anything last happened on the client's own record. A time only: nothing about what it was. */
+async function lastActivityAt(clientCtx: Ctx): Promise<string[]> {
+  const events = (await clientCtx.store.events.list(storeCaller(clientCtx), clientCtx.orgId)) as EventRecord[]
+  return events.map((event) => event.at)
+}
+
+function summarise(ctx: Ctx, clientOrgId: string, queue: readonly QueueItem[], activity: readonly string[]): DeskServiceSummary {
+  return deskServiceSummary({ items: queue, activity, target: deskServiceTargetFor(clientOrgId), today: today(ctx) })
+}
+
+export interface DeskConsoleView {
+  client: DeskConsoleClient
+  officerApproved: boolean
+  queue: QueueItem[]
+  service: DeskServiceSummary
+  activity: DeskActivity[]
+}
+
+/** The client console's home: the client's queue, its service at a glance, and what the desk did there. */
+export async function deskConsole(ctx: Ctx): Promise<DeskConsoleView> {
+  const { user, client } = await requireDeskClient(ctx)
+  const queue = await queueForOfficer(ctx)
+  return {
+    client: { ...client, officerName: demoDisplayName(user.userId) },
+    officerApproved: (await officerApprovalForOrg(ctx)).mayDecide,
+    queue,
+    service: summarise(ctx, client.orgId, queue, await lastActivityAt(ctx)),
+    activity: await activityFor(ctx, user, client.orgId),
+  }
+}
+
+/* Work through the desk ----------------------------------------------------- */
+
+/** "Record decision" on a deal in the client console. The decision is the managed officer's own, under requireNamedOfficer. */
+export async function deskRecordDecision(ctx: Ctx, input: RecordDecisionInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  const result = await recordDecision(ctx, input)
+  await logDeskAction(ctx, user, client.orgId, 'decision_recorded', { type: result.decision.subjectType, id: result.decision.subjectId })
+  return { recorded: true as const, decisionId: result.decision.id }
+}
+
+/** "Record decision" on a possible match in the client console. */
+export async function deskRecordMatchDecision(ctx: Ctx, input: RecordMatchDecisionInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  await recordMatchDecision(ctx, input)
+  await logDeskAction(ctx, user, client.orgId, 'match_decision_recorded', { type: 'party', id: typeof input.partyId === 'string' ? input.partyId : '' })
+  return { recorded: true as const }
+}
+
+/** "Mark ready to file" in the client console. */
+export async function deskMarkReportReady(ctx: Ctx, input: MarkReportReadyInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  await markReportReady(ctx, input)
+  await logDeskAction(ctx, user, client.orgId, 'report_marked_ready', { type: 'report', id: input.reportId })
+  return { ready: true as const }
+}
+
+/** "Record filing" in the client console. The officer filed in goAML themselves; this records the reference. */
+export async function deskMarkReportFiled(ctx: Ctx, input: MarkReportFiledInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  await markReportFiled(ctx, input)
+  await logDeskAction(ctx, user, client.orgId, 'report_filed', { type: 'report', id: input.reportId })
+  return { filed: true as const }
+}
+
+/**
+ * "Screen now" in the client console (reused identities). Preparation, not a
+ * decision, but the desk console opens to the named officer only, so the
+ * same check applies, and the work is logged on the desk's record.
+ */
+export async function deskRunScreening(ctx: Ctx, input: RunScreeningInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  const result = await runScreening(ctx, input)
+  await logDeskAction(ctx, user, client.orgId, 'party_screened', { type: 'party', id: input.partyId })
+  return result
+}
+
+/** "Assess risk" in the client console (reused identities). As above. */
+export async function deskAssessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  const result = await assessPartyRisk(ctx, input)
+  await logDeskAction(ctx, user, client.orgId, 'risk_assessed', { type: 'party', id: typeof input.partyId === 'string' ? input.partyId : '' })
+  return result
+}
+
+/* The desk's view of its clients ------------------------------------------- */
+
+export type DeskTargetView = DeskServiceTargetView | { state: 'set'; openItemBusinessDays: number; outside: null; met: null }
+
+export interface DeskClientService {
+  orgId: string
+  name: string
+  namedAsOfficer: boolean
+  /** The queue counts open to the named officer. Null for an officer who only assists: the queue stays closed to them. */
+  open: number | null
+  overdue: number | null
+  urgent: number | null
+  notConfirmed: number | null
+  lastActivityAt: string | null
+  target: DeskTargetView
+}
+
+/** One client's service, as this officer may see it. */
+async function serviceFor(ctx: Ctx, user: UserActor, clientOrgId: string, name: string, namedAsOfficer: boolean): Promise<DeskClientService> {
+  const clientCtx: Ctx = { ...ctx, orgId: clientOrgId }
+  const activity = await lastActivityAt(clientCtx)
+  if (namedAsOfficer) {
+    const summary = summarise(ctx, clientOrgId, await queueForOfficer(clientCtx), activity)
+    return { orgId: clientOrgId, name, namedAsOfficer, open: summary.open, overdue: summary.overdue, urgent: summary.urgent, notConfirmed: summary.notConfirmed, lastActivityAt: summary.lastActivityAt, target: summary.target }
+  }
+  const empty = deskServiceSummary({ items: [], activity, target: deskServiceTargetFor(clientOrgId), today: today(ctx) })
+  const target: DeskTargetView = empty.target.state === 'set' ? { state: 'set', openItemBusinessDays: empty.target.openItemBusinessDays, outside: null, met: null } : empty.target
+  return { orgId: clientOrgId, name, namedAsOfficer, open: null, overdue: null, urgent: null, notConfirmed: null, lastActivityAt: empty.lastActivityAt, target }
+}
+
+/** Every client this officer is assigned to, with its service at a glance. Clients they only assist at show no queue counts. */
+export async function deskServiceView(ctx: Ctx): Promise<DeskClientService[]> {
+  const user = requireDeskOfficer(ctx)
+  if (ctx.orgId !== user.orgId) throw notPermitted()
+  const assignments = await ctx.store.managedAssignments.list(user.orgId, { userId: user.userId })
+  const rows: DeskClientService[] = []
+  for (const assignment of assignments) {
+    const org = await ctx.store.organisations.get(assignment.clientOrgId)
+    if (org === null) continue
+    rows.push(await serviceFor(ctx, user, org.id, org.name, assignment.namedAsOfficer))
+  }
+  /* Named clients first, the most urgent of them first; then the rest by name. */
+  return rows.sort((a, b) => Number(b.namedAsOfficer) - Number(a.namedAsOfficer) || (b.urgent ?? 0) - (a.urgent ?? 0) || (b.overdue ?? 0) - (a.overdue ?? 0) || a.name.localeCompare(b.name))
+}
+
+export const deskClientServiceInput = z.object({ orgId: z.string().min(1).max(120) })
+
+/** One client's service and the desk's activity there, for the client's page on the desk. */
+export async function deskClientService(ctx: Ctx, input: z.input<typeof deskClientServiceInput>): Promise<{ service: DeskClientService; activity: DeskActivity[] }> {
+  const user = requireDeskOfficer(ctx)
+  const data = parse(deskClientServiceInput, input)
+  if (ctx.orgId !== user.orgId) throw notPermitted()
+  const assignment = await assignmentFor(ctx, user, data.orgId)
+  if (assignment === null) throw notFound()
+  const org = await ctx.store.organisations.get(data.orgId)
+  if (org === null) throw notFound()
+  return { service: await serviceFor(ctx, user, org.id, org.name, assignment.namedAsOfficer), activity: await activityFor(ctx, user, org.id) }
+}
+
+/** Ordering shared with the cross-client queue: by deadline, with items whose deadline is not confirmed after every dated one. */
+export function orderDeskQueue<T extends { clientOrgId: string; item: QueueItem }>(rows: readonly T[]): T[] {
+  return orderDeskItems(rows.map((row) => ({ row, deadline: row.item.deadline, since: row.item.since, key: `${row.clientOrgId}:${row.item.id}` }))).map((entry) => entry.row)
+}
+

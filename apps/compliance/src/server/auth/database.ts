@@ -1,0 +1,28 @@
+/**
+ * The one connection to the Supabase database, for the `supabase` data mode.
+ * Server only. The connection string comes from SUPABASE_DB_URL and is never
+ * logged; without it every caller gets NotConfiguredError and fails closed.
+ */
+import 'server-only'
+import { createPostgresStore, type SqlClient } from '@identlayer/db'
+import { createPostgresClient } from '@identlayer/db/driver'
+import type { Store } from '@identlayer/core'
+import { NotConfiguredError } from '../gateways/types'
+import { supabaseDatabaseUrl, type Env } from './config'
+
+const slot = globalThis as unknown as { __identlayerSql?: SqlClient; __identlayerSupabaseStore?: Store }
+
+export function getSupabaseSqlClient(env: Env = process.env): SqlClient {
+  if (slot.__identlayerSql !== undefined) return slot.__identlayerSql
+  const url = supabaseDatabaseUrl(env)
+  if (url === null) throw new NotConfiguredError('The Supabase database (SUPABASE_DB_URL)')
+  /* Supabase's transaction pooler (port 6543) keeps no prepared statements. */
+  slot.__identlayerSql = createPostgresClient(url, { prepare: !/:6543\//.test(url) })
+  return slot.__identlayerSql
+}
+
+/** The bare store in `supabase` mode: the service role, row-level security bypassed, every trigger in force. For src/server only, like getStore(). */
+export function getSupabaseBareStore(env: Env = process.env): Store {
+  slot.__identlayerSupabaseStore ??= createPostgresStore(getSupabaseSqlClient(env))
+  return slot.__identlayerSupabaseStore
+}

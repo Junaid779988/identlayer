@@ -37,6 +37,7 @@ describe('pages and components', () => {
   it('finds the files to check', () => {
     expect(ui.length).toBeGreaterThan(20)
     expect(ui.some((file) => rel(file) === 'app/console/(main)/page.tsx')).toBe(true)
+    expect(ui.some((file) => rel(file) === 'app/console/(detail)/parties/[id]/page.tsx')).toBe(true)
   })
 
   it('never import the store, its plumbing or a gateway', () => {
@@ -75,7 +76,7 @@ describe('pages under a surface', () => {
    * page's output travels to the browser in the document's data. So the
    * layout's gate protects nothing by itself: every page gates itself.
    */
-  const SURFACE_DIRS = ['app/app/', 'app/console/', 'app/developer/', 'app/desk/', 'app/admin/', 'app/onboarding/']
+  const SURFACE_DIRS = ['app/app/', 'app/console/', 'app/developer/', 'app/desk/', 'app/admin/', 'app/onboarding/', 'app/dealer/', 'app/provider/']
   const pages = ui.filter((file) => /\/page\.tsx$/.test(rel(file)) && SURFACE_DIRS.some((dir) => rel(file).startsWith(dir)))
   /* Route handlers under a surface (PDFs, documents) answer data too: each one gates itself the same way. */
   const routes = ui.filter((file) => /\/route\.ts$/.test(rel(file)) && SURFACE_DIRS.some((dir) => rel(file).startsWith(dir)))
@@ -100,6 +101,18 @@ describe('pages under a surface', () => {
     expect(problems).toEqual([])
   })
 
+  it('a page for one record sits under no loading.tsx, so an unknown id answers 404 before streaming starts', () => {
+    /* A loading.tsx starts the response (200) before the page can call notFound(). See PlannedPage.tsx. */
+    const loadings = ui.filter((file) => /\/loading\.tsx$/.test(rel(file))).map((file) => path.dirname(rel(file)))
+    const routeDir = (dir: string): string => dir.replace(/\/\([^)]*\)/g, '')
+    const recordPages = pages.filter((file) => /\/\[[^\].]+\]\//.test(rel(file)) && /\bnotFound\(\)/.test(fs.readFileSync(file, 'utf8')))
+    expect(recordPages.length).toBeGreaterThanOrEqual(12)
+    const problems = recordPages.filter((file) => loadings.some((dir) => rel(file).startsWith(`${dir}/`))).map(rel)
+    expect(problems).toEqual([])
+    /* And every list page that had a loading state still has one. */
+    for (const surface of ['app/console', 'app/desk', 'app/admin', 'app/onboarding']) expect(loadings.some((dir) => routeDir(dir) === surface), surface).toBe(true)
+  })
+
   it('the buyer link and the public file check read through their own gate and a use-case', () => {
     const link = ui.filter((file) => rel(file).startsWith('app/l/') && /\/(page|route)\.tsx?$/.test(rel(file)))
     expect(link.length).toBeGreaterThanOrEqual(2)
@@ -117,6 +130,51 @@ describe('pages under a surface', () => {
     const text = fs.readFileSync(path.join(src, 'components/shell/PlannedPage.tsx'), 'utf8')
     expect(text.indexOf('requireRole(surface)')).toBeGreaterThan(-1)
     expect(text.indexOf('requireRole(surface)')).toBeLessThan(text.indexOf('navItemFor(surface'))
+  })
+})
+
+describe('the public API under /api/v1', () => {
+  /*
+   * An API route answers a key holder, never a session. Every operation goes
+   * through serveOperation (key, scope, rate limit, idempotency, then the
+   * use-case with an API context that acts as an agent on a masked store).
+   * Three routes are not operations, and each is pinned here.
+   */
+  const routes = ui.filter((file) => /^app\/api\/v1\/.*\/route\.ts$/.test(rel(file)))
+  const NOT_OPERATIONS: Record<string, RegExp> = {
+    'app/api/v1/openapi.json/route.ts': /openApiDocument\(/,
+    'app/api/v1/[...rest]/route.ts': /apiNotFound\(/,
+    'app/api/v1/jobs/webhooks/route.ts': /if \(!jobAuthorised\([^)]*\)[^)]*\)\) return apiNotFound/,
+  }
+
+  it('finds the handlers', () => {
+    expect(routes.length).toBeGreaterThanOrEqual(10)
+    for (const file of Object.keys(NOT_OPERATIONS)) expect(routes.map(rel)).toContain(file)
+  })
+
+  it('serve every exported method through serveOperation or the shared error answers', () => {
+    const problems: string[] = []
+    for (const file of routes) {
+      const name = rel(file)
+      const text = fs.readFileSync(file, 'utf8')
+      const pinned = NOT_OPERATIONS[name]
+      if (pinned !== undefined) {
+        if (!pinned.test(text)) problems.push(`${name} lost its pinned shape`)
+        continue
+      }
+      const methods = [...text.matchAll(/export const (GET|POST|PUT|PATCH|DELETE) = [^\n]*/g)]
+      if (methods.length === 0) problems.push(`${name} exports no method through serveOperation`)
+      for (const [line] of methods) if (!/serveOperation\(request, '[A-Za-z]+'/.test(line)) problems.push(`${name}: ${line}`)
+      if (/export (async )?function (GET|POST|PUT|PATCH|DELETE)\b/.test(text)) problems.push(`${name} answers a method outside serveOperation`)
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('never reach a session, a page context, the use-cases or the API context directly', () => {
+    const problems = routes
+      .filter((file) => /getPageContext\(|getContext\(|runAction\(|getCaller\(|from ['"]@\/server\/(usecases|session|context|action|api\/ctx|api\/handler)['"]/.test(fs.readFileSync(file, 'utf8')))
+      .map(rel)
+    expect(problems).toEqual([])
   })
 })
 

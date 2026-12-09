@@ -166,7 +166,7 @@ begin
       who || ' cannot create a party that is already approved', 'IL003');
     perform tests.throws(format('update public.parties set status = ''exited'' where id = %L', tests.id('a.buyer1')),
       who || ' cannot set a status the latest decision does not support', 'IL003');
-    perform tests.throws(format('update public.parties set risk_rating = ''low'' where id = %L', tests.id('a.buyer1')),
+    perform tests.throws(format('update public.parties set risk_rating = ''low'' where id = %L', tests.id('a.buyer2')),
       who || ' cannot set a risk rating that no assessment gave', 'IL003');
 
     perform tests.logout();
@@ -183,7 +183,12 @@ begin
     format('insert into public.risk_assessments (org_id, subject_type, subject_id, score, rating, engine_version, pack_version) values (%L, ''party'', %L, 20, ''low'', ''test'', ''test'')',
            org, tests.id('a.buyer2')),
     'a risk assessment is recorded');
-  perform tests.ok((select risk_rating = 'low' from public.parties where id = tests.id('a.buyer2')), 'the party rating follows the assessment');
+  -- The assessment's rating is the officer's and is not copied to the party (store alignment, section 8).
+  perform tests.ok((select risk_rating is null from public.parties where id = tests.id('a.buyer2')), 'the officer''s rating is not copied to the party');
+  perform tests.lives(format('update public.parties set risk_rating = ''low'' where id = %L', tests.id('a.buyer2')),
+    'the rating everyone may see is written to the party');
+  perform tests.throws(format('update public.parties set risk_rating = ''medium'' where id = %L', tests.id('a.buyer2')),
+    'and never one higher than the assessment', 'IL003');
   perform tests.logout();
 end
 $$;

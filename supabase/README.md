@@ -1,6 +1,6 @@
 # Database layer (M2)
 
-Postgres schema, row-level security and integrity triggers for Supabase.
+Postgres schema, row-level security and integrity triggers for Supabase. The app reaches it through the Postgres store in `packages/db`; how to run on a real project is in `docs/SUPABASE.md`.
 
 - `migrations/`: plain SQL, applied in file-name order on a fresh project.
   1. `..._schema.sql`: closed sets, tables, foreign keys, indexes.
@@ -8,6 +8,7 @@ Postgres schema, row-level security and integrity triggers for Supabase.
   3. `..._integrity.sql`: append-only triggers, the events hash chain, "only an officer decides", report status.
   4. `..._row_level_security.sql`: grants, forced row-level security, policies.
   5. `..._hardening.sql`: fixes from the security review. See "Security review" below.
+  6. `20261209100000_store_alignment.sql`: the changes the app's Store rows need (status words, the hold decision, link actors, consent by hash, three columns), and two fixes from the review of the store: no deal or party status may name a report, and only the named officer may record a filing. See `docs/SUPABASE.md`, "What the alignment migration changes". Tested by `tests/98_store_alignment.sql`.
 - `tests/`: a self-contained test harness. Nothing in it is a migration.
 
 ## Run the tests
@@ -74,8 +75,8 @@ These are triggers, marked `ENABLE ALWAYS`, so they bind API callers, the servic
 | Code | Rule |
 |---|---|
 | `IL001` | `events`, `files`, `access_log`, `shares`, `decisions`, `match_decisions`, `report_filings`, `officer_approvals`, `risk_assessments` and `emergency_access` reject update, delete and truncate. `reports` rejects delete and truncate. |
-| `IL002` | A decision or match decision must name an officer or deputy officer of the organisation, or the managed officer named for it. A filing must name an officer, a deputy officer or an assigned managed officer. Emergency access is for platform admins. This does not depend on the session. |
-| `IL003` | A latest decision to decline or to exit holds the status at `declined` or `exited` until an officer records another decision. A report starts as `draft` and moves to `ready`, then to `filed`, and never back. It becomes `filed` only by inserting a `report_filings` row, and cannot change afterwards. A party or deal cannot be `approved`, `completed`, `declined` or `exited` unless its latest decision says so; recording a decision sets the status. `parties.risk_rating` follows the latest risk assessment. Only buyer files can be shared, and only with developer organisations. |
+| `IL002` | A decision or match decision must name an officer or deputy officer of the organisation, or the managed officer named for it. A filing must name an officer, a deputy officer or the managed officer named for the organisation (since `20261209100000_store_alignment.sql`; before it, any assigned managed officer). Emergency access is for platform admins. This does not depend on the session. |
+| `IL003` | A latest decision to decline or to exit holds the status at `declined` or `exited` until an officer records another decision. A report starts as `draft` and moves to `ready`, then to `filed`, and never back. It becomes `filed` only by inserting a `report_filings` row, and cannot change afterwards. A party or deal cannot be `approved`, `completed`, `cleared`, `declined` or `exited` unless its latest decision says so; recording a decision sets the status (an exit sets `declined`, since `20261209100000_store_alignment.sql`). `parties.risk_rating` must come from a risk assessment and may not be higher than the latest one; the assessment's own rating is not copied to the party, because it counts officer-only reasons. Only buyer files can be shared, and only with developer organisations. |
 | `IL004` | A row cannot move to another organisation, and cannot be about a deal or party of another organisation. |
 | `IL005` | The `id` of a row never changes, on any table. A deal or party with a decision, risk assessment, enhanced check, retention event, legal hold, file or event recorded against it cannot be deleted. |
 

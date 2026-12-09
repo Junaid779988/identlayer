@@ -1,0 +1,520 @@
+{
+  "shared": {
+    "level": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "levelTag": "{level} risk",
+    "notRated": "Not rated yet",
+    "strength": {
+      "strong": "Strong",
+      "adequate": "Adequate",
+      "weak": "Weak"
+    },
+    "role": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "officer": "Compliance officer",
+      "deputy_officer": "Deputy officer",
+      "agent": "Agent",
+      "viewer": "Viewer"
+    },
+    "sources": "Where this comes from",
+    "sourcesCount": "{count, plural, one {One source} other {{n} sources}}",
+    "suggestion": "Suggestion",
+    "ourMethod": "Our method, not a rule",
+    "notConfirmed": "Not confirmed",
+    "notConfirmedQuestion": "Not confirmed by a source (open question {number})",
+    "unnamed": "A member of the team",
+    "yourOrganisation": "your organisation",
+    "optional": "optional",
+    "seniorManagement": {
+      "title": "Senior management approval",
+      "hint": "The sources ask senior management to approve this. Record who did, or leave all three empty if that is still to come.",
+      "name": "Name",
+      "role": "Role",
+      "date": "Date approved",
+      "recorded": "Approved by {name}, {role}, on {date}",
+      "missing": "Senior management approval not recorded"
+    },
+    "toast": {
+      "close": "Close message",
+      "region": "Messages"
+    },
+    "error": {
+      "invalid_input": "Something in the form is missing or not in the right format. Check the fields and try again.",
+      "not_permitted": "Only the named compliance officer or their deputy can record this.",
+      "not_found": "This record is no longer here. Reload the page.",
+      "blocked": "This cannot be recorded yet. These things stand in the way:",
+      "conflict": "Someone saved a newer version since you opened the page. Reload it to see their changes, then try again.",
+      "not_configured": "This is not set up for your organisation yet.",
+      "error": "This was not saved. Nothing was lost. Try again."
+    },
+    "readOnly": "You can read this. The compliance officer or their deputy keeps it up to date.",
+    "back": "Back to {page}"
+  },
+  "risk": {
+    "title": "Business risk assessment",
+    "subtitle": {
+      "none": "Rate each risk to your business, then sign it off",
+      "draft": "Version {version} is a draft. Finish it and sign it off",
+      "signed": "Version {version} is in force",
+      "signedWithDraft": "Version {version} is in force. A revision is in draft"
+    },
+    "summary": {
+      "status": "Assessment",
+      "statusNone": "Not started",
+      "statusDraft": "Draft, not signed off",
+      "statusSigned": "Signed off",
+      "statusOverdue": "Review overdue",
+      "statusDueSoon": "Review due soon",
+      "versionNote": "Version {version}",
+      "overall": "Overall residual risk",
+      "overallNone": "Not rated yet",
+      "review": "Next review",
+      "reviewNone": "Set at sign-off",
+      "reviewDays": "{count, plural, one {In one day} other {In {n} days}}",
+      "reviewOverdueDays": "{count, plural, one {One day overdue} other {{n} days overdue}}",
+      "reviewToday": "Due today"
+    },
+    "why": "The law asks every business to identify, assess, document and keep up to date the risks of its own business, and to give the assessment to the supervisor when asked. This page is that record. The software suggests; you rate, and the named officer signs it off.",
+    "signOff": {
+      "title": "Sign off version {version}",
+      "body": "Signing off puts this version in force and keeps it on record unchanged. A later change becomes a new version.",
+      "gapsTitle": "Before it can be signed off",
+      "gapsBody": "Finish these in the builder below and save the draft.",
+      "reviewDue": "Next review",
+      "reviewHint": "The Guidelines say that in most cases a business should consider doing it at least once a year. We suggest {date}. Choose what fits your business.",
+      "reviewRequired": "Choose the date of the next review.",
+      "submit": "Sign off",
+      "submitting": "Signing off",
+      "done": "Assessment signed off",
+      "notYours": "Only the named compliance officer, or their deputy, signs the assessment off."
+    },
+    "gap": {
+      "methodology": "Describe how you assess risk",
+      "appetite": "Choose your risk appetite",
+      "national_assessment": "Say how the national and sector risk assessments were taken into account",
+      "overall": "Set the overall residual rating",
+      "overall_rationale": "Explain why the overall rating differs from the suggestion",
+      "dimension": "{factor}: {field}"
+    },
+    "gapField": {
+      "likelihood": "choose the likelihood",
+      "impact": "choose the impact",
+      "controls": "describe the controls",
+      "control_strength": "say how strong the controls are",
+      "residual": "set the residual rating",
+      "rationale": "explain the residual rating"
+    },
+    "builder": {
+      "title": "Builder",
+      "titleDraft": "Version {version} draft",
+      "description": "Work through each section. Save as often as you like: every save is kept, and nothing is in force until it is signed off.",
+      "descriptionRevise": "This starts from version {version}. Your changes become version {next} when you save.",
+      "method": {
+        "title": "How you assess risk",
+        "methodology": "Method",
+        "methodologyHint": "How you rate likelihood and impact, what data you use, and how controls change a rating.",
+        "appetite": "Risk appetite",
+        "appetiteHint": "The highest residual risk your business accepts. Anything above it needs added controls.",
+        "national": "National and sector risk assessments",
+        "nationalHint": "How their findings shaped this assessment. The findings of the national risk assessment are not confirmed: identlayer has not read it yet, so nothing here is filled in from it."
+      },
+      "factor": {
+        "likelihood": "Likelihood",
+        "impact": "Impact",
+        "inherent": "Inherent risk",
+        "inherentHint": "From likelihood and impact on a simple matrix.",
+        "evidence": "What you looked at",
+        "evidenceHint": "Figures, records and anything else behind your rating.",
+        "controls": "Controls in place",
+        "controlsHint": "What you do about this risk, and how it lowers it.",
+        "strength": "How strong are the controls",
+        "residual": "Residual risk",
+        "residualHint": "The risk that is left after your controls.",
+        "suggested": "Suggested: {level}",
+        "suggestedNone": "Choose likelihood, impact and control strength to see a suggestion.",
+        "rationale": "Why this rating",
+        "rationaleHint": "Your rating differs from the suggestion. Say why, so the record shows the reason.",
+        "outside": "Above your risk appetite. The Guidelines expect added controls for this risk.",
+        "addEvidence": "Add to what you looked at",
+        "added": "Added"
+      },
+      "overall": {
+        "title": "Overall",
+        "rating": "Overall residual risk",
+        "hint": "We suggest the highest residual rating of any factor.",
+        "rationale": "Why this overall rating",
+        "rationaleHint": "Your overall rating differs from the suggestion. Say why."
+      },
+      "save": "Save draft",
+      "saving": "Saving draft",
+      "saved": "Draft saved",
+      "unchanged": "Nothing changed since the last save",
+      "gapsLeft": "{count, plural, one {One thing left before sign-off} other {{n} things left before sign-off}}",
+      "noGaps": "Ready for sign-off once saved"
+    },
+    "factor": {
+      "customers": {
+        "title": "Customers",
+        "question": "How exposed are you through the customers you serve?"
+      },
+      "countries": {
+        "title": "Countries and geography",
+        "question": "How exposed are you through where your customers and their money come from?"
+      },
+      "products_services": {
+        "title": "Products and services",
+        "question": "How exposed are you through what you sell and the services you offer?"
+      },
+      "transactions": {
+        "title": "Transactions and payments",
+        "question": "How exposed are you through the way deals are paid and structured?"
+      },
+      "delivery_channels": {
+        "title": "Delivery channels",
+        "question": "How exposed are you through how you meet and serve customers, for example remotely or through others?"
+      },
+      "proliferation_financing": {
+        "title": "Proliferation financing",
+        "question": "How exposed are you to the financing of weapons of mass destruction? The Guidelines recommend scoring this apart."
+      },
+      "new_technologies": {
+        "title": "New products and technologies",
+        "question": "What new products, practices or technologies are you starting, and what risk do they bring?"
+      }
+    },
+    "suggest": {
+      "title": "From your records",
+      "cash": "{count, plural, one {One deal} other {{n} deals}} with a cash payment",
+      "virtual_assets": "{count, plural, one {One deal} other {{n} deals}} paid in or converted from virtual assets",
+      "third_party_payer": "{count, plural, one {One deal} other {{n} deals}} with a payment from a third party",
+      "company_customers": "{count, plural, one {One customer is} other {{n} customers are}} a company or a trust",
+      "high_risk_countries": "{count, plural, one {One customer is} other {{n} customers are}} linked by residence or nationality to a high-risk jurisdiction",
+      "shareDeals": "That is {percent} percent of all deals on record.",
+      "shareCustomers": "That is {percent} percent of all customers on record.",
+      "countries": "Jurisdictions seen: {countries}.",
+      "listAsOf": "High-risk jurisdictions as named by the Ministry, as of {date}.",
+      "none": "No deals on record yet, so there is nothing to suggest from your own data.",
+      "evidenceLine": "From our records on {date}: {fact}. {share}"
+    },
+    "versions": {
+      "title": "Versions",
+      "description": "Every version stays on record exactly as it was signed off.",
+      "empty": "No versions yet. Save your first draft above and it appears here.",
+      "signed": "Signed off",
+      "draft": "Draft",
+      "label": "Version {version}",
+      "signedBy": "Signed off by {name} on {date}",
+      "savedBy": "Last saved by {name} on {date}",
+      "saves": "{count, plural, one {Saved once} other {Saved {n} times}}",
+      "reviewDue": "Review by {date}",
+      "open": "Open",
+      "openAbout": "version {version}"
+    },
+    "version": {
+      "title": "Business risk assessment, version {version}",
+      "subtitleSigned": "Signed off on {date}. Review by {review}",
+      "subtitleDraft": "Draft. Not in force until signed off",
+      "back": "Business risk assessment",
+      "facts": {
+        "status": "Status",
+        "signedBy": "Signed off by",
+        "savedBy": "Last saved by",
+        "review": "Next review",
+        "overall": "Overall residual risk",
+        "appetite": "Risk appetite",
+        "seniorManagement": "Senior management"
+      },
+      "method": "Method",
+      "national": "National and sector risk assessments",
+      "empty": "Not written",
+      "suggestedInherent": "Suggested inherent risk: {level}",
+      "suggestedResidual": "Suggested residual risk: {level}",
+      "changes": "What changed since version {version}",
+      "changesNone": "Nothing changed in the content since version {version}.",
+      "changesFirst": "This is the first version. There is nothing earlier to compare with.",
+      "before": "Before",
+      "after": "After",
+      "blank": "Empty",
+      "field": {
+        "methodology": "Method",
+        "appetite": "Risk appetite",
+        "nationalAssessment": "National and sector risk assessments",
+        "overall": "Overall residual risk",
+        "overallRationale": "Why this overall rating",
+        "likelihood": "Likelihood",
+        "impact": "Impact",
+        "evidence": "What you looked at",
+        "controls": "Controls in place",
+        "controlStrength": "Control strength",
+        "residual": "Residual risk",
+        "rationale": "Why this rating"
+      },
+      "whole": "Whole assessment",
+      "newer": "A newer version exists",
+      "openLatest": "Open version {version}"
+    }
+  },
+  "policies": {
+    "title": "Policies and procedures",
+    "subtitle": "Each required policy, its approval and its review date",
+    "why": "The law asks for internal policies, controls and procedures approved by senior management and kept up to date. Each row below is a topic the rules name. No source sets how often to review, so you set each review date.",
+    "summary": {
+      "attention": "Need attention",
+      "attentionNote": "Missing, overdue or waiting for approval",
+      "approved": "Approved and current",
+      "overdue": "Review overdue"
+    },
+    "register": "Register",
+    "registerBody": "Open a topic to write or upload its policy, see its versions and approve it.",
+    "status": {
+      "missing": "No policy yet",
+      "review_overdue": "Review overdue",
+      "awaiting_approval": "Waiting for approval",
+      "review_due_soon": "Review due soon",
+      "approved": "Approved"
+    },
+    "ifUsed": "Needed only if you rely on others for customer checks",
+    "row": {
+      "version": "Version {version}",
+      "owner": "Owner: {name}",
+      "review": "Review by {date}",
+      "overdueDays": "{count, plural, one {One day overdue} other {{n} days overdue}}",
+      "pending": "Version {version} waiting for approval",
+      "open": "Open",
+      "start": "Write or upload",
+      "about": "the {topic} policy"
+    },
+    "topic": {
+      "risk_assessment": {
+        "title": "Risk assessment and mitigation",
+        "body": "How you identify, assess and reduce the risks of your business."
+      },
+      "customer_due_diligence": {
+        "title": "Customer due diligence",
+        "body": "How you identify and verify customers and owners, when checks are enhanced or simplified, and how often files are reviewed."
+      },
+      "suspicious_transactions": {
+        "title": "Suspicious transaction reporting",
+        "body": "How staff raise a concern with the compliance officer, how it is looked into, and how reports are filed, including attempted transactions."
+      },
+      "confidentiality": {
+        "title": "Confidentiality and tipping off",
+        "body": "How report information is protected, and who may know about it."
+      },
+      "sanctions": {
+        "title": "Sanctions screening",
+        "body": "How customers and parties are screened, and what happens on a match."
+      },
+      "high_risk_countries": {
+        "title": "High-risk countries",
+        "body": "Your appetite for high-risk jurisdictions, how country risk is scored, and who decides."
+      },
+      "employee_screening": {
+        "title": "Employee screening",
+        "body": "How you check new staff are fit and proper before they join."
+      },
+      "training": {
+        "title": "Staff training",
+        "body": "Who is trained, on what, and how often."
+      },
+      "record_keeping": {
+        "title": "Record keeping and data protection",
+        "body": "What you keep, for how long, who is responsible, and how it is protected."
+      },
+      "monitoring": {
+        "title": "Ongoing monitoring",
+        "body": "How deals and customers are watched over time, with the thresholds and red flags you use."
+      },
+      "governance": {
+        "title": "Governance and the compliance officer",
+        "body": "Who is responsible for what, and the compliance officer's role and independence."
+      },
+      "independent_audit": {
+        "title": "Independent audit",
+        "body": "How and how often your controls are tested by someone independent."
+      },
+      "third_party_reliance": {
+        "title": "Reliance on third parties",
+        "body": "When you may rely on another business's customer checks, and on what conditions."
+      }
+    },
+    "detail": {
+      "back": "Policies and procedures",
+      "subtitleMissing": "No policy on record yet",
+      "facts": {
+        "status": "Status",
+        "inForce": "In force",
+        "inForceNone": "None approved yet",
+        "owner": "Owner",
+        "review": "Next review",
+        "approved": "Approved by",
+        "ownerNone": "Not set yet",
+        "reviewNone": "Set when a version is saved"
+      },
+      "approve": {
+        "title": "Approve version {version}",
+        "body": "Approving puts this version in force. The approval is kept on record with the version, unchanged.",
+        "submit": "Approve policy",
+        "submitting": "Approving policy",
+        "done": "Policy approved",
+        "notYours": "Only the named compliance officer, or their deputy, approves a policy."
+      },
+      "editor": {
+        "titleNew": "Write or upload the policy",
+        "titleRevise": "Save a new version",
+        "body": "Each save is a new version. Earlier versions stay on record as they were.",
+        "name": "Title",
+        "nameRequired": "Give the policy a title.",
+        "owner": "Owner",
+        "ownerHint": "The person who keeps this policy up to date.",
+        "ownerPlaceholder": "Choose a person",
+        "ownerRequired": "Choose who owns the policy.",
+        "reviewDue": "Next review",
+        "reviewHint": "No source sets how often to review. A date in the past shows the policy as overdue.",
+        "reviewRequired": "Choose the date of the next review.",
+        "mode": "How do you want to add it",
+        "modeWrite": "Write it here",
+        "modeUpload": "Upload a PDF",
+        "text": "Policy text",
+        "textHint": "Plain text. Leave a blank line between paragraphs.",
+        "textRequired": "Write the policy, or upload it as a PDF.",
+        "uploadLabel": "Drop the PDF here, or choose a file",
+        "uploadHint": "PDF only, up to 10 MB",
+        "uploadChoose": "Choose a file",
+        "uploadReplace": "Choose another file",
+        "uploadRemove": "Remove file",
+        "uploadRequired": "Choose the PDF to upload.",
+        "uploadWrongType": "This is not a PDF. Choose a PDF.",
+        "uploadTooLarge": "This file is larger than 10 MB. Upload a smaller copy.",
+        "keep": "Keep the document of version {version}",
+        "submit": "Save version",
+        "submitting": "Saving version",
+        "done": "Version saved"
+      },
+      "versions": "Versions",
+      "versionsEmpty": "No versions yet. Write or upload the policy and it appears here.",
+      "version": "Version {version}",
+      "savedBy": "Saved by {name} on {date}",
+      "approvedBy": "Approved by {name} on {date}",
+      "notApproved": "Not approved",
+      "document": "PDF, {size}",
+      "download": "Download PDF",
+      "downloadAbout": "version {version}",
+      "hash": "Hash",
+      "showText": "Read the text",
+      "hideText": "Hide the text",
+      "documentChanged": "This document no longer matches its record, so it is not served. Upload it again as a new version."
+    }
+  },
+  "training": {
+    "title": "Training",
+    "subtitle": "Who must be trained and who has completed each course",
+    "why": "The compliance officer plans, runs and documents training for everyone it concerns: frontline staff, the compliance team, senior management and the board. No source sets how often. You set each course's due date and whether it repeats.",
+    "summary": {
+      "attention": "Not up to date",
+      "attentionNote": "Outstanding or overdue",
+      "complete": "Up to date",
+      "overdue": "Overdue"
+    },
+    "frequency": "Frequency not confirmed by a source",
+    "status": {
+      "overdue": "Overdue",
+      "outstanding": "Outstanding",
+      "complete": "Complete",
+      "not_required": "Not confirmed"
+    },
+    "audience": {
+      "frontline": "Frontline staff",
+      "compliance": "Compliance team",
+      "senior_management": "Senior management"
+    },
+    "team": {
+      "title": "Team",
+      "description": "Each person, whether the rules say they must be trained, and where they stand.",
+      "empty": "No one is on the team yet. Add people in the workspace, under Team.",
+      "required": "Must be trained: {audience}",
+      "notConfirmed": "Whether a viewer must be trained is not confirmed by a source",
+      "noCourses": "No course on record for this role",
+      "course": "{course}: {status}",
+      "completedOn": "completed {date}",
+      "dueOn": "due {date}"
+    },
+    "courses": {
+      "title": "Courses",
+      "description": "What each course covers, who must take it, and by when.",
+      "empty": "No courses yet. Add the first one, then record who completed it.",
+      "for": "For: {roles}",
+      "due": "Due by {date}",
+      "noDue": "No due date set",
+      "repeat": "{count, plural, one {Repeats every month} other {Repeats every {n} months}}",
+      "once": "Taken once",
+      "progress": "{count, plural, one {One person complete} other {{n} people complete}}",
+      "progressOf": "of {total} who must take it",
+      "overdue": "{count, plural, one {One overdue} other {{n} overdue}}",
+      "open": "Open",
+      "about": "the {course} course"
+    },
+    "content": {
+      "laws_and_regulations": "Laws, regulations and what the supervisor expects",
+      "internal_policies": "Your own policies, procedures and controls",
+      "red_flags": "Red flags and how money laundering happens in your business",
+      "case_studies": "Case studies and escalation scenarios",
+      "internal_reporting": "How to raise a concern with the compliance officer, without tipping anyone off",
+      "proliferation_financing": "Proliferation financing: dual-use goods, front companies and high-risk countries",
+      "sector_risks": "Real estate risks and new typologies"
+    },
+    "courseForm": {
+      "titleNew": "Add a course",
+      "titleEdit": "Change this course",
+      "body": "Each course is kept on record as you add it. Record who completed it on the course page.",
+      "name": "Title",
+      "nameRequired": "Give the course a title.",
+      "content": "What it covers",
+      "contentHint": "The minimum content the Guidelines list. Tick what this course covers.",
+      "roles": "Who must take it",
+      "rolesHint": "The Guidelines name frontline staff, the compliance team and senior management. Whether a viewer must be trained is not confirmed.",
+      "rolesRequired": "Choose at least one role.",
+      "dueBy": "Due by",
+      "dueByHint": "Your date. No source sets one.",
+      "repeat": "Repeat every",
+      "repeatHint": "In months, for a course people retake. Leave empty for a one-off. No source sets a frequency.",
+      "repeatInvalid": "Enter a whole number of months from 1 to 60, or leave it empty.",
+      "submit": "Save course",
+      "submitting": "Saving course",
+      "done": "Course saved"
+    },
+    "course": {
+      "back": "Training",
+      "facts": {
+        "content": "What it covers",
+        "roles": "Who must take it",
+        "due": "Due by",
+        "repeat": "Repeats"
+      },
+      "people": "People",
+      "peopleBody": "Everyone who must take the course, and anyone else who has.",
+      "peopleEmpty": "No one on the team is in the roles this course is for.",
+      "history": "Completed {date}. Evidence: {evidence}. Recorded by {name}.",
+      "historyNone": "No completion on record",
+      "tab": "Training course"
+    },
+    "record": {
+      "title": "Record training",
+      "body": "Record who completed the course, when, and what shows it. Each person gets their own entry.",
+      "people": "Who completed it",
+      "peopleRequired": "Choose at least one person.",
+      "date": "Date completed",
+      "dateRequired": "Choose the date it was completed.",
+      "evidence": "Evidence",
+      "evidenceHint": "A certificate number, an attendance sheet or a test score.",
+      "evidenceRequired": "Say what shows the training happened.",
+      "submit": "Record training",
+      "submitting": "Recording training",
+      "done": "Training recorded"
+    }
+  }
+}

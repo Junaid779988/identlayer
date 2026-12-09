@@ -21,6 +21,14 @@ const EXPECTED: Record<PersonaId, SurfaceId[]> = {
   'developer-member': ['developer'],
   'managed-officer': ['desk'],
   'platform-admin': ['admin'],
+  /* The dealer workspace (M12) sits inside the workspace and console surfaces: /dealer and /dealer/officer. */
+  'dealer-officer': ['workspace', 'console'],
+  'dealer-sales': ['workspace'],
+  /* The engagement workspace (M13) sits inside the workspace and console surfaces: /provider and /provider/officer. */
+  'csp-officer': ['workspace', 'console'],
+  'csp-staff': ['workspace'],
+  'auditors-officer': ['workspace', 'console'],
+  'auditors-staff': ['workspace'],
 }
 
 describe('surface gates', () => {
@@ -61,6 +69,13 @@ describe('surface gates', () => {
       'developer-member': '/developer',
       'managed-officer': '/desk',
       'platform-admin': '/admin',
+      /* homePathFor knows surfaces only. A dealer persona's sign-in lands on its `home` instead (personas.ts). */
+      'dealer-officer': '/console',
+      'dealer-sales': '/app',
+      'csp-officer': '/console',
+      'csp-staff': '/app',
+      'auditors-officer': '/console',
+      'auditors-staff': '/app',
     })
     /* Home is always a surface the person may open. */
     for (const persona of PERSONAS) {

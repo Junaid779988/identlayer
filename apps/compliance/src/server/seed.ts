@@ -19,10 +19,17 @@ import { buildLinkCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import type { LocalGateways } from './gateways'
 import type { LocalHost } from './local-host'
 import { DEMO_ORGS, DEMO_PEOPLE, PERSONAS, type PersonaId } from './personas'
+import { seedEngagementDemos, type EngagementSeedResult } from './seed-engagements'
 import { createSystemPort } from './system'
 import {
+  addCustodyDocument,
   addOwner,
   addParty,
+  assessDealerRisk,
+  openSupplierFile,
+  recordDealerSale,
+  recordSupplierCheck,
+  recordSupplierOrigin,
   applyVerificationResult,
   assessPartyRisk,
   completePartyLink,
@@ -55,6 +62,21 @@ export interface SeedOptions {
   clock: Date
   gateways: LocalGateways
   baseUrl: string
+  /**
+   * Also assign the managed officer to Demo Realty as an officer who assists
+   * without being named, so the desk has a client whose console stays closed
+   * to them. Off by default; `IDENTLAYER_SEED_DESK_DEMO=1` turns it on (the
+   * desk's e2e run does).
+   */
+  deskDemo?: boolean
+  /**
+   * Also script the reuse demo (M10): Demo Buyer Haddad, who passed the
+   * identity check at Demo Realty, is buying again through Demo Estates and
+   * holds an open link there. Off by default; `IDENTLAYER_SEED_REUSE_DEMO=1`
+   * turns it on (the reuse e2e run does). The step shows only where the
+   * `reusableIdentity` flag is on (src/config/flags.ts).
+   */
+  reuseDemo?: boolean
 }
 
 export interface SeedResult {
@@ -64,6 +86,12 @@ export interface SeedResult {
   parties: Record<'demoHoldings' | 'creekVistaBuyer' | 'palmCourtBuyer' | 'harbourRowBuyer' | 'highRiskBuyer', string>
   /** A party link that is still open, for trying the buyer flow. Demo only: a real token is never stored. */
   openLink: { token: string; url: string; partyId: string }
+  /** Demo Gold and Gems (M12): the dealer's sales and its supplier files. */
+  dealer: Record<'saleBelowThreshold' | 'saleCash' | 'saleEntityWire' | 'saleCleared' | 'supplier' | 'supplierNew', string>
+  /** Only with the reuse demo: the Demo Estates link of the buyer who passed the identity check at Demo Realty. */
+  /** Demo Corporate Services and Demo Audit and Accounting (M13): one engagement each. */
+  engagements: EngagementSeedResult
+  reuse?: { token: string; url: string; partyId: string; dealId: string; sourcePartyId: string }
 }
 
 /** The seed clock for a run that was not given one: six in the morning, UTC, of the given day. */
@@ -119,6 +147,106 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   const systemEvent = (orgId: string, subjectType: string, subjectId: string, kind: string, summary: string, payload: unknown) =>
     store.events.append(orgId, { subjectType, subjectId, kind, actor: 'system:seed', summary, payloadHash: hashCanonical(payload), at: current.toISOString(), officerOnly: false })
 
+  /**
+   * Demo Gold and Gems (M12): a dealer in precious metals and stones, on the
+   * ae.dpms pack. A demo organisation only: the sector is not open to
+   * customers (src/config/availability.ts). Three sales at the counter, one
+   * of them in cash at the dealer report amount and one by wire for a
+   * company, one customer who went through every step and was cleared, and
+   * two gold supplier files.
+   */
+  const seedDealer = async (): Promise<SeedResult['dealer']> => {
+    const orgId = DEMO_ORGS.dealer.id
+    at(6, 8)
+    const approval = await store.officerApprovals.append(orgId, {
+      userId: 'user-demo-dealer-officer',
+      kind: 'officer',
+      outsourced: false,
+      moetApprovalReference: 'DEMO-MOET-0003',
+      documentPath: null,
+      approvedAt: current.toISOString(),
+    })
+    await systemEvent(orgId, 'officer_approval', approval.id, 'officer_approval.recorded', 'Officer approval recorded', { kind: 'officer' })
+    const day = () => current.toISOString().slice(0, 10)
+
+    at(5, 3)
+    const cleared = await recordDealerSale(as('dealer-sales'), {
+      newCustomer: { kind: 'individual', displayName: 'Demo Customer Farah', residenceCountry: 'AE', nationalityCountry: 'AE' },
+      goods: 'Diamond ring, 1.2 carat',
+      reference: 'DEMO-INV-0101',
+      amountAed: 75_000,
+      method: 'bank_transfer',
+      paidOn: day(),
+    })
+    tick()
+    const farahLink = await issuePartyLink(as('dealer-sales'), { partyId: cleared.customerId, dealId: cleared.saleId, email: 'demo.customer.farah@example.test' })
+    await identityThroughLink(farahLink.token, cleared.customerId)
+    const farahFunds = await fundsThroughLink(farahLink.token, cleared.customerId, cleared.saleId, 'salary')
+    await submitThroughLink(farahLink.token)
+    tick()
+    await runScreening(as('dealer-sales'), { partyId: cleared.customerId })
+    at(4, 6)
+    await verifySourceOfFunds(as('dealer-officer'), { sourceOfFundsId: farahFunds, note: 'Demo note: the salary statement covers the purchase.' })
+    tick()
+    await assessDealerRisk(as('dealer-officer'), { partyId: cleared.customerId, context: 'customer', onboardingChannel: 'face_to_face' })
+    tick()
+    await recordDecision(as('dealer-officer'), { subjectType: 'deal', subjectId: cleared.saleId, decision: 'proceed', reason: 'Demo reason: identity, funds and screening complete, rating low.' })
+
+    at(2, 5)
+    const below = await recordDealerSale(as('dealer-sales'), {
+      newCustomer: { kind: 'individual', displayName: 'Demo Customer Haddad', residenceCountry: 'AE', nationalityCountry: 'AE' },
+      goods: 'Gold bangles, 21 carat',
+      reference: 'DEMO-INV-0102',
+      amountAed: 54_000,
+      method: 'cash',
+      paidOn: day(),
+    })
+    at(1, 7)
+    const cash = await recordDealerSale(as('dealer-sales'), {
+      newCustomer: { kind: 'individual', displayName: 'Demo Customer Ito', residenceCountry: 'JP', nationalityCountry: 'JP' },
+      goods: 'Gold coins, 22 carat',
+      reference: 'DEMO-INV-0103',
+      amountAed: 62_500,
+      method: 'cash',
+      paidOn: day(),
+    })
+    at(1, 3)
+    const entity = await recordDealerSale(as('dealer-sales'), {
+      newCustomer: { kind: 'company', displayName: 'Demo Jewellery Trading LLC', residenceCountry: 'AE', nationalityCountry: null },
+      goods: 'Gold bars, 2 kilograms',
+      reference: 'DEMO-INV-0104',
+      amountAed: 180_000,
+      method: 'bank_transfer',
+      paidOn: day(),
+    })
+
+    at(3, 4)
+    const supplier = await openSupplierFile(as('dealer-officer'), { kind: 'company', displayName: 'Demo Refining Supplies FZE', country: 'AE' })
+    tick()
+    await recordSupplierOrigin(as('dealer-officer'), { supplierId: supplier.supplierId, originCountry: null, goldForm: 'melted_recyclable', description: 'Demo description: recycled jewellery gold collected from retail trade-ins, melted into bars by the supplier.' })
+    tick()
+    await addCustodyDocument(as('dealer-officer'), { supplierId: supplier.supplierId, kind: 'proof_of_origin', reference: 'DEMO-COO-0001', issuedOn: day(), note: 'Demo note: declaration of recycled origin.' })
+    tick()
+    await addCustodyDocument(as('dealer-officer'), { supplierId: supplier.supplierId, kind: 'weight_and_assay', reference: 'DEMO-ASSAY-0001', issuedOn: day(), note: '' })
+    tick()
+    await recordSupplierCheck(as('dealer-officer'), { supplierId: supplier.supplierId, requirementId: 'supplier_check.verify_before_transaction', outcome: 'done', note: 'Demo note: trade licence and the manager identity document seen and checked.' })
+    tick()
+    await recordSupplierCheck(as('dealer-officer'), { supplierId: supplier.supplierId, requirementId: 'supplier_check.beneficial_owners', outcome: 'done', note: 'Demo note: one owner at 100 per cent, identity verified.' })
+    tick()
+    await recordSupplierCheck(as('dealer-officer'), { supplierId: supplier.supplierId, requirementId: 'supplier_check.payments', outcome: 'could_not_complete', note: 'Demo note: the supplier asked to be paid part in cash and has not explained why.' })
+    at(0, 20)
+    const fresh = await openSupplierFile(as('dealer-officer'), { kind: 'individual', displayName: 'Demo Supplier Mensah', country: 'GH' })
+
+    return {
+      saleBelowThreshold: below.saleId,
+      saleCash: cash.saleId,
+      saleEntityWire: entity.saleId,
+      saleCleared: cleared.saleId,
+      supplier: supplier.supplierId,
+      supplierNew: fresh.supplierId,
+    }
+  }
+
   /* Organisations and people ------------------------------------------------ */
 
   at(30)
@@ -128,6 +256,9 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
     [DEMO_ORGS.developments.id]: { licence: 'DEMO-TL-0003', authority: null, kind: null, goaml: null, accent: null, packs: [], plan: 'developer' },
     [DEMO_ORGS.desk.id]: { licence: null, authority: null, kind: null, goaml: null, accent: null, packs: [], plan: null },
     [DEMO_ORGS.platform.id]: { licence: null, authority: null, kind: null, goaml: null, accent: null, packs: [], plan: null },
+    [DEMO_ORGS.dealer.id]: { licence: 'DEMO-TL-0004', authority: 'MoET', kind: 'mainland', goaml: 'DEMO-GOAML-0004', accent: null, packs: ['ae.dpms'], plan: null },
+    [DEMO_ORGS.csp.id]: { licence: 'DEMO-TL-0010', authority: 'MoET', kind: 'mainland', goaml: 'DEMO-GOAML-0010', accent: null, packs: ['ae.csp'], plan: null },
+    [DEMO_ORGS.auditors.id]: { licence: 'DEMO-TL-0011', authority: 'MoET', kind: 'mainland', goaml: 'DEMO-GOAML-0011', accent: null, packs: ['ae.auditors'], plan: null },
   }
   for (const org of Object.values(DEMO_ORGS)) {
     const details = orgDetails[org.id]
@@ -436,9 +567,45 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   options.gateways.outcomes.set(harbourBuyer.partyId, 'fail')
   await identityThroughLink(harbourBuyer.token, harbourBuyer.partyId)
 
+  /* The reuse demo (off by default): the buyer from deal 1 at Demo Realty buys again through Demo Estates. */
+  let reuse: SeedResult['reuse']
+  if (options.reuseDemo ?? process.env['IDENTLAYER_SEED_REUSE_DEMO'] === '1') {
+    at(0, 3)
+    const passed = (await store.verifications.list(DEMO_ORGS.realty.id, { partyId: clearedBuyer.partyId })).find((row) => row.status === 'completed' && row.reviewAnswer === 'GREEN')
+    if (!passed) throw new Error('The seed expected a passed identity check for the reuse demo')
+    const { deal: againDeal } = await createDeal(estatesAgent(), {
+      type: 'sale',
+      emirate: 'Dubai',
+      community: 'Demo Bay',
+      unit: '9',
+      permitOrTitleReference: 'DEMO-TITLE-0009',
+      tenure: 'freehold',
+      priceAed: 1_450_000,
+    })
+    tick()
+    const { party: again } = await addParty(estatesAgent(), { dealId: againDeal.id, side: 'buyer', kind: 'individual', displayName: 'Demo Buyer Haddad', residenceCountry: 'AE', nationalityCountry: 'AE' })
+    tick()
+    const link = await issuePartyLink(estatesAgent(), { partyId: again.id, dealId: againDeal.id, ttlHours: 24 * 14 })
+    options.gateways.reuse.register({ sourceOrgId: DEMO_ORGS.realty.id, sourcePartyId: clearedBuyer.partyId, verifiedAt: passed.createdAt, alsoHeldBy: [{ orgId: DEMO_ORGS.estates.id, partyId: again.id }] })
+    reuse = { token: link.token, url: link.url, partyId: again.id, dealId: againDeal.id, sourcePartyId: clearedBuyer.partyId }
+  }
+
+  /* The desk demo (off by default): the managed officer assists at Demo Realty without being its named officer. */
+  if (options.deskDemo ?? process.env['IDENTLAYER_SEED_DESK_DEMO'] === '1') {
+    tick()
+    const assisting = await store.managedAssignments.insert(DEMO_ORGS.desk.id, { clientOrgId: DEMO_ORGS.realty.id, userId: 'user-demo-managed-officer', namedAsOfficer: false })
+    await systemEvent(DEMO_ORGS.realty.id, 'managed_assignment', assisting.id, 'managed_assignment.added', 'Managed officer assigned to assist', { namedAsOfficer: false })
+  }
+
+  const dealer = await seedDealer()
+  /* Demo Corporate Services and Demo Audit and Accounting (M13): the engagement workspace. */
+  const engagements = await seedEngagementDemos({ store, base, tick, systemEvent })
+
   host.setNow(null)
   host.setIdSource(null)
   return {
+    dealer,
+    engagements,
     clock: clock.toISOString(),
     orgs: DEMO_ORGS,
     deals: { marinaGate, creekVista, palmCourt, harbourRow, cleared, declined, highRisk, estates: estatesDeal.id },
@@ -450,5 +617,6 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
       highRiskBuyer: highRiskBuyer.partyId,
     },
     openLink: { token: palmBuyer.token, url: palmBuyer.url, partyId: palmBuyer.partyId },
+    ...(reuse !== undefined ? { reuse } : {}),
   }
 }

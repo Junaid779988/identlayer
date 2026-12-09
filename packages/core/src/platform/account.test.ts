@@ -141,3 +141,19 @@ describe('usage and cost', () => {
     expect(costFor(0, 2)).toBe(0)
   })
 })
+
+describe('approvedRowId', () => {
+  it('is a uuid derived from the submission, the same each time and different per submission', () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    const id = approvedRowId('0b9f8d2e-6c1a-4c55-9e0f-2d7a1b3c4d5e')
+    expect(id).toMatch(uuid)
+    expect(approvedRowId('0b9f8d2e-6c1a-4c55-9e0f-2d7a1b3c4d5e')).toBe(id)
+    expect(approvedRowId('s1')).not.toBe(approvedRowId('s2'))
+    expect(approvedRowId('s1')).toMatch(uuid)
+  })
+
+  it('does not count a pending row that took the approval id as an approval', () => {
+    const forged = row({ id: approvedRowId('s1'), createdAt: '2026-12-09T09:00:00.000Z', approvedAt: null })
+    expect(officerApprovalState([row({ id: 's1', createdAt: '2026-12-08T09:00:00.000Z' }), forged]).status).toBe('submitted')
+  })
+})

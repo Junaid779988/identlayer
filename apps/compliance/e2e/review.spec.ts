@@ -28,6 +28,25 @@ function paths(): string[] {
     '/status',
     `/app/deals/${deals['creekVista']}`, `/app/deals/${deals['declined']}`, `/app/deals/${deals['estates']}`,
     `/console/reports/${deals['creekVista']}`, `/developer/files/${deals['creekVista']}`, `/desk/clients/org-demo-realty`,
+    /* Added by the integration of M7 to M15: the reuse page, API settings and the desk's client console. */
+    '/console/reused', '/app/settings/api', '/app/settings/api/reference', '/desk/console', '/desk/console/reused',
+    `/desk/console/decisions/${deals['creekVista']}`,
+  ]
+}
+
+/**
+ * The dealer workspace (M12) and the engagement workspaces (M13). Not in
+ * paths(): these sit behind the workspace gate, so a Realty agent is let
+ * in and shown the calm "not open" page rather than the "This area is for"
+ * page, which the gate test below expects.
+ */
+function sectorPaths(): string[] {
+  const seed = seedInfo() as unknown as { dealer: Record<string, string>; engagements: Record<'csp' | 'auditors', { engagementId: string }> }
+  return [
+    '/dealer', '/dealer/customers', '/dealer/sales/new', `/dealer/sales/${seed.dealer['saleCash']}`, `/dealer/sales/${seed.dealer['saleBelowThreshold']}`,
+    '/dealer/officer', '/dealer/officer/customers', '/dealer/officer/suppliers', `/dealer/officer/sales/${seed.dealer['saleCash']}`, `/dealer/officer/suppliers/${seed.dealer['supplier']}`,
+    '/provider', '/provider/engagements/new', `/provider/engagements/${seed.engagements.csp.engagementId}`, `/provider/engagements/${seed.engagements.auditors.engagementId}`,
+    '/provider/officer', `/provider/officer/${seed.engagements.csp.engagementId}`, `/provider/officer/${seed.engagements.auditors.engagementId}`,
   ]
 }
 
@@ -63,11 +82,13 @@ test.describe('no tipping off, through the running app', () => {
     expect(reportIds().length).toBeGreaterThanOrEqual(3)
   })
 
-  for (const persona of ['agent', 'agent-2', 'viewer', 'developer-owner', 'developer-member'] as const satisfies readonly PersonaId[]) {
+  /* Sales staff at the dealer and staff at the two engagement firms added by the integration of M7 to M15. */
+  for (const persona of ['agent', 'agent-2', 'viewer', 'developer-owner', 'developer-member', 'dealer-sales', 'csp-staff', 'auditors-staff'] as const satisfies readonly PersonaId[]) {
     test(`${persona} is sent no report id, type or wording on any path, in HTML or in the router payload`, async ({ page }) => {
+      test.setTimeout(120_000)
       await signInAs(page, persona)
       const ids = reportIds()
-      for (const route of paths()) {
+      for (const route of [...paths(), ...sectorPaths()]) {
         const sent = await everythingSentTo(page, route)
         expect(sent, `${persona} ${route} names a report type`).not.toMatch(REPORT_TYPES)
         expect(sent, `${persona} ${route} uses report wording`).not.toMatch(REPORT_WORDS)

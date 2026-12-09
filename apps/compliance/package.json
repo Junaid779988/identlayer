@@ -18,6 +18,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@hookform/resolvers": "latest",
     "@identlayer/core": "workspace:*",
+    "@identlayer/db": "workspace:*",
     "@identlayer/ui": "workspace:*",
     "@react-pdf/renderer": "^4.9.2",
     "@supabase/ssr": "^0.12.7",

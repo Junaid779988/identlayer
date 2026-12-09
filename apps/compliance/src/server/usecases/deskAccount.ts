@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { demoDisplayName } from '../personas'
 import { emit, notFound, notPermitted, parse, requireUser, storeCaller, type Ctx, type UserActor } from './_ctx'
 import { officerApprovalForOrg } from './officerApproval'
+import { orderDeskQueue } from './deskConsole'
 import { queueForOfficer, type QueueItem } from './queueForOfficer'
 
 function requireDeskOfficer(ctx: Ctx): UserActor {
@@ -36,7 +37,12 @@ export interface DeskQueueItem {
   item: QueueItem
 }
 
-/** Every item waiting at the clients this officer is the named officer for, most urgent first. */
+/**
+ * Every item waiting at the clients this officer is the named officer (or
+ * approved deputy) for, ordered by deadline: without delay first, then by due
+ * date, then items whose deadline the sector pack does not confirm. Clients
+ * they only assist at are counted, never listed.
+ */
 export async function deskQueue(ctx: Ctx): Promise<{ items: DeskQueueItem[]; clientsNamed: number; clientsAssisted: number }> {
   const user = requireDeskOfficer(ctx)
   const assignments = await ctx.store.managedAssignments.list(user.orgId, { userId: user.userId })
@@ -49,14 +55,7 @@ export async function deskQueue(ctx: Ctx): Promise<{ items: DeskQueueItem[]; cli
     clientsNamed += 1
     for (const item of await queueForOfficer({ ...ctx, orgId: org.id })) items.push({ clientOrgId: org.id, clientName: org.name, item })
   }
-  const order = { without_delay: 0, due: 1, not_confirmed: 2, none: 3 } as const
-  items.sort((a, b) => {
-    const byKind = order[a.item.deadline.kind] - order[b.item.deadline.kind]
-    if (byKind !== 0) return byKind
-    if (a.item.deadline.kind === 'due' && b.item.deadline.kind === 'due' && a.item.deadline.dueOn !== b.item.deadline.dueOn) return a.item.deadline.dueOn < b.item.deadline.dueOn ? -1 : 1
-    return a.item.since < b.item.since ? -1 : 1
-  })
-  return { items, clientsNamed, clientsAssisted: assignments.length - clientsNamed }
+  return { items: orderDeskQueue(items), clientsNamed, clientsAssisted: assignments.length - clientsNamed }
 }
 
 export const deskClientInput = z.object({ orgId: z.string().min(1).max(120) })

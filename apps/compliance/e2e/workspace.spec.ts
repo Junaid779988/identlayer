@@ -72,18 +72,28 @@ async function everythingSentTo(page: Page, route: string): Promise<string> {
 /** Opens a route in the browser and collects the text of every document and data response it received. */
 async function visitAndCollect(page: Page, route: string): Promise<string> {
   const bodies: Promise<string>[] = []
-  const listener = (response: import('@playwright/test').Response) => {
+  /*
+   * Bodies are read once the request has finished. In a production build the router
+   * reads only part of some prefetch responses and then lets them go, and waiting on
+   * those bodies never ends. The router payloads are fetched in full below instead.
+   */
+  const read = async (request: import('@playwright/test').Request): Promise<string> => {
+    const response = await request.response()
+    if (response === null) return ''
     const type = response.request().resourceType()
     const contentType = response.headers()['content-type'] ?? ''
     /* The dev server's own error overlay asks for source frames of the app's code. That is tooling, not something the app sends to a person. */
-    if (new URL(response.url()).pathname.startsWith('/__nextjs')) return
-    if (type === 'document' || type === 'fetch' || contentType.includes('text/x-component') || contentType.includes('json')) bodies.push(response.text().catch(() => ''))
+    if (new URL(response.url()).pathname.startsWith('/__nextjs')) return ''
+    if (type === 'document' || type === 'fetch' || contentType.includes('text/x-component') || contentType.includes('json')) return response.text().catch(() => '')
+    return ''
   }
-  page.on('response', listener)
+  const listener = (request: import('@playwright/test').Request) => void bodies.push(read(request))
+  page.on('requestfinished', listener)
   await page.goto(route)
   await expect(heading(page)).toBeVisible()
   await page.waitForLoadState('networkidle')
-  page.off('response', listener)
+  page.off('requestfinished', listener)
+  for (const headers of [{ RSC: '1' }, { RSC: '1', 'Next-Router-Prefetch': '1' }] as Record<string, string>[]) bodies.push(page.request.get(route, { headers, maxRedirects: 0 }).then((answer) => answer.text()))
   return (await Promise.all(bodies)).join('\n')
 }
 

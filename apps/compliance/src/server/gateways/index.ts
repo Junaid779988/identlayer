@@ -6,16 +6,19 @@ import { createBillingGateway } from './billing'
 import { createOutboxEmailGateway, createResendEmailGateway } from './email'
 import { createFileOutcomes, createMemoryOutcomes, createSimulatorIdentityGateway, type SimulatedOutcomes } from './identity-simulator'
 import { createSumsubIdentityGateway } from './identity-sumsub'
+import { createFileReuseState, createNotConfiguredReuseGateway, createSimulatorReuseGateway, type SimulatedReuseGateway } from './identity-reuse'
 import { createConfirmedListsGateway, createDemoListsGateway } from './lists'
 import { createLocalDiskStorage, createMemoryStorage, createSupabaseStorage } from './storage'
 import type { Gateways, OutboxEmailGateway } from './types'
 
 export * from './types'
 export { SIMULATED_LABEL } from './identity-simulator'
+export { ReuseWithdrawnError, type ReusableIdentityGateway, type SharedIdentity, type SimulatedReuseGateway } from './identity-reuse'
 
 export interface LocalGateways extends Gateways {
   email: OutboxEmailGateway
   outcomes: SimulatedOutcomes
+  reuse: SimulatedReuseGateway
 }
 
 /** Local mode, files under the data directory. */
@@ -28,6 +31,7 @@ export function createLocalGateways(dir: string = dataDir()): LocalGateways {
     storage: createLocalDiskStorage(path.join(dir, 'uploads')),
     billing: createBillingGateway(),
     accounts: createFileAccounts(path.join(dir, 'accounts.json')),
+    reuse: createSimulatorReuseGateway(createFileReuseState(path.join(dir, 'reuse.json'))),
     outcomes,
   }
 }
@@ -42,6 +46,7 @@ export function createMemoryGateways(): LocalGateways {
     storage: createMemoryStorage(),
     billing: createBillingGateway(),
     accounts: createMemoryAccounts(),
+    reuse: createSimulatorReuseGateway(),
     outcomes,
   }
 }
@@ -54,6 +59,7 @@ export function createProductionGateways(env: NodeJS.ProcessEnv = process.env): 
     storage: createSupabaseStorage(),
     billing: createBillingGateway(),
     accounts: createSupabaseAccounts(),
+    reuse: createNotConfiguredReuseGateway(),
   }
 }
 

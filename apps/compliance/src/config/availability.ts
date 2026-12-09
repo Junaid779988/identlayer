@@ -31,3 +31,21 @@ export const COMING_NEXT = [
 export type ComingNextKey = (typeof COMING_NEXT)[number]['key']
 
 export const isOpen = (id: SectorPackId) => AVAILABILITY[id] === 'open'
+
+/**
+ * Sector workspaces built before their sector opens. A demo organisation, and
+ * the tests, can work in them; nobody can sign up for them, and the site keeps
+ * calling the sector coming next from AVAILABILITY above. Move an entry to
+ * `open` there, and out of here, when the sector opens to customers.
+ */
+export const DEMO_ONLY_WORKSPACES = ['ae.dpms', 'ae.csp', 'ae.auditors'] as const satisfies readonly SectorPackId[]
+
+/** A demo organisation: one the seed made. Its id starts `org-demo-`. Sign-up never makes one. */
+export const isDemoOrganisation = (orgId: string): boolean => orgId.startsWith('org-demo-')
+
+/** Whether an organisation may work in a sector's workspace: open to everyone, or built and this is a demo organisation. */
+export function workspaceOpenFor(id: SectorPackId, orgId: string): boolean {
+  if (isOpen(id)) return true
+  return (DEMO_ONLY_WORKSPACES as readonly SectorPackId[]).includes(id) && isDemoOrganisation(orgId)
+}
+

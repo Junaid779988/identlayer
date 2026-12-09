@@ -20,7 +20,7 @@ export async function signInAsPersona(formData: FormData): Promise<void> {
   if (persona === null || org === null) redirect('/sign-in')
   ;(await cookies()).delete(ACCOUNT_COOKIE)
   ;(await cookies()).set(PERSONA_COOKIE, persona.id, { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' && process.env.IDENTLAYER_INSECURE_COOKIES !== '1' })
-  redirect(homePathFor({ role: persona.role, orgType: org.type }))
+  redirect('home' in persona && persona.home !== undefined ? persona.home : homePathFor({ role: persona.role, orgType: org.type }))
 }
 
 export async function signOutAction(): Promise<void> {

@@ -60,6 +60,7 @@ export const NAV = {
       items: [
         { id: 'team', href: '/app/team', icon: 'team', built: true },
         { id: 'settings', href: '/app/settings', icon: 'settings', built: true },
+        { id: 'api', href: '/app/settings/api', icon: 'settings', built: true },
         { id: 'billing', href: '/app/billing', icon: 'billing', built: true, requires: 'billing' },
         { id: 'console', href: '/console', icon: 'console', built: true, requires: 'console' },
       ],
@@ -75,6 +76,8 @@ export const NAV = {
         { id: 'matches', href: '/console/matches', icon: 'matches', built: true },
         { id: 'parties', href: '/console/parties', icon: 'parties', built: true },
         { id: 'decisions', href: '/console/decisions', icon: 'decisions', built: true },
+        /* M10: identities received through a share. The page says so when the reusableIdentity flag is off. */
+        { id: 'reused', href: '/console/reused', icon: 'approvals', built: true },
       ],
     }),
     section({
@@ -90,16 +93,16 @@ export const NAV = {
       id: 'sectionProgramme',
       labelled: true,
       items: [
-        { id: 'risk', href: '/console/risk', icon: 'risk', built: false },
-        { id: 'policies', href: '/console/policies', icon: 'policies', built: false },
-        { id: 'training', href: '/console/training', icon: 'training', built: false },
+        { id: 'risk', href: '/console/risk', icon: 'risk', built: true },
+        { id: 'policies', href: '/console/policies', icon: 'policies', built: true },
+        { id: 'training', href: '/console/training', icon: 'training', built: true },
       ],
     }),
     section({
       id: 'sectionRecords',
       labelled: true,
       items: [
-        { id: 'inspection', href: '/console/inspection', icon: 'inspection', built: false },
+        { id: 'inspection', href: '/console/inspection', icon: 'inspection', built: true },
         { id: 'audit', href: '/console/audit', icon: 'audit', built: true },
         { id: 'workspace', href: '/app', icon: 'workspace', built: true, requires: 'workspace' },
       ],
@@ -125,6 +128,8 @@ export const NAV = {
       items: [
         { id: 'clients', href: '/desk', icon: 'clients', built: true },
         { id: 'queue', href: '/desk/queue', icon: 'queue', built: true },
+        { id: 'console', href: '/desk/console', icon: 'console', built: true },
+        { id: 'reused', href: '/desk/console/reused', icon: 'approvals', built: true },
       ],
     }),
   ],
@@ -171,3 +176,64 @@ export function plannedRestParams(surface: ShellSurface): { rest: string[] }[] {
     .filter((item) => !item.built && item.href.startsWith(`${base}/`))
     .map((item) => ({ rest: item.href.slice(base.length + 1).split('/') }))
 }
+
+/**
+ * The dealer workspace (M12, ae.dpms). Not a surface of its own: sales pages
+ * sit behind the workspace gate and officer pages behind the console gate, so
+ * sales staff cannot open officer routes. Kept out of NAV so the real estate
+ * rails and their tests stay as they are. Labels live in dealer.json under
+ * `nav.<id>`. Reachable only where config/availability.ts opens the workspace.
+ */
+export const DEALER_NAV = {
+  sales: [
+    section({
+      id: 'sectionDealer',
+      labelled: true,
+      sector: 'saffron',
+      items: [
+        { id: 'home', href: '/dealer', icon: 'deals', built: true },
+        { id: 'customers', href: '/dealer/customers', icon: 'parties', built: true },
+      ],
+    }),
+    section({ id: 'sectionOrganisation', labelled: true, items: [{ id: 'console', href: '/dealer/officer', icon: 'console', built: true, requires: 'console' }] }),
+  ],
+  officer: [
+    section({
+      id: 'sectionOfficer',
+      labelled: true,
+      sector: 'saffron',
+      items: [
+        { id: 'queue', href: '/dealer/officer', icon: 'queue', built: true },
+        { id: 'officerCustomers', href: '/dealer/officer/customers', icon: 'parties', built: true },
+        { id: 'suppliers', href: '/dealer/officer/suppliers', icon: 'files', built: true },
+      ],
+    }),
+    section({ id: 'sectionOrganisation', labelled: true, items: [{ id: 'salesDesk', href: '/dealer', icon: 'workspace', built: true, requires: 'workspace' }] }),
+  ],
+} as const
+
+/**
+ * The engagement workspace (M13, ae.csp and ae.auditors): one rail for both
+ * sectors, coloured by the organisation's pack when it is drawn. Staff pages
+ * sit behind the workspace gate and the officer's pages behind the console
+ * gate. Labels live in csp.json and auditors.json under `nav.<id>`, with the
+ * same keys. Reachable only where config/availability.ts opens the workspace.
+ */
+export const ENGAGEMENT_NAV = [
+  section({
+    id: 'sectionEngagements',
+    labelled: true,
+    items: [
+      { id: 'engagements', href: '/provider', icon: 'deals', built: true },
+      { id: 'openEngagement', href: '/provider/engagements/new', icon: 'files', built: true },
+    ],
+  }),
+  section({
+    id: 'sectionOfficer',
+    labelled: true,
+    items: [
+      { id: 'officerFiles', href: '/provider/officer', icon: 'queue', built: true, requires: 'console' },
+      { id: 'console', href: '/console', icon: 'console', built: true, requires: 'console' },
+    ],
+  }),
+] as const

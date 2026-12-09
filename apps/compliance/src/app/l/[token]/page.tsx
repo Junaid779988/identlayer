@@ -4,9 +4,10 @@ import { getMessages, getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { BrandMark } from '@/components/BrandMark'
 import { LinkFlow } from '@/components/link/LinkFlow'
-import { formatDateTime } from '@/i18n/format'
+import { ReuseStep } from '@/components/reuse/ReuseStep'
+import { formatDate, formatDateTime } from '@/i18n/format'
 import { getLinkContext } from '@/server/context'
-import { linkFlowView } from '@/server/usecases'
+import { linkFlowView, reuseOfferForLink } from '@/server/usecases'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,7 +49,9 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
   }
 
   const view = await linkFlowView(opened.ctx)
-  const { link: copy } = await getMessages()
+  const { link: copy, reuse: reuseMessages } = await getMessages()
+  /* M10, behind the reusableIdentity flag: the reuse step in front of the flow. `none` leaves the page as it was. */
+  const reuse = await reuseOfferForLink(opened.ctx)
   const organisation = view.organisation.name
   return (
     <BrandScope accent={view.organisation.accentColour}>
@@ -69,7 +72,17 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
           </footer>
         }
       >
-        <LinkFlow initial={view} copy={copy} expires={formatDateTime(opened.expiresAt)} />
+        {reuse.state === 'none' ? (
+          <LinkFlow initial={view} copy={copy} expires={formatDateTime(opened.expiresAt)} />
+        ) : (
+          <ReuseStep
+            view={reuse}
+            copy={{ offer: reuseMessages.offer, consent: reuseMessages.consent, done: reuseMessages.done, shared: reuseMessages.shared, errors: reuseMessages.errors }}
+            dates={{ verified: formatDate(reuse.verifiedAt), shared: reuse.state === 'shared' ? formatDate(reuse.sharedAt) : null, withdrawn: reuse.state === 'shared' && reuse.withdrawnAt !== null ? formatDate(reuse.withdrawnAt) : null }}
+          >
+            <LinkFlow initial={view} copy={copy} expires={formatDateTime(opened.expiresAt)} />
+          </ReuseStep>
+        )}
       </Sheet>
     </BrandScope>
   )

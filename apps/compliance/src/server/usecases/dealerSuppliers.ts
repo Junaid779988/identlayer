@@ -1,0 +1,266 @@
+/**
+ * Gold supplier due diligence files (M12), for dealers that source from
+ * suppliers: open a file, record the origin of the gold, add chain of custody
+ * documents, record each due diligence step against its requirement, and read
+ * the file back with every requirement and its citation.
+ *
+ * Every entry is appended to the supplier's file and none is ever changed:
+ * the file keeps the whole history (packages/core/src/platform/dealer.ts).
+ * Supplier files are compliance work: only the officer and deputy prepare
+ * them, the owner can read them, and the decision to engage, suspend or end
+ * goes through recordDecision, by the named officer.
+ */
+import {
+  CUSTODY_DOCUMENT_KINDS,
+  custodyDocumentSource,
+  GOLD_FORMS,
+  goldFormSource,
+  originSource,
+  readSupplierRows,
+  SUPPLIER_CHECK_OUTCOMES,
+  SUPPLIER_NOT_CONFIRMED,
+  SUPPLIER_SUBJECT,
+  supplierFileState,
+  supplierRequirements,
+  supplierRow,
+  supplierSubjectId,
+  type CustodyDocumentKind,
+  type GoldForm,
+  type SupplierCheckOutcome,
+  type SupplierRecord,
+  type SupplierRequirementGroup,
+} from '@identlayer/core'
+import { z } from 'zod'
+import { emit, notFound, parse, UseCaseError, type Ctx } from './_ctx'
+import { actorView, mayDecide, mayPrepare, newestFirst, requireOfficerHere, requireOfficerView, sourceView, type ActorView, type SourceView } from './_console'
+import { requireDealerOrg } from './_dealer'
+import { dealerRiskOptions, dealerRiskView, type DecisionView, type RiskView } from './dealerOfficer'
+
+async function supplierRecords(ctx: Ctx, partyId?: string) {
+  const rows = await ctx.store.riskAssessments.list(ctx.orgId, partyId === undefined ? { subjectType: SUPPLIER_SUBJECT } : { subjectType: SUPPLIER_SUBJECT, subjectId: supplierSubjectId(partyId) })
+  return readSupplierRows(rows)
+}
+
+/** The supplier, when there is a file for them. The same `not_found` as a party that does not exist. */
+async function supplierFor(ctx: Ctx, partyId: string) {
+  const party = await ctx.store.parties.get(ctx.orgId, partyId)
+  if (party === null) throw notFound()
+  const records = await supplierRecords(ctx, party.id)
+  if (!records.some((item) => item.record.type === 'supplier.opened')) throw notFound()
+  return { party, records }
+}
+
+async function append(ctx: Ctx, partyId: string, record: SupplierRecord, summary: string) {
+  const pack = await requireDealerOrg(ctx)
+  const row = await ctx.store.riskAssessments.append(ctx.orgId, supplierRow(partyId, record, pack.version))
+  await emit(ctx, { subjectType: 'party', subjectId: partyId, kind: record.type, summary, payload: { recordId: row.id, record }, officerOnly: true })
+  return row
+}
+
+const country = z
+  .string()
+  .trim()
+  .transform((value) => value.toUpperCase())
+  .pipe(z.string().regex(/^[A-Z]{2}$/))
+  .nullable()
+  .default(null)
+
+/* Writing --------------------------------------------------------------------- */
+
+export const openSupplierFileInput = z.object({
+  kind: z.enum(['individual', 'company', 'legal_arrangement']),
+  displayName: z.string().trim().min(1).max(200),
+  /** Where the supplier is incorporated or lives. */
+  country,
+})
+export type OpenSupplierFileInput = z.input<typeof openSupplierFileInput>
+
+/** "Open supplier file": a new supplier and their due diligence file. */
+export async function openSupplierFile(ctx: Ctx, input: OpenSupplierFileInput): Promise<{ supplierId: string }> {
+  const user = await requireOfficerHere(ctx)
+  await requireDealerOrg(ctx)
+  const data = parse(openSupplierFileInput, input)
+  const party = await ctx.store.parties.insert(ctx.orgId, {
+    kind: data.kind,
+    displayName: data.displayName,
+    residenceCountry: data.country,
+    nationalityCountry: data.kind === 'individual' ? data.country : null,
+    sumsubApplicantId: null,
+    riskRating: null,
+    status: 'supplier',
+  })
+  await emit(ctx, { subjectType: 'party', subjectId: party.id, kind: 'party.added', summary: 'Supplier added', payload: { kind: data.kind }, officerOnly: true })
+  await append(ctx, party.id, { type: 'supplier.opened', partyId: party.id, by: user.userId, at: ctx.now.toISOString() }, 'Supplier file opened')
+  return { supplierId: party.id }
+}
+
+export const recordSupplierOriginInput = z.object({
+  supplierId: z.string().min(1).max(200),
+  /** The country the gold comes from, where it is known. */
+  originCountry: country,
+  goldForm: z.enum(GOLD_FORMS),
+  /** What the origin rests on: the mine, the recycler, the evidence seen. */
+  description: z.string().trim().min(1).max(2000),
+})
+export type RecordSupplierOriginInput = z.input<typeof recordSupplierOriginInput>
+
+/** "Record origin". A later entry takes the place of an earlier one on the screen; both stay in the file. */
+export async function recordSupplierOrigin(ctx: Ctx, input: RecordSupplierOriginInput): Promise<{ recorded: true }> {
+  const user = await requireOfficerHere(ctx)
+  const data = parse(recordSupplierOriginInput, input)
+  const { party } = await supplierFor(ctx, data.supplierId)
+  await append(ctx, party.id, { type: 'supplier.origin', originCountry: data.originCountry, goldForm: data.goldForm, description: data.description, by: user.userId, at: ctx.now.toISOString() }, 'Origin of gold recorded')
+  return { recorded: true }
+}
+
+export const addCustodyDocumentInput = z.object({
+  supplierId: z.string().min(1).max(200),
+  kind: z.enum(CUSTODY_DOCUMENT_KINDS),
+  /** The document's own number or reference. */
+  reference: z.string().trim().min(1).max(120),
+  issuedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  note: z.string().trim().max(2000).default(''),
+})
+export type AddCustodyDocumentInput = z.input<typeof addCustodyDocumentInput>
+
+/** "Add document": a chain of custody document seen for this supplier. */
+export async function addCustodyDocument(ctx: Ctx, input: AddCustodyDocumentInput): Promise<{ recorded: true }> {
+  const user = await requireOfficerHere(ctx)
+  const data = parse(addCustodyDocumentInput, input)
+  const { party } = await supplierFor(ctx, data.supplierId)
+  await append(ctx, party.id, { type: 'supplier.document', kind: data.kind, reference: data.reference, issuedOn: data.issuedOn, note: data.note, by: user.userId, at: ctx.now.toISOString() }, 'Chain of custody document added')
+  return { recorded: true }
+}
+
+export const recordSupplierCheckInput = z.object({
+  supplierId: z.string().min(1).max(200),
+  /** The id of a step from supplierRequirements(). */
+  requirementId: z.string().min(1).max(120),
+  outcome: z.enum(SUPPLIER_CHECK_OUTCOMES),
+  /** What was done or seen, or why it could not be done. */
+  note: z.string().trim().min(1).max(4000),
+})
+export type RecordSupplierCheckInput = z.input<typeof recordSupplierCheckInput>
+
+/** "Record check": one step of supplier due diligence, against the requirement that asks for it. */
+export async function recordSupplierCheck(ctx: Ctx, input: RecordSupplierCheckInput): Promise<{ recorded: true }> {
+  const user = await requireOfficerHere(ctx)
+  const data = parse(recordSupplierCheckInput, input)
+  if (!supplierRequirements().some((item) => item.id === data.requirementId)) throw new UseCaseError('invalid_input', 'No such step', ['requirementId'])
+  const { party } = await supplierFor(ctx, data.supplierId)
+  await append(ctx, party.id, { type: 'supplier.check', requirementId: data.requirementId, outcome: data.outcome, note: data.note, by: user.userId, at: ctx.now.toISOString() }, 'Supplier check recorded')
+  return { recorded: true }
+}
+
+/* Reading --------------------------------------------------------------------- */
+
+export interface SupplierListItem {
+  supplierId: string
+  name: string
+  kind: 'individual' | 'company' | 'legal_arrangement'
+  country: string | null
+  settled: number
+  open: number
+  total: number
+  couldNotComplete: number
+  decision: string | null
+  openedAt: string
+}
+
+/** Every supplier with a file, newest first. */
+export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: SupplierListItem[]; mayPrepare: boolean }> {
+  await requireOfficerView(ctx)
+  await requireDealerOrg(ctx)
+  const records = await supplierRecords(ctx)
+  const byParty = new Map<string, typeof records>()
+  for (const item of records) byParty.set(item.partyId, [...(byParty.get(item.partyId) ?? []), item])
+  const suppliers: SupplierListItem[] = []
+  for (const [partyId, items] of byParty) {
+    const party = await ctx.store.parties.get(ctx.orgId, partyId)
+    const opened = items.find((item) => item.record.type === 'supplier.opened')
+    if (party === null || opened === undefined) continue
+    const state = supplierFileState(items)
+    const decision = newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: partyId }))[0]
+    suppliers.push({
+      supplierId: party.id,
+      name: party.displayName,
+      kind: party.kind,
+      country: party.residenceCountry,
+      settled: state.settled,
+      open: state.open,
+      total: state.checks.length,
+      couldNotComplete: state.couldNotComplete.length,
+      decision: decision?.decision ?? null,
+      openedAt: opened.createdAt,
+    })
+  }
+  return { suppliers: suppliers.sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1)), mayPrepare: mayPrepare(ctx) }
+}
+
+export interface SupplierRequirementView {
+  id: string
+  group: SupplierRequirementGroup
+  text: string
+  /** The row of docs/regulatory/requirements.json the step comes from. */
+  source: SourceView
+  supporting: SourceView[]
+  latest: { outcome: SupplierCheckOutcome; note: string; by: ActorView; at: string } | null
+  entries: number
+}
+
+export interface SupplierFileView {
+  supplier: { supplierId: string; name: string; kind: 'individual' | 'company' | 'legal_arrangement'; country: string | null }
+  opened: { by: ActorView; at: string } | null
+  origin: { originCountry: string | null; goldForm: GoldForm; description: string; by: ActorView; at: string } | null
+  originSource: SourceView
+  goldFormSource: SourceView
+  documents: { kind: CustodyDocumentKind; reference: string; issuedOn: string | null; note: string; by: ActorView; at: string }[]
+  documentSource: SourceView
+  requirements: SupplierRequirementView[]
+  /** Parts the sources name that no row of the map holds, each with its open question. Shown as not confirmed. */
+  notConfirmed: { id: (typeof SUPPLIER_NOT_CONFIRMED)[number]['id']; openQuestion: number }[]
+  progress: { settled: number; open: number; total: number; couldNotComplete: string[] }
+  risk: RiskView | null
+  riskOptions: ReturnType<typeof dealerRiskOptions>
+  decisions: DecisionView[]
+  mayPrepare: boolean
+  mayDecide: boolean
+}
+
+export const supplierFileForOfficerInput = z.object({ supplierId: z.string().min(1).max(200) })
+export type SupplierFileForOfficerInput = z.input<typeof supplierFileForOfficerInput>
+
+/** One supplier's file: every requirement with its citation and its latest entry, the origin, the documents, the risk and the decisions. */
+export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOfficerInput): Promise<SupplierFileView> {
+  await requireOfficerView(ctx)
+  await requireDealerOrg(ctx)
+  const data = parse(supplierFileForOfficerInput, input)
+  const { party, records } = await supplierFor(ctx, data.supplierId)
+  const state = supplierFileState(records)
+  const latestRisk = newestFirst((await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id })).filter((row) => row.subjectType === 'party'))[0]
+  return {
+    supplier: { supplierId: party.id, name: party.displayName, kind: party.kind, country: party.residenceCountry },
+    opened: state.opened === null ? null : { by: actorView(state.opened.by), at: state.opened.at },
+    origin: state.origin === null ? null : { originCountry: state.origin.originCountry, goldForm: state.origin.goldForm, description: state.origin.description, by: actorView(state.origin.by), at: state.origin.at },
+    originSource: sourceView(originSource()),
+    goldFormSource: sourceView(goldFormSource()),
+    documents: state.documents.map((item) => ({ kind: item.kind, reference: item.reference, issuedOn: item.issuedOn, note: item.note, by: actorView(item.by), at: item.at })),
+    documentSource: sourceView(custodyDocumentSource()),
+    requirements: state.checks.map((check) => ({
+      id: check.requirement.id,
+      group: check.requirement.group,
+      text: check.requirement.text,
+      source: sourceView(check.requirement.source),
+      supporting: check.requirement.supportingSources.map(sourceView),
+      latest: check.latest === null ? null : { outcome: check.latest.outcome, note: check.latest.note, by: actorView(check.latest.by), at: check.latest.at },
+      entries: check.entries,
+    })),
+    notConfirmed: SUPPLIER_NOT_CONFIRMED.map((item) => ({ id: item.id, openQuestion: item.openQuestion })),
+    progress: { settled: state.settled, open: state.open, total: state.checks.length, couldNotComplete: state.couldNotComplete },
+    risk: latestRisk === undefined ? null : dealerRiskView(latestRisk),
+    riskOptions: dealerRiskOptions('supplier'),
+    decisions: newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: party.id })).map((row) => ({ decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),
+    mayPrepare: mayPrepare(ctx),
+    mayDecide: await mayDecide(ctx),
+  }
+}

@@ -26,8 +26,8 @@
  *  6. A developer opens it, and the officer's access log shows the read.
  *
  * A second part follows every link on the pages each person lands on, so
- * the cross-links between workspace, console, developer, desk and admin are
- * checked to open.
+ * the cross-links between workspace, console, developer, desk, admin, the
+ * dealer workspace and the engagement workspaces are checked to open.
  */
 import { expect as baseExpect, test, type Browser, type Page } from '@playwright/test'
 import fs from 'node:fs'
@@ -316,16 +316,38 @@ test('6. a developer opens the file, and the officer sees the read in the access
 test.describe('cross-links between the surfaces', () => {
   /* Every internal link on these pages, as these people, opens without a server error or a missing page. */
   const START: Record<PersonaId, string[]> = {
-    owner: ['/app', '/app/deals', '/app/parties', '/app/team', '/app/settings', '/app/billing'],
-    officer: ['/console', '/console/queue', '/console/matches', '/console/parties', '/console/decisions', '/console/reports', '/console/monitoring', '/console/audit', '/app'],
+    owner: ['/app', '/app/deals', '/app/parties', '/app/team', '/app/settings', '/app/settings/api', '/app/settings/api/reference', '/app/billing', '/console'],
+    officer: [
+      '/console',
+      '/console/queue',
+      '/console/matches',
+      '/console/parties',
+      '/console/decisions',
+      '/console/reports',
+      '/console/monitoring',
+      '/console/audit',
+      '/console/reused',
+      '/console/risk',
+      '/console/policies',
+      '/console/training',
+      '/console/inspection',
+      '/app',
+    ],
     deputy: [],
-    agent: ['/app', '/app/deals', '/app/parties'],
+    agent: ['/app', '/app/deals', '/app/parties', '/app/settings/api'],
     'agent-2': [],
     viewer: ['/app', '/app/deals'],
     'developer-owner': ['/developer', '/developer/projects', '/developer/brokers', '/developer/settings', '/developer/verify'],
     'developer-member': [],
-    'managed-officer': ['/desk', '/desk/queue'],
+    'managed-officer': ['/desk', '/desk/queue', '/desk/console', '/desk/console/reused'],
     'platform-admin': ['/admin', '/admin/approvals', '/admin/plans', '/admin/usage', '/admin/packs', '/admin/lists', '/admin/emergency'],
+    /* The sector workspaces (M12, M13), added by the integration of M7 to M15. */
+    'dealer-sales': ['/dealer', '/dealer/customers', '/dealer/sales/new'],
+    'dealer-officer': ['/dealer/officer', '/dealer/officer/customers', '/dealer/officer/suppliers', '/dealer'],
+    'csp-staff': ['/provider', '/provider/engagements/new'],
+    'csp-officer': ['/provider/officer', '/provider'],
+    'auditors-staff': ['/provider', '/provider/engagements/new'],
+    'auditors-officer': ['/provider/officer', '/provider'],
   }
 
   for (const persona of Object.keys(START) as PersonaId[]) {
@@ -341,7 +363,7 @@ test.describe('cross-links between the surfaces', () => {
         for (const href of hrefs) {
           const target = href.split('#')[0] ?? ''
           /* Signing out, PDFs and documents are checked by their own specs; marketing pages are another team's. */
-          if (target === '' || seen.has(target) || /\/pdf$|\/document\/|sign-out|^\/(guides|pricing|security|contact|about|how-it-works|real-estate|sectors|privacy|terms|inspection)(\/|$)|^\/$/.test(target)) continue
+          if (target === '' || seen.has(target) || /\/pdf$|\/zip$|\/document\/|sign-out|^\/(guides|pricing|security|contact|about|how-it-works|real-estate|sectors|privacy|terms|inspection)(\/|$)|^\/$/.test(target)) continue
           seen.add(target)
           const answer = await page.request.get(target, { maxRedirects: 5 })
           if (answer.status() >= 400) broken.push(`${start} -> ${target} (${answer.status()})`)

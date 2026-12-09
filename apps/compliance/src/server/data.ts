@@ -10,14 +10,14 @@
  * Modes (`IDENTLAYER_DATA_MODE`, default `local`):
  *  - `local`: createLocalStore persisted to `.data/local.json`, seeded with
  *    the demo on first use. Synthetic data, no network.
- *  - `supabase`: a seam. getSupabaseStore() is where the Postgres-backed
- *    Store will be returned from. Until then it throws NotConfiguredError,
+ *  - `supabase`: getSupabaseStore() returns the Postgres-backed Store from
+ *    packages/db (./auth/database.ts). Without SUPABASE_DB_URL it throws NotConfiguredError,
  *    and no caller needs to change when it is filled in.
  */
 import 'server-only'
 import type { Store } from '@identlayer/core'
 import { dataMode } from './env'
-import { NotConfiguredError } from './gateways/types'
+import { getSupabaseBareStore } from './auth/database'
 import { openLocalStore, readSeedInfo } from './local-data'
 import type { SeedResult } from './seed'
 
@@ -32,7 +32,8 @@ export { localStorePath, openLocalStore, seedClockFromEnv } from './local-data'
  * supabase/tests is its test suite.
  */
 export async function getSupabaseStore(): Promise<Store> {
-  throw new NotConfiguredError('The Supabase data mode')
+  /* packages/db, on SUPABASE_DB_URL. Without it this throws NotConfiguredError, as before (docs/SUPABASE.md). */
+  return getSupabaseBareStore()
 }
 
 const slot = globalThis as unknown as { __identlayerStore?: Promise<Store> }

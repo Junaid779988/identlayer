@@ -5,8 +5,23 @@
 import { createSlidingWindowRateLimiter, sha256Hex, type EventRecord } from '@identlayer/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../test/harness'
+import { buildApiCtx } from './api/ctx'
 import { DEMO_ORGS } from './personas'
 import {
+  apiAddParty,
+  apiCreateDeal,
+  apiGetDeal,
+  apiGetParty,
+  apiListDeals,
+  apiRecordPayment,
+  dealerCustomerForSales,
+  dealerCustomersForSales,
+  dealerSaleForSales,
+  dealerSalesHome,
+  engagementForStaff,
+  engagementsForStaff,
+  engagementWorkspace,
+  reuseOfferForLink,
   addOwner,
   addParty,
   applyVerificationResult,
@@ -434,6 +449,68 @@ describe('no tipping off, for everyone outside compliance', () => {
 
     /* Every email anyone was sent. */
     await check('outbox', await h.gateways.email.list())
+  })
+
+  /*
+   * Added by the integration of M7 to M15: the views built since M6 that
+   * someone outside compliance can receive. Sales staff at the dealer (a
+   * DPMSR draft on the cash sale), staff at the engagement firms (a red flag
+   * and a suspicion report on an engagement), an API client (a REAR draft on
+   * a deal it made through the API) and the link holder's reuse step.
+   */
+  it('gives dealer sales staff, engagement staff, API clients and the reuse step nothing about a report, a red flag or a suspicion', async () => {
+    const reportIdsOf = async (persona: 'dealer-officer' | 'csp-officer' | 'auditors-officer' | 'officer', orgId: string) =>
+      (await h.as(persona).store.reports.list(h.as(persona).caller as never, orgId)).map((report) => report.id)
+    async function checkIn(name: string, value: unknown, reportIds: string[]) {
+      const text = JSON.stringify(value) ?? ''
+      for (const id of reportIds) expect(text, `${name} holds a report id`).not.toContain(`"${id}"`)
+      await check(name, value)
+    }
+
+    /* Dealer: the cash sale at the dealer report amount has an officer-only draft. */
+    const DEALER = DEMO_ORGS.dealer.id
+    const dealerReports = await reportIdsOf('dealer-officer', DEALER)
+    expect(dealerReports.length).toBeGreaterThan(0)
+    const sales = () => h.as('dealer-sales')
+    const home = await dealerSalesHome(sales())
+    expect(home.sales.length).toBeGreaterThanOrEqual(4)
+    await checkIn('dealer-sales dealerSalesHome', home, dealerReports)
+    for (const sale of home.sales) await checkIn(`dealer-sales dealerSaleForSales ${sale.saleId}`, await dealerSaleForSales(sales(), { saleId: sale.saleId }), dealerReports)
+    const customers = await dealerCustomersForSales(sales())
+    await checkIn('dealer-sales dealerCustomersForSales', customers, dealerReports)
+    for (const customer of customers.customers) await checkIn('dealer-sales dealerCustomerForSales', await dealerCustomerForSales(sales(), { customerId: customer.partyId }), dealerReports)
+    await checkIn('dealer-sales events', await sales().store.events.list(sales().caller as never, DEALER), dealerReports)
+
+    /* Engagements: the seed records a red flag on the CSP engagement; a suspicion report on each is added here. */
+    for (const firm of ['csp', 'auditors'] as const) {
+      const seeded = h.seed.engagements[firm]
+      const officer = h.as(`${firm}-officer`)
+      await flagSuspicion(officer, { reportType: 'STR', dealId: seeded.engagementId, partyId: seeded.clientPartyId, reason: 'Demo grounds for the integration sweep' })
+      const reports = await reportIdsOf(`${firm}-officer`, seeded.orgId)
+      expect(reports.length).toBeGreaterThan(0)
+      const staff = () => h.as(`${firm}-staff`)
+      await checkIn(`${firm}-staff engagementWorkspace`, await engagementWorkspace(staff()), reports)
+      await checkIn(`${firm}-staff engagementsForStaff`, await engagementsForStaff(staff()), reports)
+      await checkIn(`${firm}-staff engagementForStaff`, await engagementForStaff(staff(), { engagementId: seeded.engagementId }), reports)
+      await checkIn(`${firm}-staff events`, await staff().store.events.list(staff().caller as never, seeded.orgId), reports)
+      await checkIn(`${firm}-staff riskAssessments`, await staff().store.riskAssessments.list(seeded.orgId), reports)
+    }
+
+    /* API client: a deal made through the API, with AED 60,000 in cash, which gives a REAR draft in the console. */
+    const api = () => buildApiCtx(h.base(), REALTY)
+    const deal = await apiCreateDeal(api(), { type: 'sale', emirate: 'Dubai', community: 'Demo Api Sweep', unit: '7', tenure: 'freehold', priceAed: 900_000 })
+    const party = await apiAddParty(api(), { dealId: deal.id, side: 'buyer', kind: 'individual', displayName: 'Demo Buyer Api Sweep', residenceCountry: 'AE', nationalityCountry: 'AE' })
+    const payment = await apiRecordPayment(api(), { dealId: deal.id, method: 'cash', amountAed: 60_000 })
+    const realtyReports = await reportIdsOf('officer', REALTY)
+    expect((await reportsOf(h.as('officer'), { dealId: deal.id })).some((report) => report.type === 'REAR')).toBe(true)
+    await checkIn('api payment', payment, realtyReports)
+    await checkIn('api deal', await apiGetDeal(api(), { dealId: deal.id }), realtyReports)
+    await checkIn('api party', await apiGetParty(api(), { partyId: party.id }), realtyReports)
+    await checkIn('api list', await apiListDeals(api()), realtyReports)
+    await checkIn('api events', await api().store.events.list(api().caller as never, REALTY), realtyReports)
+
+    /* The reuse step on the link of the Palm Court buyer, whose screening holds a possible match. */
+    await check('link reuse offer', await reuseOfferForLink(await open(h.seed.openLink.token)))
   })
 
   it('answers a payment the same way whether or not it calls for a report, even when the draft cannot be written', async () => {

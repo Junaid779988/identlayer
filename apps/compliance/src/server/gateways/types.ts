@@ -203,6 +203,8 @@ export interface Gateways {
   storage: StorageGateway
   billing: BillingGateway
   accounts: AccountsGateway
+  /** Reusable identity sharing (M10), behind the `reusableIdentity` flag. A simulator in local mode, a seam in production. */
+  reuse: import('./identity-reuse').ReusableIdentityGateway
 }
 
 /** Thrown by a seam that has not been connected yet. The message names what is missing, never a secret. */

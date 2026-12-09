@@ -1,0 +1,322 @@
+/**
+ * The business-wide risk assessment (console, /console/risk).
+ *
+ * The law asks every business to identify, assess, document and keep up to
+ * date the risks of its own business, and to give the study to the
+ * supervisor on request (FL-049, FL-050, ER-023). The officer drafts it here,
+ * one factor at a time; the software suggests from the organisation's own
+ * records and from a simple matrix, and never sets a rating. A named officer
+ * signs it off with a review date. Every save and every sign-off is a new
+ * record: earlier versions stay readable, with the changes between them.
+ */
+import {
+  addMonths,
+  AE_HIGH_RISK_COUNTRIES,
+  AE_HIGH_RISK_COUNTRIES_CIRCULAR,
+  BRA_DIMENSION_IDS,
+  BRA_DIMENSIONS,
+  BRA_RULES,
+  BRA_SUGGESTED_REVIEW_MONTHS,
+  braGaps,
+  braRecordFacts,
+  braRevisions,
+  braSignOffs,
+  braState,
+  braSuggestions,
+  CONTROL_STRENGTHS,
+  diffBra,
+  emptyBra,
+  outsideAppetite,
+  RISK_LEVELS,
+  suggestInherent,
+  suggestOverall,
+  suggestResidual,
+  type BraChange,
+  type BraContent,
+  type BraDimensionId,
+  type BraGap,
+  type BraState,
+  type BraSuggestion,
+  type BraVersion,
+  type ReviewState,
+  type RiskLevel,
+  type SeniorManagementApproval,
+} from '@identlayer/core'
+import { z } from 'zod'
+import { actorView, type ActorView, type SourceView } from './_console'
+import { notFound, parse, today, UseCaseError, type Ctx } from './_ctx'
+import { appendProgramme, isoDay, programmeAbilities, readProgramme, requireProgrammeReader, requireProgrammeSigner, requireProgrammeWriter, seniorManagementInput, sourceViews } from './_programme'
+
+/* Input ------------------------------------------------------------------- */
+
+const level = z.enum(RISK_LEVELS).nullable()
+const text = (max: number) => z.string().max(max, `Keep it under ${max} characters`)
+
+const dimensionInput = z.object({
+  likelihood: level,
+  impact: level,
+  evidence: text(4000),
+  controls: text(4000),
+  controlStrength: z.enum(CONTROL_STRENGTHS).nullable(),
+  residual: level,
+  rationale: text(2000),
+})
+
+export const braContentInput = z.object({
+  methodology: text(6000),
+  appetite: level,
+  nationalAssessment: text(4000),
+  dimensions: z.object(Object.fromEntries(BRA_DIMENSION_IDS.map((id) => [id, dimensionInput])) as Record<BraDimensionId, typeof dimensionInput>),
+  overall: level,
+  overallRationale: text(2000),
+})
+
+export const saveBusinessRiskDraftInput = z.object({
+  content: braContentInput,
+  /** The revision the officer started from: the latest draft save, or the signed version a revision starts from. Null for the first draft. */
+  basedOnRevisionId: z.string().min(1).nullable(),
+})
+export type SaveBusinessRiskDraftInput = z.input<typeof saveBusinessRiskDraftInput>
+
+export const signOffBusinessRiskInput = z.object({
+  revisionId: z.string().min(1),
+  reviewDue: isoDay,
+  seniorManagement: seniorManagementInput,
+})
+export type SignOffBusinessRiskInput = z.input<typeof signOffBusinessRiskInput>
+
+export const businessRiskVersionInput = z.object({ version: z.coerce.number().int().min(1) })
+export type BusinessRiskVersionInput = z.input<typeof businessRiskVersionInput>
+
+/* Views ------------------------------------------------------------------- */
+
+export interface BraVersionSummary {
+  version: number
+  revisionId: string
+  status: 'signed' | 'draft'
+  savedAt: string
+  savedBy: ActorView
+  saves: number
+  signedAt: string | null
+  signedBy: ActorView | null
+  reviewDue: string | null
+  overall: RiskLevel | null
+  seniorManagement: SeniorManagementApproval | null
+}
+
+export interface BraDimensionView {
+  id: BraDimensionId
+  sources: SourceView[]
+}
+
+export interface BraRulesView {
+  duty: SourceView[]
+  likelihoodAndImpact: SourceView[]
+  methodology: SourceView[]
+  appetite: SourceView[]
+  nationalAssessment: SourceView[]
+  controls: SourceView[]
+  seniorManagement: SourceView[]
+  review: SourceView[]
+}
+
+export interface BusinessRiskView {
+  today: string
+  versions: BraVersionSummary[]
+  current: BraVersionSummary | null
+  draft: BraVersionSummary | null
+  nextDraftVersion: number
+  review: ReviewState
+  daysToReview: number | null
+  /** What the builder opens with: the draft, else the signed version to revise from, else an empty assessment. */
+  working: BraContent
+  /** The revision the builder's next save is based on. */
+  basedOnRevisionId: string | null
+  /** What stops the draft from being signed off. Empty when it can be. Null when there is no draft. */
+  gaps: BraGap[] | null
+  suggestions: BraSuggestion[]
+  dimensions: BraDimensionView[]
+  rules: BraRulesView
+  /** DG-152's "at least annually", offered as the review date. The officer chooses. */
+  suggestedReviewDue: string
+  canPrepare: boolean
+  canSign: boolean
+}
+
+export interface BusinessRiskVersionView {
+  summary: BraVersionSummary
+  content: BraContent
+  /** The version before, when there is one, and what changed since. */
+  previous: BraVersionSummary | null
+  changes: BraChange[]
+  outsideAppetite: BraDimensionId[]
+  /** Suggested inherent and residual ratings per factor, for reading the officer's choices against them. */
+  suggested: Record<BraDimensionId, { inherent: RiskLevel | null; residual: RiskLevel | null }>
+  suggestedOverall: RiskLevel | null
+  dimensions: BraDimensionView[]
+  latestVersion: number
+}
+
+function summary(version: BraVersion): BraVersionSummary {
+  return {
+    version: version.version,
+    revisionId: version.revision.id,
+    status: version.signOff === null ? 'draft' : 'signed',
+    savedAt: version.revision.savedAt,
+    savedBy: actorView(version.revision.savedBy),
+    saves: version.saves,
+    signedAt: version.signOff?.signedAt ?? null,
+    signedBy: version.signOff === null ? null : actorView(version.signOff.signedBy),
+    reviewDue: version.signOff?.reviewDue ?? null,
+    overall: version.signOff === null ? null : version.revision.content.overall,
+    seniorManagement: version.signOff?.seniorManagement ?? null,
+  }
+}
+
+function dimensionsView(): BraDimensionView[] {
+  return BRA_DIMENSIONS.map((dimension) => ({ id: dimension.id, sources: sourceViews(dimension.sources) }))
+}
+
+function rulesView(): BraRulesView {
+  return {
+    duty: sourceViews(BRA_RULES.duty),
+    likelihoodAndImpact: sourceViews([BRA_RULES.likelihoodAndImpact]),
+    methodology: sourceViews(BRA_RULES.methodology),
+    appetite: sourceViews(BRA_RULES.appetite),
+    nationalAssessment: sourceViews(BRA_RULES.nationalAssessment),
+    controls: sourceViews(BRA_RULES.controls),
+    seniorManagement: sourceViews(BRA_RULES.seniorManagement),
+    review: sourceViews(BRA_RULES.review),
+  }
+}
+
+async function stateOf(ctx: Ctx): Promise<BraState> {
+  const stored = await readProgramme(ctx)
+  return braState(braRevisions(stored), braSignOffs(stored), today(ctx))
+}
+
+/** Counts from the organisation's own deals, payments and customers. Suggestions only. */
+async function suggestionsFor(ctx: Ctx): Promise<BraSuggestion[]> {
+  const [deals, payments, dealParties, parties] = await Promise.all([
+    ctx.store.deals.list(ctx.orgId),
+    ctx.store.payments.list(ctx.orgId),
+    ctx.store.dealParties.list(ctx.orgId),
+    ctx.store.parties.list(ctx.orgId),
+  ])
+  return braSuggestions(
+    braRecordFacts({
+      deals,
+      payments,
+      dealParties,
+      parties,
+      highRiskCountries: AE_HIGH_RISK_COUNTRIES.map((country) => country.code),
+      highRiskListAsOf: AE_HIGH_RISK_COUNTRIES_CIRCULAR.asOf,
+    }),
+  )
+}
+
+/** The builder: where the assessment stands, the draft to work on, and the suggestions. */
+export async function businessRiskForOfficer(ctx: Ctx): Promise<BusinessRiskView> {
+  await requireProgrammeReader(ctx)
+  const state = await stateOf(ctx)
+  const base = state.draft ?? state.current
+  const abilities = await programmeAbilities(ctx)
+  return {
+    today: today(ctx),
+    versions: state.versions.map(summary),
+    current: state.current === null ? null : summary(state.current),
+    draft: state.draft === null ? null : summary(state.draft),
+    nextDraftVersion: state.nextDraftVersion,
+    review: state.review,
+    daysToReview: state.daysToReview,
+    working: base === null ? emptyBra() : structuredClone(base.revision.content),
+    basedOnRevisionId: base?.revision.id ?? null,
+    gaps: state.draft === null ? null : braGaps(state.draft.revision.content),
+    suggestions: await suggestionsFor(ctx),
+    dimensions: dimensionsView(),
+    rules: rulesView(),
+    suggestedReviewDue: addMonths(today(ctx), BRA_SUGGESTED_REVIEW_MONTHS),
+    ...abilities,
+  }
+}
+
+/** One version, read only, with what changed since the version before. */
+export async function businessRiskVersion(ctx: Ctx, input: BusinessRiskVersionInput): Promise<BusinessRiskVersionView> {
+  await requireProgrammeReader(ctx)
+  const { version } = parse(businessRiskVersionInput, input)
+  const state = await stateOf(ctx)
+  const found = state.versions.find((item) => item.version === version)
+  if (found === undefined) throw notFound()
+  const previous = state.versions.filter((item) => item.version < version).pop() ?? null
+  const content = found.revision.content
+  const suggested = Object.fromEntries(
+    BRA_DIMENSION_IDS.map((id) => {
+      const entry = content.dimensions[id]
+      const inherent = suggestInherent(entry.likelihood, entry.impact)
+      return [id, { inherent, residual: suggestResidual(inherent, entry.controlStrength) }]
+    }),
+  ) as BusinessRiskVersionView['suggested']
+  return {
+    summary: summary(found),
+    content,
+    previous: previous === null ? null : summary(previous),
+    changes: previous === null ? [] : diffBra(previous.revision.content, content),
+    outsideAppetite: outsideAppetite(content),
+    suggested,
+    suggestedOverall: suggestOverall(content),
+    dimensions: dimensionsView(),
+    latestVersion: state.versions[state.versions.length - 1]?.version ?? version,
+  }
+}
+
+/** "Save draft". Every save is a new revision; a save after a sign-off starts the next version. */
+export async function saveBusinessRiskDraft(ctx: Ctx, input: SaveBusinessRiskDraftInput): Promise<{ revisionId: string; version: number; saved: boolean }> {
+  const user = await requireProgrammeWriter(ctx)
+  const data = parse(saveBusinessRiskDraftInput, input)
+  const state = await stateOf(ctx)
+  const base = state.draft ?? state.current
+  if ((base?.revision.id ?? null) !== data.basedOnRevisionId) {
+    throw new UseCaseError('conflict', 'The assessment was saved by someone else since you opened it. Reload the page to see the latest draft.')
+  }
+  const content = data.content as BraContent
+  /* Nothing changed since the last save of this draft: keep the record as it is. */
+  if (state.draft !== null && diffBra(state.draft.revision.content, content).length === 0) return { revisionId: state.draft.revision.id, version: state.draft.version, saved: false }
+  /* Nothing changed since the version in force: no new version that only repeats it. */
+  if (state.draft === null && state.current !== null && diffBra(state.current.revision.content, content).length === 0) return { revisionId: state.current.revision.id, version: state.current.version, saved: false }
+  const version = state.nextDraftVersion
+  const revisionId = await appendProgramme(
+    ctx,
+    { type: 'bra.revision', version, content, savedBy: user.userId, at: ctx.now.toISOString() },
+    { kind: 'programme.risk_assessment.saved', summary: `Business risk assessment version ${version} draft saved`, subjectId: 'business' },
+  )
+  return { revisionId, version, saved: true }
+}
+
+const GAP_WORDS: Record<BraGap['kind'], string> = {
+  methodology: 'Describe the method.',
+  appetite: 'Choose the risk appetite.',
+  national_assessment: 'Say how the national and sector risk assessments were taken into account.',
+  overall: 'Set the overall residual rating.',
+  overall_rationale: 'Explain why the overall rating differs from the suggestion.',
+  dimension: 'Finish every risk factor: likelihood, impact, controls, their strength and the residual rating.',
+}
+
+/** "Sign off". The named officer signs the latest draft save, with a review date. */
+export async function signOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRiskInput): Promise<{ version: number; reviewDue: string }> {
+  const user = await requireProgrammeSigner(ctx)
+  const data = parse(signOffBusinessRiskInput, input)
+  if (data.reviewDue <= today(ctx)) throw new UseCaseError('invalid_input', 'Choose a review date after today', ['reviewDue: Choose a date after today'])
+  const state = await stateOf(ctx)
+  const draft = state.draft
+  if (draft === null) throw new UseCaseError('conflict', 'There is no draft to sign off. Save a draft first.')
+  if (draft.revision.id !== data.revisionId) throw new UseCaseError('conflict', 'The draft changed since you opened it. Reload the page and check it again.')
+  const gaps = braGaps(draft.revision.content)
+  if (gaps.length > 0) throw new UseCaseError('blocked', 'The assessment is not complete', [...new Set(gaps.map((gap) => GAP_WORDS[gap.kind]))])
+  const overall = draft.revision.content.overall as RiskLevel
+  await appendProgramme(
+    ctx,
+    { type: 'bra.signoff', revisionId: draft.revision.id, version: draft.version, reviewDue: data.reviewDue, seniorManagement: data.seniorManagement, signedBy: user.userId, overall, at: ctx.now.toISOString() },
+    { kind: 'programme.risk_assessment.signed_off', summary: `Business risk assessment version ${draft.version} signed off`, subjectId: 'business' },
+  )
+  return { version: draft.version, reviewDue: data.reviewDue }
+}

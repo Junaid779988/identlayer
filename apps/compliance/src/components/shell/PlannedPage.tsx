@@ -11,8 +11,10 @@ import { navItemFor, SURFACE_BASE, type ShellSurface } from '../../config/nav'
  * a 404. Any other path is a real 404.
  *
  * A 404 needs notFound() before streaming starts. A surface's loading.tsx
- * starts streaming at once, so it must not sit above the catch-all: the
- * console keeps its pages and loading.tsx in the `(main)` route group, and
+ * starts streaming at once, so it must not sit above the catch-all or a
+ * page for one record: the console, desk, admin, onboarding and provider
+ * surfaces keep their list pages and loading.tsx in a `(main)` route group,
+ * the console's record pages sit in `(detail)`, and
  * the catch-alls with no planned items are fully static (dynamicParams =
  * false), so unknown paths never reach this component.
  */

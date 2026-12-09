@@ -36,6 +36,59 @@ describe('message files', () => {
     expect(fs.readdirSync(path.dirname(dir))).toEqual(['en'])
   })
 
+  it('writes no key twice in one object, which JSON.parse would hide by keeping the last', () => {
+    /* A small scanner over the raw text: JSON.parse keeps the last of two equal keys without a word. */
+    function duplicates(text: string, file: string): string[] {
+      const found: string[] = []
+      const stack: { keys: Set<string>; path: string; expectKey: boolean; lastKey: string; array: boolean }[] = []
+      let index = 0
+      const readString = (): string => {
+        let out = ''
+        index += 1
+        while (text[index] !== '"') {
+          if (text[index] === '\\') {
+            out += text.slice(index, index + 2)
+            index += 2
+          } else {
+            out += text[index]
+            index += 1
+          }
+        }
+        index += 1
+        return out
+      }
+      while (index < text.length) {
+        const char = text[index]
+        const top = stack[stack.length - 1]
+        if (char === '{') {
+          stack.push({ keys: new Set(), path: top === undefined ? file : `${top.path}.${top.lastKey}`, expectKey: true, lastKey: '', array: false })
+          index += 1
+        } else if (char === '[') {
+          stack.push({ keys: new Set(), path: top === undefined ? file : `${top.path}.${top.lastKey}`, expectKey: false, lastKey: '', array: true })
+          index += 1
+        } else if (char === '}' || char === ']') {
+          stack.pop()
+          index += 1
+        } else if (char === ',') {
+          if (top !== undefined && !top.array) top.expectKey = true
+          index += 1
+        } else if (char === '"') {
+          const value = readString()
+          if (top !== undefined && top.expectKey) {
+            if (top.keys.has(value)) found.push(`${top.path}.${value}`)
+            top.keys.add(value)
+            top.lastKey = value
+            top.expectKey = false
+          }
+        } else index += 1
+      }
+      return found
+    }
+    expect(duplicates('{"a":{"b":"x","b":"y"},"c":"{\\"d\\":1}","e":["c","c"]}', 't')).toEqual(['t.a.b'])
+    const problems = MESSAGE_SURFACES.flatMap((surface) => duplicates(fs.readFileSync(path.join(dir, `${surface}.json`), 'utf8'), surface))
+    expect(problems).toEqual([])
+  })
+
   it('has no dot inside a key, because a dot is the path separator', () => {
     const keys = (value: unknown): string[] =>
       typeof value !== 'object' || value === null ? [] : Object.entries(value).flatMap(([key, child]) => [key, ...keys(child)])

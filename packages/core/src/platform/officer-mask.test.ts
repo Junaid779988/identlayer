@@ -92,6 +92,9 @@ describe('maskOfficerMaterial', () => {
   it('passes every other collection through unchanged', async () => {
     const { store } = await seeded()
     const masked = maskOfficerMaterial(store)
-    for (const name of ['deals', 'parties', 'events', 'reports', 'payments', 'files', 'shares', 'accessLog'] as const) expect(masked[name]).toBe(store[name])
+    for (const name of ['deals', 'parties', 'events', 'reports', 'payments', 'shares'] as const) expect(masked[name]).toBe(store[name])
+    /* Files and the access log are wrapped only to hide inspection packs (inspection.test.ts); every other row passes through. */
+    expect(await masked.files.list(ORG)).toEqual(await store.files.list(ORG))
+    expect(await masked.accessLog.list(ORG)).toEqual(await store.accessLog.list(ORG))
   })
 })

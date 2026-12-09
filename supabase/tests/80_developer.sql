@@ -114,7 +114,7 @@ begin
     'a share needs a consent event of the same organisation', '23503');
   perform tests.throws(
     format('insert into public.shares (org_id, file_id, to_org_id, shared_by) values (%L, %L, %L, %L)', a, tests.id('a.file2'), d, me),
-    'a share needs a consent event', '23502');
+    'a share needs a consent event', '23502,23514');
   perform tests.lives(
     format('insert into public.access_log (org_id, file_id, viewer_user_id, viewer_org_id) values (%L, %L, %L, %L)', a, tests.id('a.file3'), me, a),
     'an officer logs their own read of the inspection pack');
