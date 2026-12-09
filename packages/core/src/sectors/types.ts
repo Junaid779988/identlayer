@@ -458,6 +458,20 @@ export type ObservationCode =
   | 'funds_from_unconnected_jurisdiction'
   | 'funds_not_traceable'
   | 'introduced_by_intermediary'
+  // Added for the dealers in precious metals and stones pack (ae.dpms). The
+  // first five are facts about a deal with a customer or a supplier. The last
+  // five are the risk factor groups of Step 2.1 of the responsible sourcing
+  // regulations, recorded for a supplier of a gold refiner.
+  | 'goods_from_high_risk_origin'
+  | 'origin_of_goods_not_evidenced'
+  | 'high_risk_product_features'
+  | 'paid_with_cash_equivalent'
+  | 'adverse_media'
+  | 'supply_chain_counterparty_risk'
+  | 'supply_chain_location_risk'
+  | 'supply_chain_transaction_risk'
+  | 'supply_chain_product_risk'
+  | 'supply_chain_delivery_risk'
 
 export type PepCategory =
   | 'foreign'

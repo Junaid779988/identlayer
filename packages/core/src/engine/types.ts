@@ -192,6 +192,13 @@ export interface TriggerEvaluation {
 
 export interface TriggerContext {
   highRiskCountries?: CountryList
-  /** Parties on the deal, used for the high-risk country check. */
-  parties?: Pick<PartyNode, 'id' | 'residenceCountry' | 'nationalityCountry' | 'incorporationCountry'>[]
+  /**
+   * Parties on the deal, used for the high-risk country check. `kind` is
+   * read by triggers that depend on the kind of counterparty (the report of
+   * dealers in precious metals and stones). It is optional: without it such a
+   * trigger still fires and carries a gap.
+   */
+  parties?: (Pick<PartyNode, 'id' | 'residenceCountry' | 'nationalityCountry' | 'incorporationCountry'> & {
+    kind?: PartyKind
+  })[]
 }

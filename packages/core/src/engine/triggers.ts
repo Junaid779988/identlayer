@@ -264,13 +264,52 @@ export function evaluateTriggers(
         break
       }
       case 'payment_total_at_least': {
-        // Declared for the dealers in precious metals and stones pack. Not
-        // evaluated yet: say so, so that a pack using it is never silently
-        // treated as having no report due.
-        gaps.push({
-          code: 'trigger_condition_not_evaluated',
-          text: `The rule ${trigger.id} uses a condition the engine does not evaluate yet. Check by hand whether the report is due.`,
-        })
+        // A threshold on payments by method and by the kind of counterparty,
+        // with no property behind it (the report of dealers in precious
+        // metals and stones). The parties passed in the context are the
+        // counterparties on the deal. When none has a kind recorded the rule
+        // is still evaluated, and a fired result says the kind is unknown.
+        const kinds = (context.parties ?? []).flatMap((party) => (party.kind ? [party.kind] : []))
+        if (kinds.length > 0 && !kinds.some((kind) => condition.counterpartyKinds.includes(kind))) break
+        const counted = own.filter(
+          (payment) => condition.methods.includes(payment.method) && Number.isFinite(payment.amountAed) && payment.amountAed > 0,
+        )
+        const thresholdFils = toFils(condition.thresholdAed)
+        const reaching =
+          condition.aggregation === 'single_transaction'
+            ? counted.filter((payment) => toFils(payment.amountAed) >= thresholdFils)
+            : counted
+        const totalFils = reaching.reduce((sum, payment) => sum + toFils(payment.amountAed), 0)
+        if (reaching.length === 0 || totalFils < thresholdFils) break
+        const methods = condition.methods.map((method) => METHOD_PHRASE[method]).join(' or ')
+        const count = reaching.length === 1 ? 'one payment' : `${reaching.length} payments`
+        const extra: EngineGap[] = []
+        if (kinds.length === 0) {
+          extra.push({
+            code: 'counterparty_kind_unknown',
+            text: `No counterparty on this deal has its kind recorded (individual, company or legal arrangement), so the rule ${trigger.id} was applied without that test. Record the counterparty to confirm whether the report is due.`,
+          })
+        }
+        const refunds = own.filter(
+          (payment) => condition.methods.includes(payment.method) && Number.isFinite(payment.amountAed) && payment.amountAed < 0,
+        )
+        if (refunds.length > 0) {
+          extra.push({
+            code: 'payment_refund_not_netted',
+            text: `${refunds.length === 1 ? 'One payment has' : `${refunds.length} payments have`} a negative amount (${refunds.map((payment) => payment.id).join(', ')}). Refunds are not taken off the total: the sources count what was paid and say nothing about netting.`,
+          })
+        }
+        fired.push(
+          fire(
+            trigger,
+            pack,
+            reaching.map((payment) => payment.id),
+            condition.aggregation === 'single_transaction'
+              ? `${count.charAt(0).toUpperCase()}${count.slice(1)} made ${methods} on this deal ${reaching.length === 1 ? 'is' : 'are each'} ${formatAed(condition.thresholdAed)} or more.`
+              : `Payments made ${methods} on this deal come to ${formatAed(totalFils / 100)} across ${count}, which is ${formatAed(condition.thresholdAed)} or more. Every such payment on the deal is added up, with no time window. Payments on other deals are not counted.`,
+            extra,
+          ),
+        )
         break
       }
       case 'sanctions_match_decision':
