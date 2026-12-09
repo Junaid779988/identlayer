@@ -38,7 +38,7 @@ export function createOutboxEmailGateway(options: { file?: string; now?: () => D
   const read = (): StoredEmail[] => {
     if (options.file === undefined) return memory
     try {
-      return JSON.parse(fs.readFileSync(options.file, 'utf8')) as StoredEmail[]
+      return JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ options.file, 'utf8')) as StoredEmail[]
     } catch {
       return []
     }
@@ -46,7 +46,7 @@ export function createOutboxEmailGateway(options: { file?: string; now?: () => D
   return {
     async send(message) {
       const all = read()
-      const stored: StoredEmail = { ...message, id: `outbox-${all.length + 1}`, sentAt: now().toISOString() }
+      const stored: StoredEmail = { ...message, id: `outbox-${all.length + 1}`, sentAt: message.sentAt ?? now().toISOString() }
       if (options.file === undefined) memory.push(stored)
       else {
         fs.mkdirSync(path.dirname(options.file), { recursive: true })

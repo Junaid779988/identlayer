@@ -1,13 +1,15 @@
 import { EmptyState, FilesIllustration, IndexCard, PageHeader, StatusPill, type Status } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { formatDate, plural } from '@/i18n/format'
-import { getContext } from '@/server/context'
+import { getPageContext } from '@/server/context'
 import { sharedFilesForDeveloper } from '@/server/usecases'
 
 const PILL: Record<'with_compliance' | 'cleared' | 'declined', Status> = { with_compliance: 'progress', cleared: 'cleared', declined: 'declined' }
 
 export default async function DeveloperHome() {
-  const files = await sharedFilesForDeveloper(await getContext('developer'))
+  const page = await getPageContext('developer')
+  if (page === null) return null
+  const files = await sharedFilesForDeveloper(page.ctx)
   const t = await getTranslations('developer')
   const c = await getTranslations('common')
   return (

@@ -37,6 +37,14 @@ export async function applyVerificationResult(ctx: Ctx, input: ApplyVerification
       summary: result.label !== null ? `${outcome} (${result.label})` : outcome,
       payload: { verificationId: verification.id, resultHash: result.resultHash, rejectLabels: result.rejectLabels },
     })
+  } else {
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: verification.partyId,
+      kind: 'verification.updated',
+      summary: 'Identity check is still with the provider',
+      payload: { verificationId: verification.id, resultHash: result.resultHash, status: result.status },
+    })
   }
   return { status: result.status, reviewAnswer: result.reviewAnswer, changed: true, label: result.label }
 }

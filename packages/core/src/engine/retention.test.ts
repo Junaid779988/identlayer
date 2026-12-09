@@ -10,7 +10,7 @@ describe('retentionUntil', () => {
     const result = retentionUntil({ events: [{ kind: 'occasional_transaction_completed', occurredOn: '2026-03-10' }] }, pack)
     expect(result.retainUntil).toBe('2031-03-10')
     expect(result.basis?.kind).toBe('occasional_transaction_completed')
-    expect(result.source).toMatchObject({ kind: 'guidance', requirementId: 'DG-343' })
+    expect(result.source).toMatchObject({ kind: 'guidance', requirementId: 'ER-100' })
   })
 
   it('picks the latest event, whatever order they arrive in', () => {
@@ -36,7 +36,8 @@ describe('retentionUntil', () => {
     expect(retentionUntil({ events: later }, pack).retainUntil).toBe('2035-12-31')
   })
 
-  it('handles each of the five events', () => {
+  it('handles each of the six events, the completed investigation included', () => {
+    expect(pack.retention!.events.map((event) => event.kind)).toContain('investigation_completed')
     for (const event of pack.retention!.events) {
       expect(retentionUntil({ events: [{ kind: event.kind, occurredOn: '2026-05-05' }] }, pack).retainUntil).toBe('2031-05-05')
     }

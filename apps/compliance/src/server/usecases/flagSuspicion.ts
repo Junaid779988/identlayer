@@ -1,6 +1,6 @@
 import { requiredReports, type DealFile } from '@identlayer/core'
 import { z } from 'zod'
-import { emit, notFound, packFor, parse, requireOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
+import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
 import { dealFile } from './_facts'
 import { draftSpec } from './_reports'
 
@@ -23,7 +23,7 @@ export type FlagSuspicionInput = z.input<typeof flagSuspicionInput>
  * goAML themselves and then records the reference (markReportFiled).
  */
 export async function flagSuspicion(ctx: Ctx, input: FlagSuspicionInput) {
-  const officer = requireOfficer(ctx)
+  const officer = await requireNamedOfficer(ctx)
   const data = parse(flagSuspicionInput, input)
   const deal = data.dealId === null ? null : await ctx.store.deals.get(ctx.orgId, data.dealId)
   if (data.dealId !== null && deal === null) throw notFound()

@@ -263,6 +263,16 @@ export function evaluateTriggers(
         }
         break
       }
+      case 'payment_total_at_least': {
+        // Declared for the dealers in precious metals and stones pack. Not
+        // evaluated yet: say so, so that a pack using it is never silently
+        // treated as having no report due.
+        gaps.push({
+          code: 'trigger_condition_not_evaluated',
+          text: `The rule ${trigger.id} uses a condition the engine does not evaluate yet. Check by hand whether the report is due.`,
+        })
+        break
+      }
       case 'sanctions_match_decision':
       case 'officer_flagged_suspicion':
         // Never fired from deal data. See requiredReports().

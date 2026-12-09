@@ -16,45 +16,14 @@
  */
 import 'server-only'
 import type { Store } from '@identlayer/core'
-import fs from 'node:fs'
-import path from 'node:path'
-import { baseUrl, dataDir, dataMode } from './env'
-import { createLocalGateways } from './gateways'
+import { dataMode } from './env'
 import { NotConfiguredError } from './gateways/types'
-import { createLocalHost } from './local-host'
-import { defaultSeedClock, seedDemo, type SeedResult } from './seed'
+import { openLocalStore, readSeedInfo } from './local-data'
+import type { SeedResult } from './seed'
 
 export { NotConfiguredError as NotConfigured } from './gateways/types'
 
-export function localStorePath(dir: string = dataDir()): string {
-  return path.join(dir, 'local.json')
-}
-
-function seedInfoPath(dir: string = dataDir()): string {
-  return path.join(dir, 'seed.json')
-}
-
-/** The seed clock: `IDENTLAYER_SEED_CLOCK` when set (tests, e2e, screenshots), otherwise six in the morning today. */
-export function seedClockFromEnv(env: NodeJS.ProcessEnv = process.env): Date {
-  const configured = env['IDENTLAYER_SEED_CLOCK']
-  if (configured !== undefined && configured.length > 0) {
-    const parsed = new Date(configured)
-    if (Number.isNaN(parsed.getTime())) throw new Error('IDENTLAYER_SEED_CLOCK is not a valid date')
-    return parsed
-  }
-  return defaultSeedClock()
-}
-
-/** Open the local store, seeding it when it is empty. Used by getStore() and by the seed:reset script. */
-export async function openLocalStore(dir: string = dataDir()): Promise<Store> {
-  fs.mkdirSync(dir, { recursive: true })
-  const host = await createLocalHost({ path: localStorePath(dir) })
-  if ((await host.store.organisations.list()).length === 0) {
-    const result = await seedDemo(host, { clock: seedClockFromEnv(), gateways: createLocalGateways(dir), baseUrl: baseUrl() })
-    fs.writeFileSync(seedInfoPath(dir), JSON.stringify(result, null, 2), 'utf8')
-  }
-  return host.store
-}
+export { localStorePath, openLocalStore, seedClockFromEnv } from './local-data'
 
 /**
  * Seam for `supabase` mode: return a Store backed by Postgres with row-level
@@ -80,10 +49,5 @@ export function getStore(): Promise<Store> {
 
 /** What the seed created, for the demo sign-in page and e2e tests. Null outside local mode or before the first seed. */
 export function getSeedInfo(): SeedResult | null {
-  if (dataMode() !== 'local') return null
-  try {
-    return JSON.parse(fs.readFileSync(seedInfoPath(), 'utf8')) as SeedResult
-  } catch {
-    return null
-  }
+  return dataMode() === 'local' ? readSeedInfo() : null
 }

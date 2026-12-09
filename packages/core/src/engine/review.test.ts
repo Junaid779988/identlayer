@@ -270,7 +270,7 @@ describe('requiredReports: only a named officer raises a report', () => {
     expect(requiredReports(file, [], pack, context).officerOnly).toBe(true)
   })
 
-  it('never presents the five business days as confirmed, and says why', () => {
+  it('presents the five business days as confirmed only because a source read now states them', () => {
     const result = requiredReports(
       file,
       [{ kind: 'sanctions_match', id: 'm2', partyId: 'buyer', decision: 'partial', officerUserId: 'officer-1', decidedOn: '2026-12-04' }],
@@ -279,10 +279,13 @@ describe('requiredReports: only a named officer raises a report', () => {
     )
     const report = result.reports[0]!
     expect(report.reportType).toBe('PNMR')
-    expect(report.deadlineConfirmed).toBe(false)
-    expect(report.triggers[0]?.source.kind).toBe('unconfirmed')
-    expect(report.triggers[0]?.explanation).toContain('Not confirmed by any source read')
-    expect(report.gaps.map((gap) => gap.openQuestion)).toEqual([5, 6])
+    expect(report.deadlineConfirmed).toBe(true)
+    expect(report.triggers[0]?.source).toMatchObject({ kind: 'guidance', requirementId: 'TF-048' })
+    const trigger = pack.triggers.find((candidate) => candidate.id === 'tfs.partial_match_report')
+    expect(trigger?.deadlineSource).toMatchObject({ kind: 'guidance', requirementId: 'SR-072' })
+    expect(trigger?.deadlineSource?.kind === 'guidance' ? trigger.deadlineSource.quote : '').toContain('within 5 business days')
+    expect(report.triggers[0]?.explanation).not.toContain('Not confirmed by any source read')
+    expect(report.gaps.map((gap) => gap.openQuestion)).toEqual([6, 27])
   })
 
   it('counts no date due when the date of a partial match decision is missing, and says so', () => {
@@ -372,7 +375,7 @@ describe('canProceed: sanctions matches and country reports', () => {
   it('blocks while a possible sanctions match waits for a decision', () => {
     const result = canProceed({ ...base, sanctionsDecisions: [{ kind: 'sanctions_match', id: 'm', partyId: 'buyer', decision: 'undecided' }] }, pack)
     expect(result.blockers.map((blocker) => [blocker.kind, blocker.absolute])).toEqual([['sanctions_match_unresolved', false]])
-    expect(result.blockers[0]?.source).toMatchObject({ kind: 'guidance', requirementId: 'RE-052' })
+    expect(result.blockers[0]?.source).toMatchObject({ kind: 'guidance', requirementId: 'TF-017' })
     expect(result.officerMayChoose).not.toContain('proceed')
   })
 
@@ -619,7 +622,7 @@ describe('cddCompleteness: owners who reach the threshold only together', () => 
     expect(result.complete).toBe(true)
     expect(result.toAssess).toHaveLength(1)
     expect(result.toAssess[0]?.text).toContain('30% between them')
-    expect(result.toAssess[0]?.source).toMatchObject({ requirementId: 'DG-202' })
+    expect(result.toAssess[0]?.source).toMatchObject({ requirementId: 'ER-055' })
     expect(cddCompleteness(cleanIndividual(), pack).toAssess).toEqual([])
   })
 })

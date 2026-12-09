@@ -47,7 +47,7 @@ describe('canProceed', () => {
     )
     expect(result.blockers.map((blocker) => blocker.kind)).toEqual(['anonymity_enhanced_payment'])
     expect(result.blockers[0]?.absolute).toBe(true)
-    expect(result.blockers[0]?.source).toMatchObject({ kind: 'guidance', requirementId: 'DG-222' })
+    expect(result.blockers[0]?.source).toMatchObject({ kind: 'guidance', requirementId: 'FL-082' })
     expect(result.officerMayChoose).toEqual(['decline', 'exit_relationship'])
   })
 
@@ -70,11 +70,34 @@ describe('canProceed', () => {
     expect(result.blockers.map((blocker) => [blocker.kind, blocker.absolute])).toEqual([['confirmed_sanctions_match', true]])
   })
 
-  it('does not block on a partial match or a false positive', () => {
-    for (const decision of ['partial', 'false_positive'] as const) {
-      const result = canProceed(subject({ sanctionsDecisions: [{ kind: 'sanctions_match', id: 'm', partyId: 'buyer', decision }] }), pack)
-      expect(result.blockers).toEqual([])
-    }
+  it('does not block on a false positive', () => {
+    const result = canProceed(
+      subject({ sanctionsDecisions: [{ kind: 'sanctions_match', id: 'm', partyId: 'buyer', decision: 'false_positive' }] }),
+      pack,
+    )
+    expect(result.blockers).toEqual([])
+  })
+
+  // Changed on 9 December 2026: Circular 5 of 2021 (TF-047, TF-050) says a
+  // partial match is suspended until the Executive Office replies. The first
+  // version of the pack did not block here.
+  it('keeps a partial match suspended until the Executive Office says to cancel the suspension', () => {
+    const partial = { kind: 'sanctions_match', id: 'm', partyId: 'buyer', decision: 'partial' } as const
+    const waiting = canProceed(subject({ sanctionsDecisions: [partial] }), pack)
+    expect(waiting.blockers.map((blocker) => [blocker.kind, blocker.absolute, blocker.visibility])).toEqual([
+      ['partial_match_suspended', false, 'officer_only'],
+    ])
+    expect(waiting.blockers[0]?.source).toMatchObject({ kind: 'guidance', instrument: 'circular', requirementId: 'TF-050' })
+    expect(waiting.blockers[0]?.text).toContain('No reply from the Executive Office is recorded yet')
+    expect(waiting.officerMayChoose).not.toContain('proceed')
+
+    const frozen = canProceed(subject({ sanctionsDecisions: [{ ...partial, executiveOfficeInstruction: 'implement_freeze' }] }), pack)
+    expect(frozen.blockers.map((blocker) => blocker.kind)).toEqual(['partial_match_suspended'])
+    expect(frozen.blockers[0]?.text).toContain('The Executive Office has said to freeze')
+
+    const cancelled = canProceed(subject({ sanctionsDecisions: [{ ...partial, executiveOfficeInstruction: 'cancel_suspension' }] }), pack)
+    expect(cancelled.blockers).toEqual([])
+    expect(cancelled.officerMayChoose).toContain('proceed')
   })
 
   it('lists every blocker at once', () => {

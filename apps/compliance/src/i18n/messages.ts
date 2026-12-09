@@ -26,3 +26,11 @@ export const messages = { marketing, buyer, workspace, console: consoleMessages,
 export type Messages = typeof messages
 
 export const LOCALE = 'en'
+
+/**
+ * The only messages sent to the browser. Everything else is rendered on the
+ * server, so the wording of one surface (the console's report copy, say)
+ * never travels to a person on another. A client component that needs words
+ * takes them as props from its server parent.
+ */
+export const clientMessages = { common, system }

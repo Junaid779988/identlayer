@@ -88,6 +88,8 @@ export interface EmailMessage {
   html?: string
   /** What kind of message this is, for example `party_link`. */
   tag: string
+  /** The time of the request that sent it (`ctx.now`), so the outbox is the same for the same clock. */
+  sentAt?: string
 }
 
 export interface EmailGateway {

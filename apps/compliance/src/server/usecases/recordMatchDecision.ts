@@ -1,6 +1,6 @@
 import { requiredReports, type DealFile } from '@identlayer/core'
 import { z } from 'zod'
-import { emit, notFound, packFor, parse, requireOfficer, storeCaller, type Ctx } from './_ctx'
+import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, type Ctx } from './_ctx'
 import { dealFile, matchesFor, sanctionsDecision } from './_facts'
 import { draftSpec } from './_reports'
 
@@ -21,12 +21,12 @@ export type RecordMatchDecisionInput = z.input<typeof recordMatchDecisionInput>
  * party is screened again. A changed call is a new row.
  *
  * A partial or confirmed call makes the engine return the pack's sanctions
- * reports, and a draft is created for each with the pack's deadline. The
- * five business day count for a partial match is not confirmed by any source
- * read (open question 5), and the draft says so.
+ * reports, and a draft is created for each with the pack's deadline. Whether
+ * a day count is confirmed by a source is the pack's answer, copied onto the
+ * draft as `deadlineConfirmed`. Nothing here decides it.
  */
 export async function recordMatchDecision(ctx: Ctx, input: RecordMatchDecisionInput) {
-  const officer = requireOfficer(ctx)
+  const officer = await requireNamedOfficer(ctx)
   const data = parse(recordMatchDecisionInput, input)
   const party = await ctx.store.parties.get(ctx.orgId, data.partyId)
   if (party === null) throw notFound()

@@ -1,11 +1,13 @@
 import { EmptyState, IndexCard, OverlapIllustration, PageHeader } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { plural } from '@/i18n/format'
-import { getContext } from '@/server/context'
+import { getPageContext } from '@/server/context'
 import { clientsForDesk } from '@/server/usecases'
 
 export default async function DeskHome() {
-  const clients = await clientsForDesk(await getContext('desk'))
+  const page = await getPageContext('desk')
+  if (page === null) return null
+  const clients = await clientsForDesk(page.ctx)
   const t = await getTranslations('desk')
   return (
     <div className="flex flex-col gap-8">
@@ -20,7 +22,9 @@ export default async function DeskHome() {
                 <h2 className="text-card text-ink">{client.name}</h2>
                 <p className="text-body text-ink-2">{client.namedAsOfficer ? t('home.named') : t('home.notNamed')}</p>
                 <p className="text-caption text-ink-2 tabular-nums">
-                  {t('home.waiting', plural(client.waiting))}. {t('home.urgent', plural(client.urgent))}.
+                  {client.waiting === null || client.urgent === null
+                    ? t('home.queueClosed')
+                    : `${t('home.waiting', plural(client.waiting))}. ${t('home.urgent', plural(client.urgent))}.`}
                 </p>
               </IndexCard>
             </li>

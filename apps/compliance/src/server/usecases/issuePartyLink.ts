@@ -1,12 +1,8 @@
-import { issueLink } from '@identlayer/core'
 import { z } from 'zod'
-import { dealFor, emit, parse, partyFor, requireWriter, type Ctx } from './_ctx'
+import { dealFor, parse, partyFor, requireWriter, type Ctx } from './_ctx'
+import { createPartyLink, PARTY_LINK_DEFAULT_TTL_HOURS, PARTY_LINK_MAX_TTL_HOURS } from './_links'
 
-/** The one purpose a party link has today: completing that party's own checks. */
-export const PARTY_LINK_PURPOSE = 'party_checks'
-/** How long a link lives unless the brokerage chooses otherwise. Our default, not a rule. */
-export const PARTY_LINK_DEFAULT_TTL_HOURS = 72
-export const PARTY_LINK_MAX_TTL_HOURS = 24 * 14
+export { PARTY_LINK_DEFAULT_TTL_HOURS, PARTY_LINK_MAX_TTL_HOURS, PARTY_LINK_PURPOSE, partyLinkUrl } from './_links'
 
 export const issuePartyLinkInput = z.object({
   partyId: z.string().min(1),
@@ -17,45 +13,19 @@ export const issuePartyLinkInput = z.object({
 })
 export type IssuePartyLinkInput = z.input<typeof issuePartyLinkInput>
 
-export function partyLinkUrl(baseUrl: string, token: string): string {
-  return `${baseUrl}/l/${token}`
-}
-
 /**
  * Issue a link for one party. Only the hash of the token is stored. The token
  * itself is returned once, here, to be sent or copied, and cannot be read back.
+ *
+ * Only a signed-in member who may write can do this. The holder of a link
+ * cannot: they could otherwise give themselves a fresh link whenever theirs
+ * was about to expire, or have the brokerage email an address of their choice.
+ * (An owner added through a company's link gets a link from addOwner.)
  */
 export async function issuePartyLink(ctx: Ctx, input: IssuePartyLinkInput) {
-  if (ctx.caller.kind === 'user') requireWriter(ctx)
+  requireWriter(ctx)
   const data = parse(issuePartyLinkInput, input)
   const party = await partyFor(ctx, data.partyId)
   if (data.dealId !== null) await dealFor(ctx, data.dealId)
-  const issued = issueLink({
-    partyId: party.id,
-    dealId: data.dealId,
-    purpose: PARTY_LINK_PURPOSE,
-    ttlMs: data.ttlHours * 3_600_000,
-    now: ctx.now.getTime(),
-    ...(ctx.random ? { random: ctx.random } : {}),
-  })
-  const link = await ctx.store.links.insert(ctx.orgId, issued.record)
-  const url = partyLinkUrl(ctx.baseUrl, issued.token)
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: 'link.issued',
-    summary: data.email !== undefined ? 'Link sent by email' : 'Link created',
-    payload: { linkId: link.id, dealId: data.dealId, expiresAt: link.expiresAt },
-  })
-  if (data.email !== undefined) {
-    const org = await ctx.system.publicOrganisation(ctx.orgId)
-    const from = org?.name ?? 'identlayer'
-    await ctx.gateways.email.send({
-      to: data.email,
-      tag: 'party_link',
-      subject: `${from}: complete your checks`,
-      text: `${from} asks you to complete a few steps before the sale. UAE law requires your broker to confirm who you are.\n\n${url}\n\nThis link stops working on ${link.expiresAt}.`,
-    })
-  }
-  return { linkId: link.id, token: issued.token, url, expiresAt: link.expiresAt }
+  return createPartyLink(ctx, { partyId: party.id, dealId: data.dealId, ttlHours: data.ttlHours, email: data.email })
 }

@@ -1,5 +1,7 @@
 import { aeRealEstate } from './ae-real-estate'
-import { aeAuditors, aeCsp, aeDpms } from './stubs'
+import { aeAuditors } from './ae-auditors'
+import { aeCsp } from './ae-csp'
+import { aeDpms } from './ae-dpms'
 import type { SectorPack, SectorPackId } from './types'
 
 export * from './types'
@@ -12,8 +14,17 @@ export {
   RISK_METHODOLOGY_APPROVAL_SOURCE,
 } from './ae-real-estate'
 export type { AeRealEstateRiskFactorId } from './ae-real-estate'
-export { aeAuditors, aeCsp, aeDpms } from './stubs'
-export { GUIDANCE_DOCUMENTS, GUIDANCE_ROWS, guidance } from './guidance-rows'
+export { aeAuditors } from './ae-auditors'
+export { aeCsp } from './ae-csp'
+export { aeDpms } from './ae-dpms'
+export {
+  AE_HIGH_RISK_COUNTRIES,
+  AE_HIGH_RISK_COUNTRIES_CIRCULAR,
+  AE_HIGH_RISK_COUNTRIES_LIMITS,
+  aeHighRiskCountryList,
+} from './data/ae-high-risk-countries'
+export type { HighRiskCountry, HighRiskCountryCategory } from './data/ae-high-risk-countries'
+export { GUIDANCE_DOCUMENTS, GUIDANCE_ROWS, guidance, rowLookup, sourceFromRow } from './guidance-rows'
 export type { GuidanceDocumentId, GuidanceRow } from './guidance-rows'
 
 /** Every sector pack, by id. */

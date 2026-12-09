@@ -1,0 +1,271 @@
+# App guide: how to build in `apps/compliance`
+
+Read this before adding a page, an action or a use-case. It describes what exists and the conventions to keep. The brief (`docs/BUILD_BRIEF.md`) says what to build. This says how it fits together.
+
+English only (owner decision, 9 December 2026). There is no second language, no right-to-left layout and no language switch. Logical properties (`ps-`, `pe-`, `ms-`, `me-`, `start-`, `end-`) stay the rule, because the design system is written that way.
+
+## The one path to data
+
+```
+page            -> getPageContext(surface)     src/server/context.ts   runs the gate, returns { ctx, user } or null
+server action   -> runAction({ surface }, ...) src/server/action.ts    runs the gate through getContext(), which throws
+buyer link      -> getLinkContext(token) / runLinkAction(token, ...)
+  -> use-case(ctx, input)           src/server/usecases     validates, authorises, reads and writes, emits events
+  -> ctx.store                      already scoped to the person asking
+```
+
+**Every page gates itself. The layout is not a gate.** Next renders a page even when its layout decides not to show it, and what the page rendered is sent to the browser inside the document's data. The review found "Reports is not built yet" in the HTML an agent received from `/console/reports`, behind the calm "This area is for compliance officers" page. So every `page.tsx` under `/app`, `/console`, `/developer`, `/desk` and `/admin` starts like this, and `src/test/boundaries.test.ts` fails if one does not:
+
+```tsx
+export default async function ReportsPage() {
+  const page = await getPageContext('console')
+  if (page === null) return null
+  const reports = await reportsForOfficer(page.ctx)
+  ...
+}
+```
+
+- A page, layout, route handler or component never imports `src/server/data`, the local store, `scopeStoreToCaller`, a gateway, or a use-case helper (files starting with `_`). `src/test/boundaries.test.ts` fails the build if one does.
+- A page never reads `ctx.store` itself. If a page needs something no use-case returns, add a use-case.
+- `getStore()` in `src/server/data.ts` returns the bare store. It is for `src/server` only.
+
+### Ctx
+
+`Ctx` (`src/server/usecases/_ctx.ts`) is `{ store, caller, orgId, now, gateways, system, baseUrl, random? }`.
+
+- `caller` is a `UserActor` (a signed-in person: the core `Caller` plus `kind: 'user'`), a `LinkActor` (the holder of a party link) or a `SystemActor` (a webhook or job inside one organisation).
+- `store` is scoped before the use-case sees it (`src/server/ctx-factory.ts`): `scopeStoreToCaller` from core for a person, then `maskOfficerMaterial` (`src/server/org-store.ts`) for anyone who is not an officer, deputy or owner; `scopeStoreToOrg` and then `maskOfficerMaterial`, always, for link and system actors. On top of every one of them sits `guardDecidedStatus`: a deal or party can be written as `cleared` or `declined` only when the latest recorded decision on it went that way.
+- `orgId` is the person's own organisation. Only someone from the managed service can name another one, and `buildUserCtx` refuses anyone else before anything is read.
+- `system` is the `SystemPort` (`src/server/system.ts`): the few operations that need more than the caller's own rights, each one narrow. Add to it rarely, and never return officer-only content from it.
+- `now` is the time of the request. Use-cases never read the clock.
+
+Ways to get one:
+
+| Call | For |
+|---|---|
+| `getPageContext('console')` | A signed-in page. Returns `{ ctx, user }`, or null when the gate fails: the page then returns null. The desk passes `{ orgId }` to work on a client; on every other surface `orgId` is ignored. |
+| `runAction({ surface: 'console' }, (ctx) => ...)` | A server action. It calls `getContext(surface)`, which throws `not_permitted` if the gate fails, and turns the result into an `ActionResult`. |
+| `getLinkContext(token)` | The buyer link pages. Returns `{ ok: false, reason }` for a link that does not open. Rate limited: 20 tries a minute per address and 600 a minute for everyone together. |
+| `runLinkAction(token, { revalidate }, (ctx) => ...)` | A server action on a buyer link page. Checks the token again on every call. |
+| `getSystemContext(orgId, name)` | Webhooks and jobs. |
+
+## Writing a use-case
+
+One file per use-case in `src/server/usecases`, exported from `index.ts`. Each one:
+
+1. Takes `(ctx, input)`. Exports its zod schema as `<name>Input` and its input type.
+2. Authorises first with `requireUser`, `requireWriter`, `requireOfficer`, `await requireNamedOfficer` or `seesOfficerOnly` from `_ctx.ts`. The store checks again. A use-case a link holder may call says so with `if (ctx.caller.kind === 'user') requireWriter(ctx)`; one a link holder must not call uses `requireWriter(ctx)` alone.
+3. Parses with `parse(schema, input)`, which throws `UseCaseError('invalid_input')`.
+4. Looks things up with `dealFor` and `partyFor`, which apply "own deals only" for agents and answer `not_found` for anything the caller may not see.
+5. Writes through `ctx.store`, then calls `emit(ctx, ...)` so there is an event for everything. An event about a report, a match or a risk reason sets `officerOnly: true`.
+6. Returns plain data. Never return more to an agent than to an officer by accident: build agent views from `agentDealView`.
+
+Errors are `UseCaseError` with a code: `invalid_input`, `not_permitted`, `not_found`, `blocked`, `conflict`, `not_configured`. A screen shows its own words for a code, from the message files. The error's `message` and `details` are plain English fallbacks and, for `blocked`, the engine's blocker texts.
+
+Rules that hold in every use-case:
+
+- The software recommends and a named officer decides. `recordDecision`, `recordMatchDecision`, `flagSuspicion`, `markReportReady`, `markReportFiled`, `verifySourceOfFunds` and `shareBuyerFile` record a human decision. All start with `await requireNamedOfficer(ctx)`: an officer or deputy of the brokerage, or a managed officer the client names as its officer. A managed officer who is only assigned may read the queue and prepare (`assessPartyRisk`, `recordEnhancedCheck`, `issueBuyerFile` use `requireOfficer`), and may not decide. Any new use-case that records a judgement uses `requireNamedOfficer`.
+- Never write `status: 'cleared'` or `'declined'` yourself. `recordDecision` does it after appending the decision, and the store refuses it from anyone else. `completePartyLink` moves a party to `submitted` only from `invited` or `in_progress`.
+- No tipping off. Anything an agent, buyer, seller or developer can receive must hold no report id, type, count or wording. `recordPayment` shows the pattern: the report draft is synced through `ctx.system.syncReportDrafts`, which returns nothing, and if that step fails the failure goes to an officer-only event (`report.draft_sync_failed`) while the agent gets the same answer as always. Extend the sweep "no tipping off, for everyone outside compliance" in `src/server/review.test.ts` when you add a return value an agent, viewer, link holder or developer can get, and add the route to `paths()` in `e2e/review.spec.ts` when you add a page.
+- Consent is personal. `recordConsent` takes a consent only through the link of the party it is about.
+- Links: only `issuePartyLink` (a signed-in writer) and `addOwner` create one, both through `createPartyLink` in `_links.ts`. A link holder cannot issue a link.
+- Uploads go through `uploadPartyDocument` and nothing else: PDF, JPEG or PNG, checked against the file's first bytes, at most 10 MB (our limit, not a rule), stored at `uploads/<org>/<party>/<sha256>.<ext>`. The browser's file name is never used. `submitSourceOfFunds` accepts only paths of that form for the same party. No route serves these files: a page that shows one reads it through a new use-case that checks the reader first.
+- Every view of a shared file by a developer appends to the brokerage's access log (`sharedFilesForDeveloper` does it; `sharedFileForDeveloper` must too).
+- Time comes from `ctx.now` only, including the `sentAt` of an email.
+- Deadlines come from the sector pack. Where the pack has none, return `{ kind: 'not_confirmed' }` and show "Deadline not confirmed". Never invent a date.
+- Every use-case has tests in `src/server/usecases/*.test.ts`, written against `seededHarness()` from `src/test/harness.ts`.
+
+## Writing a server action
+
+```ts
+'use server'
+import { runAction } from '@/server/action'
+import { recordDecision, type RecordDecisionInput } from '@/server/usecases'
+
+export async function recordDecisionAction(input: RecordDecisionInput) {
+  return runAction({ surface: 'console', revalidate: ['/console'] }, (ctx) => recordDecision(ctx, input))
+}
+```
+
+`runAction` authorises (the surface gate), runs the use-case (which validates), revalidates the paths, and returns an `ActionResult`: `{ ok: true, data }` or `{ ok: false, code, message, details }`. An unexpected error becomes a plain `error` with no detail, so nothing from a record reaches the browser. Keep the action file next to the page that uses it. An action keeps its name through the flow: "Record decision" produces the toast "Decision recorded".
+
+A server action is a public endpoint. Anyone signed in can call it with any arguments, whatever the page showed them. So an action never takes a user id, a role or an organisation id from its arguments (the desk's client id is the one exception, and the scoped store checks the assignment), and never trusts a hidden field. Ids of deals, parties and reports are fine: the use-case looks them up with `dealFor` and `partyFor`, which answer `not_found` for anything the person may not see.
+
+On a buyer link page use `runLinkAction(token, { revalidate }, (ctx) => useCase(ctx, input))`. For an upload, read the file in the action and pass `bytes` and `contentType` to `uploadPartyDocument`. Next limits a server action's body to 1 MB by default, so the upload needs either `experimental.serverActions.bodySizeLimit` in `next.config.ts` or a route handler that calls `getLinkContext`.
+
+## Sessions and role gates
+
+- `src/server/access.ts` holds the rules as pure functions: `surfaceAllows`, `roleRequiresMfa`, `mfaSatisfied`, `gateFor`, `homePathFor`, `aalFromClaim`. Change who may open a surface there, and in `access.test.ts`.
+- `src/server/session.ts`: `getCaller()` and `requireRole(surface)`. Local mode reads the persona cookie `il_persona`. Supabase mode is a seam (`readSupabaseSession`).
+- Every surface layout renders `<SurfaceFrame surface=... sections=...>`. It redirects a signed-out visitor to `/sign-in`, shows the calm "This area is for ..." page (`NotForYou`) for a wrong role, and otherwise renders the shell. This decides what is shown. It does not stop the page from rendering, so the page gates itself with `getPageContext` (see the top of this guide).
+- A surface nested in another (billing inside the workspace) renders `<NotForYou embedded />` from its page, so there is one `main` on the page.
+- Local mode: the cookie names one of the personas in `src/server/personas.ts` and nothing else. No value of it signs anyone in as a person of Demo Estates. Supabase mode throws `NotConfiguredError` until the seam is filled, so every gated page fails closed.
+
+| Surface | Path | Who |
+|---|---|---|
+| workspace | `/app` | Everyone in a brokerage |
+| console | `/console` | Brokerage officer, deputy, owner (owner reads, cannot decide) |
+| billing | `/app/billing` | Brokerage owner |
+| developer | `/developer` | Anyone in a developer organisation |
+| desk | `/desk` | Managed service owner, admin, officer, deputy |
+| admin | `/admin` | Platform owner, admin |
+
+## Pages, shells and the rail
+
+- `src/config/nav.ts` lists every rail item per surface, with `built: true | false`. A rail item that is not built is served by the surface's `[...rest]/page.tsx` as a "not built yet" page. When you build one: add `page.tsx` at its path and set `built: true`.
+- `src/components/shell/SurfaceShell.tsx` is the one client component of the shell (rail, footer for the 248px and the 72px rail, command palette). It takes every word as a prop.
+- A summary row is 6 + 3 + 3 of twelve columns (`md:grid-cols-12`, `md:col-span-6`, `md:col-span-3`), never identical tiles (brief 6.5). Cards sit 24 apart (`gap-6`).
+- `src/components/BrandMark.tsx` is the only place the logo is rendered from.
+- Use components from `@identlayer/ui` and theme utilities only. Status is an icon plus a label. One shadow, `shadow-floating`, for floating layers.
+
+## Copy
+
+- All copy is in `src/messages/en/<surface>.json`: `marketing`, `buyer`, `workspace`, `console`, `developer`, `desk`, `admin`, `billing`, `system`, `common`.
+- Keys are typed (`src/i18n/types.d.ts`). A missing key fails `tsc`. Use `getTranslations('<surface>')` in server components.
+- Only `common` and `system` are sent to the browser (`clientMessages`). A client component that needs other words takes them as props. This keeps console wording away from people who must not see it.
+- No key contains a dot. Sentence case, plain words, no em dashes, no exclamation marks. `src/i18n/messages.test.ts` checks these.
+- Numbers, money and dates are formatted in code with `src/i18n/format.ts` and passed in. A message never uses `#` or `{x, number}`. Plurals: `t('key', plural(count))` with a message of the form `{count, plural, one {One deal} other {{n} deals}}`.
+- A null price is shown as "Price not set" (`common.money.notSet`). Prices live in `src/config/plans.ts` and nowhere else.
+- Email copy is in `system.json` under `email`, filled in by the use-case that sends it (`_links.ts` shows how). The page title and description are under `system.meta`.
+
+## Gateways
+
+`src/server/gateways`. Use-cases reach them through `ctx.gateways`.
+
+| Gateway | Local mode | Production |
+|---|---|---|
+| identity | Simulator: deterministic, scripted per party (`pass`, `fail`, `partial_match`), everything labelled "Simulated check" | Sumsub client from core. Needs `SUMSUB_APP_TOKEN`, `SUMSUB_SECRET_KEY`, `SUMSUB_LEVEL_<KIND>_<TIER>`. Screening returns `not_available` (seam) |
+| lists | The demo list snapshot from core | Seam: returns no snapshots until list sources are confirmed |
+| email | Outbox file, shown at `/dev/outbox` | Resend. Needs `RESEND_API_KEY`, `EMAIL_FROM` |
+| storage | Files under the data directory. Written only by `uploadPartyDocument` and `issueBuyerFile` | Seam (`createSupabaseStorage`) |
+| billing | Plans from config, checkout closed | Same. Seam for Stripe |
+
+Webhook: `POST /api/webhooks/sumsub`. Logic in `src/server/webhooks/sumsub.ts`. Needs `SUMSUB_WEBHOOK_SECRET`; without it the route answers 503. A body over 1 MB is refused with 400 before it is read as a webhook. The signature is checked over the raw text, duplicates are dropped by the hash of the body, and nothing from the body is logged. It never answers a failure of its own with 401, 403 or 404.
+
+## Data modes and the seed
+
+- `IDENTLAYER_DATA_MODE`: `local` (default) or `supabase` (seam: throws `NotConfiguredError`).
+- Local mode keeps everything in `.data` (or `IDENTLAYER_DATA_DIR`): `local.json`, `seed.json`, `outbox.json`, `simulator.json`, `uploads/`. It seeds itself on first use.
+- `pnpm --filter @identlayer/compliance seed:reset` deletes the data directory and seeds again. `IDENTLAYER_SEED_CLOCK` pins the seed's "today". The seed is deterministic for a given clock.
+- The seed (`src/server/seed.ts`) goes through the use-cases, so every row has its events. Demo people are in `src/server/personas.ts`. Names contain "Demo", references start with `DEMO-`.
+
+## Tests
+
+| Command | What it runs |
+|---|---|
+| `pnpm --filter @identlayer/compliance typecheck` | `tsc`, including `e2e` and `scripts` |
+| `pnpm --filter @identlayer/compliance test` | Vitest: use-cases, the review's tests (`src/server/review.test.ts`), seed, gates, gateways, webhook, messages, nav, boundaries |
+| `pnpm --filter @identlayer/compliance build` | Production build |
+| `pnpm --filter @identlayer/compliance e2e` | Playwright, `e2e/smoke.spec.ts` and `e2e/review.spec.ts`, against a production build on port 3217, local mode, fresh seed, own data directory. The review file fetches every rail path as each person outside compliance and searches the HTML and the router payload for report ids, types and wording |
+| `MILESTONE=m3 pnpm --filter @identlayer/compliance screens` | Screenshots at 1440 and 390 into `docs/screens/m3/`. Add pages in `e2e/screens.spec.ts` |
+
+## Routes that exist
+
+| Route | Reads |
+|---|---|
+| `/` | `SECTOR_PACKS`, `PLANS` |
+| `/sign-in`, `/sign-up` | Demo personas (local mode) |
+| `/l/[token]` | `getLinkContext`, `partyLinkView` |
+| `/app` | `dealsForAgent` |
+| `/app/billing` | `plansForBilling` |
+| `/console` | `queueForOfficer` |
+| `/developer` | `sharedFilesForDeveloper` |
+| `/desk` | `clientsForDesk` |
+| `/admin` | `organisationsForPlatform` |
+| `/status` | `getHealth`, `getSystemStatus` |
+| `/dev/outbox` | `listOutbox` (local mode only, 404 otherwise) |
+| `/api/webhooks/sumsub` | `handleSumsubWebhook` |
+| `/design` | The style guide (owned by the design system work) |
+
+## Routes still to build
+
+Each has its rail item already. Use-cases marked "exists" are written and tested. The rest need writing.
+
+### Marketing
+
+| Route | Needs |
+|---|---|
+| `/sectors/[id]` | Sector pack content |
+| `/pricing` | `PLANS` (prices not set) |
+| `/security` | Content from `docs/DATA.md` |
+| `/guides`, `/guides/[slug]` | Guide content, each citing its source from the regulatory map |
+| `/sign-up` | Real sign-up (Supabase seam) |
+| Hero file spine on `/` | The one motion moment (brief 7.5) |
+
+### Buyer link (`/l/[token]/...`)
+
+| Screen | Use-cases |
+|---|---|
+| Welcome and consent | `partyLinkView`, `recordConsent` (exist) |
+| Identity | `startVerification`, `applyVerificationResult` (exist) |
+| Company and owners | `addOwner` (exists) |
+| Source of funds | `uploadPartyDocument`, `submitSourceOfFunds` (exist) |
+| Review, done | `completePartyLink` (exists) |
+| Status | `partyLinkView` (exists) |
+
+### Brokerage workspace
+
+| Route | Use-cases |
+|---|---|
+| `/app/deals` (cards and table) | `dealsForAgent` (exists) |
+| `/app/deals/[id]` | `dealStatusForAgent`, `addParty`, `issuePartyLink`, `recordPayment`, `runScreening` (exist) |
+| `/app/deals/new` | `createDeal`, `addParty`, `issuePartyLink` (exist) |
+| `/app/parties`, `/app/parties/[id]` | New: `partiesForAgent`, `partyForAgent` |
+| `/app/team` | New: `teamForOrg`, `inviteMember`, `changeRole` |
+| `/app/settings` | New: branding, link defaults, notifications |
+
+### Compliance console
+
+| Route | Use-cases |
+|---|---|
+| `/console/matches` | `queueForOfficer` filtered, `recordMatchDecision` (exist); new: `matchForReview` with both records side by side |
+| `/console/parties`, `/console/parties/[id]` | `assessPartyRisk`, `recordEnhancedCheck`, `verifySourceOfFunds` (exist); new: `partyForOfficer` |
+| `/console/decisions` | `recordDecision` (exists); new: `decisionsForOfficer` |
+| `/console/reports` (drafts, ready, filed), `/console/reports/[id]` | `flagSuspicion`, `markReportReady`, `markReportFiled` (exist); new: `reportsForOfficer`, `reportForOfficer` with the field-by-field copy view |
+| `/console/monitoring` | New: monitoring alerts |
+| `/console/risk` | New: risk assessment builder |
+| `/console/policies`, `/console/training` | New |
+| `/console/inspection` | `recomputeRetention`, `recordRetentionEvent`, `issueBuyerFile` (exist); new: `exportInspectionPack` |
+| `/console/audit` | New: `eventsForOfficer` over `ctx.store.events` |
+
+### Developer portal
+
+| Route | Use-cases |
+|---|---|
+| `/developer/files/[id]` | `sharedFilesForDeveloper` (exists); new: `sharedFileForDeveloper` |
+| `/developer/projects`, `/developer/brokers`, `/developer/settings` | New |
+
+### Managed service desk
+
+| Route | Use-cases |
+|---|---|
+| `/desk/queue` | `clientsForDesk`, then `queueForOfficer` per client with `getPageContext('desk', { orgId })` (exist) |
+| `/desk/clients/[orgId]/...` | The console pages, scoped with `getPageContext('desk', { orgId })` |
+
+### Platform admin
+
+| Route | Use-cases |
+|---|---|
+| `/admin/approvals`, `/admin/plans`, `/admin/usage`, `/admin/packs`, `/admin/lists` | New, each returning names and counts only |
+| `/admin/emergency` | New: the time-limited emergency access flow with a written reason and an audit entry (brief, section 5) |
+
+### Billing
+
+| Route | Needs |
+|---|---|
+| Seats, verification bundles, invoices | Stripe behind `ctx.gateways.billing`, after prices are set |
+
+## Seams
+
+| Seam | Where | Waiting on |
+|---|---|---|
+| Supabase store | `getSupabaseStore()` in `src/server/data.ts` | Schema approval (`docs/SCHEMA_PROPOSAL.md`), open questions 19 and 20 |
+| Supabase sign-in and MFA | `readSupabaseSession()` in `src/server/session.ts` | Same |
+| Supabase storage | `createSupabaseStorage()` | Same |
+| Sumsub screening | `screen()` in `identity-sumsub.ts` | Open question 22c |
+| Confirmed sanctions lists | `createConfirmedListsGateway()` | List sources (open questions on lists) |
+| Stripe checkout | `createBillingGateway().startCheckout` | Prices |
+| Webhook seen-store in the database | `getSumsubWebhookDeps()` | Supabase store |
+| Link rate limit across processes | `getLinkContext()` | A shared counter. The address comes from `x-real-ip`, then `x-forwarded-for`: confirm which header the host sets and cannot be spoofed before launch |
+| Reading an uploaded document | not built | A use-case for officers that checks the hash in the path before returning bytes |
+| Rail footer stays in view | `packages/ui/src/AppShell.tsx` | On a 900px tall screen the console rail scrolls as one piece, so sign out sits below the fold. The nav should scroll and the footer stay put |

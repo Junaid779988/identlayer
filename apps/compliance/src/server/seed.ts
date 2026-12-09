@@ -39,6 +39,7 @@ import {
   shareBuyerFile,
   startVerification,
   submitSourceOfFunds,
+  uploadPartyDocument,
   verifySourceOfFunds,
   type Ctx,
 } from './usecases'
@@ -244,8 +245,10 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   }
   const fundsThroughLink = async (token: string, partyId: string, dealId: string, sourceType: 'salary' | 'savings' | 'sale_of_property' | 'business_income') => {
     tick()
-    const bytes = new TextEncoder().encode(`Demo document for ${partyId}. This file is synthetic.`)
-    const stored = await options.gateways.storage.put({ path: `uploads/${partyId}/demo-statement.txt`, bytes, contentType: 'text/plain' })
+    /* Not a readable PDF: a few synthetic bytes that start the way one does, so the upload rules are exercised. */
+    const bytes = new TextEncoder().encode(`%PDF-1.4\n% Demo document for ${partyId}. This file is synthetic.\n`)
+    const stored = await uploadPartyDocument(await viaLink(token), { partyId, fileName: 'demo-statement.pdf', contentType: 'application/pdf', bytes })
+    tick()
     const { sourceOfFunds } = await submitSourceOfFunds(await viaLink(token), {
       partyId,
       dealId,

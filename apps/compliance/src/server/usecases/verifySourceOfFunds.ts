@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { emit, notFound, parse, requireOfficer, type Ctx } from './_ctx'
+import { emit, notFound, parse, requireNamedOfficer, type Ctx } from './_ctx'
 
 export const verifySourceOfFundsInput = z.object({ sourceOfFundsId: z.string().min(1), note: z.string().trim().min(1).max(2000) })
 export type VerifySourceOfFundsInput = z.input<typeof verifySourceOfFundsInput>
@@ -11,7 +11,7 @@ export type VerifySourceOfFundsInput = z.input<typeof verifySourceOfFundsInput>
  * record it.
  */
 export async function verifySourceOfFunds(ctx: Ctx, input: VerifySourceOfFundsInput) {
-  const officer = requireOfficer(ctx)
+  const officer = await requireNamedOfficer(ctx)
   const data = parse(verifySourceOfFundsInput, input)
   const row = await ctx.store.sourceOfFunds.get(ctx.orgId, data.sourceOfFundsId)
   if (row === null) throw notFound()

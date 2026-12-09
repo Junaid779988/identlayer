@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { emit, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
-import { issuePartyLink } from './issuePartyLink'
+import { emit, notPermitted, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { createPartyLink, PARTY_LINK_DEFAULT_TTL_HOURS } from './_links'
 
 export const addOwnerInput = z.object({
   /** The company or arrangement the owner sits directly under. It may itself be an owner of the customer. */
@@ -27,6 +27,7 @@ export type AddOwnerInput = z.input<typeof addOwnerInput>
 export async function addOwner(ctx: Ctx, input: AddOwnerInput) {
   if (ctx.caller.kind === 'user') requireWriter(ctx)
   const data = parse(addOwnerInput, input)
+  if (ctx.caller.kind === 'system') throw notPermitted()
   const parent = await partyFor(ctx, data.parentPartyId)
   if (parent.kind === 'individual') throw new UseCaseError('invalid_input', 'A person has no owners to record', ['parentPartyId'])
   const owner = await ctx.store.parties.insert(ctx.orgId, {
@@ -55,7 +56,7 @@ export async function addOwner(ctx: Ctx, input: AddOwnerInput) {
   })
   const ownerLink =
     data.kind === 'individual'
-      ? await issuePartyLink(ctx, { partyId: owner.id, dealId: data.dealId, ...(data.email ? { email: data.email } : {}) })
+      ? await createPartyLink(ctx, { partyId: owner.id, dealId: data.dealId, ttlHours: PARTY_LINK_DEFAULT_TTL_HOURS, email: data.email })
       : null
   return { owner, partyLink: link, ownerLink }
 }

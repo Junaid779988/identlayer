@@ -28,6 +28,7 @@
  */
 import type { ChainCheck, EventInput, EventRecord, RedactedEvent } from './events'
 import type { Manifest } from './manifest'
+import type { ReportTypeCode } from '../sectors/types'
 import type { Caller, OrgType, Role } from './roles'
 import type { CandidateMatch, MatchDecisionKind } from './screening'
 
@@ -229,7 +230,8 @@ export interface DecisionRow extends StoreRow {
   officerUserId: string
 }
 
-export type ReportRowType = 'REAR' | 'STR' | 'SAR' | 'HRC' | 'HRCA' | 'CNMR' | 'PNMR' | 'AIF' | 'AIFT' | 'RFI'
+/** Every report type a sector pack may name can be stored: one list, kept in the sector types. */
+export type ReportRowType = ReportTypeCode
 
 export interface ReportRow extends StoreRow {
   type: ReportRowType

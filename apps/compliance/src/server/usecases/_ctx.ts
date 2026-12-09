@@ -130,6 +130,25 @@ export function requireOfficer(ctx: Ctx): UserActor {
   return user
 }
 
+/**
+ * The officer who may decide for the organisation in hand: an officer or
+ * deputy of that brokerage, or a managed officer the client names as its
+ * officer. A managed officer who is only assigned may read and prepare, and
+ * may not decide (brief, section 5). Use this in every use-case that records
+ * a human decision.
+ */
+export async function requireNamedOfficer(ctx: Ctx): Promise<UserActor> {
+  const user = requireOfficer(ctx)
+  if (user.orgId === ctx.orgId) {
+    if (user.orgType !== 'brokerage') throw notPermitted()
+    return user
+  }
+  if (user.orgType !== 'managed_service') throw notPermitted()
+  const assignments = await ctx.store.managedAssignments.list(user.orgId, { clientOrgId: ctx.orgId, userId: user.userId })
+  if (!assignments.some((row) => row.namedAsOfficer)) throw notPermitted()
+  return user
+}
+
 /** True when the actor may see officer-only material of the organisation in hand. */
 export function seesOfficerOnly(ctx: Ctx): boolean {
   const actor = ctx.caller

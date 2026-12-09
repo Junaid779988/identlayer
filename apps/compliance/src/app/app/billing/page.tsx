@@ -2,14 +2,16 @@ import { IndexCard, PageHeader } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { NotForYou } from '@/components/shell/NotForYou'
 import { formatAmount, plural } from '@/i18n/format'
-import { getContext } from '@/server/context'
+import { getPageContext } from '@/server/context'
 import { requireRole } from '@/server/session'
 import { plansForBilling } from '@/server/usecases'
 
 export default async function BillingPage() {
   const gate = await requireRole('billing')
-  if (!gate.ok) return gate.reason === 'signed_out' ? null : <NotForYou surface="billing" user={gate.user} reason={gate.reason} />
-  const plans = await plansForBilling(await getContext('billing'))
+  if (!gate.ok) return gate.reason === 'signed_out' ? null : <NotForYou surface="billing" user={gate.user} reason={gate.reason} embedded />
+  const page = await getPageContext('billing')
+  if (page === null) return null
+  const plans = await plansForBilling(page.ctx)
   const t = await getTranslations('billing')
   const c = await getTranslations('common')
   return (

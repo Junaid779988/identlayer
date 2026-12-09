@@ -2,26 +2,35 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
+  AE_HIGH_RISK_COUNTRIES,
+  AE_HIGH_RISK_COUNTRIES_CIRCULAR,
   AE_REAL_ESTATE_DEFAULT_WEIGHTS,
   aeAuditors,
   aeCsp,
   aeDpms,
+  aeHighRiskCountryList,
   aeRealEstate,
   builtSectorPacks,
   getSectorPack,
   GUIDANCE_DOCUMENTS,
   GUIDANCE_ROWS,
+  instrumentRank,
   listSourcedRules,
   PARTY_KINDS,
   RISK_METHODOLOGY_APPROVAL_SOURCE,
   SECTOR_PACK_IDS,
   SECTOR_PACKS,
 } from './index'
-import type { RuleSource, SectorPack } from './index'
+import type { GuidanceRow, RuleSource, SectorPack } from './index'
+import { AE_AUDITORS_ROWS } from './rows/ae-auditors.rows'
+import { AE_CSP_ROWS } from './rows/ae-csp.rows'
+import { AE_DPMS_ROWS } from './rows/ae-dpms.rows'
+import { checkCountryList } from '../engine/countries'
 
 interface RequirementRow {
   id: string
   source: string
+  instrument: string
   section: string
   page: number
   quote: string
@@ -36,17 +45,34 @@ const openQuestionNumbers = new Set([...openQuestions.matchAll(/^\| (\d+) \|/gm)
 
 const allPacks: SectorPack[] = SECTOR_PACK_IDS.map((id) => SECTOR_PACKS[id])
 
+const rowTables: [string, Record<string, GuidanceRow>][] = [
+  ['guidance-rows.ts', GUIDANCE_ROWS],
+  ['rows/ae-dpms.rows.ts', AE_DPMS_ROWS],
+  ['rows/ae-csp.rows.ts', AE_CSP_ROWS],
+  ['rows/ae-auditors.rows.ts', AE_AUDITORS_ROWS],
+]
+
 describe('guidance rows', () => {
-  it('match docs/regulatory/requirements.json word for word', () => {
-    expect(Object.keys(GUIDANCE_ROWS).length).toBeGreaterThan(0)
-    for (const [key, row] of Object.entries(GUIDANCE_ROWS)) {
-      const original = rowsById.get(key)
-      expect(original, `${key} is not in requirements.json`).toBeDefined()
-      expect(row.id).toBe(key)
-      expect(row.source).toBe(original?.source)
-      expect(row.section).toBe(original?.section)
-      expect(row.page).toBe(original?.page)
-      expect(row.quote).toBe(original?.quote)
+  for (const [name, table] of rowTables) {
+    it(`${name} matches docs/regulatory/requirements.json word for word`, () => {
+      expect(Object.keys(table).length).toBeGreaterThan(0)
+      for (const [key, row] of Object.entries(table)) {
+        const original = rowsById.get(key)
+        expect(original, `${key} is not in requirements.json`).toBeDefined()
+        expect(row.id).toBe(key)
+        expect(row.source).toBe(original?.source)
+        expect(row.section).toBe(original?.section)
+        expect(row.page).toBe(original?.page)
+        expect(row.quote).toBe(original?.quote)
+      }
+    })
+  }
+
+  it('give every document the instrument its rows carry in requirements.json', () => {
+    for (const document of Object.values(GUIDANCE_DOCUMENTS)) {
+      expect(document.instrument, document.id).toBeDefined()
+      const instruments = new Set(rows.filter((row) => row.source === document.id).map((row) => row.instrument))
+      expect([...instruments], document.id).toEqual([document.instrument])
     }
   })
 
@@ -71,6 +97,7 @@ function sourceProblems(pack: SectorPack): string[] {
       const document = Object.values(GUIDANCE_DOCUMENTS).find((candidate) => candidate.id === original?.source)
       if (!original) problems.push(`${label}: ${source.requirementId} is not in requirements.json`)
       else {
+        if (source.instrument !== original.instrument) problems.push(`${label}: instrument differs from ${source.requirementId}`)
         if (source.quote !== original.quote) problems.push(`${label}: quote differs from ${source.requirementId}`)
         if (source.quote.trim() === '') problems.push(`${label}: empty quote`)
         if (source.section !== original.section) problems.push(`${label}: section differs from ${source.requirementId}`)
@@ -145,10 +172,80 @@ describe('unconfirmed rules', () => {
         .filter((rule) => rule.source.kind === 'unconfirmed')
         .map((rule) => `${pack.id} ${rule.ruleType} ${rule.id} q${rule.source.kind === 'unconfirmed' ? rule.source.openQuestion : ''}`),
     )
-    expect(unconfirmed).toEqual([
-      'ae.real_estate trigger tfs.confirmed_match_report q6',
-      'ae.real_estate trigger tfs.partial_match_report q5',
-    ])
+    // Emptied on 9 December 2026. The two sanctions report triggers were
+    // unconfirmed until Cabinet Resolution 74 of 2020, Circulars 5 of 2021,
+    // 2 of 2022 and 7 of 2025 and the STR/SAR guidance were read.
+    expect(unconfirmed).toEqual([])
+  })
+})
+
+describe('the strongest source comes first', () => {
+  // A rule cites the law, the Executive Regulations, a cabinet resolution or
+  // a circular as its source wherever one states the rule. A guidance row is
+  // the main source over a stronger row only where listed here, with a reason.
+  const exceptions = new Map<string, string>([
+    // Circular 5 of 2022 covers funds converted from a virtual asset. The
+    // guidance says "from or to", and the pack keeps both directions.
+    ['rear.virtual_asset_conversion', 'RE-114 over CR-009'],
+    // The freeze rule is Cabinet Resolution 74 of 2020. The law row behind it
+    // only says to carry out sanctions instructions forthwith.
+    ['tfs.freeze_without_delay', 'TF-018 over FL-057'],
+    // The 25% rule is in the Executive Regulations. The law row is the
+    // definition of a beneficial owner, which gives no percentage.
+    ['company:beneficial_owners', 'ER-055 over FL-003'],
+    ['legal_arrangement:beneficial_owners', 'ER-055 over FL-003'],
+    // The five years and their start points are in the Executive
+    // Regulations. The law row is the bare duty to keep records.
+    ['ae.real_estate.retention', 'ER-100 over FL-058'],
+    // The report of a possible match is a circular rule. The other circular
+    // rows restate it.
+  ])
+
+  it('no supporting source outranks the source of its rule, except the pinned cases', () => {
+    const found: string[] = []
+    for (const pack of allPacks) {
+      const rules = listSourcedRules(pack)
+      const primary = new Map(rules.filter((rule) => rule.supports === undefined).map((rule) => [rule.id, rule.source]))
+      for (const rule of rules) {
+        if (rule.supports === undefined) continue
+        const main = primary.get(rule.supports)
+        if (!main || main.kind !== 'guidance' || rule.source.kind !== 'guidance') continue
+        if (instrumentRank(rule.source.instrument) < instrumentRank(main.instrument)) {
+          found.push(`${rule.supports}: ${main.requirementId} over ${rule.source.requirementId}`)
+        }
+      }
+    }
+    expect(found.sort()).toEqual([...exceptions].map(([id, reason]) => `${id}: ${reason}`).sort())
+  })
+
+  it('cites the law, the Executive Regulations or a cabinet resolution for the rules they state', () => {
+    const byId = new Map(listSourcedRules(aeRealEstate).map((rule) => [rule.id, rule.source]))
+    const expected: [string, string, string][] = [
+      ['scope.real_estate_brokers', 'executive_regulations', 'ER-015'],
+      ['ae.real_estate.compliance_officer', 'executive_regulations', 'ER-087'],
+      ['individual:identity', 'law', 'FL-051'],
+      ['individual:representatives', 'executive_regulations', 'ER-051'],
+      ['individual:screening', 'cabinet_resolution', 'TF-015'],
+      ['company:beneficial_owners', 'executive_regulations', 'ER-055'],
+      ['company:senior_managing_official', 'executive_regulations', 'ER-057'],
+      ['legal_arrangement:arrangement_parties', 'executive_regulations', 'ER-058'],
+      ['individual:source_of_wealth', 'executive_regulations', 'ER-067'],
+      ['STR', 'law', 'FL-044'],
+      ['suspicion.str', 'law', 'FL-044'],
+      ['REAR', 'circular', 'CR-010'],
+      ['rear.cash', 'circular', 'CR-004'],
+      ['rear.virtual_asset_payment', 'circular', 'CR-008'],
+      ['tfs.confirmed_match_report', 'cabinet_resolution', 'TF-021'],
+      ['tfs.partial_match_report', 'circular', 'TF-048'],
+      ['tfs.freeze_without_delay', 'cabinet_resolution', 'TF-018'],
+      ['tfs.do_not_proceed', 'cabinet_resolution', 'TF-012'],
+      ['proceed.cdd_incomplete', 'executive_regulations', 'ER-038'],
+      ['proceed.anonymity_enhanced_payment', 'law', 'FL-082'],
+      ['ae.real_estate.retention', 'executive_regulations', 'ER-100'],
+    ]
+    for (const [id, instrument, requirementId] of expected) {
+      expect(byId.get(id), id).toMatchObject({ kind: 'guidance', instrument, requirementId })
+    }
   })
 })
 
@@ -160,11 +257,123 @@ describe('ae.real_estate pack', () => {
     expect(aeRealEstate.supervisor?.shortName).toBe('MoET')
     expect(aeRealEstate.supervisor?.scope).toContain('Mainland and commercial free zones only')
     expect(aeRealEstate.colourToken).toBe('lagoon')
-    expect(aeRealEstate.sources.map((source) => source.id)).toEqual(['dnfbp-guidelines', 're-supplemental'])
+    expect(aeRealEstate.sources.map((source) => source.id)).toEqual([
+      'decree-law-10-2025',
+      'cabinet-resolution-134-2025',
+      'cabinet-resolution-74-2020',
+      'circular-05-2021',
+      'circular-02-2022',
+      'circular-07-2025',
+      'circular-05-2022',
+      'dnfbp-guidelines',
+      'goaml-registration',
+      'str-sar-guidance',
+      're-supplemental',
+    ])
+  })
+
+  it('lists as a source every document a rule cites, and no other', () => {
+    const cited = new Set<string>()
+    for (const rule of listSourcedRules(aeRealEstate)) {
+      if (rule.source.kind === 'guidance') cited.add(rowsById.get(rule.source.requirementId)?.source ?? '')
+    }
+    expect([...cited].sort()).toEqual(aeRealEstate.sources.map((source) => source.id).sort())
+  })
+
+  it('says when a broker falls under the rules, from the Executive Regulations', () => {
+    expect(aeRealEstate.scope).toHaveLength(1)
+    expect(aeRealEstate.scope[0]).toMatchObject({ thresholdAed: null, thresholdBasis: null })
+    expect(aeRealEstate.scope[0]?.source).toMatchObject({ requirementId: 'ER-015' })
+  })
+
+  it('does not say the approval of the compliance officer is written on the strength of the Executive Regulations', () => {
+    expect(aeRealEstate.complianceOfficer).toMatchObject({
+      level: 'management',
+      supervisorApproval: 'prior',
+      approvalInWritingPerPrimarySource: false,
+    })
+    const sources = aeRealEstate.complianceOfficer?.supportingSources ?? []
+    expect(sources.map((source) => (source.kind === 'guidance' ? source.requirementId : ''))).toEqual(['ER-093', 'DG-083'])
+  })
+
+  it('files the REAR on goAML and lists the documents of Circular 5 of 2022 by party type', () => {
+    const rear = aeRealEstate.reportTypes.find((report) => report.code === 'REAR')
+    expect(rear?.platform).toMatchObject({ name: 'goAML', source: { requirementId: 'CR-010' } })
+    const documents = rear?.requiredDocuments ?? []
+    const of = (kind: string): string[] => documents.filter((document) => document.appliesTo === kind).map((document) => document.id)
+    expect(of('individual')).toEqual(['individual.id_document'])
+    expect(of('company')).toEqual([
+      'company.trade_licence',
+      'company.articles_of_association',
+      'company.register_of_beneficial_owners',
+      'company.beneficial_owner_ids',
+      'company.shareholder_ids',
+    ])
+    expect(of('transaction')).toEqual(['transaction.records'])
+    // The circular lists nothing for a trust or other arrangement.
+    expect(of('legal_arrangement')).toEqual([])
+    for (const document of documents) {
+      expect(document.source).toMatchObject({ kind: 'guidance', instrument: 'circular' })
+      expect(document.source.kind === 'guidance' ? rowsById.get(document.source.requirementId)?.source : '').toBe('circular-05-2022')
+    }
+  })
+
+  it('names the two sanctions reports, their former name and who receives them', () => {
+    const cnmr = aeRealEstate.reportTypes.find((report) => report.code === 'CNMR')
+    const pnmr = aeRealEstate.reportTypes.find((report) => report.code === 'PNMR')
+    expect(cnmr?.name).toBe('Confirmed Name Match Report')
+    expect(pnmr?.name).toBe('Partial Name Match Report')
+    expect(cnmr?.formerNames?.map((former) => former.name)).toEqual(['Funds Freeze Report (FFR)'])
+    for (const report of [cnmr, pnmr]) {
+      expect(report?.platform?.name).toBe('goAML')
+      expect(report?.recipients?.map((recipient) => recipient.id)).toEqual(['executive_office', 'ministry'])
+    }
+  })
+
+  it('gives the sanctions steps in the order the sources give them', () => {
+    const steps = (decision: string): string[] =>
+      aeRealEstate.sanctionsRules.filter((rule) => rule.onDecision === decision).map((rule) => `${rule.action} ${rule.source.kind === 'guidance' ? rule.source.requirementId : ''}`)
+    expect(steps('confirmed')).toEqual([
+      'freeze_without_delay TF-018',
+      'do_not_proceed TF-012',
+      'keep_in_place_until_instructed TF-045',
+      'notify_by_email TF-046',
+      'do_not_tell_anyone TF-027',
+    ])
+    expect(steps('partial')).toEqual([
+      'suspend_without_delay TF-047',
+      'keep_in_place_until_instructed TF-050',
+      'notify_by_email TF-051',
+      'do_not_tell_anyone TF-027',
+    ])
+    // A partial match is suspended, never frozen, until the Executive Office says so.
+    expect(steps('partial').join(' ')).not.toContain('freeze')
+    const freeze = aeRealEstate.sanctionsRules.find((rule) => rule.id === 'tfs.freeze_without_delay')
+    expect(freeze?.withinHours).toBe(24)
+    expect(freeze?.supportingSources?.some((source) => source.kind === 'guidance' && source.requirementId === 'TF-001')).toBe(true)
+  })
+
+  it('holds the stated deadlines of the sanctions reports, and every other period the sources give', () => {
+    const confirmed = aeRealEstate.triggers.find((trigger) => trigger.id === 'tfs.confirmed_match_report')
+    expect(confirmed?.deadline).toEqual({ kind: 'without_delay' })
+    expect(confirmed?.deadlineSource).toMatchObject({ requirementId: 'TF-020' })
+    expect(confirmed?.deadlineSource?.kind === 'guidance' ? confirmed.deadlineSource.quote : '').toContain('Immediately report')
+    expect(confirmed?.otherStatedDeadlines).toHaveLength(5)
+    const partial = aeRealEstate.triggers.find((trigger) => trigger.id === 'tfs.partial_match_report')
+    expect(partial?.deadline).toEqual({ kind: 'business_days', days: 5, from: 'suspension_or_rejection' })
+    expect(partial?.otherStatedDeadlines?.map((other) => (other.source.kind === 'guidance' ? other.source.requirementId : ''))).toEqual(['TF-061', 'TF-021'])
   })
 
   it('pins the list of gaps, so none is added or dropped silently', () => {
-    expect(aeRealEstate.gaps.map((gap) => gap.openQuestion)).toEqual([2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 26, 27, 28])
+    // Changed on 9 December 2026. Gone: 2 (the REAR circular was read), 5 (the
+    // five business days are sourced) and 17 (the law and the Executive
+    // Regulations were read). New: 29 to 35, each a disagreement between
+    // sources or a document still unread.
+    expect(aeRealEstate.gaps.map((gap) => gap.openQuestion)).toEqual([
+      3, 4, 6, 7, 9, 10, 11, 12, 13, 14, 15, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+    ])
+    const text = (number: number): string => new RegExp(`^\\| ${number} \\|.*$`, 'm').exec(openQuestions)?.[0] ?? ''
+    for (const number of [2, 5, 17]) expect(text(number), `question ${number}`).toContain('Resolved on 8 December 2026')
     for (const gap of aeRealEstate.gaps) expect(openQuestionNumbers.has(gap.openQuestion)).toBe(true)
   })
 
@@ -192,7 +401,7 @@ describe('ae.real_estate pack', () => {
 
   it('has every report type, with no invented fields', () => {
     expect(aeRealEstate.reportTypes.map((report) => report.code)).toEqual([
-      'REAR', 'STR', 'SAR', 'HRC', 'HRCA', 'CNMR', 'PNMR', 'AIF', 'AIFT', 'RFI',
+      'REAR', 'STR', 'SAR', 'HRC', 'HRCA', 'CNMR', 'PNMR', 'AIF', 'AIFT', 'RFI', 'RFIT',
     ])
     for (const report of aeRealEstate.reportTypes) expect(report.fields).toBeNull()
     for (const code of ['HRC', 'HRCA']) {
@@ -246,9 +455,21 @@ describe('ae.real_estate pack', () => {
     }
   })
 
-  it('keeps records five years from the latest of five events', () => {
+  it('keeps records five years from the latest of six events', () => {
     expect(aeRealEstate.retention).toMatchObject({ years: 5, from: 'latest_of' })
-    expect(aeRealEstate.retention?.events).toHaveLength(5)
+    // Five in the first version, from the Guidelines. Article 25(2) of the
+    // Executive Regulations adds the completion of an investigation (ER-100).
+    expect(aeRealEstate.retention?.events.map((event) => event.kind)).toEqual([
+      'relationship_ended',
+      'occasional_transaction_completed',
+      'inspection_completed',
+      'investigation_completed',
+      'final_judgment',
+      'entity_dissolved',
+    ])
+    // Dissolution is a start point only in the Guidelines, so it cites them.
+    const dissolved = aeRealEstate.retention?.events.find((event) => event.kind === 'entity_dissolved')
+    expect(dissolved?.source).toMatchObject({ requirementId: 'DG-343' })
   })
 
   it('requires the checks the guidance lists', () => {
@@ -293,6 +514,9 @@ describe('stub packs', () => {
       expect(pack.sanctionsRules).toEqual([])
       expect(pack.proceedRules).toEqual([])
       expect(pack.retention).toBeNull()
+      expect(pack.scope).toEqual([])
+      expect(pack.complianceOfficer).toBeNull()
+      expect(pack.gaps).toEqual([])
       for (const kind of PARTY_KINDS) expect(pack.requiredChecks[kind]).toEqual([])
     }
   })
@@ -327,7 +551,9 @@ describe('review: the cited row supports the rule as worded', () => {
     for (const item of worded) {
       if (!/\bmust\b|\bbarred\b|\bmay only\b/i.test(item.text) || item.source.kind !== 'guidance') continue
       const row = fullById.get(item.source.requirementId)
-      const strong = /\bmust\b|required|obliged|may only|mandatory|not permitted/i.test(`${row?.requirement ?? ''} ${row?.quote ?? ''}`)
+      // "shall", "prohibited" and "punished" were added when the law, the
+      // Executive Regulations and Cabinet Resolution 74 of 2020 became sources.
+      const strong = /\bmust\b|\bshall\b|required|obliged|may only|mandatory|not permitted|prohibited|punished/i.test(`${row?.requirement ?? ''} ${row?.quote ?? ''}`)
       if (!strong) weak.push(`${item.id} cites ${item.source.requirementId}`)
     }
     expect(weak).toEqual([])
@@ -343,7 +569,15 @@ describe('review: the cited row supports the rule as worded', () => {
   it('cites the row that extends screening to beneficial owners and relevant parties', () => {
     for (const kind of PARTY_KINDS) {
       const check = aeRealEstate.requiredChecks[kind].find((candidate) => candidate.spec.kind === 'sanctions_screening')
-      expect(check?.supportingSources?.map((source) => (source.kind === 'guidance' ? source.requirementId : ''))).toEqual(['RE-052'])
+      // TF-016 is the cabinet resolution row that lists beneficial owners and
+      // related parties. RE-052 is the guidance row the first version cited.
+      expect(check?.source).toMatchObject({ requirementId: 'TF-015' })
+      expect(check?.supportingSources?.map((source) => (source.kind === 'guidance' ? source.requirementId : ''))).toEqual([
+        'TF-016',
+        'TF-017',
+        'RE-052',
+        'RE-026',
+      ])
     }
     expect(listSourcedRules(aeRealEstate).filter((rule) => rule.ruleType === 'required_check_supporting').length).toBeGreaterThan(0)
   })
@@ -366,13 +600,24 @@ describe('review: the cited row supports the rule as worded', () => {
     expect(aeRealEstate.proceedRules.filter((rule) => rule.visibility === 'officer_only').map((rule) => rule.kind)).toEqual([
       'confirmed_sanctions_match',
       'sanctions_match_unresolved',
+      'partial_match_suspended',
       'high_risk_country_hold',
     ])
+    // Every sanctions step is for the officer: none is a proceed rule shown to all.
+    for (const rule of aeRealEstate.proceedRules) {
+      if (rule.visibility === 'all') expect(rule.text).not.toMatch(/sanction|match|FIU|report/i)
+    }
   })
 
   it('keeps every deadline that no source gives as null or unconfirmed', () => {
     for (const trigger of aeRealEstate.triggers) {
-      if (trigger.deadline?.kind === 'business_days') expect(trigger.source.kind, trigger.id).toBe('unconfirmed')
+      // A day count is held only where a row read states that number of days.
+      if (trigger.deadline?.kind === 'business_days') {
+        const source = trigger.deadlineSource
+        expect(source?.kind, trigger.id).toBe('guidance')
+        const row = source?.kind === 'guidance' ? rowsById.get(source.requirementId) : undefined
+        expect(`${row?.quote ?? ''}`, trigger.id).toMatch(new RegExp(`\\b${trigger.deadline.days} business days`))
+      }
       if (trigger.reportType === 'REAR' || trigger.reportType === 'HRC') expect(trigger.deadline, trigger.id).toBeNull()
       if (trigger.deadline?.kind === 'without_delay') expect(trigger.deadlineSource?.kind, trigger.id).toBe('guidance')
     }
@@ -390,12 +635,46 @@ describe('review: the cited row supports the rule as worded', () => {
     }
   })
 
-  it('ships no country, no list address and no web address beyond the two guidance documents', () => {
+  it('ships no country, no list address and no web address beyond the source documents', () => {
     const text = readFileSync(fileURLToPath(new URL('./ae-real-estate.ts', import.meta.url)), 'utf8')
     expect(text).not.toMatch(/https?:\/\//)
     const strings = JSON.stringify({ ...aeRealEstate, sources: [], redFlags: [] })
     const urls = [...strings.matchAll(/https?:\/\/[^"\\ ]+/g)].map((match) => match[0])
     const allowed = new Set(Object.values(GUIDANCE_DOCUMENTS).map((document) => document.url))
     for (const url of urls) expect(allowed.has(url), url).toBe(true)
+  })
+})
+
+describe('high-risk country data', () => {
+  it('names only the jurisdictions the circular names, each with its row and date', () => {
+    expect(AE_HIGH_RISK_COUNTRIES.map((country) => [country.code, country.category])).toEqual([
+      ['KP', 'countermeasures'],
+      ['IR', 'countermeasures'],
+      ['MM', 'enhanced_due_diligence'],
+    ])
+    const names: Record<string, string> = { KP: 'Korea', IR: 'Iran', MM: 'Myanmar' }
+    for (const country of AE_HIGH_RISK_COUNTRIES) {
+      expect(country.asOf).toBe('2026-06-19')
+      for (const source of [country.source, country.measures]) {
+        const original = rowsById.get(source.requirementId)
+        expect(original?.source).toBe('moet-aml-002-2026')
+        expect(source.quote).toBe(original?.quote)
+        expect(source.instrument).toBe('circular')
+      }
+      // The row cited must itself print the name.
+      const row = rowsById.get(country.source.requirementId) as RequirementRow & { requirement: string }
+      expect(`${row.quote} ${row.requirement}`).toContain(names[country.code])
+    }
+    expect(AE_HIGH_RISK_COUNTRIES_CIRCULAR.issuedSource.quote).toContain('24 September 2026')
+    expect(AE_HIGH_RISK_COUNTRIES_CIRCULAR.basisSource.quote).toContain('19 June 2026')
+  })
+
+  it('gives the engine a dated, sourced list, and the pack itself still ships none', () => {
+    const list = aeHighRiskCountryList()
+    expect(list).toMatchObject({ countries: ['KP', 'IR', 'MM'], asOf: '2026-06-19' })
+    expect(list.sourceUrl).toBe(GUIDANCE_DOCUMENTS['moet-aml-002-2026'].url)
+    expect(checkCountryList(list, 'x').usable).toBe(true)
+    // Circular 7 of 2025 has Iran in its title, so only the other names are checked.
+    expect(JSON.stringify({ ...aeRealEstate, redFlags: [] })).not.toMatch(/Myanmar|Korea|DPRK/)
   })
 })

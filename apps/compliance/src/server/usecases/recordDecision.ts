@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { emit, notFound, packFor, parse, requireOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
+import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { proceedFacts } from './_facts'
 
 export const recordDecisionInput = z.object({
@@ -21,7 +21,7 @@ export type RecordDecisionInput = z.input<typeof recordDecisionInput>
  * officer's role against its own membership rows a second time.
  */
 export async function recordDecision(ctx: Ctx, input: RecordDecisionInput) {
-  requireOfficer(ctx)
+  await requireNamedOfficer(ctx)
   const data = parse(recordDecisionInput, input)
   const pack = await packFor(ctx)
   const deal = data.subjectType === 'deal' ? await ctx.store.deals.get(ctx.orgId, data.subjectId) : null

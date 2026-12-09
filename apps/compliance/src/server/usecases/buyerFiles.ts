@@ -1,6 +1,6 @@
 import { buildManifest, verifyManifest, type EventRecord } from '@identlayer/core'
 import { z } from 'zod'
-import { emit, notFound, notPermitted, parse, requireOfficer, requireUser, storeCaller, UseCaseError, type Ctx } from './_ctx'
+import { emit, notFound, notPermitted, parse, requireNamedOfficer, requireOfficer, requireUser, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { agentDealView } from './dealStatusForAgent'
 import { CONSENT_EVENT_KIND } from './recordConsent'
 
@@ -77,8 +77,11 @@ export type ShareBuyerFileInput = z.input<typeof shareBuyerFileInput>
 
 /** "Share with developer". Refused unless the buyer themselves consented to it through their link. */
 export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
-  const officer = requireOfficer(ctx)
+  const officer = await requireNamedOfficer(ctx)
   const data = parse(shareBuyerFileInput, input)
+  if ((await ctx.system.organisationType(data.toOrgId)) !== 'developer') {
+    throw new UseCaseError('invalid_input', 'A buyer file can be shared with a developer only', ['toOrgId'])
+  }
   const file = await ctx.store.files.get(ctx.orgId, data.fileId)
   if (file === null || file.kind !== 'buyer_file') throw notFound()
   const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, {
@@ -112,6 +115,11 @@ export interface SharedBuyerFile {
  * The buyer files other organisations have shared with the caller's
  * organisation. Each file's manifest is recomputed against storage and
  * against the root hash recorded at issue before anything from it is returned.
+ *
+ * The list shows what is in each file (the buyer and the status), so showing
+ * it is a view: every file returned leaves a row in the sharing brokerage's
+ * append-only access log, with the viewer set by the store (brief, section 8).
+ * A file that is refused shows nothing and logs nothing.
  */
 export async function sharedFilesForDeveloper(ctx: Ctx): Promise<SharedBuyerFile[]> {
   const user = requireUser(ctx)
@@ -126,6 +134,9 @@ export async function sharedFilesForDeveloper(ctx: Ctx): Promise<SharedBuyerFile
     if (check.ok) {
       const bytes = await read('summary.json')
       summary = bytes === null ? null : (JSON.parse(new TextDecoder().decode(bytes)) as BuyerFileSummary)
+    }
+    if (summary !== null) {
+      await ctx.store.accessLog.append(fromOrg.id, { fileId: file.id, viewerUserId: user.userId, viewerOrgId: user.orgId, at: ctx.now.toISOString() })
     }
     result.push({ fileId: file.id, fromOrgId: fromOrg.id, sharedAt: share.createdAt, summary, intact: check.ok && summary !== null })
   }

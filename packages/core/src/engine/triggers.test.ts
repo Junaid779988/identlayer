@@ -71,7 +71,7 @@ describe('REAR cash trigger', () => {
     expect(fired.dueOn).toBeNull()
     expect(fired.deadlineConfirmed).toBe(false)
     expect(fired.gaps.find((gap) => gap.openQuestion === 4)?.text).toContain('Deadline not confirmed')
-    expect(fired.source).toMatchObject({ kind: 'guidance', requirementId: 'RE-112' })
+    expect(fired.source).toMatchObject({ kind: 'guidance', requirementId: 'CR-004' })
   })
 
   it('applies to a purchase as well as a sale', () => {
@@ -92,7 +92,7 @@ describe('REAR virtual asset triggers', () => {
     expect(ids(result)).toEqual(['rear.virtual_asset_payment'])
     expect(result.fired[0]?.paymentIds).toEqual([paid.id])
     expect(result.fired[0]?.explanation).toContain('no minimum')
-    expect(result.fired[0]?.source).toMatchObject({ requirementId: 'RE-113' })
+    expect(result.fired[0]?.source).toMatchObject({ requirementId: 'CR-008' })
   })
 
   it('fires when funds were converted from a virtual asset', () => {

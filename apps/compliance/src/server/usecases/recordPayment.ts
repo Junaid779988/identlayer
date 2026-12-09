@@ -1,6 +1,6 @@
 import { requiredReports } from '@identlayer/core'
 import { z } from 'zod'
-import { dealFor, emit, packFor, parse, requireWriter, type Ctx } from './_ctx'
+import { dealFor, emit, packFor, parse, requireWriter, UseCaseError, type Ctx } from './_ctx'
 import { dealFile } from './_facts'
 import { draftSpec } from './_reports'
 
@@ -31,6 +31,10 @@ export async function recordPayment(ctx: Ctx, input: RecordPaymentInput) {
   const data = parse(recordPaymentInput, input)
   const deal = await dealFor(ctx, data.dealId)
   const pack = await packFor(ctx)
+  if (data.payerPartyId !== null) {
+    const onDeal = await ctx.store.dealParties.list(ctx.orgId, { dealId: deal.id, partyId: data.payerPartyId })
+    if (onDeal.length === 0) throw new UseCaseError('invalid_input', 'The payer is not a party on this deal', ['payerPartyId'])
+  }
   const payment = await ctx.store.payments.insert(ctx.orgId, {
     dealId: deal.id,
     payerPartyId: data.payerPartyId,
@@ -50,11 +54,29 @@ export async function recordPayment(ctx: Ctx, input: RecordPaymentInput) {
   })
 
   /* Threshold reports only. A suspicion report is never raised from data: an officer flags it. */
-  const required = requiredReports(await dealFile(ctx, deal), [], pack)
-  await ctx.system.syncReportDrafts(
-    ctx.orgId,
-    required.reports.map((report) => draftSpec(report, { dealId: deal.id, partyId: null })),
-    ctx.now,
-  )
+  try {
+    const required = requiredReports(await dealFile(ctx, deal), [], pack)
+    await ctx.system.syncReportDrafts(
+      ctx.orgId,
+      required.reports.map((report) => draftSpec(report, { dealId: deal.id, partyId: null })),
+      ctx.now,
+    )
+  } catch {
+    /*
+     * The payment is on record. If this step failed and the error went back to
+     * the agent, a failure that can only happen when a report is called for
+     * would itself say so. The officer's record gets the failure instead, and
+     * the answer to the agent stays the same. Nothing about the error is kept
+     * in the summary.
+     */
+    await emit(ctx, {
+      subjectType: 'deal',
+      subjectId: deal.id,
+      kind: 'report.draft_sync_failed',
+      summary: 'Report drafts could not be checked after a payment. Check this deal by hand.',
+      payload: { dealId: deal.id, paymentId: payment.id },
+      officerOnly: true,
+    })
+  }
   return { payment }
 }

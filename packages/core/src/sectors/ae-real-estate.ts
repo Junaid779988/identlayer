@@ -1,18 +1,29 @@
 // ae.real_estate: real estate agents and brokers supervised by the Ministry of
 // Economy and Tourism (mainland and commercial free zones only).
 //
-// Every rule cites a row of docs/regulatory/requirements.json through g(),
-// or is marked unconfirmed() with an open question number. Flag and reason
-// texts are plain-English restatements of the cited row. Where the sources
-// are silent the pack says so in `gaps` and does not fill the hole.
+// Every rule cites a row of docs/regulatory/requirements.json through g().
+// Where the law, the Executive Regulations, a cabinet resolution or a circular
+// states a rule, that row is the rule's `source` and the guidance rows that
+// restate it are `supportingSources`. Rules only the guidance states cite the
+// guidance. Flag and reason texts are plain-English restatements of the cited
+// row. Where the sources are silent or disagree the pack says so in `gaps`
+// and does not fill the hole.
+//
+// After citing a new row id here, run
+// node scripts/regulatory/sync-pack-rows.mjs to copy the row into
+// guidance-rows.ts.
 
 import { guidance as g, GUIDANCE_DOCUMENTS } from './guidance-rows'
 import type {
+  ComplianceOfficerRule,
   DealScope,
   PackGap,
   ProceedRule,
   RedFlag,
   RedFlagCategory,
+  ReportDocument,
+  ReportPlatform,
+  ReportRecipient,
   ReportTrigger,
   ReportTypeDef,
   RequiredCheck,
@@ -20,21 +31,18 @@ import type {
   RiskFactor,
   RuleSource,
   SanctionsRule,
+  ScopeRule,
   ScreeningList,
   SectorPack,
 } from './types'
 
-function unconfirmed(openQuestion: number, note: string): RuleSource {
-  return { kind: 'unconfirmed', openQuestion, note }
-}
-
-/** The cash threshold for the Real Estate Activity Report, in AED (RE-112). */
+/** The cash threshold for the Real Estate Activity Report, in AED (CR-004, RE-112). */
 export const REAR_CASH_THRESHOLD_AED = 55_000
 
-/** A person holding this percentage or more is a beneficial owner (DG-202). */
+/** A person holding this percentage or more is a beneficial owner (ER-055, DG-202). */
 export const BENEFICIAL_OWNER_THRESHOLD_PERCENT = 25
 
-/** The REAR applies to the sale or purchase of freehold property (RE-112). */
+/** The REAR applies to the sale or purchase of freehold property (CR-004, RE-112). */
 const FREEHOLD_SCOPE: DealScope = {
   dealTypes: ['sale', 'purchase'],
   tenures: ['freehold'],
@@ -42,12 +50,47 @@ const FREEHOLD_SCOPE: DealScope = {
 }
 
 // ---------------------------------------------------------------------------
+// Scope and compliance officer
+// ---------------------------------------------------------------------------
+
+const scope: ScopeRule[] = [
+  {
+    id: 'scope.real_estate_brokers',
+    text: 'A real estate broker or agent falls under the rules when it concludes transactions or settlements for its customers in the purchase or sale of real estate. No amount applies. Leasing is not named.',
+    activities: [
+      {
+        id: 'purchase_or_sale',
+        text: 'Concluding transactions or settlements on behalf of customers in relation to the purchase or sale of real estate.',
+      },
+    ],
+    thresholdAed: null,
+    thresholdBasis: null,
+    source: g('ER-015'),
+    // CR-002 shows who the REAR circular is addressed to.
+    supportingSources: [g('CR-002')],
+  },
+]
+
+const complianceOfficer: ComplianceOfficerRule = {
+  text: 'Appoint a compliance officer at management level, who decides independently and has suitable competence and experience. The supervisor must approve the appointment before it is made.',
+  level: 'management',
+  supervisorApproval: 'prior',
+  // ER-093 says "prior approval". Only the Guidelines (DG-083) say "prior written approval".
+  approvalInWritingPerPrimarySource: false,
+  note: 'The Executive Regulations require prior approval. The Guidelines ask for prior written approval. Ask for the approval in writing: it meets both (open question 34).',
+  source: g('ER-087'),
+  supportingSources: [g('ER-093'), g('DG-083')],
+}
+
+// ---------------------------------------------------------------------------
 // Required checks
 // ---------------------------------------------------------------------------
 
 /**
- * The two lists the guidance names as the minimum (RE-026). The official
- * source and format of the UAE list is open question 7, so no address is given.
+ * The two lists the sources name: the local terrorist list and the UN
+ * Security Council consolidated list (TF-015, RE-026). The Executive Office
+ * publishes both on its website (TF-007). No source read gives a file format,
+ * so no address is shipped here (open question 7).
  */
 export const AE_MANDATORY_SCREENING_LISTS: ScreeningList[] = [
   { id: 'ae_terrorist_lists', name: 'UAE terrorist lists' },
@@ -57,29 +100,35 @@ export const AE_MANDATORY_SCREENING_LISTS: ScreeningList[] = [
 const identityCheck: RequiredCheck = {
   id: 'identity',
   appliesWhen: 'always',
-  text: 'Verify the identity of every party on both sides of the deal before the relationship starts.',
+  text: 'Verify the identity of every party on both sides of the deal before the relationship starts or a transaction is carried out.',
   spec: { kind: 'identity_verification' },
-  source: g('RE-015'),
+  // FL-051 is the duty in the law. ER-046 and ER-038 say what to verify and
+  // when. RE-015 adds "connected counterparties", which the pack reads as
+  // every party on both sides (open question 15).
+  source: g('FL-051'),
+  supportingSources: [g('ER-046'), g('ER-038'), g('RE-015')],
 }
 
 const representativeCheck: RequiredCheck = {
   id: 'representatives',
   appliesWhen: 'always',
-  text: 'Identify and verify anyone acting on behalf of a party.',
+  text: 'Identify anyone acting on behalf of a party, verify their identity and check that they are authorised to act.',
   spec: { kind: 'representative_verification' },
-  source: g('DG-192'),
+  source: g('ER-051'),
+  supportingSources: [g('DG-192')],
 }
 
 const screeningCheck: RequiredCheck = {
   id: 'screening',
   appliesWhen: 'always',
-  text: 'Screen the party, its beneficial owners and other relevant parties against at least the UAE terrorist lists and the UN Security Council consolidated list, before the relationship starts or any transaction goes ahead.',
+  text: 'Screen the party, its beneficial owners and other related parties against the UAE terrorist lists and the UN Security Council consolidated list, before the relationship starts or any transaction goes ahead, and again whenever a list changes.',
   spec: { kind: 'sanctions_screening', requiredLists: AE_MANDATORY_SCREENING_LISTS },
-  // RE-026 names the two minimum lists but speaks only of customers and
-  // transactions. RE-052 is the row that extends screening to beneficial
-  // owners and relevant parties, and sets the timing.
-  source: g('RE-026'),
-  supportingSources: [g('RE-052')],
+  // TF-015 is the duty to screen constantly and on every list change. TF-016
+  // lists who is screened, beneficial owners and related parties included.
+  // TF-017 sets the timing. RE-052 is the guidance row that extends screening
+  // to beneficial owners and relevant parties; RE-026 names the two lists.
+  source: g('TF-015'),
+  supportingSources: [g('TF-016'), g('TF-017'), g('RE-052'), g('RE-026')],
 }
 
 const sourceOfFundsCheck: RequiredCheck = {
@@ -87,6 +136,10 @@ const sourceOfFundsCheck: RequiredCheck = {
   appliesWhen: 'always',
   text: 'Verify the source of funds. This applies to every property transaction, not only higher-risk ones.',
   spec: { kind: 'source_of_funds' },
+  // Only the real estate guidance asks for this on every transaction. The
+  // Executive Regulations ask for the source of funds "where necessary"
+  // (ER-044) and as an enhanced measure (ER-029). The pack keeps the stricter
+  // guidance rule, so the guidance row stays the source (open question 33).
   source: g('RE-030'),
 }
 
@@ -94,15 +147,20 @@ const sourceOfWealthCheck: RequiredCheck = {
   id: 'source_of_wealth',
   appliesWhen: 'high_risk_or_pep',
   text: 'Verify the source of wealth for a high-risk customer, and for a politically exposed person. For a domestic or former politically exposed person this applies once the officer has assessed the relationship as high risk.',
-  // DG-220 covers high-risk customers. DG-226 covers politically exposed
-  // persons. DG-228 says full enhanced checks are not automatic for domestic
-  // and former ones, so those two categories are left out of pepCategories.
+  // ER-067 makes the source of funds and wealth a fixed measure for a foreign
+  // politically exposed person. ER-069 applies it to domestic ones, and to
+  // those of international organisations, only where the relationship is high
+  // risk. ER-029 lists it as an enhanced measure. DG-226 applies it to every
+  // politically exposed person and DG-228 excepts domestic and former ones.
+  // The pack follows the guidance where it is stricter (international
+  // organisations stay in pepCategories) and where it is the only source
+  // (former ones stay out: open question 30).
   spec: {
     kind: 'source_of_wealth',
     pepCategories: ['foreign', 'international_organisation', 'family_or_close_associate', 'unspecified'],
   },
-  source: g('DG-220'),
-  supportingSources: [g('DG-226'), g('DG-228')],
+  source: g('ER-067'),
+  supportingSources: [g('ER-069'), g('ER-029'), g('DG-220'), g('DG-226'), g('DG-228')],
 }
 
 const beneficialOwnershipCheck: RequiredCheck = {
@@ -114,7 +172,12 @@ const beneficialOwnershipCheck: RequiredCheck = {
     thresholdPercent: BENEFICIAL_OWNER_THRESHOLD_PERCENT,
     bases: ['shares', 'voting_rights', 'other_control'],
   },
-  source: g('DG-202'),
+  // ER-055 sets 25% or more of an ownership interest or shares. ER-056 adds
+  // control by other means. FL-003 is the definition in the law, which gives
+  // no percentage. Voting rights and looking through every layer come from
+  // the Guidelines (DG-202).
+  source: g('ER-055'),
+  supportingSources: [g('ER-056'), g('FL-003'), g('DG-202')],
 }
 
 const seniorManagingOfficialCheck: RequiredCheck = {
@@ -122,7 +185,8 @@ const seniorManagingOfficialCheck: RequiredCheck = {
   appliesWhen: 'always',
   text: 'Where nobody meets the ownership or control threshold, identify and verify the senior managing official.',
   spec: { kind: 'senior_managing_official' },
-  source: g('DG-203'),
+  source: g('ER-057'),
+  supportingSources: [g('DG-203')],
 }
 
 const nomineeCheck: RequiredCheck = {
@@ -130,6 +194,7 @@ const nomineeCheck: RequiredCheck = {
   appliesWhen: 'always',
   text: 'Where a nominee holds shares or a directorship, identify and verify both the nominee and the owner behind them.',
   spec: { kind: 'nominee_disclosure' },
+  // Stated in this form only in the Guidelines.
   source: g('DG-199'),
 }
 
@@ -142,39 +207,119 @@ const arrangementPartiesCheck: RequiredCheck = {
     requiredRoles: ['trustee', 'settlor', 'beneficiary'],
     verifiedIfRecorded: ['protector'],
   },
-  source: g('DG-204'),
+  source: g('ER-058'),
+  supportingSources: [g('DG-204')],
 }
 
 // ---------------------------------------------------------------------------
 // Report types
 // ---------------------------------------------------------------------------
 
+/** The platform the reports are filed on. The law says only "the electronic system designated by the Unit". */
+const GOAML_FOR_SUSPICION: ReportPlatform = {
+  name: 'goAML',
+  text: 'Sent through the electronic system the FIU designates. The guidance names it: goAML.',
+  source: g('FL-045'),
+  supportingSources: [g('ER-071'), g('SR-059')],
+}
+
+const GOAML_FOR_SANCTIONS: ReportPlatform = {
+  name: 'goAML',
+  text: 'Filed through goAML, where it reaches the Executive Office.',
+  source: g('TF-079'),
+  supportingSources: [g('SR-068')],
+}
+
+const GOAML_PER_GUIDANCE: ReportPlatform = {
+  name: 'goAML',
+  text: 'Filed through goAML.',
+  source: g('SR-059'),
+}
+
+/**
+ * The documents Circular 5 of 2022 tells a broker to obtain and record for a
+ * reportable deal. It lists none for a trust or other legal arrangement.
+ */
+const REAR_DOCUMENTS: ReportDocument[] = [
+  { id: 'individual.id_document', appliesTo: 'individual', text: 'A valid Emirates ID or passport copy.', source: g('CR-019') },
+  { id: 'company.trade_licence', appliesTo: 'company', text: 'Trade licence.', source: g('CR-014') },
+  { id: 'company.articles_of_association', appliesTo: 'company', text: 'Articles of association.', source: g('CR-015') },
+  { id: 'company.register_of_beneficial_owners', appliesTo: 'company', text: 'Register of beneficial owners.', source: g('CR-016') },
+  {
+    id: 'company.beneficial_owner_ids',
+    appliesTo: 'company',
+    text: 'Emirates ID or passport copy for every beneficial owner.',
+    source: g('CR-017'),
+  },
+  {
+    id: 'company.shareholder_ids',
+    appliesTo: 'company',
+    text: 'Emirates ID or passport copy for every shareholder or partner, whatever the size of the holding.',
+    source: g('CR-018'),
+  },
+  {
+    id: 'transaction.records',
+    appliesTo: 'transaction',
+    text: 'Receipts, invoices, contracts and the purchase and sale agreement.',
+    source: g('CR-012'),
+  },
+]
+
+const SANCTIONS_REPORT_RECIPIENTS: ReportRecipient[] = [
+  {
+    id: 'executive_office',
+    name: 'Executive Office',
+    text: 'Receives the report through goAML.',
+    source: g('TF-079'),
+  },
+  {
+    id: 'ministry',
+    name: 'Ministry of Economy and Tourism',
+    text: 'Circular 5 of 2021 says a sanctions report filed on goAML reaches the Executive Office and the Ministry at the same time.',
+    source: g('TF-041'),
+  },
+]
+
 const reportTypes: ReportTypeDef[] = [
   {
     code: 'REAR',
     name: 'Real Estate Activity Report',
-    description: 'A threshold report for qualifying freehold property deals. It is due whether or not anything looks suspicious.',
+    description: 'A threshold report for qualifying freehold property deals, filed on goAML. It is due whether or not anything looks suspicious. The circular also calls it the Real Estate Transaction Report.',
     raisedBy: 'engine_trigger',
     fields: null,
     holdAfterReporting: null,
-    source: g('RE-111'),
+    platform: {
+      name: 'goAML',
+      text: 'Filed through the goAML platform of the Financial Intelligence Unit.',
+      source: g('CR-010'),
+      supportingSources: [g('SR-064')],
+    },
+    requiredDocuments: REAR_DOCUMENTS,
+    source: g('CR-010'),
+    supportingSources: [g('RE-111'), g('SR-064')],
   },
   {
     code: 'STR',
     name: 'Suspicious Transaction Report',
-    description: 'Filed when the officer suspects a transaction. Only an officer can raise it.',
+    description: 'Filed when the officer suspects a transaction or funds. Only an officer can raise it.',
     raisedBy: 'officer_decision',
     fields: null,
     holdAfterReporting: null,
-    source: g('DG-312'),
+    platform: GOAML_FOR_SUSPICION,
+    source: g('FL-044'),
+    supportingSources: [g('ER-071'), g('DG-312')],
   },
   {
     code: 'SAR',
     name: 'Suspicious Activity Report',
-    description: 'Filed when the officer suspects an activity or an attempted transaction. Only an officer can raise it.',
+    // The law and the Executive Regulations know only the Suspicious
+    // Transaction Report. The activity report is a goAML report type named in
+    // the guidance, so the guidance row is its source.
+    description: 'Filed when the officer suspects an activity or an attempted transaction. Only an officer can raise it. The law names only the Suspicious Transaction Report: this report type comes from the guidance.',
     raisedBy: 'officer_decision',
     fields: null,
     holdAfterReporting: null,
+    platform: GOAML_PER_GUIDANCE,
     source: g('DG-313'),
   },
   {
@@ -188,7 +333,9 @@ const reportTypes: ReportTypeDef[] = [
       text: 'The transaction may only go ahead three working days after the report, and only if the FIU does not object.',
       source: g('DG-317'),
     },
+    platform: GOAML_PER_GUIDANCE,
     source: g('DG-317'),
+    supportingSources: [g('SR-075'), g('SR-076')],
   },
   {
     code: 'HRCA',
@@ -201,25 +348,36 @@ const reportTypes: ReportTypeDef[] = [
       text: 'The activity may only go ahead three working days after the report, and only if the FIU does not object.',
       source: g('DG-318'),
     },
+    platform: GOAML_PER_GUIDANCE,
     source: g('DG-318'),
+    supportingSources: [g('SR-078')],
   },
   {
     code: 'CNMR',
-    name: 'CNMR',
-    description: 'Named in the Guidelines as a report the compliance officer files. The sources read do not expand the name or say when, how or with what content it is filed.',
+    name: 'Confirmed Name Match Report',
+    description: 'Filed on goAML when a sanctions match is confirmed. It states what the business did (relationship or transaction rejected) and what it froze. The 2021 circular calls the same report the Funds Freeze Report.',
     raisedBy: 'officer_decision',
     fields: null,
     holdAfterReporting: null,
-    source: g('DG-094'),
+    // TF-040 is the 2021 name. The 2026 guidance says in a footnote that the
+    // CNMR was previously known as the Funds Freeze Report (see SR-068).
+    formerNames: [{ name: 'Funds Freeze Report (FFR)', source: g('TF-040') }],
+    platform: GOAML_FOR_SANCTIONS,
+    recipients: SANCTIONS_REPORT_RECIPIENTS,
+    source: g('TF-079'),
+    supportingSources: [g('SR-068'), g('SR-069'), g('SR-070'), g('DG-094')],
   },
   {
     code: 'PNMR',
-    name: 'PNMR',
-    description: 'Named in the Guidelines as a report the compliance officer files. The sources read do not expand the name or say when, how or with what content it is filed.',
+    name: 'Partial Name Match Report',
+    description: 'Filed on goAML when a possible sanctions match can be neither confirmed nor ruled out. The Executive Office replies through goAML: cancel the suspension, or freeze.',
     raisedBy: 'officer_decision',
     fields: null,
     holdAfterReporting: null,
-    source: g('DG-094'),
+    platform: GOAML_FOR_SANCTIONS,
+    recipients: SANCTIONS_REPORT_RECIPIENTS,
+    source: g('TF-079'),
+    supportingSources: [g('TF-048'), g('TF-061'), g('SR-072'), g('DG-094')],
   },
   {
     code: 'AIF',
@@ -228,7 +386,9 @@ const reportTypes: ReportTypeDef[] = [
     raisedBy: 'fiu_request',
     fields: null,
     holdAfterReporting: null,
+    platform: GOAML_PER_GUIDANCE,
     source: g('DG-314'),
+    supportingSources: [g('SR-060')],
   },
   {
     code: 'AIFT',
@@ -237,7 +397,9 @@ const reportTypes: ReportTypeDef[] = [
     raisedBy: 'fiu_request',
     fields: null,
     holdAfterReporting: null,
+    platform: GOAML_PER_GUIDANCE,
     source: g('DG-315'),
+    supportingSources: [g('SR-061')],
   },
   {
     code: 'RFI',
@@ -246,7 +408,19 @@ const reportTypes: ReportTypeDef[] = [
     raisedBy: 'fiu_request',
     fields: null,
     holdAfterReporting: null,
+    platform: GOAML_PER_GUIDANCE,
     source: g('DG-316'),
+    supportingSources: [g('SR-073')],
+  },
+  {
+    code: 'RFIT',
+    name: 'Request for Information with Transactions',
+    description: 'A reply to an FIU request sent to several businesses, where the information asked for includes transactions.',
+    raisedBy: 'fiu_request',
+    fields: null,
+    holdAfterReporting: null,
+    platform: GOAML_PER_GUIDANCE,
+    source: g('SR-074'),
   },
 ]
 
@@ -265,9 +439,11 @@ const triggers: ReportTrigger[] = [
       aggregation: 'all_cash_on_same_deal_no_time_window',
       scope: FREEHOLD_SCOPE,
     },
+    // No source read gives a deadline for the report (open question 4).
     deadline: null,
-    text: 'Sale or purchase of freehold property where cash of AED 55,000 or more is paid, in one payment or several.',
-    source: g('RE-112'),
+    text: 'Sale or purchase of freehold property where cash of AED 55,000 or more is paid, in one payment or several, for all or part of the price.',
+    source: g('CR-004'),
+    supportingSources: [g('RE-112'), g('SR-064')],
     openQuestions: [3, 4, 26],
   },
   {
@@ -277,7 +453,8 @@ const triggers: ReportTrigger[] = [
     condition: { kind: 'payment_method', method: 'virtual_asset', scope: FREEHOLD_SCOPE },
     deadline: null,
     text: 'Sale or purchase of freehold property where any part of the price is paid in a virtual asset. There is no minimum amount.',
-    source: g('RE-113'),
+    source: g('CR-008'),
+    supportingSources: [g('RE-113'), g('SR-065')],
     openQuestions: [4],
   },
   {
@@ -291,7 +468,13 @@ const triggers: ReportTrigger[] = [
     },
     deadline: null,
     text: 'Sale or purchase of freehold property where any part of the funds was converted from or to a virtual asset. There is no minimum amount.',
+    // The one rule where the guidance is the main source although a circular
+    // exists. Circular 5 of 2022 (CR-009) covers funds converted from a
+    // virtual asset only. The 2026 guidance (RE-114) says "from or to". The
+    // pack keeps both directions, so the row that states both is the source.
+    // sources.test.ts pins this exception.
     source: g('RE-114'),
+    supportingSources: [g('CR-009')],
     openQuestions: [4],
   },
   {
@@ -299,10 +482,11 @@ const triggers: ReportTrigger[] = [
     reportType: 'HRC',
     raisedBy: 'engine',
     condition: { kind: 'high_risk_country_link' },
-    // The Guidelines give a hold after reporting, not a filing deadline.
+    // The sources give a hold after reporting, not a filing deadline.
     deadline: null,
     text: 'A transaction related to a high-risk country as defined by the National Committee. The country list is supplied to the engine with its date and source.',
     source: g('DG-317'),
+    supportingSources: [g('SR-075')],
     openQuestions: [12, 28],
   },
   {
@@ -311,9 +495,10 @@ const triggers: ReportTrigger[] = [
     raisedBy: 'officer_decision',
     condition: { kind: 'officer_flagged_suspicion' },
     deadline: { kind: 'without_delay' },
-    deadlineSource: g('DG-308'),
-    text: 'The officer has recorded a suspicion about a transaction. File without delay.',
-    source: g('DG-312'),
+    deadlineSource: g('FL-044'),
+    text: 'The officer has recorded a suspicion about a transaction or funds. File without delay, whatever the value.',
+    source: g('FL-044'),
+    supportingSources: [g('ER-071'), g('DG-312'), g('DG-308')],
     openQuestions: [11],
   },
   {
@@ -332,27 +517,66 @@ const triggers: ReportTrigger[] = [
     reportType: 'CNMR',
     raisedBy: 'officer_decision',
     condition: { kind: 'sanctions_match_decision', decision: 'confirmed' },
+    // The sources give four different periods for reporting a confirmed
+    // match. The engine holds the strictest, from the strongest source: at
+    // once. The others are kept below so the officer sees all of them.
     deadline: { kind: 'without_delay' },
-    deadlineSource: g('DG-260'),
-    text: 'The officer has confirmed a sanctions match. A report is due without delay.',
-    source: unconfirmed(
-      6,
-      'The Guidelines require a report to the FIU without delay after a match (DG-260) and name CNMR once in a list (DG-094). No source read says that a confirmed match is reported as a CNMR, to whom, or with what content.',
-    ),
-    openQuestions: [6],
+    deadlineSource: g('TF-020'),
+    otherStatedDeadlines: [
+      {
+        text: 'Circular 5 of 2021: report on goAML within two business days. It gives no start point.',
+        deadline: { kind: 'business_days', days: 2, from: 'not_stated' },
+        source: g('TF-043'),
+      },
+      {
+        text: 'Cabinet Resolution 74 of 2020: anyone who freezes funds notifies the Executive Office within five working days of the freeze.',
+        deadline: { kind: 'business_days', days: 5, from: 'freeze_or_rejection' },
+        source: g('TF-011'),
+      },
+      {
+        text: 'Circular 2 of 2022, for matches under UN Security Council resolutions 1718 and 2231: within five business days of applying the freeze.',
+        deadline: { kind: 'business_days', days: 5, from: 'freeze_or_rejection' },
+        source: g('TF-060'),
+      },
+      {
+        text: 'STR/SAR guidance of 2026, for an existing customer: within five business days of applying the freeze.',
+        deadline: { kind: 'business_days', days: 5, from: 'freeze_or_rejection' },
+        source: g('SR-068'),
+      },
+      {
+        text: 'STR/SAR guidance of 2026, for a possible customer or a counterparty: within five business days of rejecting the transaction.',
+        deadline: { kind: 'business_days', days: 5, from: 'freeze_or_rejection' },
+        source: g('SR-069'),
+      },
+    ],
+    text: 'The officer has confirmed a sanctions match. Report the match and what was done about it at once, and file a Confirmed Name Match Report on goAML.',
+    source: g('TF-021'),
+    supportingSources: [g('TF-020'), g('TF-079'), g('TF-043'), g('SR-068')],
+    openQuestions: [6, 29],
   },
   {
     id: 'tfs.partial_match_report',
     reportType: 'PNMR',
     raisedBy: 'officer_decision',
     condition: { kind: 'sanctions_match_decision', decision: 'partial' },
-    deadline: { kind: 'business_days', days: 5, from: 'officer_decision' },
-    text: 'The officer has recorded a partial name match. The brief asks for a report within five business days.',
-    source: unconfirmed(
-      5,
-      'The five business day deadline for a partial name match is in the build brief and in none of the sources read. The Guidelines place sanctions procedure in EOCN guidance, which has not been read.',
-    ),
-    openQuestions: [5, 6],
+    deadline: { kind: 'business_days', days: 5, from: 'suspension_or_rejection' },
+    deadlineSource: g('SR-072'),
+    otherStatedDeadlines: [
+      {
+        text: 'Circular 2 of 2022, for matches under UN Security Council resolutions 1718 and 2231: within five business days of suspending.',
+        deadline: { kind: 'business_days', days: 5, from: 'suspension_or_rejection' },
+        source: g('TF-061'),
+      },
+      {
+        text: 'Cabinet Resolution 74 of 2020 says any match is reported to the supervisor at once. It does not tell a confirmed match from a possible one.',
+        deadline: { kind: 'without_delay' },
+        source: g('TF-021'),
+      },
+    ],
+    text: 'The officer has recorded a partial name match. File a Partial Name Match Report on goAML within five business days of suspending or rejecting the transaction.',
+    source: g('TF-048'),
+    supportingSources: [g('TF-079'), g('TF-061'), g('SR-072')],
+    openQuestions: [6, 27],
   },
 ]
 
@@ -360,20 +584,78 @@ const triggers: ReportTrigger[] = [
 // Sanctions and proceed rules
 // ---------------------------------------------------------------------------
 
+// The steps of each decision, in the order the sources give them. Cabinet
+// Resolution 74 of 2020 speaks of "any match". Circular 5 of 2021 is the
+// source that tells a confirmed match (freeze) from a possible one (suspend).
 const sanctionsRules: SanctionsRule[] = [
   {
     id: 'tfs.freeze_without_delay',
     onDecision: 'confirmed',
     action: 'freeze_without_delay',
-    text: 'On a confirmed match, freeze the funds or assets at once and without telling the customer.',
-    source: g('DG-259'),
+    text: 'On a confirmed match, freeze the funds or assets without delay and without telling the person. The Resolution defines without delay as at once and in any case within 24 hours of the listing decision.',
+    withinHours: 24,
+    source: g('TF-018'),
+    supportingSources: [g('TF-001'), g('FL-057'), g('TF-042'), g('SR-068'), g('DG-259')],
   },
   {
     id: 'tfs.do_not_proceed',
     onDecision: 'confirmed',
     action: 'do_not_proceed',
-    text: 'On a confirmed match, the transaction must not go ahead.',
-    source: g('DG-260'),
+    text: 'On a confirmed match, the transaction must not go ahead. Making funds or services available to a listed person is prohibited unless the Executive Office permits it.',
+    source: g('TF-012'),
+    supportingSources: [g('SR-069'), g('DG-260')],
+  },
+  {
+    id: 'tfs.keep_freeze_until_instructed',
+    onDecision: 'confirmed',
+    action: 'keep_in_place_until_instructed',
+    text: 'Keep the freeze in place until the Executive Office gives further instructions.',
+    source: g('TF-045'),
+  },
+  {
+    id: 'tfs.confirmed_notify_ministry',
+    onDecision: 'confirmed',
+    action: 'notify_by_email',
+    text: 'Notify the Ministry and send it a copy of the report by email, to the address printed in Circular 5 of 2021.',
+    source: g('TF-046'),
+  },
+  {
+    id: 'tfs.confirmed_do_not_tell',
+    onDecision: 'confirmed',
+    action: 'do_not_tell_anyone',
+    text: 'Staff are prohibited from telling the customer or anyone else, directly or indirectly, that a freeze or any other measure will be applied.',
+    source: g('TF-027'),
+    supportingSources: [g('TF-031')],
+  },
+  {
+    id: 'tfs.partial_suspend',
+    onDecision: 'partial',
+    action: 'suspend_without_delay',
+    text: 'On a partial match, suspend any transaction without delay and offer no funds or services.',
+    source: g('TF-047'),
+    supportingSources: [g('SR-072')],
+  },
+  {
+    id: 'tfs.partial_keep_suspension',
+    onDecision: 'partial',
+    action: 'keep_in_place_until_instructed',
+    text: 'Keep the suspension in place until the Executive Office says, through goAML, whether to cancel it or to freeze.',
+    source: g('TF-050'),
+  },
+  {
+    id: 'tfs.partial_notify_ministry',
+    onDecision: 'partial',
+    action: 'notify_by_email',
+    text: 'Notify the Ministry and send it a copy of the report by email, to the address printed in Circular 5 of 2021.',
+    source: g('TF-051'),
+  },
+  {
+    id: 'tfs.partial_do_not_tell',
+    onDecision: 'partial',
+    action: 'do_not_tell_anyone',
+    text: 'Staff are prohibited from telling the customer or anyone else, directly or indirectly, that a measure is being applied.',
+    source: g('TF-027'),
+    supportingSources: [g('TF-031')],
   },
 ]
 
@@ -384,7 +666,8 @@ const proceedRules: ProceedRule[] = [
     text: 'The risk rating is high. Record enhanced checks before a decision to proceed.',
     absolute: false,
     visibility: 'all',
-    source: g('DG-147'),
+    source: g('ER-026'),
+    supportingSources: [g('DG-147')],
   },
   {
     id: 'proceed.cdd_incomplete',
@@ -392,15 +675,21 @@ const proceedRules: ProceedRule[] = [
     text: 'Customer checks are not complete. They must be finished before any transaction goes ahead.',
     absolute: false,
     visibility: 'all',
-    source: g('RE-064'),
+    // This blocker is shown outside the officer view with its source. ER-062
+    // is the outright prohibition, but its text mentions a suspicious
+    // transaction report, so it is kept as a supporting source and the row
+    // on timing is the one shown.
+    source: g('ER-038'),
+    supportingSources: [g('ER-062'), g('RE-064')],
   },
   {
     id: 'proceed.anonymity_enhanced_payment',
     kind: 'anonymity_enhanced_payment',
-    text: 'A payment uses a mixer, a privacy coin or another anonymity-enhancing technology. Deals paid this way are barred where the owner of the funds cannot be determined.',
+    text: 'A payment uses a mixer, a privacy coin or another anonymity-enhancing technology. Dealing in virtual assets that hide the parties or block tracing is an offence, and the Guidelines bar such deals where the owner of the funds cannot be determined.',
     absolute: true,
     visibility: 'all',
-    source: g('DG-222'),
+    source: g('FL-082'),
+    supportingSources: [g('DG-222')],
   },
   {
     id: 'proceed.confirmed_sanctions_match',
@@ -408,15 +697,26 @@ const proceedRules: ProceedRule[] = [
     text: 'A sanctions match is confirmed. The transaction must not go ahead.',
     absolute: true,
     visibility: 'officer_only',
-    source: g('DG-260'),
+    source: g('TF-012'),
+    supportingSources: [g('DG-260')],
   },
   {
     id: 'proceed.sanctions_match_unresolved',
     kind: 'sanctions_match_unresolved',
-    text: 'A possible sanctions match has not been ruled on. The guidance asks for screening before any transaction goes ahead, so the match needs an officer to record a decision first.',
+    text: 'A possible sanctions match has not been ruled on. Screening must be done before any transaction or relationship, so the match needs an officer to record a decision first.',
     absolute: false,
     visibility: 'officer_only',
-    source: g('RE-052'),
+    source: g('TF-017'),
+    supportingSources: [g('RE-052')],
+  },
+  {
+    id: 'proceed.partial_match_suspended',
+    kind: 'partial_match_suspended',
+    text: 'A partial sanctions match is recorded. The transaction must stay suspended until the Executive Office says, through goAML, whether to cancel the suspension or to freeze.',
+    absolute: false,
+    visibility: 'officer_only',
+    source: g('TF-050'),
+    supportingSources: [g('TF-047'), g('SR-072')],
   },
   {
     id: 'proceed.high_risk_country_hold',
@@ -425,6 +725,7 @@ const proceedRules: ProceedRule[] = [
     absolute: false,
     visibility: 'officer_only',
     source: g('DG-317'),
+    supportingSources: [g('SR-076')],
   },
 ]
 
@@ -521,6 +822,10 @@ const riskFactors: RiskFactor[] = [
     category: 'customer',
     weight: W['re.pep_domestic_or_former'],
     reason: 'A domestic or former politically exposed person is involved. Full enhanced checks are not automatic, but the officer must assess whether the relationship is high risk.',
+    // The Executive Regulations treat a former office holder as a politically
+    // exposed person with no time limit (ER-010). Only the Guidelines relax
+    // the checks for former ones, so the Guidelines row is the source (open
+    // question 30).
     condition: { kind: 'pep', categories: ['domestic', 'former'] },
     visibility: 'all',
     source: g('DG-228'),
@@ -533,8 +838,8 @@ const riskFactors: RiskFactor[] = [
     condition: { kind: 'party_country_on_high_risk_list' },
     minimumRating: {
       rating: 'high',
-      text: 'Enhanced measures must be applied to any customer related to a high-risk country.',
-      source: g('DG-236'),
+      text: 'Enhanced checks must be applied, in proportion to the risk, to a customer from a country the National Committee lists as high risk.',
+      source: g('ER-094'),
     },
     visibility: 'all',
     source: g('RE-058'),
@@ -836,6 +1141,11 @@ const redFlags: RedFlag[] = [
 // Retention
 // ---------------------------------------------------------------------------
 
+// ER-100 lists six start points and ends "calculated by reference to the most
+// recent of such procedures". The pack takes the latest of all of them, the
+// reading that never shortens the period (open question 31). The dissolution
+// of a company is a start point only in the Guidelines (DG-343), so it cites
+// that row.
 const retention: RetentionRule = {
   years: 5,
   from: 'latest_of',
@@ -843,11 +1153,17 @@ const retention: RetentionRule = {
     { kind: 'relationship_ended', text: 'The business relationship ended or the customer account was closed.' },
     { kind: 'occasional_transaction_completed', text: 'A one-off transaction was completed.' },
     { kind: 'inspection_completed', text: 'A supervisory inspection was completed.' },
+    { kind: 'investigation_completed', text: 'An investigation was completed.' },
     { kind: 'final_judgment', text: 'A court issued a final judgment.' },
-    { kind: 'entity_dissolved', text: 'The company or arrangement was dissolved, liquidated or ended.' },
+    {
+      kind: 'entity_dissolved',
+      text: 'The company or arrangement was dissolved, liquidated or ended.',
+      source: g('DG-343'),
+    },
   ],
-  text: 'Keep records for at least five years from the latest of the five events.',
-  source: g('DG-343'),
+  text: 'Keep records for at least five years from the latest of the six events.',
+  source: g('ER-100'),
+  supportingSources: [g('FL-058'), g('CR-021'), g('DG-343')],
   extension: {
     text: 'An authority may require a longer period for specific customers, transactions or categories.',
     source: g('DG-344'),
@@ -858,35 +1174,27 @@ const retention: RetentionRule = {
 // Gaps
 // ---------------------------------------------------------------------------
 
+const ALL_REPORTS = ['REAR', 'STR', 'SAR', 'HRC', 'HRCA', 'CNMR', 'PNMR', 'AIF', 'AIFT', 'RFI', 'RFIT']
+
 const gaps: PackGap[] = [
   {
-    openQuestion: 2,
-    text: 'MoE Circular 05/2022 on the Real Estate Activity Report could not be read. The pack holds no filing platform and no document list for it.',
-    affects: ['REAR'],
-  },
-  {
     openQuestion: 3,
-    text: 'The guidance does not define how several cash payments are linked. All cash payments on the same deal are added up, with no time window. Cash across different deals is not added up.',
+    text: 'No source read defines how several cash payments are linked. The circular says "any single physical cash transaction or several transactions" with no time window. All cash payments on the same deal are added up. Cash across different deals is not added up.',
     affects: ['rear.cash'],
   },
   {
     openQuestion: 4,
-    text: 'No source read gives a deadline for the Real Estate Activity Report. Deadline not confirmed.',
+    text: 'No source read gives a deadline for the Real Estate Activity Report: not the circular, not the guidance. Deadline not confirmed.',
     affects: ['rear.cash', 'rear.virtual_asset_payment', 'rear.virtual_asset_conversion'],
   },
   {
-    openQuestion: 5,
-    text: 'The five business day deadline for a partial name match is not in any source read.',
-    affects: ['tfs.partial_match_report'],
-  },
-  {
     openQuestion: 6,
-    text: 'The sources name CNMR and PNMR once and say nothing about when, by whom or with what content they are filed. They have no fields.',
-    affects: ['CNMR', 'PNMR', 'tfs.confirmed_match_report', 'tfs.partial_match_report'],
+    text: 'The sources say when and where the two sanctions reports are filed, but not what they contain beyond the action taken and the funds frozen. The Executive Office guidance they point to has not been read. The reports have no fields, and the email address for the copy to the Ministry dates from 2021.',
+    affects: ['CNMR', 'PNMR', 'tfs.confirmed_match_report', 'tfs.partial_match_report', 'tfs.confirmed_notify_ministry', 'tfs.partial_notify_ministry'],
   },
   {
     openQuestion: 7,
-    text: 'The official source and format of the UAE terrorist lists is not given in the sources read.',
+    text: 'The Executive Office publishes the UAE terrorist lists and the UN lists on its website. No source read gives a file format, and the address printed in 2021 has not been checked. No list address is shipped.',
     affects: ['screening'],
   },
   {
@@ -896,53 +1204,83 @@ const gaps: PackGap[] = [
   },
   {
     openQuestion: 10,
-    text: 'The fields each goAML form requires are not in the public sources. Report types carry no fields.',
-    affects: ['REAR', 'STR', 'SAR', 'HRC', 'HRCA', 'CNMR', 'PNMR', 'AIF', 'AIFT', 'RFI'],
+    text: 'The fields each goAML form requires are not in the sources read. Report types carry no fields.',
+    affects: ALL_REPORTS,
   },
   {
     openQuestion: 11,
-    text: 'A suspicious transaction or activity report is due "without delay". The sources give no number of days, so there is no countdown.',
+    text: 'A suspicious transaction or activity report is due "without delay". The law, the Executive Regulations and the guidance give no number of days, so there is no countdown.',
     affects: ['suspicion.str', 'suspicion.sar'],
   },
   {
     openQuestion: 12,
-    text: 'The high-risk country list is not shipped. The engine needs a dated list with its source, and reports a gap when none is supplied.',
+    text: 'The engine ships no high-risk country list and reports a gap when none is supplied. A dated list of the three jurisdictions the 2026 circular names is available as data, but the circular does not name the grey list or mention the high-risk country reports.',
     affects: ['hrc.high_risk_country', 're.high_risk_jurisdiction', 're.payment_high_risk_country', 'HRC', 'HRCA'],
   },
   {
     openQuestion: 13,
-    text: 'The source for the FATF lists is not confirmed. They reach the engine through the same supplied country list.',
+    text: 'The circular tells businesses to take the lists from the latest FATF publications and names no address or format. They reach the engine through the same supplied country list.',
     affects: ['re.high_risk_jurisdiction', 're.payment_high_risk_country'],
   },
   {
     openQuestion: 14,
-    text: 'Whether the console tracks FIU requests (AIF, AIFT, RFI) awaits a decision. The report types exist with no trigger.',
-    affects: ['AIF', 'AIFT', 'RFI'],
+    text: 'Whether the console tracks FIU requests (AIF, AIFT, RFI, RFIT) awaits a decision. The report types exist with no trigger, and no source read gives a reply deadline.',
+    affects: ['AIF', 'AIFT', 'RFI', 'RFIT'],
   },
   {
     openQuestion: 15,
-    text: 'The guidance does not define "connected counterparties". The pack takes the stricter reading: every party on both sides is verified.',
+    text: 'The guidance does not define "connected counterparties". The circular asks for documents from "the buyer or seller". The pack takes the stricter reading: every party on both sides is verified.',
     affects: ['identity'],
   },
   {
-    openQuestion: 17,
-    text: 'Every rule cites guidance. The law and its Executive Regulations have not been read, and the Guidelines say the law prevails.',
-    affects: ['ae.real_estate'],
-  },
-  {
     openQuestion: 26,
-    text: 'The guidance says "the amount is AED 55,000 or more" without saying whether it means the cash paid or the value of the deal. The engine reads it as the cash paid and asks the officer to confirm whenever cash below the threshold is paid on a freehold deal.',
+    text: 'The guidance says "the amount is AED 55,000 or more" without saying whether it means the cash paid or the value of the deal. The circular speaks of cash transactions "equal or exceeding AED 55,000", which supports reading it as the cash paid. The engine reads it that way and asks the officer to confirm whenever cash below the threshold is paid on a freehold deal.',
     affects: ['rear.cash'],
   },
   {
     openQuestion: 27,
-    text: 'The sources do not define "working days" for the three-working-day hold or name a holiday calendar. The engine counts Monday to Friday unless told otherwise, and knows only the holidays it is given.',
-    affects: ['HRC', 'HRCA', 'proceed.high_risk_country_hold', 'tfs.partial_match_report'],
+    text: 'The sources do not define "working days" or "business days" or name a holiday calendar. The engine counts Monday to Friday unless told otherwise, and knows only the holidays it is given.',
+    affects: ['HRC', 'HRCA', 'proceed.high_risk_country_hold', 'tfs.partial_match_report', 'tfs.confirmed_match_report'],
   },
   {
     openQuestion: 28,
-    text: 'The guidance does not say what makes a transaction "related to" a high-risk country. The engine counts a payment from a listed country, and a party who lives in, is a national of, or is registered in one. Where the only link is a party, the officer should confirm.',
+    text: 'No source read says what makes a transaction "related to" a high-risk country. The Executive Regulations speak of a person "from" a listed country. The engine counts a payment from a listed country, and a party who lives in, is a national of, or is registered in one. Where the only link is a party, the officer should confirm.',
     affects: ['hrc.high_risk_country'],
+  },
+  {
+    openQuestion: 29,
+    text: 'The sources disagree on when a confirmed match is reported: at once, within two business days, or within five business days of the freeze or the rejection. The engine says at once and shows the other periods. The Executive Office guidance has not been read.',
+    affects: ['tfs.confirmed_match_report', 'CNMR'],
+  },
+  {
+    openQuestion: 30,
+    text: 'The Executive Regulations count a person who held a prominent function in the past as a politically exposed person, with no time limit. The Guidelines say full enhanced checks are not automatic for former ones. The pack follows the Guidelines for a person recorded as former. Record a former foreign office holder as foreign unless the officer decides otherwise.',
+    affects: ['source_of_wealth', 're.pep', 're.pep_domestic_or_former'],
+  },
+  {
+    openQuestion: 31,
+    text: 'The Executive Regulations and the Guidelines list different events that start the five years. The pack takes the latest of all six, which never shortens the period.',
+    affects: ['ae.real_estate.retention'],
+  },
+  {
+    openQuestion: 32,
+    text: 'Cabinet Resolution 74 of 2020 and the circulars of 2021 and 2022 were issued under the earlier law. The 2025 law keeps them in force so far as they do not conflict with it. No source read says whether any has been replaced.',
+    affects: ['REAR', 'CNMR', 'PNMR', 'rear.cash', 'rear.virtual_asset_payment', 'tfs.confirmed_match_report', 'tfs.partial_match_report'],
+  },
+  {
+    openQuestion: 33,
+    text: 'The real estate guidance asks for the source of funds on every property transaction. The Executive Regulations ask for it where necessary and as an enhanced measure. The pack keeps the stricter guidance rule. The pack also verifies every party whatever the amount: the AED 55,000 rule for one-off transactions in the Guidelines is not used as an exemption.',
+    affects: ['source_of_funds', 'identity'],
+  },
+  {
+    openQuestion: 34,
+    text: 'The Executive Regulations require the supervisor to approve the compliance officer before the appointment. Only the Guidelines say the approval is written.',
+    affects: ['ae.real_estate.compliance_officer'],
+  },
+  {
+    openQuestion: 35,
+    text: 'The guidance points to an FIU guide on the Real Estate Activity Report that has not been read. It may hold the deadline and the form fields.',
+    affects: ['REAR'],
   },
 ]
 
@@ -958,12 +1296,28 @@ export const aeRealEstate: SectorPack = {
     name: 'Ministry of Economy and Tourism',
     shortName: 'MoET',
     scope: 'Mainland and commercial free zones only. Firms in the DIFC and ADGM have other supervisors and need a different pack.',
+    // Only the guidance names the Ministry as the supervisor of this sector.
     source: g('DG-001'),
+    supportingSources: [g('GA-002')],
   },
-  version: '0.1.0',
-  effectiveDate: '2026-12-08',
+  scope,
+  complianceOfficer,
+  version: '0.2.0',
+  effectiveDate: '2026-12-09',
   colourToken: 'lagoon',
-  sources: [GUIDANCE_DOCUMENTS['dnfbp-guidelines'], GUIDANCE_DOCUMENTS['re-supplemental']],
+  sources: [
+    GUIDANCE_DOCUMENTS['decree-law-10-2025'],
+    GUIDANCE_DOCUMENTS['cabinet-resolution-134-2025'],
+    GUIDANCE_DOCUMENTS['cabinet-resolution-74-2020'],
+    GUIDANCE_DOCUMENTS['circular-05-2021'],
+    GUIDANCE_DOCUMENTS['circular-02-2022'],
+    GUIDANCE_DOCUMENTS['circular-07-2025'],
+    GUIDANCE_DOCUMENTS['circular-05-2022'],
+    GUIDANCE_DOCUMENTS['dnfbp-guidelines'],
+    GUIDANCE_DOCUMENTS['goaml-registration'],
+    GUIDANCE_DOCUMENTS['str-sar-guidance'],
+    GUIDANCE_DOCUMENTS['re-supplemental'],
+  ],
   requiredChecks: {
     individual: [identityCheck, representativeCheck, screeningCheck, sourceOfFundsCheck, sourceOfWealthCheck],
     company: [

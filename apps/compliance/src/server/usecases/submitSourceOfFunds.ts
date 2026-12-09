@@ -1,6 +1,7 @@
 import { sha256Hex } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { hashFromUploadPath } from './uploadPartyDocument'
 
 export const SOURCE_TYPES = ['salary', 'savings', 'sale_of_property', 'business_income', 'inheritance', 'gift', 'loan_or_mortgage', 'investment', 'other'] as const
 
@@ -11,15 +12,16 @@ export const submitSourceOfFundsInput = z.object({
   kind: z.enum(['funds', 'wealth']).default('funds'),
   sourceType: z.enum(SOURCE_TYPES),
   description: z.string().trim().min(1).max(2000),
-  /** Files already placed in private storage, each with the hash returned when it was stored. */
-  documents: z.array(z.object({ path: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/) })).max(20).default([]),
+  /** What uploadPartyDocument returned for each file: its path in private storage and its hash. */
+  documents: z.array(z.object({ path: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().optional() })).max(20).default([]),
 })
 export type SubmitSourceOfFundsInput = z.input<typeof submitSourceOfFundsInput>
 
 /**
  * Record where the money comes from, with references to the documents that
- * show it. Each reference is checked against storage, so the record never
- * points at a file that is missing or has changed. This records what was
+ * show it. Each reference must be a document uploaded for this same party
+ * (uploadPartyDocument), and is checked against storage, so the record never
+ * points at someone else's file or at one that is missing or has changed. This records what was
  * given. An officer verifies it separately (verifySourceOfFunds).
  */
 export async function submitSourceOfFunds(ctx: Ctx, input: SubmitSourceOfFundsInput) {
@@ -27,6 +29,9 @@ export async function submitSourceOfFunds(ctx: Ctx, input: SubmitSourceOfFundsIn
   const data = parse(submitSourceOfFundsInput, input)
   const party = await partyFor(ctx, data.partyId)
   for (const document of data.documents) {
+    if (hashFromUploadPath(ctx.orgId, party.id, document.path) !== document.sha256) {
+      throw new UseCaseError('invalid_input', 'A document was not uploaded for this party', ['documents'])
+    }
     const bytes = await ctx.gateways.storage.get(document.path)
     if (bytes === null || sha256Hex(bytes) !== document.sha256) {
       throw new UseCaseError('invalid_input', 'A document is missing from storage or has changed since it was uploaded', ['documents'])
@@ -47,7 +52,7 @@ export async function submitSourceOfFunds(ctx: Ctx, input: SubmitSourceOfFundsIn
     subjectId: party.id,
     kind: data.kind === 'funds' ? 'source_of_funds.submitted' : 'source_of_wealth.submitted',
     summary: data.kind === 'funds' ? 'Source of funds received' : 'Source of wealth received',
-    payload: { sourceOfFundsId: row.id, sourceType: data.sourceType, documents: data.documents },
+    payload: { sourceOfFundsId: row.id, sourceType: data.sourceType, documents: data.documents.map(({ path, sha256 }) => ({ path, sha256 })) },
   })
   return { sourceOfFunds: row }
 }

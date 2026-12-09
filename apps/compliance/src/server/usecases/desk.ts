@@ -1,3 +1,4 @@
+import { roleMayDecide } from '@identlayer/core'
 import { notPermitted, requireUser, type Ctx } from './_ctx'
 import { queueForOfficer } from './queueForOfficer'
 
@@ -5,10 +6,10 @@ export interface DeskClient {
   orgId: string
   name: string
   namedAsOfficer: boolean
-  /** Items waiting in this client's queue. */
-  waiting: number
-  /** Of those, the ones that must be filed without delay or are due today or overdue. */
-  urgent: number
+  /** Items waiting in this client's queue. Null for someone who may not see the queue (the desk's owner or admin). */
+  waiting: number | null
+  /** Of those, the ones that must be filed without delay or are due today or overdue. Null as above. */
+  urgent: number | null
 }
 
 /**
@@ -24,13 +25,17 @@ export async function clientsForDesk(ctx: Ctx): Promise<DeskClient[]> {
   for (const assignment of assignments) {
     const org = await ctx.store.organisations.get(assignment.clientOrgId)
     if (org === null) continue
-    const queue = await queueForOfficer({ ...ctx, orgId: org.id })
+    /* The queue holds reports and matches, so only the desk's officers get its size. */
+    const queue = roleMayDecide(user.role) ? await queueForOfficer({ ...ctx, orgId: org.id }) : null
     clients.push({
       orgId: org.id,
       name: org.name,
       namedAsOfficer: assignment.namedAsOfficer,
-      waiting: queue.length,
-      urgent: queue.filter((item) => item.deadline.kind === 'without_delay' || (item.deadline.kind === 'due' && item.deadline.businessDaysRemaining <= 0)).length,
+      waiting: queue === null ? null : queue.length,
+      urgent:
+        queue === null
+          ? null
+          : queue.filter((item) => item.deadline.kind === 'without_delay' || (item.deadline.kind === 'due' && item.deadline.businessDaysRemaining <= 0)).length,
     })
   }
   return clients.sort((a, b) => a.name.localeCompare(b.name))

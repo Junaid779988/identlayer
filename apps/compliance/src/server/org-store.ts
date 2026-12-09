@@ -12,13 +12,19 @@
  * officer-only events from them. This also hides what would give a sanctions
  * match or a written reason away through other collections: screening
  * matches, match decisions, risk assessments, enhanced checks, legal holds
- * and the wording of decisions.
+ * and the wording of decisions. Link holders and system actors get it too.
+ *
+ * `guardDecidedStatus` goes on every store a use-case receives. A deal or a
+ * party reads "cleared" or "declined" only when an officer's decision says
+ * so: the write is refused unless the latest recorded decision on that deal
+ * or party went the same way (ground rule 1, in the data layer).
  */
 import {
   OrgAccessError,
   ReportAccessError,
   type AppendOnlyCollection,
   type DecisionRow,
+  type DecisionsCollection,
   type MutableCollection,
   type ReadableCollection,
   type ScreeningRow,
@@ -151,4 +157,36 @@ export function maskOfficerMaterial(store: Store): Store {
       append: store.decisions.append,
     },
   }
+}
+
+const DECIDED_STATUSES: Record<string, readonly string[]> = {
+  cleared: ['proceed', 'proceed_after_enhanced_checks'],
+  declined: ['decline', 'exit_relationship'],
+}
+
+/**
+ * Refuses `status: 'cleared'` or `'declined'` on a deal or a party unless the
+ * latest decision recorded for it went that way. `decisions` is read from the
+ * bare store, because some actors' own view of decisions is closed.
+ */
+export function guardDecidedStatus(store: Store, decisions: Pick<DecisionsCollection, 'list'>): Store {
+  function guarded<T extends { status: string }>(subjectType: 'deal' | 'party', inner: MutableCollection<T>): MutableCollection<T> {
+    return {
+      ...inner,
+      async insert(org, row) {
+        if (Object.hasOwn(DECIDED_STATUSES, (row as { status?: unknown }).status as string)) refuse()
+        return inner.insert(org, row)
+      },
+      async update(org, id, patch) {
+        const status = (patch as { status?: unknown }).status
+        if (typeof status === 'string' && Object.hasOwn(DECIDED_STATUSES, status)) {
+          const rows = await decisions.list(org, { subjectType, subjectId: id })
+          const latest = [...rows].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0]
+          if (latest === undefined || !DECIDED_STATUSES[status]?.includes(latest.decision)) refuse()
+        }
+        return inner.update(org, id, patch)
+      },
+    }
+  }
+  return { ...store, deals: guarded('deal', store.deals), parties: guarded('party', store.parties) }
 }

@@ -44,12 +44,17 @@ export interface SanctionsAction {
   partyId: string
   action: SanctionsRule['action']
   text: string
+  /** The outer limit in hours, where the source defines one. */
+  withinHours?: number
   source: SanctionsRule['source']
 }
 
 export interface RequiredReports {
   reports: RequiredReport[]
-  /** What the pack says must happen on a confirmed match, such as freezing without delay. */
+  /**
+   * What the pack says must happen once a match is confirmed (freeze) or
+   * recorded as partial (suspend), in the order the sources give the steps.
+   */
   sanctionsActions: SanctionsAction[]
   gaps: EngineGap[]
   /**
@@ -180,6 +185,7 @@ export function requiredReports(
         partyId: decision.partyId,
         action: rule.action,
         text: rule.text,
+        ...(rule.withinHours === undefined ? {} : { withinHours: rule.withinHours }),
         source: rule.source,
       })
     }
@@ -189,17 +195,35 @@ export function requiredReports(
       const confirmed = trigger.source.kind === 'guidance' && (trigger.deadlineSource ?? trigger.source).kind === 'guidance'
       let dueOn: IsoDate | null = null
       let explanation = trigger.text
-      if (deadline?.kind === 'business_days' && decision.decidedOn) {
-        dueOn = addBusinessDays(decision.decidedOn, deadline.days, context.calendar)
-        explanation = `${trigger.text} Counting ${deadline.days} business days from the decision on ${decision.decidedOn} gives ${dueOn}.`
+      if (deadline?.kind === 'business_days') {
+        // A period the source counts from the freeze, suspension or rejection
+        // starts on the date that measure was applied. When that date is not
+        // recorded, or the source names no start point, the count starts on
+        // the date of the decision, the earliest date it could be.
+        const fromMeasure = deadline.from === 'freeze_or_rejection' || deadline.from === 'suspension_or_rejection'
+        const start = fromMeasure ? (decision.measureAppliedOn ?? decision.decidedOn) : decision.decidedOn
+        if (start) {
+          dueOn = addBusinessDays(start, deadline.days, context.calendar)
+          const startLabel =
+            fromMeasure && decision.measureAppliedOn
+              ? `the measure applied on ${start}`
+              : `the decision on ${start}`
+          explanation = `${trigger.text} Counting ${deadline.days} business days from ${startLabel} gives ${dueOn}.`
+          if (fromMeasure && !decision.measureAppliedOn) {
+            explanation = `${explanation} The date the transaction was suspended or rejected is not recorded, so the count starts on the date of the decision.`
+          }
+        } else {
+          explanation = `${explanation} The date of the decision is not recorded, so no date due could be counted.`
+        }
       }
       if (trigger.source.kind === 'unconfirmed') {
         explanation = `${explanation} Not confirmed by any source read: ${trigger.source.note}`
       } else if (!confirmed) {
         explanation = `${explanation} The deadline is not confirmed by any source read.`
       }
-      if (deadline?.kind === 'business_days' && !decision.decidedOn) {
-        explanation = `${explanation} The date of the decision is not recorded, so no date due could be counted.`
+      const others = trigger.otherStatedDeadlines ?? []
+      if (others.length > 0) {
+        explanation = `${explanation} The sources state other periods as well: ${others.map((other) => other.text).join(' ')}`
       }
       reports.push(
         toReport(trigger.reportType, [
@@ -214,6 +238,7 @@ export function requiredReports(
             explanation,
             gaps: gapsFor(pack, trigger.openQuestions),
             source: trigger.source,
+            ...(others.length > 0 ? { otherStatedDeadlines: others } : {}),
           },
         ]),
       )

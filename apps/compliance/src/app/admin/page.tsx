@@ -1,11 +1,13 @@
 import { EmptyState, OrbitIllustration, PageHeader, RowCard } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { plural } from '@/i18n/format'
-import { getContext } from '@/server/context'
+import { getPageContext } from '@/server/context'
 import { organisationsForPlatform } from '@/server/usecases'
 
 export default async function AdminHome() {
-  const organisations = await organisationsForPlatform(await getContext('admin'))
+  const page = await getPageContext('admin')
+  if (page === null) return null
+  const organisations = await organisationsForPlatform(page.ctx)
   const t = await getTranslations('admin')
   return (
     <div className="flex flex-col gap-8">

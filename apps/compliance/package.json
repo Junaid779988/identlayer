@@ -8,7 +8,10 @@
     "build": "next build",
     "start": "next start",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "seed:reset": "jiti scripts/seed-reset.ts",
+    "e2e": "playwright test --project=smoke",
+    "screens": "playwright test --project=screens"
   },
   "dependencies": {
     "@fontsource-variable/readex-pro": "^5.3.1",

@@ -21,19 +21,19 @@
     "live": "Live",
     "comingNext": "Coming next",
     "rulesCited": "{count} rules, each with its source",
-    "ae.real_estate": {
+    "ae_real_estate": {
       "name": "Real estate brokers and agents",
       "body": "Check buyers and sellers, trace company owners, and prepare the reports a sale can call for."
     },
-    "ae.dpms": {
+    "ae_dpms": {
       "name": "Dealers in precious metals and stones",
       "body": "The same file, with the rules for this sector."
     },
-    "ae.csp": {
+    "ae_csp": {
       "name": "Company service providers",
       "body": "The same file, with the rules for this sector."
     },
-    "ae.auditors": {
+    "ae_auditors": {
       "name": "Auditors and accountants",
       "body": "The same file, with the rules for this sector."
     }

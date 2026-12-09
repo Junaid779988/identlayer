@@ -2,6 +2,7 @@ import { EmptyState, Link, OrbitIllustration, PageHeader } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
+import { requireRole } from '../../server/session'
 import { navItemFor, SURFACE_BASE, type ShellSurface } from '../../config/nav'
 
 /**
@@ -10,6 +11,8 @@ import { navItemFor, SURFACE_BASE, type ShellSurface } from '../../config/nav'
  * a 404. Any other path is a real 404.
  */
 export async function PlannedPage({ surface, rest }: { surface: ShellSurface; rest: string[] }) {
+  /* The page gates itself: the layout's gate does not stop a page from rendering (see getPageContext). */
+  if (!(await requireRole(surface)).ok) return null
   const item = navItemFor(surface, `${SURFACE_BASE[surface]}/${rest.join('/')}`)
   if (item === null || item.built) notFound()
   const t = await getTranslations('common')

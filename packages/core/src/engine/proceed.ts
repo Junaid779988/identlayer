@@ -135,6 +135,22 @@ export function canProceed(subject: ProceedSubject, pack: SectorPack): ProceedOp
         }
         break
       }
+      case 'partial_match_suspended': {
+        // A partial match stays suspended until the Executive Office says to
+        // cancel the suspension. An instruction to freeze keeps it blocked.
+        const partial = (subject.sanctionsDecisions ?? []).filter(
+          (decision) => decision.decision === 'partial' && decision.executiveOfficeInstruction !== 'cancel_suspension',
+        )
+        if (partial.length === 0) break
+        const freeze = partial.filter((decision) => decision.executiveOfficeInstruction === 'implement_freeze').length
+        block(
+          rule,
+          freeze > 0
+            ? 'The Executive Office has said to freeze.'
+            : 'No reply from the Executive Office is recorded yet.',
+        )
+        break
+      }
       case 'high_risk_country_hold': {
         for (const reportType of [...new Set(subject.reportsNotYetMade ?? [])]) {
           const report = pack.reportTypes.find((candidate) => candidate.code === reportType)

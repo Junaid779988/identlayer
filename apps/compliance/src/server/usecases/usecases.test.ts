@@ -31,6 +31,7 @@ import {
   sharedFilesForDeveloper,
   startVerification,
   submitSourceOfFunds,
+  uploadPartyDocument,
   UseCaseError,
   verifySourceOfFunds,
   type Ctx,
@@ -204,7 +205,7 @@ describe('the buyer steps', () => {
   it('takes source of funds with document references that must match storage', async () => {
     const { link, party, deal } = await freshDeal()
     const ctx = await open(link.token)
-    const stored = await h.gateways.storage.put({ path: `uploads/${party.id}/statement.txt`, bytes: new TextEncoder().encode('demo') })
+    const stored = await uploadPartyDocument(ctx, { partyId: party.id, contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.4 demo') })
     const bad = { partyId: party.id, dealId: deal.id, sourceType: 'salary' as const, description: 'Demo', documents: [{ path: stored.path, sha256: '0'.repeat(64) }] }
     expect(await code(submitSourceOfFunds(ctx, bad))).toBe('invalid_input')
     const { sourceOfFunds } = await submitSourceOfFunds(ctx, { ...bad, documents: [{ path: stored.path, sha256: stored.sha256 }] })
@@ -267,7 +268,8 @@ describe('screening and match decisions', () => {
     /* 9 December 2026 is a Wednesday: five business days later is Wednesday 16 December. */
     expect(report).toMatchObject({ type: 'PNMR', status: 'draft', dueAt: '2026-12-16', partyId: match.partyId })
     const item = (await queueForOfficer(h.as('officer'))).find((entry) => entry.kind === 'report' && entry.reportId === reportIds[0])
-    expect(item?.deadline).toEqual({ kind: 'due', dueOn: '2026-12-16', businessDaysRemaining: 5, confirmed: false })
+    /* Whether the day count is confirmed is the sector pack's call, copied onto the draft. The queue repeats it and never decides it. */
+    expect(item?.deadline).toEqual({ kind: 'due', dueOn: '2026-12-16', businessDaysRemaining: 5, confirmed: report?.payload['deadlineConfirmed'] === true })
   })
 })
 
@@ -487,7 +489,7 @@ describe('the officer queue', () => {
     expect(dated).toMatchObject({ kind: 'report', reportType: 'PNMR' })
     if (dated?.deadline.kind !== 'due') throw new Error('no dated item')
     /* Decided on 3 December 2026 (a Thursday), so due on 10 December: one business day after the test clock. */
-    expect(dated.deadline).toEqual({ kind: 'due', dueOn: '2026-12-10', businessDaysRemaining: 1, confirmed: false })
+    expect(dated.deadline).toMatchObject({ kind: 'due', dueOn: '2026-12-10', businessDaysRemaining: 1 })
     expect(queue.find((item) => item.kind === 'identity_failed')).toMatchObject({ community: 'Harbour Row', unit: '12', deadline: { kind: 'none' } })
     expect(queue.find((item) => item.kind === 'decision_needed' && item.dealId === h.seed.deals.highRisk)).toMatchObject({ rating: 'high', partyName: 'Demo Buyer Novak' })
   })
@@ -521,7 +523,7 @@ describe('isolation between organisations', () => {
     expect((await dealsForAgent(other)).map((view) => view.community)).toEqual(['Demo Bay'])
     expect(await other.store.deals.list(REALTY)).toEqual([])
     /* Pointing a Realty person's context at Estates gets nothing either. */
-    expect(await code(queueForOfficer(h.as('officer', estates)))).toBe('not_permitted')
+    expect(() => h.as('officer', estates)).toThrow('Not permitted')
   })
 
   it('lets the managed officer work the client they are named for, and no other', async () => {

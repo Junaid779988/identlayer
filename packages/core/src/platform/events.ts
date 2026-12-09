@@ -72,7 +72,7 @@ export function isReportEvent(event: { subjectType?: unknown; kind?: unknown }):
  */
 const TIPPING_OFF_WORDS = /\bgo\s?aml\b|\bsuspicious\s+(?:transaction|activity)\b/i
 /** Report type codes, matched in capitals only so ordinary words are left alone. */
-const REPORT_TYPE_CODES = /\b(?:STR|SAR|REAR|HRCA?|CNMR|PNMR|AIFT?)\b/
+const REPORT_TYPE_CODES = /\b(?:STR|SAR|REAR|DPMSR|HRCA?|CNMR|PNMR|AIFT?|RFIT?)\b/
 
 /** True when text that every role can read mentions a report. */
 export function mentionsReport(text: string): boolean {

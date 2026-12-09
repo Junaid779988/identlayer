@@ -1,4 +1,4 @@
-import { SECTOR_PACK_IDS, SECTOR_PACKS } from '@identlayer/core'
+import { SECTOR_PACK_IDS, SECTOR_PACKS, type SectorPackId } from '@identlayer/core'
 import { Button, IndexCard, StatusPill, type Sector } from '@identlayer/ui'
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
@@ -10,6 +10,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('marketing')
   return { title: t('meta.title'), description: t('meta.description') }
 }
+
+/** Message keys cannot hold a dot, so `ae.real_estate` is looked up as `ae_real_estate`. */
+const sectorKey = (id: SectorPackId) => id.replace('.', '_') as SectorMessageKey
+type SectorMessageKey = { [Id in SectorPackId]: Id extends `${infer A}.${infer B}` ? `${A}_${B}` : Id }[SectorPackId]
 
 const STEPS = ['one', 'two', 'three'] as const
 
@@ -45,15 +49,16 @@ export default async function MarketingHome() {
           {SECTOR_PACK_IDS.map((id) => {
             const pack = SECTOR_PACKS[id]
             const built = pack.status === 'built'
+            const key = sectorKey(id)
             const rules = pack.triggers.length + pack.sanctionsRules.length + pack.proceedRules.length
             return (
               <li key={id}>
                 <IndexCard tab={built ? t('sectors.live') : t('sectors.comingNext')} sector={sectorOf(pack.colourToken)} className="flex h-full flex-col gap-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h3 className="text-card text-ink">{t(`sectors.${id}.name`)}</h3>
+                    <h3 className="text-card text-ink">{t(`sectors.${key}.name`)}</h3>
                     <StatusPill status={built ? 'cleared' : 'progress'} label={built ? t('sectors.live') : t('sectors.comingNext')} size="sm" />
                   </div>
-                  <p className="text-body text-ink-2">{t(`sectors.${id}.body`)}</p>
+                  <p className="text-body text-ink-2">{t(`sectors.${key}.body`)}</p>
                   {built ? <p className="text-caption text-ink-2 tabular-nums">{t('sectors.rulesCited', { count: plural(rules).n })}</p> : null}
                 </IndexCard>
               </li>

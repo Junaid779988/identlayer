@@ -9,11 +9,26 @@ import { BrandMark } from '../BrandMark'
  * names who the area is for and points them home. It never says what the
  * area contains.
  */
-export async function NotForYou({ surface, user, reason }: { surface: SurfaceId; user: SessionUser; reason: 'wrong_role' | 'mfa_required' }) {
+export async function NotForYou({
+  surface,
+  user,
+  reason,
+  embedded = false,
+}: {
+  surface: SurfaceId
+  user: SessionUser
+  reason: 'wrong_role' | 'mfa_required'
+  /** True when it is shown inside a shell that already has the page's `main` and the brand. */
+  embedded?: boolean
+}) {
   const t = await getTranslations('common')
+  const Frame = embedded ? 'div' : 'main'
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-mist px-6 py-16 text-center text-ink" data-testid="not-for-you">
-      <BrandMark />
+    <Frame
+      className={embedded ? 'flex flex-col items-center gap-8 py-16 text-center text-ink' : 'flex min-h-dvh flex-col items-center justify-center gap-8 bg-mist px-6 py-16 text-center text-ink'}
+      data-testid="not-for-you"
+    >
+      {embedded ? null : <BrandMark />}
       <div className="flex max-w-[52ch] flex-col gap-3">
         <h1 className="text-section">{reason === 'mfa_required' ? t('notForYou.mfaTitle') : t(`notForYou.${surface}`)}</h1>
         <p className="text-body text-ink-2">
@@ -28,6 +43,6 @@ export async function NotForYou({ surface, user, reason }: { surface: SurfaceId;
           <NextLink href="/sign-in">{t('notForYou.switchPerson')}</NextLink>
         </Link>
       </div>
-    </main>
+    </Frame>
   )
 }

@@ -55,5 +55,15 @@
     "empty": "No emails yet. Send a buyer link by email and it appears here.",
     "to": "To {address}",
     "sentAt": "Written {date}"
+  },
+  "meta": {
+    "title": "identlayer",
+    "description": "Compliance for UAE real estate brokers, built on the rules the Ministry enforces."
+  },
+  "email": {
+    "partyLink": {
+      "subject": "{organisation}: complete your checks",
+      "text": "{organisation} asks you to complete a few steps before the sale. UAE law requires your broker to confirm who you are.\n\n{url}\n\nThis link stops working on {date} (Dubai time)."
+    }
   }
 }

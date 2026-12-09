@@ -2,14 +2,13 @@ import { DeadlineChip, EmptyState, FilesIllustration, PageHeader, RowCard, Summa
 import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { formatDate, plural } from '@/i18n/format'
-import { getContext } from '@/server/context'
-import { requireRole } from '@/server/session'
+import { getPageContext } from '@/server/context'
 import { queueForOfficer, type QueueItem } from '@/server/usecases'
 
 export default async function ConsoleHome() {
-  const gate = await requireRole('console')
-  if (!gate.ok) return null
-  const queue = await queueForOfficer(await getContext('console'))
+  const page = await getPageContext('console')
+  if (page === null) return null
+  const queue = await queueForOfficer(page.ctx)
   const t = await getTranslations('console')
   const c = await getTranslations('common')
 
@@ -65,12 +64,13 @@ export default async function ConsoleHome() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title={t('home.greeting', { name: gate.user.displayName })} subtitle={t('home.subtitle', plural(queue.length))} />
-      {gate.user.role === 'owner' ? <p className="text-body text-ink-2">{t('home.readOnly')}</p> : null}
-      <div className="grid gap-4 md:grid-cols-3">
-        <SummaryCard tone="hold" label={t('home.summary.urgent')} figure={plural(urgent).n} />
-        <SummaryCard tone="cobalt" label={t('home.summary.waiting')} figure={plural(queue.length).n} />
-        <SummaryCard tone="lagoon" label={t('home.summary.reports')} figure={plural(reports).n} />
+      <PageHeader title={t('home.greeting', { name: page.user.displayName })} subtitle={t('home.subtitle', plural(queue.length))} />
+      {page.user.role === 'owner' ? <p className="text-body text-ink-2">{t('home.readOnly')}</p> : null}
+      {/* 6 + 3 + 3 of twelve columns: summary rows are never identical tiles (brief 6.5). */}
+      <div className="grid gap-6 md:grid-cols-12">
+        <SummaryCard className="md:col-span-6" tone="hold" label={t('home.summary.urgent')} figure={plural(urgent).n} />
+        <SummaryCard className="md:col-span-3" tone="cobalt" label={t('home.summary.waiting')} figure={plural(queue.length).n} />
+        <SummaryCard className="md:col-span-3" tone="lagoon" label={t('home.summary.reports')} figure={plural(reports).n} />
       </div>
       <section className="flex flex-col gap-4" aria-labelledby="queue-title">
         <h2 id="queue-title" className="text-card text-ink">

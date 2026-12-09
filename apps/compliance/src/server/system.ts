@@ -70,6 +70,8 @@ export interface SystemPort {
   findVerification(providerReference: string): Promise<{ orgId: string; verification: VerificationRow } | null>
   /** The name and accent colour a buyer sees on a link page. Nothing else about the organisation. */
   publicOrganisation(orgId: string): Promise<PublicOrganisation | null>
+  /** What kind of organisation an id names, or null when there is none. Used to check who a file may be shared with. */
+  organisationType(orgId: string): Promise<OrganisationRow['type'] | null>
   /** Files other organisations have shared with this one. */
   sharesTo(orgId: string): Promise<SharedFile[]>
   /** Organisations for the platform admin: names, types, plans and member counts. No officer-only content. */
@@ -189,6 +191,10 @@ export function createSystemPort(store: Store): SystemPort {
       const org = await store.organisations.get(orgId)
       if (org === null) return null
       return { id: org.id, name: org.name, accentColour: org.branding.accentColour ?? null }
+    },
+
+    async organisationType(orgId) {
+      return (await store.organisations.get(orgId))?.type ?? null
     },
 
     async sharesTo(orgId) {

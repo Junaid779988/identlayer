@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { emit, notPermitted, parse, partyFor, type Ctx } from './_ctx'
+import { emit, notFound, notPermitted, parse, partyFor, type Ctx } from './_ctx'
 
 /**
  * `checks`: the party agrees to the identity, ownership and source of funds
@@ -24,6 +24,8 @@ export const CONSENT_EVENT_KIND = { checks: 'consent.checks', share_with_develop
 export async function recordConsent(ctx: Ctx, input: RecordConsentInput) {
   if (ctx.caller.kind !== 'link') throw notPermitted()
   const data = parse(recordConsentInput, input)
+  /* The holder of a company's link can act for the owners beneath it, but a consent is personal: each party gives their own. */
+  if (data.partyId !== ctx.caller.partyId) throw notFound()
   const party = await partyFor(ctx, data.partyId)
   const event = await emit(ctx, {
     subjectType: 'party',

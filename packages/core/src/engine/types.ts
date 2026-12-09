@@ -13,6 +13,7 @@ import type {
   PepCategory,
   ReportTypeCode,
   RuleSource,
+  StatedDeadline,
   Tenure,
   VirtualAssetConversion,
 } from '../sectors/types'
@@ -53,7 +54,11 @@ export interface PaymentInput {
   originCountry?: string
 }
 
-/** A dated, sourced list of high-risk countries. The engine ships none (open question 12). */
+/**
+ * A dated, sourced list of high-risk countries. The engine ships none and
+ * loads none: the caller passes one (open question 12). Dated data for the
+ * jurisdictions a MoET circular names is in sectors/data.
+ */
 export interface CountryList {
   /** ISO 3166-1 alpha-2 codes. */
   countries: string[]
@@ -140,6 +145,17 @@ export interface SanctionsMatchDecision {
   decision: 'false_positive' | 'partial' | 'confirmed' | 'undecided'
   officerUserId?: string
   decidedOn?: IsoDate
+  /**
+   * The date the freeze or suspension was applied, or the transaction
+   * rejected. Deadlines the sources count from that measure start here.
+   * When it is not recorded the engine counts from `decidedOn`.
+   */
+  measureAppliedOn?: IsoDate
+  /**
+   * For a partial match: what the Executive Office replied through goAML.
+   * Until it says to cancel the suspension, the transaction stays suspended.
+   */
+  executiveOfficeInstruction?: 'cancel_suspension' | 'implement_freeze'
 }
 
 export type OfficerDecision = SuspicionDecision | SanctionsMatchDecision
@@ -164,6 +180,8 @@ export interface FiredTrigger {
   explanation: string
   gaps: EngineGap[]
   source: RuleSource
+  /** Other periods the sources state for the same report, as the pack lists them. */
+  otherStatedDeadlines?: StatedDeadline[]
 }
 
 export interface TriggerEvaluation {

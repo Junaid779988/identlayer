@@ -1,0 +1,155 @@
+import { SECTOR_PACK_IDS } from '@identlayer/core'
+import fs from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { NAV, navItemFor, SURFACE_BASE, type ShellSurface } from '../config/nav'
+import { PLANS } from '../config/plans'
+import { SURFACES } from '../server/access'
+import { formatAmount, formatDate, formatDateTime, formatNumber, plural } from './format'
+import { clientMessages, MESSAGE_SURFACES, messages } from './messages'
+
+const dir = path.resolve(import.meta.dirname, '../messages/en')
+
+function leaves(value: unknown, prefix = ''): [string, unknown][] {
+  if (typeof value !== 'object' || value === null) return [[prefix, value]]
+  return Object.entries(value).flatMap(([key, child]) => leaves(child, prefix === '' ? key : `${prefix}.${key}`))
+}
+const all = MESSAGE_SURFACES.flatMap((surface) => leaves(messages[surface], surface)) as [string, string][]
+
+/** The names inside `{...}` at the top level of an ICU message. */
+function placeholders(message: string): string[] {
+  const names: string[] = []
+  let depth = 0
+  for (let index = 0; index < message.length; index += 1) {
+    const char = message[index]
+    if (char === '{') {
+      if (depth === 0) names.push(/^\s*([A-Za-z0-9_]+)/.exec(message.slice(index + 1))?.[1] ?? '')
+      depth += 1
+    } else if (char === '}') depth -= 1
+  }
+  return names
+}
+
+describe('message files', () => {
+  it('has one file per surface, and nothing else, in src/messages/en', () => {
+    expect(fs.readdirSync(dir).sort()).toEqual(MESSAGE_SURFACES.map((surface) => `${surface}.json`).sort())
+    /* English only: no other language directory exists. */
+    expect(fs.readdirSync(path.dirname(dir))).toEqual(['en'])
+  })
+
+  it('has no dot inside a key, because a dot is the path separator', () => {
+    const keys = (value: unknown): string[] =>
+      typeof value !== 'object' || value === null ? [] : Object.entries(value).flatMap(([key, child]) => [key, ...keys(child)])
+    expect(keys(messages).filter((key) => key.includes('.'))).toEqual([])
+  })
+
+  it('has a name and a line for every sector pack', () => {
+    for (const id of SECTOR_PACK_IDS) expect(messages.marketing.sectors[id.replace('.', '_') as 'ae_real_estate'], id).toMatchObject({ name: expect.any(String), body: expect.any(String) })
+  })
+
+  it('has only non-empty strings', () => {
+    expect(all.length).toBeGreaterThan(150)
+    for (const [key, value] of all) {
+      expect(typeof value, key).toBe('string')
+      expect(value.trim().length, key).toBeGreaterThan(0)
+    }
+  })
+
+  it('follows the copy rules: no em or en dashes, no Arabic, no exclamation marks, sentence case', () => {
+    for (const [key, value] of all) {
+      expect(value, key).not.toMatch(/[\u2013\u2014]/)
+      expect(value, key).not.toMatch(/[\u0600-\u06FF]/)
+      expect(value, key).not.toContain('!')
+      /* Sentence case: no Title Case Run Of Three Words. Product and place names are short enough to pass. */
+      expect(value, key).not.toMatch(/\b[A-Z][a-z]+ [A-Z][a-z]+ [A-Z][a-z]+\b/)
+    }
+  })
+
+  it('formats no number inside a message: digits come from format.ts', () => {
+    for (const [key, value] of all) {
+      expect(value, key).not.toMatch(/, ?number|, ?date|, ?time|#/)
+      const balance = [...value].reduce((depth, char) => depth + (char === '{' ? 1 : char === '}' ? -1 : 0), 0)
+      expect(balance, `${key} has unbalanced braces`).toBe(0)
+    }
+  })
+
+  it('gives every plural message the {count} it switches on and the {n} it prints', () => {
+    const plurals = all.filter(([, value]) => value.includes(', plural,'))
+    expect(plurals.length).toBeGreaterThan(10)
+    for (const [key, value] of plurals) {
+      expect(placeholders(value), key).toEqual(['count'])
+      expect(value, key).toMatch(/other \{[^}]*\{n\}/)
+    }
+  })
+
+  it('never tells a buyer, an agent or a developer about reports', () => {
+    for (const [key, value] of all.filter(([name]) => /^(buyer|workspace|developer|marketing\.hero)\./.test(name))) {
+      expect(value, key).not.toMatch(/\b(REAR|STR|SAR|PNMR|CNMR|goAML)\b|suspici|sanction/i)
+    }
+  })
+})
+
+describe('messages sent to the browser', () => {
+  it('are the shared and system words only, with no report wording', () => {
+    expect(Object.keys(clientMessages).sort()).toEqual(['common', 'system'])
+    expect(JSON.stringify(clientMessages)).not.toMatch(/\b(REAR|STR|SAR|PNMR|CNMR|goAML)\b|suspici|sanction/i)
+    const layout = fs.readFileSync(path.resolve(import.meta.dirname, '../app/layout.tsx'), 'utf8')
+    expect(layout).toContain('<NextIntlClientProvider messages={clientMessages}>')
+  })
+})
+
+describe('navigation', () => {
+  const surfaces = Object.keys(NAV) as ShellSurface[]
+
+  it('has a label for every rail item and every named section', () => {
+    for (const surface of surfaces) {
+      const nav = messages[surface].nav as Record<string, string>
+      for (const group of NAV[surface]) {
+        if (group.labelled) expect(nav[group.id], `${surface}.nav.${group.id}`).toBeTruthy()
+        for (const item of group.items) expect(nav[item.id], `${surface}.nav.${item.id}`).toBeTruthy()
+      }
+    }
+  })
+
+  it('keeps every rail link inside its surface, apart from links marked for another surface', () => {
+    for (const surface of surfaces) {
+      const hrefs = NAV[surface].flatMap((group) => group.items.map((item) => item.href))
+      expect(new Set(hrefs).size, surface).toBe(hrefs.length)
+      for (const group of NAV[surface]) {
+        for (const item of group.items) {
+          const inside = item.href === SURFACE_BASE[surface] || item.href.startsWith(`${SURFACE_BASE[surface]}/`)
+          expect(inside || ('requires' in item && item.requires !== undefined), item.href).toBe(true)
+        }
+      }
+      expect(navItemFor(surface, SURFACE_BASE[surface])?.built, surface).toBe(true)
+      expect(navItemFor(surface, `${SURFACE_BASE[surface]}/no-such-page`)).toBeNull()
+    }
+  })
+
+  it('shows a sector dot on the real estate sections', () => {
+    expect(NAV.workspace.find((group) => group.id === 'sectionRealEstate')).toMatchObject({ sector: 'lagoon' })
+    expect(NAV.console.find((group) => group.id === 'sectionReview')).toMatchObject({ sector: 'lagoon' })
+    expect(NAV.developer.find((group) => group.id === 'sectionRealEstate')).toMatchObject({ sector: 'lagoon' })
+  })
+
+  it('has a "This area is for ..." line for every surface, and a name for every plan', () => {
+    for (const surface of SURFACES) expect(messages.common.notForYou[surface]).toMatch(/^This area is for /)
+    for (const plan of PLANS) expect(messages.billing.plans[plan.nameKey]).toBeTruthy()
+  })
+})
+
+describe('format', () => {
+  it('writes numbers with Western digits and grouping', () => {
+    expect(formatNumber(1790000)).toBe('1,790,000')
+    expect(formatNumber(0)).toBe('0')
+    expect(formatAmount(60000)).toBe('60,000')
+    expect(formatAmount(null)).toBeNull()
+    expect(plural(1234)).toEqual({ count: 1234, n: '1,234' })
+  })
+
+  it('writes a calendar day without shifting it, and a time in Dubai', () => {
+    expect(formatDate('2026-12-16')).toBe('16 December 2026')
+    expect(formatDate('2026-12-09T22:30:00.000Z')).toBe('10 December 2026')
+    expect(formatDateTime('2026-12-09T06:00:00.000Z')).toMatch(/^9 December 2026.*10:00$/)
+  })
+})

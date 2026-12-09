@@ -1,6 +1,6 @@
 'use client'
 
-import { AppShell, Button, CommandPalette, type AppShellLabels, type CommandGroup, type RailSection, type Sector } from '@identlayer/ui'
+import { AppShell, Button, CommandPalette, IconButton, type AppShellLabels, type CommandGroup, type RailSection, type Sector } from '@identlayer/ui'
 import {
   Activity, BadgeCheck, BookOpen, Briefcase, Building2, ClipboardCheck, CreditCard, FileText, FolderOpen, Gauge, GraduationCap, House,
   KeyRound, LayoutGrid, ListChecks, LogOut, Network, Package, ScrollText, Search, Settings, ShieldCheck, SlidersHorizontal, UserCheck, Users,
@@ -118,9 +118,23 @@ export function SurfaceShell({
     </div>
   )
 
+  /* The 72px rail keeps search and sign out, as icons with their names for screen readers and tooltips. */
+  const footerCollapsed = (
+    <div className="flex flex-col items-center gap-2 border-t border-line pt-4">
+      <IconButton label={labels.search} onClick={() => setPaletteOpen(true)}>
+        <Search aria-hidden size={20} strokeWidth={1.75} />
+      </IconButton>
+      <form action={signOut}>
+        <IconButton type="submit" label={labels.signOut}>
+          <LogOut aria-hidden size={20} strokeWidth={1.75} />
+        </IconButton>
+      </form>
+    </div>
+  )
+
   return (
     <>
-      <AppShell brand={brand} brandCollapsed={brandCollapsed} sections={rail} labels={labels} linkComponent={NextLink} railFooter={footer}>
+      <AppShell brand={brand} brandCollapsed={brandCollapsed} sections={rail} labels={labels} linkComponent={NextLink} railFooter={footer} railFooterCollapsed={footerCollapsed}>
         {children}
       </AppShell>
       <CommandPalette
