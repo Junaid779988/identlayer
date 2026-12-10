@@ -68,6 +68,42 @@ export function createMemoryStorage(): StorageGateway & { paths(): string[] } {
   }
 }
 
+/**
+ * Storage whose writes are held in memory until `flush`, for work whose rows
+ * may still be refused after its files are built (robustness pass,
+ * 10 December 2026). The desk's buyer file and inspection export build their
+ * files, then the desk's line is written, and only then are the files put in
+ * storage: a refused line leaves no stored file with no row. A read sees the
+ * held bytes first. Nothing is written until `flush`, which puts every held
+ * file in the order it was written; a failed put stops it and throws.
+ */
+export function holdStorageWrites(real: StorageGateway): { storage: StorageGateway; flush(): Promise<void>; held(): string[] } {
+  const held = new Map<string, { bytes: Uint8Array; contentType?: string }>()
+  return {
+    storage: {
+      async put(input) {
+        const key = safeStoragePath(input.path)
+        const bytes = new Uint8Array(input.bytes)
+        held.set(key, input.contentType === undefined ? { bytes } : { bytes, contentType: input.contentType })
+        return { path: key, sha256: sha256Hex(bytes), size: bytes.byteLength }
+      },
+      async get(relative) {
+        const bytes = held.get(safeStoragePath(relative))?.bytes
+        return bytes === undefined ? real.get(relative) : new Uint8Array(bytes)
+      },
+      /* A held file has no address yet. */
+      async signedUrl(relative, ttlSeconds) {
+        return held.has(safeStoragePath(relative)) ? null : real.signedUrl(relative, ttlSeconds)
+      },
+    },
+    async flush() {
+      for (const [path, file] of held) await real.put(file.contentType === undefined ? { path, bytes: file.bytes } : { path, bytes: file.bytes, contentType: file.contentType })
+      held.clear()
+    },
+    held: () => [...held.keys()],
+  }
+}
+
 /* Supabase storage --------------------------------------------------------- */
 
 /**

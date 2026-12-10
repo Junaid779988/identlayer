@@ -61,7 +61,8 @@ describe('tipping-off sweep', () => {
     for (const stage of ['due_soon', 'due_today', 'overdue'] as const) {
       const email = officerReminderEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, baseUrl: BASE, stage, dueOn: '2026-12-12' })
       expect(email.text).toContain('12 December 2026')
-      expect(Object.keys(email)).toEqual(['tag', 'subject', 'text', 'html', 'names'])
+      expect(Object.keys(email)).toEqual(['tag', 'subject', 'text', 'html', 'names', 'links'])
+      expect(email.links).toEqual([`${BASE}/console/queue`])
       expect(email.names).toEqual(['Demo Realty'])
     }
   })
@@ -73,7 +74,7 @@ describe('tipping-off sweep', () => {
     /* The brokerage's own name is one the developer already knows (review of the jobs pass): it is not read as words. */
     expect(() => developerFileSharedEmail({ brokerage: 'Demo Holding Realty', developer: 'Demo Developments', baseUrl: BASE, branding: NO_BRANDING })).not.toThrow()
     const outbox = createOutboxEmailGateway()
-    const bad: TemplatedEmail = { tag: 'x', subject: 'Hello', text: 'A report is due', html: '<p>Hello</p>', names: [] }
+    const bad: TemplatedEmail = { tag: 'x', subject: 'Hello', text: 'A report is due', html: '<p>Hello</p>', names: [], links: [] }
     await expect(sendTemplated(outbox, { to: 'demo@identlayer.invalid', email: bad, sentAt: '2026-12-10T00:00:00.000Z' })).rejects.toBeInstanceOf(TippingOffEmailError)
     expect(await outbox.list()).toEqual([])
   })
@@ -97,15 +98,15 @@ describe('layout', () => {
   })
 
   it('the team invitation keeps its plain text and gains the brand HTML with the brokerage accent; a walkthrough request too', () => {
-    const text = workspace.email.invite.text.replace(/\{organisation\}/g, 'Demo Holding Realty').replace('{role}', 'Agent').replace('{url}', `${BASE}/sign-up`)
-    const email = memberInviteEmail({ organisation: 'Demo Holding Realty', branding: TEAL, subject: 'Join Demo Holding Realty on identlayer', text, url: `${BASE}/sign-up` })
+    const text = workspace.email.invite.text.replace(/\{organisation\}/g, 'Demo Holding Realty').replace('{role}', 'Agent').replace('{url}', `${BASE}/invite/demo-token`)
+    const email = memberInviteEmail({ organisation: 'Demo Holding Realty', branding: TEAL, subject: 'Join Demo Holding Realty on identlayer', text, url: `${BASE}/invite/demo-token` })
     expect(email.text).toBe(text)
     expect(email.tag).toBe('member_invite')
     expect(email.html).toMatch(/^<!DOCTYPE html>/)
     expect(email.html).toContain('background:#0a6b5e')
-    expect(email.html).toContain(`href="${BASE}/sign-up"`)
+    expect(email.html).toContain(`href="${BASE}/invite/demo-token"`)
     expect(tippingOffWords(email.html.replace(/<[^>]*>/g, ' ').replace(/Demo Holding Realty/g, ''))).toEqual([])
-    expect(() => memberInviteEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, subject: 'Join', text: 'A report is waiting', url: BASE })).toThrow(TippingOffEmailError)
+    expect(() => memberInviteEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, subject: 'Join', text: 'A report is waiting', url: `${BASE}/invite/demo-token` })).toThrow(TippingOffEmailError)
     const walkthrough = walkthroughRequestHtml({ subject: 'Walkthrough for Demo Estates', text: 'Intro\nName: Demo Person' })
     expect(walkthrough).toContain('#15203a')
     expect(walkthrough).toContain('<li style="margin:0 0 8px 0;">Name: Demo Person</li>')
@@ -147,5 +148,25 @@ describe('the outbox and Resend', () => {
     expect(headers.get('idempotency-key')).toBe('reminder:demo:due_today:0')
     const body = JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>
     expect(body).toMatchObject({ to: 'officer@demo.identlayer.invalid', subject: email.subject, text: email.text, html: email.html, tags: [{ name: 'kind', value: 'officer_deadline_reminder' }] })
+  })
+})
+
+describe('the branding settings copy says the sizes the logo is drawn at (review of the email pass)', () => {
+  it('names the link page size from the page itself, the email size from core, and the buyer file size', async () => {
+    const { EMAIL_LOGO_MAX_HEIGHT, EMAIL_LOGO_MAX_WIDTH } = await import('@identlayer/core')
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const page = fs.readFileSync(path.resolve(__dirname, '../../app/l/[token]/page.tsx'), 'utf8')
+    /* The link page draws the logo 40 tall (h-10) and at most 200 wide, the same box as the email. */
+    expect(page).toMatch(/data-testid="link-logo"/)
+    expect(page).toContain('h-10 w-auto max-w-[200px]')
+    const line = workspace.settings.logoWhere
+    expect(line).toContain(`${EMAIL_LOGO_MAX_HEIGHT} pixels tall and ${EMAIL_LOGO_MAX_WIDTH} wide`)
+    expect(line).toContain('44 points tall on the buyer file')
+    expect(line).not.toMatch(/64 pixels/)
+    expect(EMAIL_LOGO_MAX_HEIGHT).toBe(40)
+    expect(EMAIL_LOGO_MAX_WIDTH).toBe(200)
+    /* With no logo, emails show the name in text (core renderEmail) and the colour, as links do. */
+    expect(workspace.settings.logoNone).toMatch(/links and emails show your name and colour/i)
   })
 })

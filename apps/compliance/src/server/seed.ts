@@ -86,6 +86,14 @@ export interface SeedOptions {
    * turns it on (e2e/operator.spec.ts does).
    */
   operatorDemo?: boolean
+  /**
+   * Also start a deal whose company buyer has named an owner who has not
+   * sent their steps, so the officer's deal page shows that owner's link
+   * panel (robustness pass, 10 December 2026). Off by default;
+   * `IDENTLAYER_SEED_OWNER_LINK_DEMO=1` turns it on (e2e/officer-deal.spec.ts
+   * does).
+   */
+  ownerLinkDemo?: boolean
 }
 
 export interface SeedResult {
@@ -101,6 +109,8 @@ export interface SeedResult {
   /** Demo Corporate Services and Demo Audit and Accounting (M13): one engagement each. */
   engagements: EngagementSeedResult
   reuse?: { token: string; url: string; partyId: string; dealId: string; sourcePartyId: string }
+  /** Only with the owner link demo: the deal, its company buyer and the owner who has not sent their steps. */
+  ownerLink?: { dealId: string; companyPartyId: string; ownerPartyId: string }
 }
 
 /** The hour on a Dubai wall clock the default seed runs at. Our own choice: a working morning, so the greeting and "today" read naturally. */
@@ -626,6 +636,28 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
     await runScreening(estatesAgent(), { partyId: estatesBuyer.id })
   }
 
+  /* The owner link demo (off by default): a company buyer names an owner who has not taken their steps yet. */
+  let ownerLink: SeedResult['ownerLink']
+  if (options.ownerLinkDemo ?? process.env['IDENTLAYER_SEED_OWNER_LINK_DEMO'] === '1') {
+    at(0, 5)
+    const lagoonDeal = await startDeal({ agent: 'agent', community: 'Demo Lagoon Walk', unit: '305', priceAed: 2_250_000, reference: 'DEMO-TITLE-0305' })
+    const lagoon = await invite('agent', lagoonDeal, { side: 'buyer', kind: 'company', name: 'Demo Lagoon Holdings Ltd' })
+    await identityThroughLink(lagoon.token, lagoon.partyId)
+    tick()
+    const added = await addOwner(await viaLink(lagoon.token), {
+      parentPartyId: lagoon.partyId,
+      dealId: lagoonDeal,
+      kind: 'individual',
+      displayName: 'Omar Demo Lagoon',
+      role: 'shareholder',
+      ownershipPercent: 100,
+      controlBasis: 'shares',
+      residenceCountry: 'AE',
+      nationalityCountry: 'AE',
+    })
+    ownerLink = { dealId: lagoonDeal, companyPartyId: lagoon.partyId, ownerPartyId: added.owner.id }
+  }
+
   /* The operator queue demo (off by default): what a failed sign-up and a failed officer approval leave for the platform team. */
   if (options.operatorDemo ?? process.env['IDENTLAYER_SEED_OPERATOR_DEMO'] === '1') {
     at(0, 4)
@@ -655,5 +687,6 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
     },
     openLink: { token: palmBuyer.token, url: palmBuyer.url, partyId: palmBuyer.partyId },
     ...(reuse !== undefined ? { reuse } : {}),
+    ...(ownerLink !== undefined ? { ownerLink } : {}),
   }
 }

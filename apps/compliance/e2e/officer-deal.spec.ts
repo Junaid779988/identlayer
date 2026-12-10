@@ -8,8 +8,12 @@
  *
  *   NEXT_DIST_DIR=.next-officer node_modules/.bin/next build
  *   E2E_PORT=3381 E2E_DATA_NAME=officer-e2e NEXT_DIST_DIR=.next-officer \
- *   E2E_SERVER_COMMAND='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p 3381' \
+ *   E2E_SERVER_COMMAND='IDENTLAYER_SEED_OWNER_LINK_DEMO=1 node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p 3381' \
  *   node_modules/.bin/playwright test --project=officer-deal
+ *
+ * IDENTLAYER_SEED_OWNER_LINK_DEMO=1 adds the deal whose company buyer has an
+ * owner who has not sent their steps (src/server/seed.ts, ownerLinkDemo); the
+ * owner link test is skipped, and says so, on a seed without it.
  *
  * With OFFICER_SHOTS=1 it saves the new screens to docs/screens/<surface> at
  * 390 and 1440, device scale factor 2, each under 1.5 MB.
@@ -99,14 +103,46 @@ test('the console deal page sends a new link to a buyer still completing their s
     await expect(panel).toBeVisible()
     await panel.scrollIntoViewIfNeeded()
     await shot(page, 'console', 'decision-send-link', width, false)
-    if (width === 1440) {
-      /* The buyer already has a link out, so the panel is folded behind "Send a new link". */
-      const fold = panel.locator('[aria-expanded]')
-      if ((await fold.count()) > 0 && (await fold.first().getAttribute('aria-expanded')) === 'false') await fold.first().click()
-      await panel.getByRole('button', { name: 'Create link to copy' }).click()
-      await expect(panel.getByTestId('link-ready').locator('input')).toHaveValue(/\/l\/[A-Za-z0-9_-]+$/)
-      await shot(page, 'console', 'decision-send-link-ready', width, false)
-    }
+    /* The buyer already has a link out, so the panel is folded behind "Send a new link". At both widths (robustness pass: the 390 shot was missing). */
+    const fold = panel.locator('[aria-expanded]')
+    if ((await fold.count()) > 0 && (await fold.first().getAttribute('aria-expanded')) === 'false') await fold.first().click()
+    await panel.getByRole('button', { name: 'Create link to copy' }).click()
+    await expect(panel.getByTestId('link-ready').locator('input')).toHaveValue(/\/l\/[A-Za-z0-9_-]+$/)
+    await panel.getByTestId('link-ready').evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await shot(page, 'console', 'decision-send-link-ready', width, false)
+    await context.close()
+  }
+})
+
+test('the console deal page sends a link to an owner who has not sent their steps', async ({ browser }) => {
+  const { ownerLink } = seedInfo() as ReturnType<typeof seedInfo> & { ownerLink?: { dealId: string; companyPartyId: string; ownerPartyId: string } }
+  test.skip(ownerLink === undefined, 'The seed has no owner link demo: reset it with IDENTLAYER_SEED_OWNER_LINK_DEMO=1')
+  if (ownerLink === undefined) return
+  for (const width of WIDTHS) {
+    const { context, page } = await signedIn(browser, 'officer', width)
+    await open(page, `/console/decisions/${ownerLink.dealId}`)
+    await expect(page.locator('#main-content h1')).toHaveText('Demo Lagoon Walk, unit 305')
+    const card = page.getByTestId('decision-party-card').filter({ hasText: 'Demo Lagoon Holdings Ltd' })
+    const owner = card.getByTestId('owner-links').locator(`[data-owner="${ownerLink.ownerPartyId}"]`)
+    await expect(owner).toContainText('Omar Demo Lagoon')
+    /* Review of the robustness pass: a deal with no payment says so once, not in the card and again in its summary line. */
+    await expect(page.getByTestId('decision-payments').getByText('No payments recorded.', { exact: true })).toHaveCount(1)
+    const panel = owner.getByTestId('send-owner-link')
+    await expect(panel).toBeVisible()
+    /* Only invited, so the panel is open: no "Send a new link" fold to open first. */
+    await panel.getByRole('button', { name: 'Create link to copy' }).click()
+    const link = panel.getByTestId('link-ready').locator('input')
+    await expect(link).toHaveValue(/\/l\/[A-Za-z0-9_-]+$/)
+    await panel.getByTestId('link-ready').evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await shot(page, 'console', 'decision-send-owner-link-ready', width, false)
+
+    /* The link opens the owner's own steps, under their own name. */
+    const address = await link.inputValue()
+    const holder = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } })
+    const visit = await holder.newPage()
+    await open(visit, new URL(address).pathname)
+    await expect(visit.locator('body')).toContainText('Omar Demo Lagoon')
+    await holder.close()
     await context.close()
   }
 })

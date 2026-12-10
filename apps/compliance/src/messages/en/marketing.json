@@ -498,34 +498,38 @@
     "agent": {
       "title": "{agent} starts a deal and sends one link.",
       "caption": "What the agent sees. After this, the agent sees one of three words: With compliance, Cleared or Declined. The last two appear only once the compliance officer records a decision.",
-      "alt": "The new deal page in identlayer, filled in by {agent}: a sale of {property} in Dubai, freehold, for AED {price}, with {buyer} added as the buyer, a company. The button reads Create deal.",
+      "alt": "The new deal wizard in identlayer at its last step, step 4 of 4, Check and create, filled in by {agent}. The first three steps, Property, Payment and Parties, are done. It lists a sale of {property} in Dubai, freehold, for AED {price}, expected by bank transfer and cash, with {buyer} added as the buyer, a company. Each part has a Change button. The button reads Create deal.",
       "screen": {
         "title": "New deal",
-        "subtitle": "The property, the price and the people on it.",
-        "property": "Property",
+        "subtitle": "The property, how it is paid and who is on it.",
+        "position": "Step {n} of {total}",
+        "steps": {
+          "property": "Property",
+          "payment": "Payment",
+          "parties": "Parties",
+          "review": "Check and create"
+        },
+        "reviewBody": "Check the deal before you create it. You can change any part.",
         "type": "Type of deal",
         "sale": "Sale",
-        "saleHint": "You act for the seller.",
-        "purchase": "Purchase",
-        "purchaseHint": "You act for the buyer.",
         "emirate": "Emirate",
         "emirateValue": "Dubai",
         "community": "Community or building",
         "unit": "Unit",
         "tenure": "Is the property freehold",
         "freehold": "Freehold",
-        "leasehold": "Leasehold",
-        "notSure": "Not sure yet",
         "price": "Price in AED",
-        "parties": "Parties",
-        "partiesHint": "Add the buyer now if you know them. Each party gets their own link.",
+        "methods": "How do you expect it to be paid",
+        "methodsValue": "Bank transfer, Cash",
         "party": "Party 1",
-        "side": "Side",
-        "sideValue": "Buyer",
-        "kind": "Buying or selling as",
-        "kindValue": "Company",
-        "name": "Full name or company name",
-        "submit": "Create deal"
+        "partyValue": "{buyer}, Buyer, Company",
+        "submit": "Create deal",
+        "back": "Back",
+        "changes": {
+          "property": "Change property",
+          "payment": "Change payment",
+          "parties": "Change parties"
+        }
       }
     },
     "buyer": {
@@ -1786,7 +1790,7 @@
         "sections": {
           "s1": {
             "title": "The bar starts before the report.",
-            "p1": "The executive regulations cover a report that has been submitted and one that is about to be.<n>1</n> The law makes it an offence for any person to warn another, to disclose information about transactions under review as suspicious, or to reveal that the authorities are making inquiries.<n>2</n> Under review means the bar applies while a case is still being looked at.",
+            "p1": "The executive regulations cover a report that has been submitted and one that is about to be.<n>1</n> The law makes it an offence for any person to warn another, to disclose information about transactions under review as suspicious, or to reveal that the authorities are making inquiries.<n>2</n> It covers information about transactions that are under review, not only a report already made.<n>2</n>",
             "p2": "The law’s starting point is confidentiality: information about suspicious transactions may be disclosed only as far as needed for investigations or proceedings, or where the law allows it.<n>3</n>",
             "p3": "The guidelines carry the same rule to the information the {fiu} is given and anything it asks for.<n>4</n>"
           },
@@ -1810,12 +1814,12 @@
           },
           "s5": {
             "title": "One exception, not yours.",
-            "p1": "The regulations say that a lawyer, notary, other independent legal professional or independent auditor who tries to dissuade a customer from an unlawful act is not making a disclosure.<n>16</n> That exception is for those professions. A real estate brokerage is not among them.",
+            "p1": "The regulations say that a lawyer, notary, other independent legal professional or independent auditor who tries to dissuade a customer from an unlawful act is not making a disclosure.<n>16</n> The article names those professions and no others; real estate brokers are not on its list.<n>16</n>",
             "p2": "The STR and SAR guidance repeats the rule in its own words: the firm, its managers, staff and representatives may not tell a customer or anyone else, directly or indirectly, that a report has been or will be submitted, what it contains, or that an investigation is under way.<n>17</n>",
             "p3": "If you are unsure whether something you are about to say would give a report away, ask your compliance officer before you say it."
           }
         },
-        "handles": "identlayer keeps report drafts, their wording and the fact that one exists out of what agents, buyers, sellers and developers can read, in the database and not only on the screen. Each email to a buyer is checked for report words before it is queued.",
+        "handles": "identlayer keeps report drafts, their wording and the fact that one exists out of what agents, buyers, sellers and developers can read, in the database and not only on the screen. Every email sent to a buyer, seller, agent, officer or developer is checked for report words, and every link in it against our own addresses, before it is sent.",
         "notes": {
           "n1": "{cr134}, Article 19(1).",
           "n2": "{fdl10}, Article 29(1). The penalty is not stated in the guidance read.",

@@ -173,8 +173,8 @@ function actorFor(ctx: Ctx, actor: string): AgentActor {
   return { kind: 'colleague' }
 }
 
-/** Names colleagues in the brokerage. An officer or deputy is shown as compliance, never by name. */
-async function actorNamer(ctx: Ctx): Promise<(actor: string) => AgentActor> {
+/** Names colleagues in the brokerage. An officer or deputy is shown as compliance, never by name. Also names the actors on an engagement's staff spine (engagements.ts). */
+export async function actorNamer(ctx: Ctx): Promise<(actor: string) => AgentActor> {
   const members = await ctx.store.memberships.list(ctx.orgId)
   const officers = new Set(members.filter((row) => OFFICER_ROLES.has(row.role)).map((row) => row.userId))
   const colleagues = new Set(members.map((row) => row.userId))

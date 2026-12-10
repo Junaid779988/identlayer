@@ -32,7 +32,8 @@ import { runScreening, type RunScreeningInput } from './runScreening'
 import { approvePolicy, policyDocumentForOfficer, savePolicyVersion, type ApprovePolicyInput, type PolicyDocumentInput, type SavePolicyVersionInput } from './policies'
 import { buyerFilePdfForOfficer, issueBuyerFile, shareBuyerFile, withdrawBuyerFileShare, type BuyerFilePdfInput, type IssueBuyerFileInput, type ShareBuyerFileInput, type WithdrawBuyerFileShareInput } from './buyerFiles'
 import { downloadInspectionPack, exportInspectionPack, type ExportInspectionPackInput, type InspectionPackDownloadInput } from './inspection'
-import { rescreenParties } from './monitoringForOfficer'
+import { holdStorageWrites } from '../gateways/storage'
+import { reconcileOwnerLinksQuietly, rescreenParties } from './monitoringForOfficer'
 import { recordEnhancedCheck, type RecordEnhancedCheckInput } from './recordEnhancedCheck'
 import { saveBusinessRiskDraft, signOffBusinessRisk, type SaveBusinessRiskDraftInput, type SignOffBusinessRiskInput } from './businessRisk'
 import { submitSourceOfFunds, type SubmitSourceOfFundsInput } from './submitSourceOfFunds'
@@ -312,6 +313,30 @@ async function throughDesk<T>(ctx: Ctx, action: DeskAction, work: () => Promise<
  *
  * A refusal before the provider is called writes nothing on either record.
  */
+/*
+ * Work that puts files in storage (robustness pass, 10 December 2026): the
+ * desk's buyer file, inspection export and policy PDF (the last added in the
+ * pass's review). Under throughDesk the files were
+ * stored before the desk's line, so a refused line rolled back the rows and
+ * left the files, named by their hash, with no row. Here the work's storage
+ * writes are held (holdStorageWrites) and put in storage only once the desk's
+ * line is written, inside the same transaction: a refused line stores
+ * nothing. A put that fails after the line throws, and the transaction rolls
+ * back the rows and the line; files already put by then stay named by their
+ * hash with no row, as before.
+ */
+async function throughDeskHoldingFiles<T>(ctx: Ctx, action: DeskAction, work: (inner: Ctx) => Promise<T>, subject: (result: T) => { type: string; id: string } | null): Promise<T> {
+  const { user, client } = await requireDeskClient(ctx)
+  const held = holdStorageWrites(ctx.gateways.storage)
+  const inner: Ctx = { ...ctx, gateways: { ...ctx.gateways, storage: held.storage } }
+  return ctx.system.atomically(async () => {
+    const result = await work(inner)
+    await logDeskAction(ctx, user, client.orgId, action, subject(result))
+    await held.flush()
+    return result
+  })
+}
+
 async function throughDeskAfterProvider<T>(ctx: Ctx, action: DeskAction, work: (within: () => Promise<void>) => Promise<T>, subject: { type: string; id: string }): Promise<T> {
   const { user, client } = await requireDeskClient(ctx)
   let written = false
@@ -421,14 +446,21 @@ export async function deskRecordSourceOfWealth(ctx: Ctx, input: SubmitSourceOfFu
   return throughDesk(ctx, 'wealth_recorded', () => submitSourceOfFunds(ctx, { ...input, kind: 'wealth' }), () => ({ type: 'party', id: idOf(input.partyId) }))
 }
 
-/** "Screen again" on the client's monitoring page. It decides nothing. */
+/**
+ * "Screen again" on the client's monitoring page. It decides nothing. After
+ * the desk's write, with no transaction open, any owner link the identity
+ * provider holds that the client's record does not is recorded
+ * (reconcileOwnerLinks; robustness pass, 10 December 2026).
+ */
 export async function deskRescreenParties(ctx: Ctx) {
-  return throughDesk(ctx, 'parties_rescreened', () => rescreenParties(ctx), () => null)
+  const result = await throughDesk(ctx, 'parties_rescreened', () => rescreenParties(ctx), () => null)
+  await reconcileOwnerLinksQuietly(ctx)
+  return result
 }
 
 /** "Issue buyer file" on a party in the client console. */
 export async function deskIssueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
-  return throughDesk(ctx, 'buyer_file_issued', () => issueBuyerFile(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+  return throughDeskHoldingFiles(ctx, 'buyer_file_issued', (inner) => issueBuyerFile(inner, input), () => ({ type: 'party', id: idOf(input.partyId) }))
 }
 
 /** "Share with developer" in the client console. shareBuyerFile asks for the named officer. */
@@ -505,7 +537,26 @@ export async function deskIssuePartyLink(ctx: Ctx, input: IssuePartyLinkInput) {
  * the desk's line, which names the party and never the report.
  */
 export async function deskCopyProviderDocuments(ctx: Ctx, input: CopyProviderDocumentsInput) {
-  return throughDeskAfterProvider(ctx, 'provider_documents_copied', (within) => copyProviderDocuments(ctx, input, { within }), { type: 'party', id: idOf(input.partyId) })
+  /*
+   * The copies and their manifests are held and put in storage only once the
+   * desk's line is written, in the same write as the copy's events (review of
+   * the robustness pass): a refused line leaves no copied document in storage
+   * with no event. The provider is still called with no transaction open.
+   */
+  const held = holdStorageWrites(ctx.gateways.storage)
+  const inner: Ctx = { ...ctx, gateways: { ...ctx.gateways, storage: held.storage } }
+  return throughDeskAfterProvider(
+    ctx,
+    'provider_documents_copied',
+    (within) =>
+      copyProviderDocuments(inner, input, {
+        within: async () => {
+          await within()
+          await held.flush()
+        },
+      }),
+    { type: 'party', id: idOf(input.partyId) },
+  )
 }
 
 /** "Try the owner link again" on a party in the client console. The console's use-case, through the desk's gate. */
@@ -529,7 +580,7 @@ export async function deskProviderDocument(ctx: Ctx, input: ProviderDocumentForO
  * client's record. The desk's record gets the pack id, never its contents.
  */
 export async function deskExportInspectionPack(ctx: Ctx, input: ExportInspectionPackInput) {
-  return throughDesk(ctx, 'inspection_exported', () => exportInspectionPack(ctx, input), (result) => ({ type: 'inspection_pack', id: result.packId }))
+  return throughDeskHoldingFiles(ctx, 'inspection_exported', (inner) => exportInspectionPack(inner, input), (result) => ({ type: 'inspection_pack', id: result.packId }))
 }
 
 /** A pack's ZIP or PDF index for the client in hand. The integrity check and the client's access log row are downloadInspectionPack's own. */
@@ -553,7 +604,8 @@ export async function deskSignOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRi
  * once the officer is checked as the client's named officer or deputy.
  */
 export async function deskSavePolicyVersion(ctx: Ctx, input: SavePolicyVersionInput | (() => Promise<SavePolicyVersionInput>)) {
-  return throughDesk(ctx, 'policy_saved', async () => savePolicyVersion(ctx, typeof input === 'function' ? await input() : input), (result) => ({ type: 'policy', id: result.versionId }))
+  /* The uploaded PDF is held until the desk's line is written (review of the robustness pass): a refused line stores no file. */
+  return throughDeskHoldingFiles(ctx, 'policy_saved', async (inner) => savePolicyVersion(inner, typeof input === 'function' ? await input() : input), (result) => ({ type: 'policy', id: result.versionId }))
 }
 
 /** "Approve policy" for the client. approvePolicy asks for the named officer. */

@@ -250,6 +250,72 @@ function withoutNames(text: string, names: readonly string[]): string {
 }
 
 /**
+ * The only addresses an email may link to: our own paths, each written
+ * whole, with the random token of a party link or a team invitation as one
+ * base64url segment (links.ts: 32 random bytes, 43 characters; tests use
+ * shorter ones). Every link a template puts in an email must be listed with
+ * it (`links`) and match one of these; nothing else may appear as an address
+ * or an `href`. The fixed parts here carry no tipping-off word (email.test.ts).
+ */
+export const EMAIL_LINK_PATHS: readonly RegExp[] = [
+  /* The party link (apps/compliance usecases/_links.ts partyLinkUrl). */
+  /^\/l\/[A-Za-z0-9_-]{1,128}$/,
+  /* A team invitation (usecases/invitations.ts). */
+  /^\/invite\/[A-Za-z0-9_-]{1,128}$/,
+  /* The agent update, the officer reminder (console or desk), the developer notice. */
+  /^\/app$/,
+  /^\/console\/queue$/,
+  /^\/desk\/queue$/,
+  /^\/developer$/,
+]
+
+/** True when an address is one an email may carry: http or https, no user, query or fragment, a host with no tipping-off word, and one of EMAIL_LINK_PATHS. */
+export function isAllowedEmailLink(link: string): boolean {
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return false
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') return false
+  /* The host is ours (IDENTLAYER_BASE_URL) but is still read: a host such as "reports.example" would put the word in front of the reader. */
+  /* Read in capitals too: the URL parser writes a host in small letters, and report codes are matched in capitals only ("str.example" names an STR). */
+  const host = url.hostname.replace(/[.-]/g, ' ')
+  if (tippingOffWords(`${host} ${host.toUpperCase()}`).length > 0) return false
+  return EMAIL_LINK_PATHS.some((path) => path.test(url.pathname))
+}
+
+/** Characters that would carry an address on past the end of a listed link: then it is a longer, unlisted address and is not taken out. */
+const URL_CONTINUES = '(?![A-Za-z0-9_\\-/?#%&=~+@:])'
+
+/** A link as given and as the URL parser writes it (renderEmail writes the parser's form). */
+function linkForms(link: string): string[] {
+  try {
+    return [link, new URL(link).toString()]
+  } catch {
+    return [link]
+  }
+}
+
+/** Takes each listed link out whole (as given, as the URL parser writes it, and escaped in HTML), so its random token is never read as words. */
+function withoutLinks(text: string, links: readonly string[]): string {
+  const forms = new Set<string>(links.flatMap(linkForms))
+  let out = text
+  const sorted = [...forms].flatMap((form) => [form, escapeHtml(form)]).sort((a, b) => b.length - a.length)
+  for (const form of sorted) out = out.replace(new RegExp(`${escapeRegExp(form)}${URL_CONTINUES}`, 'g'), ' ')
+  return out
+}
+
+/** Attributes whose value a reader sees or hears: alternative text when images are off, a title on hover, what a screen reader says. */
+const SHOWN_ATTRIBUTES = new Set(['alt', 'title', 'aria-label', 'aria-description', 'aria-roledescription', 'placeholder', 'value', 'label', 'summary'])
+
+/** Undoes escapeHtml, for reading an attribute value back. */
+function unescapeHtml(text: string): string {
+  return text.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+}
+
+/**
  * Throws TippingOffEmailError when any part of the email carries a
  * tipping-off word. Called on every send.
  *
@@ -257,8 +323,44 @@ function withoutNames(text: string, names: readonly string[]): string {
  * the brokerage, the developer, a deal's community and unit. A brokerage
  * called "Demo Holding Realty" is not a hold. They are taken out whole before
  * the check; every other word, the template's own copy included, is checked.
+ *
+ * `parts.links` are the addresses the template put in the email (its button,
+ * and the same address in the plain text). Each must pass isAllowedEmailLink,
+ * and is then taken out whole before the words are read, so the random token
+ * in a party link or an invitation can never stop an email, whatever letters
+ * it happens to hold. Any other address in the words, and any `href` or
+ * `src` in the HTML that is not a listed link or our logo's `cid:`, refuses
+ * the email: a template cannot carry a word in an address either.
  */
-export function assertNoTippingOff(parts: { subject: string; text: string; html?: string }, names: readonly string[] = []): void {
-  const html = parts.html === undefined ? '' : withoutNames(parts.html.replace(/<[^>]*>/g, ' '), names)
-  if (tippingOffWords(`${withoutNames(parts.subject, names)}\n${withoutNames(parts.text, names)}\n${html}`).length > 0) throw new TippingOffEmailError()
+export function assertNoTippingOff(parts: { subject: string; text: string; html?: string; links?: readonly string[] }, names: readonly string[] = []): void {
+  const links = parts.links ?? []
+  if (!links.every(isAllowedEmailLink)) throw new TippingOffEmailError()
+  const rawHtml = parts.html ?? ''
+  /*
+   * Every attribute in every tag. An href or src must be a listed link or our
+   * logo's `cid:`. Any other attribute that holds an address (srcset,
+   * background, action, a CSS url()) refuses the email. The values of the
+   * attributes a reader is shown or read aloud (SHOWN_ATTRIBUTES) are read as
+   * words with the text; markup such as a data- attribute is not.
+   */
+  const attributeWords: string[] = []
+  for (const tag of rawHtml.matchAll(/<[^>]*>/g)) {
+    for (const match of tag[0].matchAll(/\s([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+      const name = (match[1] ?? '').toLowerCase()
+      const value = unescapeHtml(match[2] ?? match[3] ?? match[4] ?? '')
+      if (name === 'href' || name === 'src') {
+        const listed = links.some((link) => linkForms(link).includes(value))
+        if (!listed && !/^cid:[A-Za-z0-9._-]{1,64}$/.test(value)) throw new TippingOffEmailError()
+      } else if (/(?:[a-z][a-z0-9+.-]*:\/\/|\/\/|www\.|url\s*\()/i.test(value)) {
+        throw new TippingOffEmailError()
+      } else if (SHOWN_ATTRIBUTES.has(name)) {
+        attributeWords.push(value)
+      }
+    }
+  }
+  const read = (text: string) => withoutNames(withoutLinks(text, links), names)
+  const words = `${read(parts.subject)}\n${read(parts.text)}\n${read(rawHtml.replace(/<[^>]*>/g, ' '))}\n${read(attributeWords.join('\n'))}`
+  /* An address the template did not list is refused, whatever its words. */
+  if (/\b(?:https?:\/\/|www\.)/i.test(words)) throw new TippingOffEmailError()
+  if (tippingOffWords(words).length > 0) throw new TippingOffEmailError()
 }

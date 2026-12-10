@@ -136,11 +136,14 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                     ))}
                   </ul>
                 )}
-                <p className="text-caption font-normal text-ink-2">
-                  {t('decision.payments', plural(view.payments.count))}
-                  {view.payments.count > 0 ? ` ${t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}` : null}
-                  {view.paymentRows.some((payment) => payment.reports.length > 0) ? ` ${t('decision.paymentsCard.callsNote')}` : null}
-                </p>
+                {/* With no payment the empty line above says it once (review of the robustness pass). */}
+                {view.paymentRows.length > 0 ? (
+                  <p className="text-caption font-normal text-ink-2">
+                    {t('decision.payments', plural(view.payments.count))}
+                    {view.payments.count > 0 ? ` ${t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}` : null}
+                    {view.paymentRows.some((payment) => payment.reports.length > 0) ? ` ${t('decision.paymentsCard.callsNote')}` : null}
+                  </p>
+                ) : null}
               </IndexCard>
               {view.paymentMethods !== null ? (
                 /* Expected against recorded payment methods, where the pack asks for it (RE-076 in the real estate pack). A prompt to look, never a finding. */

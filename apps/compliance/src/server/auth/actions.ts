@@ -2,10 +2,14 @@
 
 /**
  * Server actions for Supabase sign-in. Each refuses in local mode, where the
- * demo personas are the sign-in, and fails closed without keys. None takes a
+ * demo personas are the sign-in, and fails closed without keys. The one
+ * exception is test only: with IDENTLAYER_TEST_LOCAL_SECOND_FACTOR=1 in local
+ * mode, the second-factor actions (start, verify, sign out) serve accounts
+ * made on this computer (./local-second-factor.ts). None takes a
  * user id, a role, an organisation or a redirect address from the browser:
  * where a person lands is worked out from their membership.
  */
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { toActionResult, type ActionResult } from '../action-result'
@@ -13,6 +17,8 @@ import { pathAfterSignIn } from '../access'
 import { getSecondFactorResetDeps, getSignUpDeps } from '../context'
 import { baseUrl, dataMode } from '../env'
 import { UseCaseError } from '../usecases/_ctx'
+import { ACCOUNT_COOKIE, getCaller, PERSONA_COOKIE } from '../session'
+import { endLocalSecondFactorSession, localSecondFactorOn, localSecondFactorProvider } from './local-second-factor'
 import type { TotpEnrolment } from './provider'
 import { getAuthProvider, readSupabaseSessionUser } from './supabase-session'
 import { signUpWithSupabase } from './sign-up'
@@ -29,6 +35,25 @@ async function provider() {
   const auth = await getAuthProvider()
   if (auth.mode !== 'supabase') throw new UseCaseError('not_configured', 'Sign-in is not configured')
   return auth
+}
+
+/**
+ * The provider for the second-factor screens: Supabase's in supabase mode,
+ * or, in local mode with the test-only switch on, the local accounts' own
+ * (./local-second-factor.ts). Anything else refuses, as before.
+ */
+async function secondFactorProvider() {
+  if (localSecondFactorOn()) return localSecondFactorProvider((await getCaller())?.userId ?? null)
+  return provider()
+}
+
+/** Where a person goes once past the second factor. A local brokerage owner resumes setup, which sends anyone done to their home. */
+async function pathAfterSecondFactor(): Promise<string> {
+  if (!localSecondFactorOn()) return pathAfterSignIn(await readSupabaseSessionUser())
+  const caller = await getCaller()
+  if (caller === null) return '/sign-in'
+  /* The code was just accepted: the caller read earlier in this request (React cache) may still say aal1. */
+  return caller.role === 'owner' && caller.orgType === 'brokerage' ? '/onboarding' : pathAfterSignIn({ ...caller, aal: 'aal2' })
 }
 
 const log = (what: string) => (error: unknown) => console.error(`[auth] ${what}:`, error instanceof Error ? error.name : 'unknown')
@@ -53,7 +78,7 @@ export async function signInWithPasswordAction(values: Record<string, string>): 
 /** "Set up an authenticator app": starts a new one for the signed-in person and returns what they scan. */
 export async function startSecondFactorAction(): Promise<ActionResult<TotpEnrolment>> {
   return toActionResult(async () => {
-    const auth = await provider()
+    const auth = await secondFactorProvider()
     const result = await auth.startTotpEnrolment()
     if (!result.ok) {
       if (result.reason === 'invalid_credentials') throw new UseCaseError('not_permitted', 'Sign in first.')
@@ -72,14 +97,14 @@ export async function startSecondFactorAction(): Promise<ActionResult<TotpEnrolm
  */
 export async function verifySecondFactorAction(values: Record<string, string>): Promise<ActionResult<{ next: string }>> {
   return toActionResult(async () => {
-    const auth = await provider()
+    const auth = await secondFactorProvider()
     const factorId = text(values['factorId']).trim()
     const result = await auth.verifyTotp(text(values['code']), factorId.length > 0 ? factorId : undefined)
     if (!result.ok) {
       if (result.reason === 'rate_limited') throw new UseCaseError('blocked', 'Too many tries. Wait a minute and try again.')
       throw new UseCaseError('invalid_input', 'This code did not work. Enter the six digits your app shows now.', ['code'])
     }
-    return { next: pathAfterSignIn(await readSupabaseSessionUser()) }
+    return { next: await pathAfterSecondFactor() }
   }, log('second factor'))
 }
 
@@ -109,7 +134,13 @@ export async function signUpWithSupabaseAction(values: Record<string, string>): 
 }
 
 export async function signOutSupabaseAction(): Promise<void> {
-  if (dataMode() === 'supabase') {
+  if (localSecondFactorOn()) {
+    /* Test only: the local account's session ends with the second factor's. */
+    await endLocalSecondFactorSession()
+    const jar = await cookies()
+    jar.delete(ACCOUNT_COOKIE)
+    jar.delete(PERSONA_COOKIE)
+  } else if (dataMode() === 'supabase') {
     const auth = await getAuthProvider()
     if (auth.mode === 'supabase') await auth.signOut()
   }

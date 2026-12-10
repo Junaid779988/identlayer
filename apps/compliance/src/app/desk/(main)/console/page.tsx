@@ -1,4 +1,9 @@
-import { CONSOLE_QUEUE_VIEWS, type ConsoleQueueView } from "@identlayer/core";
+import {
+  CONSOLE_QUEUE_VIEWS,
+  consoleGreeting,
+  reportsReady,
+  type ConsoleQueueView,
+} from "@identlayer/core";
 import {
   Button,
   EmptyState,
@@ -211,6 +216,9 @@ export default async function DeskConsoleHome({
   const ct = await getTranslations("console");
   const c = await getTranslations("common");
   const target = targetWords(t, home.service.target);
+  /* Parity with the console home (brief 7.1): the greeting by the Dubai clock, to the desk officer reading, and "Reports ready" counted the same way (core consoleGreeting and reportsReady). */
+  const greeting = consoleGreeting(page.ctx.now, page.user.displayName);
+  const reports = reportsReady(home.queue);
 
   const listView = await deskViewFor(page.ctx);
   /* The console home's views (brief 7.1), with the console's definitions and words (consoleHomeForOfficer). */
@@ -242,8 +250,12 @@ export default async function DeskConsoleHome({
         <div className="flex flex-col gap-6">
           <Banner t={t} client={home.client} />
           <DenseHeader
-            title={t("console.title", { name: home.client.name })}
-            subtitle={t("console.subtitle")}
+            title={
+              greeting.name === null
+                ? ct(`home.greetingPlain.${greeting.part}`)
+                : ct(`home.greeting.${greeting.part}`, { name: greeting.name })
+            }
+            subtitle={t("console.subtitle", { name: home.client.name })}
             action={
               /* Brief 5: our managed officer creates deals for the client. Brief 7.1 and 6.5: the header's primary action. */
               <Button asChild data-testid="header-new-deal">
@@ -272,7 +284,7 @@ export default async function DeskConsoleHome({
           )}
         </div>
 
-        {/* 6 + 3 + 3 of twelve columns (brief 6.5). */}
+        {/* 6 + 3 + 3 of twelve columns (brief 6.5): open items, overdue, and "Reports ready" as on the console home (brief 7.1). The service target sits with the activity. */}
         <div
           className="grid gap-6 md:grid-cols-12"
           data-testid="console-service"
@@ -296,16 +308,14 @@ export default async function DeskConsoleHome({
           />
           <SummaryCard
             className="md:col-span-3"
-            tone={target.tone}
-            label={t("console.summaryTarget")}
-            data-testid="console-target"
-            data-state={home.service.target.state}
-          >
-            <p className="text-card">{target.value}</p>
-            {target.note === null ? null : (
-              <p className="text-label font-normal">{target.note}</p>
-            )}
-          </SummaryCard>
+            tone="lagoon"
+            label={ct("home.summary.reports")}
+            figure={plural(reports.ready).n}
+            note={ct("home.summary.reportsDrafts", plural(reports.drafts))}
+            data-testid="summary-reports"
+            data-ready={reports.ready}
+            data-drafts={reports.drafts}
+          />
         </div>
 
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
@@ -391,6 +401,17 @@ export default async function DeskConsoleHome({
             description={t("client.activityBody")}
             className="min-w-0 lg:col-span-4"
           >
+            <SummaryCard
+              tone={target.tone}
+              label={t("console.summaryTarget")}
+              data-testid="console-target"
+              data-state={home.service.target.state}
+            >
+              <p className="text-card">{target.value}</p>
+              {target.note === null ? null : (
+                <p className="text-label font-normal">{target.note}</p>
+              )}
+            </SummaryCard>
             <ActivityList
               t={t}
               activity={home.activity}

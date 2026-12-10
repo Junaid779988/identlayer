@@ -1,13 +1,24 @@
 /**
  * Every email the platform writes from a template: the words come from
- * src/messages/en/email.json, the layout from renderEmail in packages/core
- * (design tokens, the brokerage's accent and logo, an HTML and a plain text part;
- * the branding is read by ./branding.ts).
+ * src/messages/en/email.json (the party link email's subject and text from
+ * system.json, the team invitation's from workspace.json), the layout from
+ * renderEmail in packages/core (design tokens, the brokerage's accent and
+ * logo, an HTML and a plain text part; the branding is read by ./branding.ts).
  *
  * No tipping off (CLAUDE.md rule 3): each template takes only values that are
- * safe for its reader, and every message passes assertNoTippingOff before it
- * is handed to the provider (sendTemplated). templates.test.ts sweeps every
- * template and every message string in email.json.
+ * safe for its reader, and every email to a reader (party link, team
+ * invitation, agent update, officer reminder, developer notice) passes
+ * assertNoTippingOff when it is built and again in sendTemplated, the only
+ * way they are handed to the provider. The check reads the subject, the
+ * plain text, the HTML's words and its shown attributes (alt, title) with
+ * the names the reader knows and the
+ * template's own links taken out (`links`); each link must be one of our own
+ * paths (core EMAIL_LINK_PATHS), so the random token in a party link or an
+ * invitation never stops an email and no address carries a word. The one
+ * email not checked is a walkthrough request, which goes to our own inbox
+ * with the requester's own words (walkthroughRequestHtml). templates.test.ts
+ * sweeps every template and every message string in email.json, system.json
+ * and workspace.json.
  *
  * Resend: `html`, `text`, `tags` and the `Idempotency-Key` request option are
  * taken from the installed SDK's types (resend 6.43.0,
@@ -28,6 +39,8 @@ export interface TemplatedEmail {
   html: string
   /** Names the reader already knows that the email repeats (brokerage, developer, a deal's community and unit). Not read as tipping-off words. */
   names: readonly string[]
+  /** The addresses the email links to, each one of our own paths (core EMAIL_LINK_PATHS). Taken out before the words are read, so a link's random token is never read as words. */
+  links: readonly string[]
   /** The brokerage's logo, carried inside the message and shown by `cid:` (./branding.ts). Present only when there is one. */
   inline?: EmailInlineImage[]
 }
@@ -45,7 +58,7 @@ function withInline<T extends object>(email: T, branding: EmailBranding): T & { 
 
 function build(tag: string, subject: string, content: EmailContent, names: readonly string[], branding: EmailBranding = NO_BRANDING): TemplatedEmail {
   const { html, text } = renderEmail({ ...content, accent: branding.accent, logo: logoRef(branding) })
-  const email = withInline({ tag, subject, text, html, names: [...names] }, branding)
+  const email = withInline({ tag, subject, text, html, names: [...names], links: content.action ? [content.action.url] : [] }, branding)
   assertNoTippingOff(email, email.names)
   return email
 }
@@ -95,6 +108,20 @@ export function partyLinkHtml(input: { organisation: string; branding: EmailBran
   return html
 }
 
+/**
+ * The party link email: subject and plain text from system.email.partyLink
+ * (filled by the caller), the HTML from partyLinkHtml. The reader is told the
+ * brokerage's name, the link and when it stops working. Checked like every
+ * other template: the address is listed in `links`, so its random token is
+ * never read as words, and every other word is.
+ */
+export function partyLinkEmail(input: { organisation: string; branding: EmailBranding; subject: string; text: string; url: string }): TemplatedEmail {
+  const html = partyLinkHtml({ organisation: input.organisation, branding: input.branding, text: input.text, url: input.url })
+  const email: TemplatedEmail = withInline({ tag: 'party_link', subject: input.subject, text: input.text, html, names: [input.organisation], links: [input.url] }, input.branding)
+  assertNoTippingOff(email, email.names)
+  return email
+}
+
 /* Team invitations ------------------------------------------------------- */
 
 /**
@@ -113,7 +140,7 @@ export function memberInviteEmail(input: { organisation: string; branding: Email
     accent: input.branding.accent,
     logo: logoRef(input.branding),
   })
-  const email: TemplatedEmail = withInline({ tag: 'member_invite', subject: input.subject, text: input.text, html, names: [input.organisation] }, input.branding)
+  const email: TemplatedEmail = withInline({ tag: 'member_invite', subject: input.subject, text: input.text, html, names: [input.organisation], links: [input.url] }, input.branding)
   assertNoTippingOff(email, email.names)
   return email
 }

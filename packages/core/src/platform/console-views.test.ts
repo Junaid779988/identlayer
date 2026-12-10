@@ -1,6 +1,6 @@
 /** The console home's views (brief 7.1), console pass 10 December 2026. Periods are built from the real date of each case. */
 import { describe, expect, it } from 'vitest'
-import { clearedThisWeek, consoleWeek, dubaiDateOf, dueThisWeek, dueToday, waitingOnClient } from './console-views'
+import { clearedThisWeek, consoleGreeting, consoleWeek, dubaiDateOf, dueThisWeek, dueToday, reportsReady, waitingOnClient } from './console-views'
 
 /* Thursday 10 December 2026, 09:00 in Dubai. */
 const THURSDAY = new Date('2026-12-10T05:00:00.000Z')
@@ -72,5 +72,35 @@ describe('console views', () => {
     ]
     expect(clearedThisWeek(rows, THURSDAY)).toBe(3)
     expect(clearedThisWeek([], THURSDAY)).toBe(0)
+  })
+
+  it('the greeting follows the Dubai clock and leaves out a blank name', () => {
+    /* 09:00 in Dubai on Thursday 10 December 2026. */
+    expect(consoleGreeting(THURSDAY, 'Sara Demo')).toEqual({ part: 'morning', name: 'Sara Demo' })
+    /* 12:00 and 17:00 in Dubai, whatever the server's own time zone. */
+    expect(consoleGreeting(new Date('2026-12-10T08:00:00.000Z'), ' Sara Demo ')).toEqual({ part: 'afternoon', name: 'Sara Demo' })
+    expect(consoleGreeting(new Date('2026-12-10T13:00:00.000Z'), 'Sara Demo')).toEqual({ part: 'evening', name: 'Sara Demo' })
+    /* 23:30 UTC on Wednesday is 03:30 on Thursday in Dubai: still evening. */
+    expect(consoleGreeting(new Date('2026-12-09T23:30:00.000Z'), 'Sara Demo').part).toBe('evening')
+    expect(consoleGreeting(THURSDAY, '   ')).toEqual({ part: 'morning', name: null })
+    expect(consoleGreeting(THURSDAY, null)).toEqual({ part: 'morning', name: null })
+  })
+
+  it('Reports ready counts ready reports; drafts are counted apart', () => {
+    const queue = [
+      { kind: 'report', reportStatus: 'ready' },
+      { kind: 'report', reportStatus: 'draft' },
+      { kind: 'report', reportStatus: 'draft' },
+      { kind: 'report', reportStatus: 'ready' },
+      { kind: 'match_review' },
+      { kind: 'decision_needed' },
+      { kind: 'identity_failed' },
+      /* Anything else is neither: a filed report is not a queue item, and an unknown state is not counted. */
+      { kind: 'report', reportStatus: 'filed' },
+      { kind: 'report', reportStatus: null },
+    ]
+    expect(reportsReady(queue)).toEqual({ ready: 2, drafts: 2 })
+    expect(reportsReady([])).toEqual({ ready: 0, drafts: 0 })
+    expect(reportsReady([{ kind: 'report', reportStatus: 'draft' }])).toEqual({ ready: 0, drafts: 1 })
   })
 })

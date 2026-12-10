@@ -1,8 +1,17 @@
 /**
- * M6 acceptance (docs/BUILD_BRIEF.md, section 11): "a new brokerage can go
+ * M6 acceptance (docs/BUILD_BRIEF.md, section 18, M6): "a new brokerage can go
  * from sign-up to its first buyer link without help, in under 15 minutes"
  * (and section 1: it "signs up, gets its compliance officer approved inside
  * the product, and sends its first buyer link in under 15 minutes").
+ *
+ * Section 5: "Officer, deputy, owner, admin and managed-officer accounts must
+ * use multi-factor sign-in." So the owner sets up a second factor on the way:
+ * the server runs with IDENTLAYER_TEST_LOCAL_SECOND_FACTOR=1 (test only,
+ * src/server/auth/local-second-factor.ts), the new owner's session starts at
+ * aal1, setup and the workspace stay closed, and the owner enrols an
+ * authenticator app on the real second-factor screens (/auth/second-factor,
+ * the same ones e2e/second-factor.spec.ts runs on Postgres) with a real TOTP
+ * code.
  *
  * A robot is faster than a person, so the run is timed twice: the real time
  * the run took, and the time a person would take for the same steps, from a
@@ -13,11 +22,12 @@
  * It runs on its own server, port and data directory:
  *
  *   NEXT_DIST_DIR=.next-workspace node_modules/.bin/next build
- *   CMD='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p 3335'
+ *   CMD='node_modules/.bin/jiti scripts/seed-reset.ts && IDENTLAYER_TEST_LOCAL_SECOND_FACTOR=1 node_modules/.bin/next start -p 3335'
  *   E2E_PORT=3335 E2E_DATA_NAME=workspace-e2e NEXT_DIST_DIR=.next-workspace E2E_SERVER_COMMAND="$CMD" \
  *     node_modules/.bin/playwright test --project=m6
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { totpCode } from '../src/server/auth/totp'
 import { signInAs, streamed } from './helpers'
 
 test.setTimeout(300_000)
@@ -34,6 +44,10 @@ const HUMAN = {
   file: 45,
   /** Pasting a link into a message to the buyer. */
   send: 30,
+  /** Installing an authenticator app on the phone, for someone who has none yet. */
+  authenticatorInstall: 120,
+  /** Opening the app, adding the account by its QR code and reading the six digits. */
+  authenticatorScan: 60,
 } as const
 
 const LIMIT_SECONDS = 15 * 60
@@ -65,9 +79,13 @@ class Stopwatch {
   send() {
     this.add('send the link to the buyer', HUMAN.send)
   }
+  authenticator() {
+    this.add('install an authenticator app', HUMAN.authenticatorInstall)
+    this.add('scan the code and read six digits', HUMAN.authenticatorScan)
+  }
 }
 
-test('a new brokerage signs up, uploads its officer approval and sends its first buyer link in under 15 minutes', async ({ page, context }) => {
+test('a new brokerage signs up, sets up the owner\'s second factor, uploads its officer approval and sends its first buyer link in under 15 minutes', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const started = Date.now()
   const clock = new Stopwatch()
@@ -81,6 +99,28 @@ test('a new brokerage signs up, uploads its officer approval and sends its first
   await clock.fill(signUp.getByLabel('Work email'), 'mansoor@m6-homes.demo')
   await clock.fill(signUp.getByLabel('Brokerage name'), 'Demo M6 Homes')
   await clock.click(signUp.getByRole('button', { name: 'Create organisation' }))
+  await page.waitForURL('**/auth/second-factor')
+
+  /* The second factor, before anything else (brief section 5). At aal1 setup stays closed. */
+  await streamed(page)
+  await expect(page.getByTestId('second-factor')).toHaveAttribute('data-step', 'enrol')
+  await page.goto('/onboarding/organisation')
+  await streamed(page)
+  await expect(page.getByTestId('organisation-form')).toHaveCount(0)
+  await expect(page.getByTestId('not-for-you')).toBeVisible()
+  await page.goto('/auth/second-factor')
+  await streamed(page)
+  await clock.page(page, 'second factor')
+  await clock.click(page.getByTestId('second-factor-start'))
+  const secret = (await page.getByTestId('second-factor-secret').innerText()).trim()
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/)
+  clock.authenticator()
+  /* The code for now, or the next one if the 30 second step is about to turn. */
+  const at = Date.now()
+  const code = totpCode(secret, new Date(at % 30_000 > 25_000 ? at + 5_000 : at))
+  const factor = page.getByTestId('second-factor-form')
+  await clock.fill(factor.getByLabel('Six digit code'), code)
+  await clock.click(factor.getByRole('button', { name: 'Confirm code' }))
   await page.waitForURL('**/onboarding/organisation')
 
   /* Organisation and licence. */

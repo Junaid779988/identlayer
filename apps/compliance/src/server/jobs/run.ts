@@ -51,6 +51,7 @@ import type { SystemPort } from '../system'
 import { buildSystemCtx, buildUserCtx, type CtxBase } from '../ctx-factory'
 import { emit, type Ctx } from '../usecases/_ctx'
 import { runScreening } from '../usecases/runScreening'
+import { reconcileOwnerLinks } from '../usecases/_providerOwners'
 import { agentDealView } from '../usecases/dealStatusForAgent'
 import { emailBranding } from '../email/branding'
 import { agentUpdateEmail, dealLabel, dealNames, developerFileSharedEmail, officerReminderEmail, sendTemplated, type AgentUpdateLine } from '../email/templates'
@@ -274,11 +275,20 @@ async function emailOf(deps: JobDeps, userId: string): Promise<string | null> {
  * relationship is open and who was screened before is screened again the
  * usual way (runScreening: the provider's screening, then our own lists),
  * as the system. Possible matches go to the officer, as any screening's do.
+ *
+ * Then, per organisation, any owner link the identity provider holds that
+ * the record does not is recorded (reconcileOwnerLinks; robustness pass,
+ * 10 December 2026): a link made at the provider whose event could not be
+ * written is on the record by the next day's run. It reads the provider only
+ * for a company with an unrecorded link, never links, and a second run finds
+ * nothing to do.
  */
 async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
   let organisations = 0
   let screened = 0
   let failed = 0
+  let ownerLinksRecorded = 0
+  let ownerLinksUnreadable = 0
   for (const { org } of await brokerages(deps, { activeOnly: true })) {
     organisations += 1
     const ctx = systemCtx(deps, org.id, 'rescreen')
@@ -298,8 +308,19 @@ async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
         console.error('[jobs] rescreen failed for one party:', error instanceof Error ? error.name : 'unknown')
       }
     }
+    try {
+      /* The record's events are read as the organisation's officer; with none, the links wait for a run that has one. */
+      const officer = (await officersOf(deps, org.id))[0]
+      const reader = officer === undefined ? undefined : { caller: officer, store: deps.storeFor ? deps.storeFor(officer) : deps.store }
+      const links = reader === undefined ? { recorded: 0, unreadable: 0 } : await reconcileOwnerLinks(ctx, { reader })
+      ownerLinksRecorded += links.recorded
+      ownerLinksUnreadable += links.unreadable
+    } catch (error) {
+      ownerLinksUnreadable += 1
+      console.error('[jobs] owner links could not be brought into line for one organisation:', error instanceof Error ? error.name : 'unknown')
+    }
   }
-  return { organisations, screened, failed }
+  return { organisations, screened, failed, ownerLinksRecorded, ownerLinksUnreadable }
 }
 
 /* Deadline reminders ------------------------------------------------------ */

@@ -4,6 +4,7 @@
     "progress": "Setup progress",
     "position": "Step {step} of {total}",
     "done": "done",
+    "toDo": "still to do",
     "signOut": "Sign out",
     "resume": "Your progress is saved. You can leave and come back."
   },

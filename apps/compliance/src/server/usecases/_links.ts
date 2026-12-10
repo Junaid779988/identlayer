@@ -2,8 +2,8 @@
 import { issueLink, LINK_LIFETIME_DEFAULT_HOURS, LINK_LIFETIME_MAX_HOURS } from '@identlayer/core'
 import { formatDateTime } from '../../i18n/format'
 import system from '../../messages/en/system.json'
-import { brandingInline, emailBranding } from '../email/branding'
-import { partyLinkHtml } from '../email/templates'
+import { emailBranding } from '../email/branding'
+import { partyLinkEmail, sendTemplated, type TemplatedEmail } from '../email/templates'
 import { emit, rootsOf, UseCaseError, type Ctx } from './_ctx'
 
 /** The one purpose a party link has today: completing that party's own checks. */
@@ -51,6 +51,20 @@ export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
     now: ctx.now.getTime(),
     ...(ctx.random ? { random: ctx.random } : {}),
   })
+  const url = partyLinkUrl(ctx.baseUrl, issued.token)
+  /*
+   * The email is written and checked for tipping-off words before anything
+   * is stored (partyLinkEmail refuses with TippingOffEmailError), so a
+   * refusal leaves no link behind. It is sent after the write.
+   */
+  let email: TemplatedEmail | null = null
+  if (data.email !== undefined) {
+    const org = await ctx.system.publicOrganisation(ctx.orgId)
+    const branding = await emailBranding({ system: ctx.system, storage: ctx.gateways.storage }, ctx.orgId)
+    const values = { organisation: org?.name ?? 'identlayer', url, date: formatDateTime(issued.record.expiresAt) }
+    /* The same words with the brokerage's accent and logo (../email/templates.ts, ../email/branding.ts). */
+    email = partyLinkEmail({ organisation: values.organisation, branding, subject: fill(system.email.partyLink.subject, values), text: fill(system.email.partyLink.text, values), url })
+  }
   /* The link and its event are one write; the email goes after, outside it. */
   const link = await ctx.system.atomically(async () => {
     const row = await ctx.store.links.insert(ctx.orgId, issued.record)
@@ -64,25 +78,9 @@ export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
     if (data.within !== undefined) await data.within(row.id)
     return row
   })
-  const url = partyLinkUrl(ctx.baseUrl, issued.token)
-  if (data.email !== undefined) {
-    const org = await ctx.system.publicOrganisation(ctx.orgId)
-    const branding = await emailBranding({ system: ctx.system, storage: ctx.gateways.storage }, ctx.orgId)
-    const inline = brandingInline(branding)
-    const values = { organisation: org?.name ?? 'identlayer', url, date: formatDateTime(link.expiresAt) }
-    const text = fill(system.email.partyLink.text, values)
-    await ctx.gateways.email.send({
-      to: data.email,
-      tag: 'party_link',
-      subject: fill(system.email.partyLink.subject, values),
-      text,
-      /* The same words with the brokerage's accent and logo (../email/templates.ts, ../email/branding.ts). */
-      html: partyLinkHtml({ organisation: values.organisation, branding, text, url }),
-      ...(inline.length > 0 ? { inline } : {}),
-      sentAt: ctx.now.toISOString(),
-      /* One email per link, however often the send is retried (Resend's Idempotency-Key, ../gateways/email.ts). The link id only, no personal data. */
-      idempotencyKey: `party-link:${link.id}`,
-    })
+  if (email !== null && data.email !== undefined) {
+    /* One email per link, however often the send is retried (Resend's Idempotency-Key, ../gateways/email.ts). The link id only, no personal data. */
+    await sendTemplated(ctx.gateways.email, { to: data.email, email, sentAt: ctx.now.toISOString(), idempotencyKey: `party-link:${link.id}` })
   }
   return { linkId: link.id, token: issued.token, url, expiresAt: link.expiresAt }
 }

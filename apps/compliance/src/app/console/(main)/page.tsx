@@ -1,4 +1,4 @@
-import { CONSOLE_QUEUE_VIEWS, dubaiPartOfDay, type ConsoleQueueView } from '@identlayer/core'
+import { CONSOLE_QUEUE_VIEWS, consoleGreeting, reportsReady, type ConsoleQueueView } from '@identlayer/core'
 import { Button, EmptyState, FilesIllustration, Link, SummaryCard } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -41,9 +41,10 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
   const asked = (await searchParams).view
   const view: View = (CONSOLE_QUEUE_VIEWS as readonly string[]).includes(String(asked)) ? (asked as ConsoleQueueView) : 'all'
   const { queue } = home
-  /* Brief 7.1: the third card is "Reports ready", so its figure counts ready reports only; drafts are named under it. */
-  const reportsReady = queue.filter((item) => item.kind === 'report' && item.reportStatus === 'ready').length
-  const reportDrafts = queue.filter((item) => item.kind === 'report' && item.reportStatus === 'draft').length
+  /* Brief 7.1: the third card is "Reports ready", so its figure counts ready reports only; drafts are named under it (core reportsReady, shared with the desk's client console). */
+  const reports = reportsReady(queue)
+  /* Brief 7.1: "Good morning, Sara", by the clock in Dubai, whatever the server's time zone (core consoleGreeting). */
+  const greeting = consoleGreeting(page.ctx.now, page.user.displayName)
   const items: Record<Exclude<View, 'waiting_on_client'>, QueueItem[]> = { all: queue, today: home.today, this_week: home.thisWeek }
   const count = (value: View) => (value === 'waiting_on_client' ? home.waitingOnClient.length : items[value].length)
   const href = (value: View) => (value === 'all' ? '/console#queue' : `/console?view=${value}#queue`)
@@ -55,8 +56,7 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
       <div className="flex flex-col gap-8">
         <DenseHeader
-          /* Brief 7.1: "Good morning, Sara", by the clock in Dubai (core dubaiPartOfDay), whatever the server's time zone. */
-          title={t(`home.greeting.${dubaiPartOfDay(page.ctx.now)}`, { name: page.user.displayName })}
+          title={greeting.name === null ? t(`home.greetingPlain.${greeting.part}`) : t(`home.greeting.${greeting.part}`, { name: greeting.name })}
           subtitle={t('home.subtitle', plural(queue.length))}
           action={
             /* Brief 7.1 and 6.5: "New deal" is the header's primary action, on the trailing side. Brief 5: officers, deputies and the owner of a brokerage create deals; it opens the workspace's new deal wizard, with its own gates. */
@@ -90,11 +90,11 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
             className="md:col-span-3 xl:col-span-2"
             tone="lagoon"
             label={t('home.summary.reports')}
-            figure={plural(reportsReady).n}
-            note={t('home.summary.reportsDrafts', plural(reportDrafts))}
+            figure={plural(reports.ready).n}
+            note={t('home.summary.reportsDrafts', plural(reports.drafts))}
             data-testid="summary-reports"
-            data-ready={reportsReady}
-            data-drafts={reportDrafts}
+            data-ready={reports.ready}
+            data-drafts={reports.drafts}
           />
         </div>
         <Section

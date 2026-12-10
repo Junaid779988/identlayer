@@ -2,7 +2,7 @@
  * Who may open which surface, and when multi-factor sign-in is required.
  * Pure functions: no cookies, no store, no Next. session.ts applies them.
  */
-import type { OrgType, Role, SectorPackId } from '@identlayer/core'
+import { mfaSatisfied, roleRequiresMfa, type OrgType, type Role, type SectorPackId } from '@identlayer/core'
 import { workspaceOpenFor } from '../config/availability'
 
 export const SURFACES = ['workspace', 'console', 'developer', 'desk', 'admin', 'billing'] as const
@@ -44,16 +44,11 @@ export function surfaceAllows(surface: SurfaceId, user: Pick<SessionUser, 'role'
 }
 
 /**
- * Officer, deputy, owner, admin and managed-officer accounts must use
- * multi-factor sign-in (brief, section 5). Agents and viewers need not.
+ * Who must use a second factor, and whether a session has: core's
+ * `roleRequiresMfa` and `mfaSatisfied` (packages/core/src/platform/second-factor.ts,
+ * brief section 5), re-exported here so the app's callers keep one import.
  */
-export function roleRequiresMfa(role: Role): boolean {
-  return role !== 'agent' && role !== 'viewer'
-}
-
-export function mfaSatisfied(user: Pick<SessionUser, 'role' | 'aal'>): boolean {
-  return !roleRequiresMfa(user.role) || user.aal === 'aal2'
-}
+export { mfaSatisfied, roleRequiresMfa }
 
 export type Gate =
   | { ok: true; user: SessionUser }

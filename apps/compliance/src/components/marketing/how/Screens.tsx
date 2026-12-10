@@ -1,6 +1,6 @@
 /**
  * The product at real size, drawn flat on white (DIRECTION.md, section 10.3):
- * the agent's new deal page, the buyer link at 390 px, and the officer's
+ * the agent's new deal wizard at its last step, the buyer link at 390 px, and the officer's
  * decision page. The words are the product's own, copied into
  * marketing.json under `how` so this page does not move when a product
  * screen is reworded mid-build. No device frame, no browser chrome, no
@@ -10,18 +10,9 @@
 import { getTranslations } from 'next-intl/server'
 import { aed, DEMO } from '../graphics/demo'
 import { plain } from '../site/rich'
+import { formatNumber } from '@/i18n/format'
 
 const UNIT_NUMBER = DEMO.unit.replace(/^unit /, '')
-
-function Field({ label, value, hint, wide }: { label: string; value: string; hint?: string; wide?: boolean }) {
-  return (
-    <div className={wide ? 'ed-hw-field ed-hw-field-wide' : 'ed-hw-field'}>
-      <span className="ed-hw-flabel">{label}</span>
-      <span className="ed-hw-input">{value}</span>
-      {hint ? <span className="ed-hw-hint">{hint}</span> : null}
-    </div>
-  )
-}
 
 function Choice({ label, hint, on, round }: { label: string; hint?: string; on: boolean; round?: boolean }) {
   return (
@@ -35,46 +26,85 @@ function Choice({ label, hint, on, round }: { label: string; hint?: string; on: 
   )
 }
 
-/** Demo Agent's new deal page, filled in for unit 1804. */
+/** The new deal wizard's four steps, in the product's order (NewDealForm.tsx, WIZARD_STEPS). */
+const WIZARD = ['property', 'payment', 'parties', 'review'] as const
+
+/**
+ * Demo Agent's new deal wizard for unit 1804 (brief 6.7: the Stepper is for
+ * the buyer flow and the new-deal wizard), drawn at its fourth and last step,
+ * "Check and create": the stepper with the first three steps done, then the
+ * property, the payment and the parties as the agent entered them, each with
+ * its "Change" button, and "Create deal".
+ */
 export async function NewDealScreen() {
   const t = await getTranslations('marketing.how.agent')
+  const review = [
+    {
+      step: 'property',
+      rows: [
+        [t('screen.type'), t('screen.sale')],
+        [t('screen.emirate'), t('screen.emirateValue')],
+        [t('screen.community'), DEMO.building],
+        [t('screen.unit'), UNIT_NUMBER],
+        [t('screen.tenure'), t('screen.freehold')],
+      ],
+    },
+    {
+      step: 'payment',
+      rows: [
+        [t('screen.price'), formatNumber(DEMO.price)],
+        [t('screen.methods'), t('screen.methodsValue')],
+      ],
+    },
+    {
+      step: 'parties',
+      rows: [[t('screen.party'), t('screen.partyValue', { buyer: DEMO.buyer })]],
+    },
+  ] as const
   return (
     <div className="ed-hw-screen ed-hw-deal" role="img" aria-label={plain(t, 'alt')}>
       <div aria-hidden>
         <p className="ed-hw-title">{t('screen.title')}</p>
         <p className="ed-hw-sub">{t('screen.subtitle')}</p>
-        <div className="ed-hw-group">
-          <p className="ed-hw-gtitle">{t('screen.property')}</p>
-          <div className="ed-hw-field ed-hw-field-wide">
-            <span className="ed-hw-flabel">{t('screen.type')}</span>
-            <span className="ed-hw-choices">
-              <Choice label={t('screen.sale')} hint={t('screen.saleHint')} on round />
-              <Choice label={t('screen.purchase')} hint={t('screen.purchaseHint')} on={false} round />
-            </span>
-          </div>
-          <Field label={t('screen.emirate')} value={t('screen.emirateValue')} />
-          <Field label={t('screen.community')} value={DEMO.building} />
-          <Field label={t('screen.unit')} value={UNIT_NUMBER} />
-          <Field label={t('screen.price')} value={aed(DEMO.price)} />
-          <div className="ed-hw-field ed-hw-field-wide">
-            <span className="ed-hw-flabel">{t('screen.tenure')}</span>
-            <span className="ed-hw-choices">
-              <Choice label={t('screen.freehold')} on round />
-              <Choice label={t('screen.leasehold')} on={false} round />
-              <Choice label={t('screen.notSure')} on={false} round />
-            </span>
-          </div>
+        <div className="ed-hw-wiz">
+          <p className="ed-hw-wiz-pos">{t('screen.position', { n: String(WIZARD.length), total: String(WIZARD.length) })}</p>
+          <ol className="ed-hw-wiz-steps">
+            {WIZARD.map((step) => (
+              <li key={step} className={step === 'review' ? 'ed-hw-wiz-step ed-hw-wiz-now' : 'ed-hw-wiz-step ed-hw-wiz-done'}>
+                <span className="ed-hw-wiz-bar" />
+                <span className="ed-hw-wiz-name">
+                  {step === 'review' ? null : (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <path d="M4 12l5 5L20 6" />
+                    </svg>
+                  )}
+                  {t(`screen.steps.${step}`)}
+                </span>
+              </li>
+            ))}
+          </ol>
         </div>
-        <div className="ed-hw-group">
-          <p className="ed-hw-gtitle">{t('screen.parties')}</p>
-          <p className="ed-hw-gnote">{t('screen.partiesHint')}</p>
-          <p className="ed-hw-legend">{t('screen.party')}</p>
-          <Field label={t('screen.side')} value={t('screen.sideValue')} />
-          <Field label={t('screen.kind')} value={t('screen.kindValue')} />
-          <Field label={t('screen.name')} value={DEMO.buyer} wide />
-        </div>
-        <p className="ed-hw-actions">
+        <p className="ed-hw-gtitle ed-hw-wiz-head">{t('screen.steps.review')}</p>
+        <p className="ed-hw-sub">{t('screen.reviewBody')}</p>
+        {review.map((section) => (
+          <div key={section.step} className="ed-hw-rv">
+            <p className="ed-hw-rv-head">
+              <span>{t(`screen.steps.${section.step}`)}</span>
+              <span className="ed-hw-rv-change">{t(`screen.changes.${section.step}`)}</span>
+            </p>
+            <dl className="ed-hw-rv-rows">
+              {section.rows.map(([label, value]) => (
+                <div key={label} className="ed-hw-rv-row">
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+        <p className="ed-hw-actions ed-hw-actions-start">
           <span className="ed-hw-btn">{t('screen.submit')}</span>
+          <span className="ed-hw-quiet">{t('screen.back')}</span>
         </p>
       </div>
     </div>

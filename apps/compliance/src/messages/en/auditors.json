@@ -144,7 +144,21 @@
     "ownerSubmitting": "Adding owner",
     "ownerDone": "Owner added",
     "outcomeNote": "Compliance reviews every engagement. You see the outcome here when it is recorded.",
-    "readOnly": "You can read this engagement but not change it."
+    "readOnly": "You can read this engagement but not change it.",
+    "spineTitle": "The file",
+    "spineDescription": "What has been recorded on this engagement, newest first. Each entry has a fingerprint that never changes.",
+    "spineEmpty": "Nothing recorded yet.",
+    "spine": {
+      "engagement_opened": "Engagement opened",
+      "party_added": "Client recorded",
+      "owner_added": "Owner recorded",
+      "verification_started": "Identity check started",
+      "verification_passed": "Identity check passed",
+      "verification_failed": "Identity check did not pass",
+      "screening_run": "Screening run",
+      "decision_cleared": "Cleared",
+      "decision_declined": "Declined"
+    }
   },
   "officer": {
     "title": "Officer's files",

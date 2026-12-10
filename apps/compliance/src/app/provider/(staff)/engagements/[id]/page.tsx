@@ -1,4 +1,4 @@
-import { cx, IndexCard, PageHeader } from '@identlayer/ui'
+import { cx, FileSpine, IndexCard, PageHeader } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -15,17 +15,45 @@ import {
   WorkspaceClosed,
   type SectorT,
 } from '@/components/sectors/engagement'
-import { BackLink, formErrors, FormDisclosure, ReadOnlyNote, Section } from '@/components/workspace/parts'
-import { formatDate, formatNumber, plural } from '@/i18n/format'
+import { actorName, BackLink, formErrors, FormDisclosure, ReadOnlyNote, Section } from '@/components/workspace/parts'
+import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
 import { homePathFor } from '@/server/access'
 import { getPageContext } from '@/server/context'
-import { engagementForStaff } from '@/server/usecases'
+import { engagementForStaff, type StaffSpineEntry } from '@/server/usecases'
 import { addEngagementOwnerAction, checkEngagementPartyAction } from '../../actions'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
 
 export const dynamic = 'force-dynamic'
 
 type Words = { t: SectorT; errors: ReturnType<typeof formErrors> }
+type WorkspaceT = Awaited<ReturnType<typeof getTranslations<'workspace'>>>
+
+/** The spine's words: fixed per kind, never an event's stored summary (core engagementStaffSpine). */
+function spineSummary(t: SectorT, entry: StaffSpineEntry): string {
+  if (entry.kind === 'decision.recorded') return t(entry.outcome === 'declined' ? 'detail.spine.decision_declined' : 'detail.spine.decision_cleared')
+  return t(`detail.spine.${entry.kind.replace('.', '_') as 'engagement_opened'}`)
+}
+
+/** The file spine (brief 6.7), staff-safe entries only: the same on a file with a red flag and one without. */
+function StaffSpine({ t, w, entries }: { t: SectorT; w: WorkspaceT; entries: readonly StaffSpineEntry[] }) {
+  return (
+    <section className="mt-6 flex flex-col gap-4" aria-labelledby="spine-title" data-testid="engagement-spine">
+      <div className="flex flex-col gap-1">
+        <h2 id="spine-title" className="text-card text-ink">
+          {t('detail.spineTitle')}
+        </h2>
+        <p className="text-label font-normal text-ink-2">{t('detail.spineDescription')}</p>
+      </div>
+      <FileSpine
+        label={t('detail.spineTitle')}
+        expandHashLabel={w('deal.expandHash')}
+        collapseHashLabel={w('deal.collapseHash')}
+        empty={t('detail.spineEmpty')}
+        entries={entries.map((entry) => ({ id: entry.id, at: entry.at, timeLabel: formatDateTime(entry.at), actor: actorName(w, entry.actor), summary: spineSummary(t, entry), hash: entry.hash }))}
+      />
+    </section>
+  )
+}
 
 function CheckButton({ words, engagementId, partyId, testId }: { words: Words; engagementId: string; partyId: string; testId: string }) {
   const { t, errors } = words
@@ -45,8 +73,9 @@ function CheckButton({ words, engagementId, partyId, testId }: { words: Words; e
 
 /**
  * One engagement as staff see it: the covered service and its rule, the
- * client, who owns it, and where the checks stand. Nothing here changes when
- * compliance records a red flag, a rating or a report.
+ * client, who owns it, where the checks stand, and the file spine (brief
+ * 6.7) with staff-safe entries only. Nothing here changes when compliance
+ * records a red flag, a rating, a hold or a report.
  */
 export default async function EngagementPage({ params }: { params: Promise<{ id: string }> }) {
   const page = await getPageContext('workspace')
@@ -200,6 +229,7 @@ export default async function EngagementPage({ params }: { params: Promise<{ id:
                 </dl>
                 <p className="text-label font-normal text-ink-2">{t('detail.outcomeNote')}</p>
                 {view.canWrite ? null : <ReadOnlyNote>{t('detail.readOnly')}</ReadOnlyNote>}
+                <StaffSpine t={t} w={w} entries={view.spine} />
               </aside>
             </div>
           </div>

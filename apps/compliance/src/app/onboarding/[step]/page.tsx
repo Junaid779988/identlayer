@@ -1,5 +1,5 @@
 import { ONBOARDING_STEPS, type OnboardingStep } from '@identlayer/core'
-import { Button, IndexCard, Link, Stepper, StatusPill } from '@identlayer/ui'
+import { Button, IndexCard, Link, StatusPill } from '@identlayer/ui'
 import { ArrowLeft, CircleCheck, Info, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -83,13 +83,7 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
           <div className="flex flex-col gap-12" data-step={step}>
             <div className="flex flex-col gap-6">
               <p className="text-label text-ink-2">{t('frame.title', { org: view.organisation.name })}</p>
-              <Stepper
-                steps={ONBOARDING_STEPS.map((id) => ({ id, label: t(`steps.${id}`) }))}
-                current={index}
-                label={t('frame.progress')}
-                positionLabel={t('frame.position', { step: String(Math.min(index + 1, ONBOARDING_STEPS.length)), total: String(ONBOARDING_STEPS.length) })}
-                doneLabel={t('frame.done')}
-              />
+              <SetupProgress view={view} step={step} t={t} />
             </div>
             <StepBody step={step} view={view} t={t} back={back} plans={step === 'plan' ? await planChoices(page.ctx) : []} />
             <p className="flex items-center gap-2 text-caption text-ink-2">
@@ -100,6 +94,42 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
         )
       }}
     </RecordSuspense>
+  )
+}
+
+/**
+ * Where setup stands, as a checklist of status pills (brief 6.7: the Stepper
+ * is for the buyer flow and the new-deal wizard only). Setup is a list of
+ * things to have done, each kept when the owner leaves and comes back, so
+ * each step shows its own state: done, the one open now, or still to do.
+ * Status is an icon plus a label, never colour alone.
+ */
+function SetupProgress({ view, step, t }: { view: OnboardingView; step: OnboardingStep; t: T }) {
+  const index = ONBOARDING_STEPS.indexOf(step)
+  return (
+    <nav aria-label={t('frame.progress')} className="flex flex-col gap-3" data-testid="onboarding-progress">
+      <p className="text-label text-ink-2 tabular-nums">{t('frame.position', { step: String(index + 1), total: String(ONBOARDING_STEPS.length) })}</p>
+      <ol className="flex flex-wrap gap-2">
+        {ONBOARDING_STEPS.map((id) => {
+          const done = view.progress.steps.find((item) => item.id === id)?.done ?? false
+          const state = id === step ? 'current' : done ? 'done' : 'to_do'
+          return (
+            <li key={id} data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
+              <StatusPill
+                size="sm"
+                status={state === 'current' ? 'progress' : state === 'done' ? 'cleared' : 'hold'}
+                label={
+                  <>
+                    {t(`steps.${id}`)}
+                    <span className="sr-only">{state === 'done' ? `, ${t('frame.done')}` : state === 'to_do' ? `, ${t('frame.toDo')}` : ''}</span>
+                  </>
+                }
+              />
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
   )
 }
 

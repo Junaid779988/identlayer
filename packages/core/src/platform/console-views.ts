@@ -28,7 +28,7 @@
  * Open questions 168 (the week), 169 (cleared) and 170 (waiting on client).
  */
 import { addDays, parseIsoDate } from '../engine/businessDays'
-import { dubaiDate, dubaiStartOf } from './dubai-date'
+import { dubaiDate, dubaiPartOfDay, dubaiStartOf, type DubaiPartOfDay } from './dubai-date'
 import type { IsoDate } from '../engine/types'
 
 /** The queue views of the console home, in the order the page shows them. */
@@ -114,4 +114,43 @@ export function clearedThisWeek(decisions: ReadonlyArray<{ subjectType: string; 
     if (PROCEED.includes(row.decision) && at >= from && at <= now.getTime()) count += 1
   }
   return count
+}
+
+/**
+ * The console home's greeting (brief 7.1, "Good morning, Sara"): the part of
+ * the day on a wall clock in Dubai (dubaiPartOfDay, ./dubai-date.ts, our own
+ * convention), and the name of the person reading. A name that is blank after
+ * trimming is not shown, so the greeting never ends in a comma. The console
+ * home and the desk's client console home both read it from here.
+ */
+export interface ConsoleGreeting {
+  part: DubaiPartOfDay
+  name: string | null
+}
+
+export function consoleGreeting(now: Date, displayName: string | null): ConsoleGreeting {
+  const name = displayName === null ? '' : displayName.trim()
+  return { part: dubaiPartOfDay(now), name: name === '' ? null : name }
+}
+
+/**
+ * "Reports ready" (brief 7.1, the third summary card): its figure counts the
+ * reports in the queue that are ready to file; drafts are counted apart and
+ * named under the figure. Filed reports are not queue items. The console home
+ * and the desk's client console home both count with this.
+ */
+export interface ReportsReadyCount {
+  ready: number
+  drafts: number
+}
+
+export function reportsReady(queue: ReadonlyArray<{ kind: string; reportStatus?: string | null }>): ReportsReadyCount {
+  let ready = 0
+  let drafts = 0
+  for (const item of queue) {
+    if (item.kind !== 'report') continue
+    if (item.reportStatus === 'ready') ready += 1
+    else if (item.reportStatus === 'draft') drafts += 1
+  }
+  return { ready, drafts }
 }

@@ -1,6 +1,7 @@
 import { compareRescreen, screenParty, type MatchDecisionRow, type PriorMatchDecision, type ScreeningRow } from '@identlayer/core'
 import { emit, packFor, type Ctx } from './_ctx'
 import { dealRef, listLabel, mayPrepare, partyPlaces, requireOfficerHere, requireOfficerView, sourceView, type DealRef, type ListLabel, type SourceView } from './_console'
+import { reconcileOwnerLinks } from './_providerOwners'
 
 function prior(rows: readonly MatchDecisionRow[]): PriorMatchDecision[] {
   return rows.map((row) => ({ partyId: row.partyId, listEntryRef: row.listEntryReference, decision: row.decision, reason: row.reason, decidedBy: row.decidedBy, decidedAt: row.decidedAt, listEntryHash: row.listEntryHash }))
@@ -192,4 +193,26 @@ export async function rescreenParties(ctx: Ctx): Promise<{ lists: number; screen
     }
   }
   return { lists: snapshots.length, screened, newMatches, changedMatches }
+}
+
+/**
+ * "Screen again" on the monitoring screen: rescreenParties, then, with no
+ * transaction open, any owner link the identity provider holds that the
+ * record does not (reconcileOwnerLinks; robustness pass, 10 December 2026).
+ * The second part only records what the provider already has. If it fails,
+ * the screening already written stands and the next run tries again.
+ */
+export async function screenAgainFromMonitoring(ctx: Ctx): Promise<{ lists: number; screened: number; newMatches: number; changedMatches: number }> {
+  const result = await rescreenParties(ctx)
+  await reconcileOwnerLinksQuietly(ctx)
+  return result
+}
+
+/** reconcileOwnerLinks, with a failure logged by name only and left for the next run. */
+export async function reconcileOwnerLinksQuietly(ctx: Ctx): Promise<void> {
+  try {
+    await reconcileOwnerLinks(ctx)
+  } catch (error) {
+    console.warn('[owner-links] the record could not be brought into line this time:', error instanceof Error ? error.name : 'unknown')
+  }
 }

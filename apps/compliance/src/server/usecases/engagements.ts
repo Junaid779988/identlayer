@@ -10,12 +10,13 @@
  * decisions' reasons and reports are never read into these answers, so a
  * file with a red flag and a file without one read exactly the same.
  */
-import { clientChecks, engagementControls, engagementOutcomeForStaff, engagementService, engagementServices, type EngagementOutcome, type PartyKind } from '@identlayer/core'
+import { clientChecks, engagementControls, engagementOutcomeForStaff, engagementService, engagementServices, engagementStaffSpine, type EngagementOutcome, type EngagementStaffSpineKind, type PartyKind } from '@identlayer/core'
 import { z } from 'zod'
-import { emit, parse, requireUser, requireWriter, seesOfficerOnly, UseCaseError, type Ctx } from './_ctx'
+import { emit, parse, requireUser, requireWriter, seesOfficerOnly, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { sourceView, type SourceView } from './_console'
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
 import { addOwner } from './addOwner'
+import { actorNamer, type AgentActor } from './agentWork'
 import { addParty } from './addParty'
 import { applyVerificationResult } from './applyVerificationResult'
 import { runScreening } from './runScreening'
@@ -122,6 +123,30 @@ export interface StaffEngagementView extends StaffEngagementCard {
   clientParty: StaffPartyView | null
   owners: StaffOwnerView[]
   canWrite: boolean
+  /** The file spine (brief 6.7), staff-safe entries only (core engagementStaffSpine), newest first. */
+  spine: StaffSpineEntry[]
+}
+
+/** One entry on the staff spine: a fixed kind the page words itself, never an event's stored summary. */
+export interface StaffSpineEntry {
+  id: string
+  kind: EngagementStaffSpineKind
+  outcome: 'cleared' | 'declined' | null
+  at: string
+  actor: AgentActor
+  hash: string
+}
+
+/**
+ * The staff spine of one engagement. The events are read as the person, so
+ * the store already refuses officer-only events to staff (rule 3, enforced in
+ * the data layer); core keeps the staff-safe kinds only, and the decision only
+ * as the outcome the page shows. An officer is named as compliance.
+ */
+async function staffSpine(ctx: Ctx, engagementId: string, partyIds: readonly string[], outcome: EngagementOutcome): Promise<StaffSpineEntry[]> {
+  const events = await ctx.store.events.list(storeCaller(ctx), ctx.orgId)
+  const name = await actorNamer(ctx)
+  return engagementStaffSpine(events, { engagementId, partyIds, outcome }).map((entry) => ({ ...entry, actor: name(entry.actor) }))
 }
 
 /** One engagement as staff see it. */
@@ -157,6 +182,7 @@ export async function engagementForStaff(ctx: Ctx, input: EngagementInput): Prom
     clientParty,
     owners,
     canWrite: user.role !== 'viewer',
+    spine: await staffSpine(ctx, deal.id, [...(client === null ? [] : [client.id]), ...owners.map((owner) => owner.partyId)], card.outcome),
   }
 }
 

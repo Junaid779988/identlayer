@@ -8,8 +8,9 @@
  */
 import { cookies } from 'next/headers'
 import { getTranslations } from 'next-intl/server'
-import { homePathFor } from '@/server/access'
+import { homePathFor, roleRequiresMfa, SECOND_FACTOR_PATH } from '@/server/access'
 import { toActionResult, type ActionResult } from '@/server/action-result'
+import { endLocalSecondFactorSession, localSecondFactorOn, startLocalSecondFactorSession } from '@/server/auth/local-second-factor'
 import { signUpWithInvitation } from '@/server/auth/sign-up'
 import { getAuthProvider, ORG_COOKIE } from '@/server/auth/supabase-session'
 import { getInvitationDeps } from '@/server/context'
@@ -81,6 +82,14 @@ export async function signUpFromInvitationAction(token: string, values: Record<s
     const jar = await cookies()
     jar.delete(PERSONA_COOKIE)
     jar.set(ACCOUNT_COOKIE, joined.userId, { httpOnly: true, sameSite: 'lax', path: '/', secure: secure() })
+    /*
+     * Test only (IDENTLAYER_TEST_LOCAL_SECOND_FACTOR, src/server/auth/local-second-factor.ts): the person
+     * who joined gets their own aal1 session, never the previous person's, and a role that needs a
+     * second factor (brief section 5) sets one up first. Does nothing with the switch off.
+     */
+    await endLocalSecondFactorSession()
+    await startLocalSecondFactorSession(joined.userId)
+    if (localSecondFactorOn() && roleRequiresMfa(joined.role)) return { next: SECOND_FACTOR_PATH, needsConfirmation: false }
     return { next: await nextFor(joined.orgId, joined.role), needsConfirmation: false }
   }, log('sign-up'))
 }

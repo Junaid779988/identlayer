@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { assertNoTippingOff, contrastRatio, EMAIL_TOKEN_SOURCES, EMAIL_TOKENS, emailAccent, emailLogoSize, renderEmail, tippingOffWords, TippingOffEmailError } from './email'
+import { assertNoTippingOff, contrastRatio, EMAIL_LINK_PATHS, EMAIL_TOKEN_SOURCES, EMAIL_TOKENS, emailAccent, emailLogoSize, isAllowedEmailLink, renderEmail, tippingOffWords, TippingOffEmailError } from './email'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const tokens = fs.readFileSync(path.resolve(here, '../../../ui/tokens.css'), 'utf8')
@@ -122,5 +122,127 @@ describe('tipping-off sweep', () => {
     /* A name is removed whole, never a part of a word around it. */
     expect(() => assertNoTippingOff({ subject: 'Hold', text: '', html: '' }, ['Ho', 'H'])).toThrow(TippingOffEmailError)
     expect(() => assertNoTippingOff({ subject: 'On hold', text: '', html: '' }, [''])).toThrow(TippingOffEmailError)
+  })
+})
+
+/* Email pass: the random token in a party link or invitation address could hold a refused word ("-hold-", "_STR_") and stop a real email. */
+describe('links in an email', () => {
+  const BASE = 'https://demo.identlayer.test'
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  /* Seeded, so a failure names a token that can be replayed. */
+  function prng(seed: number): () => number {
+    let state = seed >>> 0
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0
+      let t = state
+      t = Math.imul(t ^ (t >>> 15), t | 1)
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+  const BANNED = ['report', 'Reported', 'filing', 'suspicion', 'goaml', 'FIU', 'STR', 'SAR', 'hold', 'holding', 'investigate', 'freeze', 'frozen', 'sanctions', 'match', 'flagged', 'terrorism', 'police']
+  function tokens(count: number): string[] {
+    const next = prng(20261210)
+    const pick = () => ALPHABET[Math.floor(next() * ALPHABET.length)] ?? 'A'
+    const random = (length: number) => Array.from({ length }, pick).join('')
+    const out: string[] = []
+    for (let i = 0; i < count; i += 1) {
+      const word = BANNED[i % BANNED.length] ?? 'report'
+      const shape = i % 6
+      /* Plain random, then a refused word at the start, at the end, alone, between dashes and between underscores. */
+      if (shape === 0) out.push(random(43))
+      else if (shape === 1) out.push(`${word}${random(43 - word.length)}`)
+      else if (shape === 2) out.push(`${random(43 - word.length - 1)}-${word}`)
+      else if (shape === 3) out.push(word)
+      else if (shape === 4) out.push(`${random(10)}-${word}-${random(20)}`)
+      else out.push(`${random(10)}_${word}_${random(20)}`)
+    }
+    return out
+  }
+  /* Shaped like the party link email: the address in the plain text and on the button. */
+  function linkEmail(url: string, extra = '') {
+    const text = `Demo Realty asks you to complete a few steps.${extra}\n\n${url}\n\nThis link stops working on 12 December 2026.`
+    const { html } = renderEmail({ from: 'Demo Realty', heading: 'Complete your checks', paragraphs: ['Demo Realty asks you to complete a few steps.' + extra], action: { label: 'Start', url }, footer: 'Sent by Demo Realty', accent: null })
+    return { subject: 'Demo Realty: complete your checks', text, html, links: [url] }
+  }
+
+  it('our own paths carry no refused word', () => {
+    for (const path of EMAIL_LINK_PATHS) expect(tippingOffWords(path.source.replace(/\\\//g, ' ')), path.source).toEqual([])
+  })
+
+  it('a token never stops an email, however it is made, and the template words are still read', () => {
+    const all = tokens(6000)
+    let tokensWithWords = 0
+    for (const token of all) {
+      for (const url of [`${BASE}/l/${token}`, `${BASE}/invite/${token}`, `http://localhost:3381/l/${token}`]) {
+        const email = linkEmail(url)
+        expect(() => assertNoTippingOff(email, ['Demo Realty']), url).not.toThrow()
+        /* The same email with one refused word in its own copy is stopped, whatever the token. */
+        expect(() => assertNoTippingOff(linkEmail(url, ' A report exists.'), ['Demo Realty']), url).toThrow(TippingOffEmailError)
+      }
+      if (tippingOffWords(token.replace(/[-_]/g, ' ')).length > 0) tokensWithWords += 1
+    }
+    /* The generator did make tokens that read as refused words. */
+    expect(tokensWithWords).toBeGreaterThan(3000)
+    /* Unlisted, such a token is read as words (the hole this closes). */
+    const { links: _links, ...unlisted } = linkEmail(`${BASE}/l/abc-hold-xyz`)
+    expect(() => assertNoTippingOff(unlisted, ['Demo Realty'])).toThrow(TippingOffEmailError)
+    /* 36,000 checks: given room so a busy machine does not time it out (it timed out at the 5 s default in a full run). */
+  }, 60_000)
+
+  it('only our own paths, whole, may be linked', () => {
+    for (const url of [`${BASE}/l/abc`, `${BASE}/invite/abc`, `${BASE}/app`, `${BASE}/console/queue`, `${BASE}/desk/queue`, `${BASE}/developer`, 'http://localhost:3381/app']) expect(isAllowedEmailLink(url), url).toBe(true)
+    for (const url of [
+      `${BASE}/l/abc/report`,
+      `${BASE}/l/abc?x=1`,
+      `${BASE}/l/abc#hold`,
+      `${BASE}/l/`,
+      `${BASE}/l/a.b`,
+      `${BASE}/`,
+      `${BASE}/console/reports`,
+      `${BASE}/app/report`,
+      'https://reports.example/app',
+      'https://demo:pw@demo.identlayer.test/app',
+      'javascript:alert(1)',
+      'mailto:demo@identlayer.invalid',
+      'not a url',
+    ]) {
+      expect(isAllowedEmailLink(url), url).toBe(false)
+      expect(() => assertNoTippingOff({ ...linkEmail(url), links: [url] }, ['Demo Realty']), url).toThrow(TippingOffEmailError)
+    }
+  })
+
+  it('an address the template did not list, in the words or in an href, is refused', () => {
+    const good = linkEmail(`${BASE}/l/abc`)
+    expect(() => assertNoTippingOff({ ...good, text: `${good.text}\n${BASE}/app` }, ['Demo Realty'])).toThrow(TippingOffEmailError)
+    expect(() => assertNoTippingOff({ ...good, text: `${good.text}\nwww.identlayer.test` }, ['Demo Realty'])).toThrow(TippingOffEmailError)
+    /* A listed link with more after it is a different address. */
+    expect(() => assertNoTippingOff({ ...good, text: good.text.replace(`${BASE}/l/abc`, `${BASE}/l/abc/x`) }, ['Demo Realty'])).toThrow(TippingOffEmailError)
+    expect(() => assertNoTippingOff({ ...good, html: good.html.replace('</body>', `<a href="${BASE}/app">Open</a></body>`) }, ['Demo Realty'])).toThrow(TippingOffEmailError)
+    expect(() => assertNoTippingOff({ ...good, html: good.html.replace('</body>', '<img src="https://demo.identlayer.test/x.png"></body>') }, ['Demo Realty'])).toThrow(TippingOffEmailError)
+    /* Our logo by content id is fine; a period ending a sentence after the address is not part of it. */
+    expect(() => assertNoTippingOff({ ...good, html: good.html.replace('</body>', '<img src="cid:logo-abc.png"></body>'), text: `${good.text}\nOpen ${BASE}/l/abc.` }, ['Demo Realty'])).not.toThrow()
+  })
+
+  it('words a reader can see in an attribute are read, and no other attribute may carry an address (review of the email pass)', () => {
+    const good = linkEmail(`${BASE}/l/abc`)
+    const inject = (extra: string) => ({ ...good, html: good.html.replace('</body>', `${extra}</body>`) })
+    /* Alternative text and titles are shown to the reader (images blocked, hover, screen readers). */
+    for (const extra of ['<img src="cid:logo-abc" alt="Report attached">', `<a href="${BASE}/l/abc" title="On hold">Open</a>`, '<span aria-label="Under investigation">.</span>']) {
+      expect(() => assertNoTippingOff(inject(extra), ['Demo Realty']), extra).toThrow(TippingOffEmailError)
+    }
+    /* Addresses in attributes other than href and src. */
+    for (const extra of ['<img src="cid:logo-abc" srcset="https://demo.identlayer.test/x.png 2x">', '<td background="https://demo.identlayer.test/x.png">.</td>', '<div style="background:url(https://demo.identlayer.test/x.png)">.</div>', '<form action="https://demo.identlayer.test/app"></form>']) {
+      expect(() => assertNoTippingOff(inject(extra), ['Demo Realty']), extra).toThrow(TippingOffEmailError)
+    }
+    /* The brokerage's name as the logo's alternative text is a name the reader knows. */
+    expect(() => assertNoTippingOff(inject('<img src="cid:logo-abc" alt="Demo Holding Realty">'), ['Demo Realty', 'Demo Holding Realty'])).not.toThrow()
+  })
+
+  it('a host is read in capitals too, so a report code in our own host is refused (review of the email pass)', () => {
+    for (const host of ['str.identlayer.test', 'demo-fiu.identlayer.test', 'sar.example']) {
+      expect(isAllowedEmailLink(`https://${host}/app`), host).toBe(false)
+    }
+    expect(isAllowedEmailLink('https://demo.identlayer.test/app')).toBe(true)
   })
 })

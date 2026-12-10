@@ -1,4 +1,9 @@
-/** Chapter 5, "When a payment means a report.", with the page's one scroll moment. The line comes from the real estate pack. */
+/**
+ * Chapter 5, "When a payment means a report.", with the page's one scroll
+ * moment. The line comes from the real estate pack. The chapter links the
+ * two guides on what follows a suspicion: tipping off, and STR and SAR
+ * (guides.ts, each traced to its rows of the regulatory map).
+ */
 import { REAR_CASH_THRESHOLD_AED } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import { aed, DEMO } from '../graphics/demo'
@@ -15,7 +20,7 @@ export async function Report() {
   const f = await getTranslations('marketing.realEstate.funds')
   const [one, two] = DEMO.cashPayments
   return (
-    <Chapter id="report" notes={['7']} className="ed-ch-report">
+    <Chapter id="report" notes={['7']} guides={['tipping', 'suspicion']} className="ed-ch-report">
       <ReportLines
         payments={[one, two]}
         line={REAR_CASH_THRESHOLD_AED}

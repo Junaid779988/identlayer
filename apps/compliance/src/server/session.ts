@@ -14,6 +14,7 @@ import 'server-only'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
 import { gateFor, type Gate, type SessionUser, type SurfaceId } from './access'
+import { localAccountAal } from './auth/local-second-factor'
 import { readSupabaseSessionUser } from './auth/supabase-session'
 import { getStore } from './data'
 import { dataMode } from './env'
@@ -37,8 +38,13 @@ async function readLocalAccount(userId: string | undefined): Promise<SessionUser
   const org = await store.organisations.get(account.orgId)
   const [membership] = await store.memberships.list(account.orgId, { userId: account.userId })
   if (org === null || membership === undefined) return null
-  /* Like a persona, a local account stands for someone who has passed the second factor. */
-  return { userId: account.userId, orgId: org.id, role: membership.role, orgType: org.type, displayName: account.displayName, orgName: org.name, aal: 'aal2', sectorPackId: org.sectorPackIds[0] ?? null }
+  /*
+   * Like a persona, a local account stands for someone who has passed the second factor, unless the
+   * test-only local second factor is on (IDENTLAYER_TEST_LOCAL_SECOND_FACTOR, ./auth/local-second-factor.ts):
+   * then the session starts at aal1 and the real second-factor screens lift it.
+   */
+  const aal = await localAccountAal(account.userId)
+  return { userId: account.userId, orgId: org.id, role: membership.role, orgType: org.type, displayName: account.displayName, orgName: org.name, aal, sectorPackId: org.sectorPackIds[0] ?? null }
 }
 
 async function readLocalSession(): Promise<SessionUser | null> {

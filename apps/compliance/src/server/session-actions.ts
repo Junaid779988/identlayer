@@ -8,6 +8,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { homePathFor } from './access'
+import { endLocalSecondFactorSession } from './auth/local-second-factor'
 import { dataMode } from './env'
 import { demoOrgById, personaById } from './personas'
 import { ACCOUNT_COOKIE, PERSONA_COOKIE } from './session'
@@ -24,6 +25,7 @@ export async function signInAsPersona(formData: FormData): Promise<void> {
 }
 
 export async function signOutAction(): Promise<void> {
+  await endLocalSecondFactorSession()
   ;(await cookies()).delete(PERSONA_COOKIE)
   ;(await cookies()).delete(ACCOUNT_COOKIE)
   redirect('/sign-in')

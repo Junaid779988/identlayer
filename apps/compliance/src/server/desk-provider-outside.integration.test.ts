@@ -134,13 +134,16 @@ describe('the identity provider is called outside any transaction through the de
     const copies = async () => (await eventsOf(ESTATES)).filter((event) => event.kind === 'document.copied_from_provider')
     const deskLines = async () => (await eventsOf(DESK)).filter((event) => event.kind === 'desk.provider_documents_copied')
 
-    /* The desk's line fails after the provider has answered and the bytes are stored. */
+    /* The desk's line fails after the provider has answered. Review of the robustness pass: the copies are held until the desk's line is written, so no stored file is left with no event. */
+    const stored = () => (h.gateways.storage as unknown as { paths(): string[] }).paths().sort()
+    const pathsBefore = stored()
     watching = true
     await expect(deskCopyProviderDocuments(refusing(inEstates(), (orgId) => orgId === DESK), { partyId: owner.externalUserId, reportId })).rejects.toThrow('Demo fault after the provider answered')
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.every((depth) => depth === 0)).toBe(true)
     expect(await copies()).toHaveLength(0)
     expect(await deskLines()).toHaveLength(0)
+    expect(stored()).toEqual(pathsBefore)
     expect((await providerViewForOfficer(inEstates(), { partyId: owner.externalUserId })).documents).toEqual([])
     expect((await h.host.store.events.verify(ESTATES)).ok).toBe(true)
 

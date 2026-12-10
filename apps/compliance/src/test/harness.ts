@@ -33,11 +33,11 @@ export function callerOf(userId: string): Caller {
   return { userId: person.userId, orgId: person.orgId, role: person.role, orgType: org.type }
 }
 
-export async function seededHarness(options: { path?: string; clock?: Date } = {}): Promise<Harness> {
+export async function seededHarness(options: { path?: string; clock?: Date; deskDemo?: boolean } = {}): Promise<Harness> {
   const host = await createLocalHost(options.path !== undefined ? { path: options.path } : {})
   const gateways = createMemoryGateways()
   const clock = options.clock ?? TEST_CLOCK
-  const seed = await seedDemo(host, { clock, gateways, baseUrl: TEST_BASE_URL })
+  const seed = await seedDemo(host, { clock, gateways, baseUrl: TEST_BASE_URL, ...(options.deskDemo === true ? { deskDemo: true } : {}) })
   const system = createSystemPort(host.store)
   const harness: Harness = {
     host,
