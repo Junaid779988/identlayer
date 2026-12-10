@@ -27,6 +27,10 @@ const GUIDES = [
   'sanctions-screening',
   'real-estate-activity-report',
   'record-keeping-five-years',
+  'politically-exposed-persons',
+  'enhanced-checks-high-risk-countries',
+  'tipping-off',
+  'str-and-sar',
 ]
 const ROUTES = [
   '/',

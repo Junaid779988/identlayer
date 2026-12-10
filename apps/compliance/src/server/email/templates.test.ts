@@ -11,6 +11,7 @@ import words from '../../messages/en/email.json'
 import system from '../../messages/en/system.json'
 import workspace from '../../messages/en/workspace.json'
 import { createOutboxEmailGateway, createResendEmailGateway } from '../gateways/email'
+import { NO_BRANDING, type EmailBranding } from './branding'
 import { agentUpdateEmail, dealLabel, developerFileSharedEmail, memberInviteEmail, officerReminderEmail, partyLinkHtml, sendTemplated, walkthroughRequestHtml, type TemplatedEmail } from './templates'
 
 function leaves(value: unknown, prefix = ''): [string, string][] {
@@ -20,18 +21,19 @@ function leaves(value: unknown, prefix = ''): [string, string][] {
 }
 
 const BASE = 'https://demo.identlayer.test'
+const TEAL: EmailBranding = { accent: '#0a6b5e', logo: null }
 
 function everyTemplate(): TemplatedEmail[] {
   const out: TemplatedEmail[] = []
   for (const status of ['with_compliance', 'cleared', 'declined'] as const) {
     for (const linkExpired of [true, false]) {
-      out.push(agentUpdateEmail({ organisation: 'Demo Realty', accent: '#0a6b5e', baseUrl: BASE, lines: [{ deal: 'Demo Marina, unit 4', status, linkExpired }] }))
+      out.push(agentUpdateEmail({ organisation: 'Demo Realty', branding: TEAL, baseUrl: BASE, lines: [{ deal: 'Demo Marina, unit 4', status, linkExpired }] }))
     }
   }
   for (const stage of ['due_soon', 'due_today', 'overdue'] as const) {
-    out.push(officerReminderEmail({ organisation: 'Demo Realty', accent: null, baseUrl: BASE, stage, dueOn: '2026-12-12' }))
+    out.push(officerReminderEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, baseUrl: BASE, stage, dueOn: '2026-12-12' }))
   }
-  out.push(developerFileSharedEmail({ brokerage: 'Demo Realty', developer: 'Demo Developments', baseUrl: BASE }))
+  out.push(developerFileSharedEmail({ brokerage: 'Demo Realty', developer: 'Demo Developments', baseUrl: BASE, branding: NO_BRANDING }))
   return out
 }
 
@@ -57,7 +59,7 @@ describe('tipping-off sweep', () => {
 
   it('an officer reminder names a date and never the item, its type or a deal', () => {
     for (const stage of ['due_soon', 'due_today', 'overdue'] as const) {
-      const email = officerReminderEmail({ organisation: 'Demo Realty', accent: null, baseUrl: BASE, stage, dueOn: '2026-12-12' })
+      const email = officerReminderEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, baseUrl: BASE, stage, dueOn: '2026-12-12' })
       expect(email.text).toContain('12 December 2026')
       expect(Object.keys(email)).toEqual(['tag', 'subject', 'text', 'html', 'names'])
       expect(email.names).toEqual(['Demo Realty'])
@@ -65,11 +67,11 @@ describe('tipping-off sweep', () => {
   })
 
   it('a template refuses a value that would tip someone off, before anything is sent', async () => {
-    expect(() => agentUpdateEmail({ organisation: 'Demo Realty', accent: null, baseUrl: BASE, lines: [{ deal: 'Demo STR deal', status: 'cleared', linkExpired: false }] })).toThrow(TippingOffEmailError)
+    expect(() => agentUpdateEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, baseUrl: BASE, lines: [{ deal: 'Demo STR deal', status: 'cleared', linkExpired: false }] })).toThrow(TippingOffEmailError)
     /* A deal label passed without its names is checked word for word. */
-    expect(() => agentUpdateEmail({ organisation: 'Demo Realty', accent: null, baseUrl: BASE, lines: [{ deal: 'Demo Holding Tower', names: ['Demo Tower'], status: 'cleared', linkExpired: false }] })).toThrow(TippingOffEmailError)
+    expect(() => agentUpdateEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, baseUrl: BASE, lines: [{ deal: 'Demo Holding Tower', names: ['Demo Tower'], status: 'cleared', linkExpired: false }] })).toThrow(TippingOffEmailError)
     /* The brokerage's own name is one the developer already knows (review of the jobs pass): it is not read as words. */
-    expect(() => developerFileSharedEmail({ brokerage: 'Demo Holding Realty', developer: 'Demo Developments', baseUrl: BASE })).not.toThrow()
+    expect(() => developerFileSharedEmail({ brokerage: 'Demo Holding Realty', developer: 'Demo Developments', baseUrl: BASE, branding: NO_BRANDING })).not.toThrow()
     const outbox = createOutboxEmailGateway()
     const bad: TemplatedEmail = { tag: 'x', subject: 'Hello', text: 'A report is due', html: '<p>Hello</p>', names: [] }
     await expect(sendTemplated(outbox, { to: 'demo@identlayer.invalid', email: bad, sentAt: '2026-12-10T00:00:00.000Z' })).rejects.toBeInstanceOf(TippingOffEmailError)
@@ -87,22 +89,23 @@ describe('layout', () => {
     }
   })
 
-  it('the agent update and party link carry the brokerage accent; the developer notice the platform colour', () => {
-    expect(agentUpdateEmail({ organisation: 'Demo Realty', accent: '#0a6b5e', baseUrl: BASE, lines: [{ deal: 'D', status: 'cleared', linkExpired: false }] }).html).toContain('#0a6b5e')
-    expect(partyLinkHtml({ organisation: 'Demo Realty', accent: '#0a6b5e', text: 'Demo text.\n\nhttps://demo.identlayer.test/l/x', url: 'https://demo.identlayer.test/l/x' })).toContain('background:#0a6b5e')
-    expect(developerFileSharedEmail({ brokerage: 'Demo Realty', developer: 'Demo Developments', baseUrl: BASE }).html).toContain('#2e48d6')
+  it('the agent update, party link and developer notice carry the brokerage accent; with no branding the platform colour', () => {
+    expect(agentUpdateEmail({ organisation: 'Demo Realty', branding: TEAL, baseUrl: BASE, lines: [{ deal: 'D', status: 'cleared', linkExpired: false }] }).html).toContain('#0a6b5e')
+    expect(partyLinkHtml({ organisation: 'Demo Realty', branding: TEAL, text: 'Demo text.\n\nhttps://demo.identlayer.test/l/x', url: 'https://demo.identlayer.test/l/x' })).toContain('background:#0a6b5e')
+    expect(developerFileSharedEmail({ brokerage: 'Demo Realty', developer: 'Demo Developments', baseUrl: BASE, branding: TEAL }).html).toContain('background:#0a6b5e')
+    expect(developerFileSharedEmail({ brokerage: 'Demo Realty', developer: 'Demo Developments', baseUrl: BASE, branding: NO_BRANDING }).html).toContain('#2e48d6')
   })
 
   it('the team invitation keeps its plain text and gains the brand HTML with the brokerage accent; a walkthrough request too', () => {
     const text = workspace.email.invite.text.replace(/\{organisation\}/g, 'Demo Holding Realty').replace('{role}', 'Agent').replace('{url}', `${BASE}/sign-up`)
-    const email = memberInviteEmail({ organisation: 'Demo Holding Realty', accent: '#0a6b5e', subject: 'Join Demo Holding Realty on identlayer', text, url: `${BASE}/sign-up` })
+    const email = memberInviteEmail({ organisation: 'Demo Holding Realty', branding: TEAL, subject: 'Join Demo Holding Realty on identlayer', text, url: `${BASE}/sign-up` })
     expect(email.text).toBe(text)
     expect(email.tag).toBe('member_invite')
     expect(email.html).toMatch(/^<!DOCTYPE html>/)
     expect(email.html).toContain('background:#0a6b5e')
     expect(email.html).toContain(`href="${BASE}/sign-up"`)
     expect(tippingOffWords(email.html.replace(/<[^>]*>/g, ' ').replace(/Demo Holding Realty/g, ''))).toEqual([])
-    expect(() => memberInviteEmail({ organisation: 'Demo Realty', accent: null, subject: 'Join', text: 'A report is waiting', url: BASE })).toThrow(TippingOffEmailError)
+    expect(() => memberInviteEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, subject: 'Join', text: 'A report is waiting', url: BASE })).toThrow(TippingOffEmailError)
     const walkthrough = walkthroughRequestHtml({ subject: 'Walkthrough for Demo Estates', text: 'Intro\nName: Demo Person' })
     expect(walkthrough).toContain('#15203a')
     expect(walkthrough).toContain('<li style="margin:0 0 8px 0;">Name: Demo Person</li>')
@@ -135,7 +138,7 @@ describe('the outbox and Resend', () => {
       return new Response(JSON.stringify({ id: 'demo-email-id' }), { status: 200, headers: { 'content-type': 'application/json' } })
     })
     const gateway = createResendEmailGateway({ RESEND_API_KEY: 're_demo_key', EMAIL_FROM: 'Demo <demo@identlayer.invalid>' } as unknown as NodeJS.ProcessEnv)
-    const email = officerReminderEmail({ organisation: 'Demo Realty', accent: null, baseUrl: BASE, stage: 'due_today', dueOn: '2026-12-12' })
+    const email = officerReminderEmail({ organisation: 'Demo Realty', branding: NO_BRANDING, baseUrl: BASE, stage: 'due_today', dueOn: '2026-12-12' })
     const sent = await sendTemplated(gateway, { to: 'officer@demo.identlayer.invalid', email, sentAt: '2026-12-10T00:00:00.000Z', idempotencyKey: 'reminder:demo:due_today:0' })
     expect(sent.id).toBe('demo-email-id')
     expect(calls).toHaveLength(1)

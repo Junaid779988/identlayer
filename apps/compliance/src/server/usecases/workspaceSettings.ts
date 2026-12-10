@@ -32,6 +32,7 @@ import {
   type WorkspaceSettings,
 } from '@identlayer/core'
 import { z } from 'zod'
+import type { StorageGateway } from '../gateways/types'
 import { LOGO_ZLIB } from '../logo-zlib'
 import { emit, notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
 
@@ -236,11 +237,21 @@ export async function removeBrandingLogo(ctx: Ctx): Promise<{ removed: boolean }
 
 /** The stored logo's bytes, checked again as they are read. Null for no logo, a path not of our form, a missing file or one that no longer passes. */
 async function readLogo(ctx: Ctx, orgId: string, path: string | null): Promise<(LogoFacts & { bytes: Uint8Array }) | null> {
+  return readStoredLogo(ctx.gateways.storage, orgId, path)
+}
+
+/**
+ * The logo at `path`, checked as it is read: under this organisation's own
+ * folder, present, a PNG or JPEG within the limits, and stored under its own
+ * hash. Null otherwise. For callers that hold the storage gateway without a
+ * request context: the scheduled emails (../email/branding.ts).
+ */
+export async function readStoredLogo(storage: Pick<StorageGateway, 'get'>, orgId: string, path: string | null): Promise<(LogoFacts & { bytes: Uint8Array }) | null> {
   /* Only a path under this organisation's own folder: the row can be written around the app (organisations_update in supabase mode), and must not point at another organisation's logo. */
   if (path === null || !LOGO_PATH.test(path) || !path.startsWith(`branding/${orgId}/`)) return null
   let bytes: Uint8Array | null
   try {
-    bytes = await ctx.gateways.storage.get(path)
+    bytes = await storage.get(path)
   } catch {
     /* A file that fails its checksum or is missing is shown as no logo; the link page still opens. */
     return null

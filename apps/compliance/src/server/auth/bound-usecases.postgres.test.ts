@@ -63,6 +63,7 @@ import {
   recordSupplierCheck,
   recordSupplierOrigin,
   recordTrainingCompletion,
+  reportForOfficer,
   reportsForOfficer,
   runIdentityCheck,
   saveBusinessRiskDraft,
@@ -246,6 +247,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(await code(markReportReady(officer, { reportId: draft?.id ?? '' }))).toBe('ok')
       expect(await code(markReportFiled(officer, { reportId: draft?.id ?? '', goamlReference: 'DEMO-GOAML-9301', filedOn: '2026-12-09' }))).toBe('ok')
       expect((await reportsForOfficer(officer)).filed.map((item) => item.id)).toContain(draft?.id)
+      /* The goAML day goes through the officer's own grant and is kept (goaml_filed_on, parity review). */
+      expect((await reportForOfficer(officer, { reportId: draft?.id ?? '' })).filing?.goamlFiledOn).toBe('2026-12-09')
 
       expect(await code(recordDecision(officer, { subjectType: 'party', subjectId: party.id, decision: 'proceed', reason: 'Demo reason' }))).toBe('ok')
       expect(await code(recordDecision(officer, { subjectType: 'deal', subjectId: deal.id, decision: 'proceed', reason: 'Demo reason' }))).toBe('ok')

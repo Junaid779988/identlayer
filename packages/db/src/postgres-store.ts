@@ -33,6 +33,7 @@ import {
   callerSeesOfficerOnly,
   DecisionRefusedError,
   EmergencyAccessHeldError,
+  InspectionZipExistsError,
   OfficerApprovalWaitingError,
   OfficerApprovalCheckedError,
   EmergencyAccessRefusedError,
@@ -48,6 +49,7 @@ import {
   type ChainCheck,
   type AccessLogRow,
   type DecisionRow,
+  type IssuedFileRow,
   type EmergencyAccessRow,
   type EventRecord,
   type MutableCollection,
@@ -100,6 +102,13 @@ const SHA256 = /^[0-9a-f]{64}$/
 type AnyRow = Record<string, unknown>
 /** Columns the schema has and the Store row does not, written but never read back (such as `created_by`). */
 type RawColumns = ReadonlyArray<readonly [string, Column, unknown]>
+
+/** A `YYYY-MM-DD` day that exists, as the local store reads one (core isIsoDate in platform/jobs.ts). */
+function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
 
 function translate(error: unknown, table: string): Error {
   const code = sqlState(error)
@@ -647,6 +656,10 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
         if (typeof row.goamlReference !== 'string' || row.goamlReference.trim().length === 0) {
           throw new ReportFiledError('A filing needs the goAML reference')
         }
+        /* The goAML day is a date as the local store reads one; the database checks it is not after the recording. */
+        if (row.goamlFiledOn !== undefined && row.goamlFiledOn !== null && !isCalendarDate(row.goamlFiledOn)) {
+          throw new ReportFiledError('The day it was filed in goAML cannot be after the day the filing is recorded')
+        }
         /* The database stamps the time of the filing itself (and the column is not writable by an officer). */
         const { filedBy: _ignored, filedAt: _stamped, ...clean } = row as typeof row & { filedBy?: unknown }
         try {
@@ -654,6 +667,10 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
         } catch (error) {
           if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new ReportFiledError('Only an officer or deputy officer can mark a report as filed')
           if (error instanceof DatabaseRuleError && error.code === 'IL003') throw new ReportFiledError(error.message)
+          /* report_filings_goaml_filed_on_not_after_recording (20261210301000_goaml_filed_on.sql). */
+          if (error instanceof DatabaseRuleError && error.code === '23514' && /report_filings_goaml_filed_on/.test(error.message)) {
+            throw new ReportFiledError('The day it was filed in goAML cannot be after the day the filing is recorded')
+          }
           throw error
         }
       },
@@ -723,7 +740,18 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
       },
     },
 
-    files: appendOnly('files'),
+    files: {
+      ...appendOnly<IssuedFileRow>('files'),
+      /* One ZIP per inspection pack (files_one_zip_per_pack, 20261210294500_one_zip_per_inspection_pack.sql). */
+      async append(orgId, row) {
+        try {
+          return await insertRow<IssuedFileRow>(identity, 'files', orgId, row, {}, author('files'))
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && error.code === '23505' && /files_one_zip_per_pack/.test(error.message)) throw new InspectionZipExistsError()
+          throw error
+        }
+      },
+    },
     shares: appendOnly('shares'),
     accessLog: {
       ...readable<AccessLogRow>('accessLog'),

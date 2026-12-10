@@ -1,0 +1,55 @@
+/**
+ * Adds what e2e/buyer-time.spec.ts needs to a freshly seeded local store: one
+ * deal with one overseas buyer who has not opened their link (brief section
+ * 1: "An overseas buyer finishes on a phone in under 10 minutes"). Run after
+ * seed:reset and before the server starts, against the same
+ * IDENTLAYER_DATA_DIR. It goes through the use-cases as the demo agent, like
+ * scripts/link-e2e-fixtures.ts, and writes the token to
+ * `buyer-time-fixtures.json` in the data directory. Local mode only.
+ * Everything it creates is fake.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { buildUserCtx } from '../src/server/ctx-factory'
+import { baseUrl, dataDir, dataMode } from '../src/server/env'
+import { createLocalGateways } from '../src/server/gateways'
+import { localStorePath } from '../src/server/local-data'
+import { createLocalHost } from '../src/server/local-host'
+import { DEMO_ORGS, PERSONAS } from '../src/server/personas'
+import { createSystemPort } from '../src/server/system'
+import { addParty, createDeal, issuePartyLink, type Ctx } from '../src/server/usecases'
+
+export interface BuyerTimeFixtures {
+  dealId: string
+  buyer: { partyId: string; name: string; token: string }
+}
+
+async function main(): Promise<void> {
+  if (dataMode() !== 'local') throw new Error('The buyer time fixtures only exist in local mode.')
+  const dir = dataDir()
+  const host = await createLocalHost({ path: localStorePath(dir) })
+  if ((await host.store.organisations.list()).length === 0) throw new Error('Seed the store first (seed:reset).')
+  const gateways = createLocalGateways(dir)
+  const system = createSystemPort(host.store)
+  const agent = PERSONAS.find((persona) => persona.id === 'agent')
+  if (agent === undefined) throw new Error('The demo agent is missing')
+  const now = new Date()
+  const ctx: Ctx = buildUserCtx(
+    { store: host.store, gateways, baseUrl: baseUrl(), now, system },
+    { userId: agent.userId, orgId: agent.orgId, role: agent.role, orgType: DEMO_ORGS.realty.type },
+  )
+
+  const { deal } = await createDeal(ctx, { type: 'sale', emirate: 'Dubai', community: 'Demo Harbour Point', unit: '1407', permitOrTitleReference: 'DEMO-TITLE-1407', tenure: 'freehold', priceAed: 2_100_000 })
+  /* Overseas: lives in the United Kingdom, a national of India. Neither country is on a high-risk list. */
+  const name = 'Demo Buyer Okafor'
+  const { party } = await addParty(ctx, { dealId: deal.id, side: 'buyer', kind: 'individual', displayName: name, residenceCountry: 'GB', nationalityCountry: 'IN' })
+  const link = await issuePartyLink(ctx, { partyId: party.id, dealId: deal.id })
+  const fixtures: BuyerTimeFixtures = { dealId: deal.id, buyer: { partyId: party.id, name, token: link.token } }
+  fs.writeFileSync(path.join(dir, 'buyer-time-fixtures.json'), JSON.stringify(fixtures, null, 2), 'utf8')
+  console.log('Buyer time fixtures written')
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error)
+  process.exit(1)
+})

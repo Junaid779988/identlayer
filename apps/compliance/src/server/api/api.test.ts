@@ -8,8 +8,10 @@
  *  - an idempotent retry does not create a second deal.
  */
 import {
+  addDays,
   createApiStore,
   createSlidingWindowRateLimiter,
+  dubaiDate,
   PAYMENT_METHODS,
   verifyWebhookSignature,
   type ApiStore,
@@ -245,19 +247,28 @@ describe('the API as an agent-level client', () => {
     expect(events.filter((event) => event.actor === API_CLIENT_USER_ID).map((event) => event.kind)).toEqual(expect.arrayContaining(['deal.created', 'party.added', 'link.issued', 'payment.recorded']))
     /*
      * Team polish pass: CreateDeal takes the expected payment methods, written
-     * once, and the answer keeps the agent's view (the Deal schema is unchanged).
-     * In this test rather than its own, so the Postgres run opens no extra database.
+     * once. Parity pass: the Deal answer returns them, in core's order
+     * (PAYMENT_METHODS). In this test rather than its own, so the Postgres run
+     * opens no extra database.
      */
     const expecting = await w.call('createDeal', { key: token, body: { ...newDeal, expectedPaymentMethods: ['mortgage', 'bank_transfer'] } })
     expect(expecting.status).toBe(201)
     expect((await w.h.host.store.deals.get(ORG, expecting.body.id))?.expectedPaymentMethods).toEqual(['bank_transfer', 'mortgage'])
-    expect(expecting.body).not.toHaveProperty('expectedPaymentMethods')
+    expect(expecting.body.expectedPaymentMethods).toEqual(['bank_transfer', 'mortgage'])
+    expect((await w.call('getDeal', { key: token, params: { dealId: expecting.body.id } })).body.expectedPaymentMethods).toEqual(['bank_transfer', 'mortgage'])
+    const listed = await w.call('listDeals', { key: token })
+    expect(listed.body.data.find((item: { id: string }) => item.id === expecting.body.id)?.expectedPaymentMethods).toEqual(['bank_transfer', 'mortgage'])
     const twice = await w.call('createDeal', { key: token, body: { ...newDeal, expectedPaymentMethods: ['cash', 'cash'] } })
     expect(twice.status).toBe(400)
     const unknown = await w.call('createDeal', { key: token, body: { ...newDeal, expectedPaymentMethods: ['gold'] } })
     expect(unknown.status).toBe(400)
     const none = await w.call('createDeal', { key: token, body: newDeal })
     expect((await w.h.host.store.deals.get(ORG, none.body.id))?.expectedPaymentMethods).toEqual([])
+    expect(none.body.expectedPaymentMethods).toEqual([])
+    /* Parity pass: a payment dated after today in Dubai is refused by the server, as the form refuses it. */
+    const tomorrow = addDays(dubaiDate(w.h.now), 1)
+    const future = await w.call('recordPayment', { key: token, params: { dealId: none.body.id }, body: { method: 'bank_transfer', amountAed: 1000, paidOn: tomorrow } })
+    expect(future.status).toBe(400)
   })
 
   it('runs two requests sent at once with the same idempotency key only once', async () => {
@@ -778,7 +789,17 @@ describe('the OpenAPI document', () => {
     expect(Object.keys(party.body).sort()).toEqual(Object.keys(doc.components.schemas.Party.properties).sort())
     const bodyKeys = (name: string) => Object.keys(doc.components.schemas[name].properties).sort()
     expect(bodyKeys('CreateDeal')).toEqual(['community', 'emirate', 'expectedPaymentMethods', 'priceAed', 'reference', 'tenure', 'type', 'unit'])
-    expect(doc.components.schemas.CreateDeal.properties.expectedPaymentMethods.items.enum.sort()).toEqual([...PAYMENT_METHODS].sort())
+    /* Parity pass: both enums are core's list, in core's order, so the document cannot drift from what the API takes and returns. */
+    expect(doc.components.schemas.CreateDeal.properties.expectedPaymentMethods.items.enum).toEqual([...PAYMENT_METHODS])
+    expect(doc.components.schemas.Deal.properties.expectedPaymentMethods.items.enum).toEqual([...PAYMENT_METHODS])
+    expect(doc.components.schemas.Deal.required).toContain('expectedPaymentMethods')
+    expect(doc.components.schemas.Deal.properties.expectedPaymentMethods.maxItems).toBe(PAYMENT_METHODS.length)
+    /* The field notes name the methods in words: each of core's, in its order. */
+    for (const note of [doc.components.schemas.CreateDeal.properties.expectedPaymentMethods.description, doc.components.schemas.Deal.properties.expectedPaymentMethods.description]) {
+      const named = PAYMENT_METHODS.map((method) => note.indexOf(method))
+      expect(named.every((at) => at >= 0)).toBe(true)
+      expect([...named].sort((a, b) => a - b)).toEqual(named)
+    }
     expect(bodyKeys('RecordPayment')).toEqual(['amountAed', 'anonymityEnhanced', 'method', 'paidOn', 'payerPartyId', 'thirdPartyPayer', 'virtualAssetConversion'])
   })
 })

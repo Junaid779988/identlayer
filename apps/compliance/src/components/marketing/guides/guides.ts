@@ -1,5 +1,6 @@
 /**
- * The guides (docs/site/v2/DIRECTION.md, section 10.8): six questions a UAE
+ * The guides (docs/site/v2/DIRECTION.md, section 10.8; brief 7.5, "plain-language
+ * explainers of each rule"): ten questions a UAE
  * real estate brokerage has to answer, each read from the published sources.
  * Copy lives in marketing.json under `guides`; this file holds the order, the
  * slugs, the documents each guide cites, and the words that cannot sit in the
@@ -13,7 +14,7 @@ import { WORDS } from '../site/rich'
 export const CHECKED_ON = '2026-12-09'
 
 /** Document keys, as under `marketing.guides.docs`. */
-export type DocKey = 'dg' | 're' | 'ga' | 'fl' | 'er' | 'tf' | 'c3' | 'cr' | 'sr'
+export type DocKey = 'dg' | 're' | 'ga' | 'fl' | 'er' | 'tf' | 'c3' | 'cr' | 'sr' | 'hc'
 
 export const GUIDES = [
   { slug: 'who-supervises-real-estate-brokers', key: 'supervisor', docs: ['dg', 're', 'ga', 'fl', 'er'] },
@@ -22,10 +23,47 @@ export const GUIDES = [
   { slug: 'sanctions-screening', key: 'screening', docs: ['re', 'tf', 'c3', 'fl', 'dg'] },
   { slug: 'real-estate-activity-report', key: 'report', docs: ['re', 'cr', 'dg', 'er', 'sr'] },
   { slug: 'record-keeping-five-years', key: 'records', docs: ['dg', 'er', 're', 'fl'] },
+  { slug: 'politically-exposed-persons', key: 'pep', docs: ['er', 'dg', 're'] },
+  { slug: 'enhanced-checks-high-risk-countries', key: 'edd', docs: ['dg', 'hc', 're', 'er', 'fl', 'sr'] },
+  { slug: 'tipping-off', key: 'tipping', docs: ['er', 'fl', 'dg', 'sr', 're'] },
+  { slug: 'str-and-sar', key: 'suspicion', docs: ['fl', 'dg', 'er', 'sr', 're'] },
 ] as const satisfies readonly { slug: string; key: string; docs: readonly DocKey[] }[]
 
 export type Guide = (typeof GUIDES)[number]
 export type GuideKey = Guide['key']
+
+/**
+ * The rules of the real estate pack (packages/core/src/sectors/ae-real-estate.ts)
+ * each of the four guides added in the buyer pass explains, by pack id: a check,
+ * a risk factor, a report type, a trigger or a proceed rule. cite.test.ts fails
+ * if an id leaves the pack, or if the pack's source for it is not a row of the
+ * regulatory map. Never printed.
+ */
+export const PACK_RULES = {
+  pep: ['source_of_wealth', 're.pep', 're.pep_domestic_or_former'],
+  edd: ['re.high_risk_jurisdiction', 're.payment_high_risk_country', 'hrc.high_risk_country', 'HRC', 'HRCA', 'proceed.high_risk_country_hold'],
+  tipping: ['STR', 'SAR'],
+  suspicion: ['STR', 'SAR', 'suspicion.str', 'suspicion.sar'],
+} as const satisfies Partial<Record<string, readonly string[]>>
+
+/**
+ * Other guides worth reading next to each one, linked under the guide. Every
+ * guide links to at least one other, and each of the four added in the buyer
+ * pass is linked from at least one of the first six.
+ */
+export const RELATED: Record<GuideKey, readonly GuideKey[]> = {
+  supervisor: ['suspicion', 'records'],
+  owners: ['pep', 'edd'],
+  funds: ['pep', 'edd'],
+  screening: ['pep', 'edd'],
+  report: ['suspicion', 'tipping'],
+  records: ['tipping', 'suspicion'],
+  pep: ['funds', 'edd', 'screening'],
+  edd: ['pep', 'funds', 'suspicion'],
+  tipping: ['suspicion', 'report'],
+  suspicion: ['tipping', 'report', 'edd'],
+}
+
 
 export function guideBySlug(slug: string): Guide | undefined {
   return GUIDES.find((guide) => guide.slug === slug)
@@ -64,6 +102,12 @@ export const GUIDE_WORDS = {
   cr134: 'Cabinet Resolution No. 134 of 2025',
   cr74: 'Cabinet Resolution No. 74 of 2020',
   circ3: 'Ministry Circular No. 3 of 2025',
+  circAml2: 'Ministry Circular MoET/AML/002/2026',
+  dprk: "Democratic People's Republic of Korea",
+  iran: 'Islamic Republic of Iran',
+  myanmar: 'Republic of the Union of Myanmar',
+  /** As the executive regulations print it, quoted in two guides' rules. */
+  strName: 'Suspicious Transaction Report',
   reab: 'Real Estate Agents and Brokers',
   checked: formatDate(CHECKED_ON),
   buyerC: OWNERS_BUYER.buyer,
@@ -73,6 +117,43 @@ export const GUIDE_WORDS = {
   ownerEight: OWNERS_BUYER.people[2].name,
   ownerNine: OWNERS_BUYER.people[3].name,
 } as const
+
+type MarkKind = 'yes' | 'no' | 'open'
+
+/**
+ * The drawings of the four guides added in the buyer pass: one table each, a
+ * row per case, a column per question. Words live in marketing.json under
+ * `guides.items.<key>.drawing`; the mark of each cell (icon plus word, never
+ * colour alone) lives here. `null` is a cell of plain words.
+ */
+export const TABLES = {
+  pep: { cols: ['c1', 'c2'], rows: [
+    { key: 'r1', marks: ['yes', 'yes'] },
+    { key: 'r2', marks: ['yes', 'open'] },
+    { key: 'r3', marks: ['yes', 'open'] },
+    { key: 'r4', marks: ['yes', 'open'] },
+  ] },
+  edd: { cols: ['c1', 'c2'], rows: [
+    { key: 'r1', marks: ['yes', 'yes'] },
+    { key: 'r2', marks: ['yes', 'yes'] },
+    { key: 'r3', marks: ['no', 'yes'] },
+    { key: 'r4', marks: ['open', 'open'] },
+  ] },
+  tipping: { cols: ['c1'], rows: [
+    { key: 'r1', marks: ['no'] },
+    { key: 'r2', marks: ['no'] },
+    { key: 'r3', marks: ['yes'] },
+    { key: 'r4', marks: ['yes'] },
+  ] },
+  suspicion: { cols: ['c1', 'c2'], rows: [
+    { key: 'r1', marks: [null, null] },
+    { key: 'r2', marks: [null, null] },
+    { key: 'r3', marks: [null, null] },
+    { key: 'r4', marks: [null, null] },
+  ] },
+} as const satisfies Record<string, { cols: readonly string[]; rows: readonly { key: string; marks: readonly (MarkKind | null)[] }[] }>
+
+export type TableKey = keyof typeof TABLES
 
 /** What one person holds in the buyer: direct, through the family company, and in all. */
 export function holding(person: (typeof OWNERS_BUYER.people)[number]) {

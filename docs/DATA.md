@@ -39,7 +39,7 @@ No personal data of a real person is stored anywhere by this build today, and no
 | Payments: method, amount, date, payer | Buyers | Report triggers such as cash at or above the threshold | `payments` |
 | Risk assessments: score, rating, factors with reasons and evidence | Parties and deals | A risk-based approach with a written basis | `risk_assessments`, `enhanced_checks` |
 | Decisions: proceed, decline, exit, hold, with the reason and the officer | Officer and party | The software recommends, a named officer decides | `decisions` |
-| Holds: that a deal or party is on hold | Officer | Kept out of the status column so an agent cannot see a hold (127) | `status_holds` (local mode still stores `on_hold` in the status) |
+| Holds: that a deal or party is on hold | Officer | Kept out of the status column so an agent cannot see a hold (127) | `status_holds` (local mode: the store's own hold collection, core `status-holds.ts`; the status column never holds `on_hold` in either mode) |
 | Reports: type, status, draft content, the goAML reference the officer types, filings | Officer and party | Preparing and tracking reports the officer files in goAML. Nothing is filed by the app | `reports`, `report_filings` |
 | Consent: which text version was accepted, when, through which link | Buyers, sellers, owners | Evidence of what the person was told and agreed to (52) | `events` |
 | Links: the hash of a link token, its purpose and expiry | Buyers, sellers, owners | Private access for a party without an account | `links` |
@@ -90,7 +90,7 @@ All in schema `api_records`, closed to everyone but the server's role, row-level
 | Rate limit counters: scope, SHA-256 of the key, window, hits | Limits on public links shared by every instance (78). No address is stored in clear | `app.rate_limit_windows` |
 | List snapshots: list id, source address, fetch time, version hash, entries | The 80 per cent rule needs the previous accepted list (139) | `app.list_snapshots` (local: `.data/lists.json`). No real list is downloaded yet |
 | Stored file checksums: path, SHA-256, size | Every read is checked against it | `private_files.objects`, append-only |
-| Emails: recipient, subject, HTML and text | Delivering links, reminders and notices | Resend (no key yet). Local mode: `.data/outbox.json` |
+| Emails: recipient, subject, HTML and text, and for mail sent in a brokerage's name its logo as an inline image (189) | Delivering links, reminders and notices | Resend (no key yet). Local mode: `.data/outbox.json` |
 
 What we do not store:
 
@@ -107,7 +107,7 @@ Enforced in the data layer (`scopeStoreToCaller` in core, `maskOfficerMaterial` 
 |---|---|
 | Agent | Their own deals and the parties on them. Never reports, filings, officer-only events, match details, risk reasons, holds, legal holds, retention events, the identity provider's view or the wording of a decision |
 | Officer, deputy | Everything in their organisation |
-| Owner | Everything in their organisation, read only for decisions and filings; legal holds and retention; billing |
+| Owner | Everything in their organisation, read only for decisions, reports and filings (97); legal holds, read only (the named officer places and releases them); retention events, which the owner may also record (`recordRetentionEvent`); billing |
 | Buyer, seller, owner (link holder) | Their own steps. Nothing about screening, risk, decisions, holds or reports |
 | Developer | Buyer files shared with their organisation, each checked against its manifest before it is shown |
 | Managed desk officer | Client organisations they are named for (assisting officers see less, 101) |

@@ -2,7 +2,7 @@ import { canonicalJson, hashCanonical, packDocumentsForParty, sha256Hex, StalePr
 import { z } from 'zod'
 import { actorId, emit, notFound, notPermitted, packFor, parse, partyFor, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { partyPlaces, requireOfficerHere } from './_console'
-import { PROVIDER_LIST_PREFIX } from './runScreening'
+import { PROVIDER_LIST_PREFIX, type WithinWrite } from './runScreening'
 
 export const refreshProviderScreeningInput = z.object({
   partyId: z.string().min(1),
@@ -112,7 +112,7 @@ export function providerDocumentPath(orgId: string, partyId: string, sha256: str
  * hash. The provider's call comes first, then the bytes are stored, then the
  * events are written; a copy stored twice lands on the same path.
  */
-export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumentsInput) {
+export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumentsInput, options: WithinWrite = {}) {
   await requireOfficerHere(ctx)
   const data = parse(copyProviderDocumentsInput, input)
   const party = await partyFor(ctx, data.partyId)
@@ -175,6 +175,8 @@ export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumen
         officerOnly: true,
       })
     }
+    /* The desk's line, when the copy is made through the desk: in this write, after the provider's call. */
+    await options.within?.()
   })
   return { copied: stored.length, missing: packDocumentIds.filter((id) => !stored.some((item) => item.packDocumentIds.includes(id))) }
 }

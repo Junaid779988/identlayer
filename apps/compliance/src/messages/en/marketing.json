@@ -445,7 +445,8 @@
       "until": "Kept until year {n}",
       "moved": "Moved to year {n}",
       "five": "five years"
-    }
+    },
+    "readGuides": "The guides on this rule"
   },
   "comingNext": {
     "meta": {
@@ -783,7 +784,7 @@
         },
         "owner": {
           "who": "Owner of the firm",
-          "sees": "Everything in their firm. Decisions and filings are read only."
+          "sees": "Everything in their firm. Decisions, reports and filings are read only."
         },
         "party": {
           "who": "Buyer, seller or company owner, by link",
@@ -810,7 +811,7 @@
         "append": "Entries, issued files, report filings and access logs are added and never edited or deleted. The app has no way to do either.",
         "chain": "Each entry carries a SHA-256 fingerprint of its content and of the entry before it, in one chain per firm.",
         "files": "A buyer file is read again and checked against its fingerprints before a developer sees it. On any difference it is refused.",
-        "reads": "Each time a developer reads their list of shared files, a row is added to the sharing firm’s access log.",
+        "reads": "Each time a developer opens a shared buyer file or their list of shared files, a row is added to the sharing firm’s access log.",
         "links": "Buyer links take details only once. After that, until the link expires, it shows the buyer only their own progress. A link allows at most 20 tries a minute from one address.",
         "uploads": "Uploads are PDF, JPEG or PNG, checked from the file’s first bytes, at most 10 MB, and stored under their own fingerprint.",
         "emergency": "identlayer staff reach a firm’s records only through emergency access: one firm, read only, with a written reason. Report contents and grounds stay closed to them. Each read goes into the firm’s access log, which its officer, deputy and owner see.",
@@ -1059,12 +1060,12 @@
   "guides": {
     "meta": {
       "title": "Guides to the UAE rules for real estate brokers | identlayer",
-      "description": "Six guides for UAE real estate brokers and agents. Each quotes the rule and names the document, section and page it comes from.",
+      "description": "Ten guides for UAE real estate brokers and agents. Each quotes the rule and names the document, section and page it comes from.",
       "crumb": "Guides"
     },
     "index": {
       "title": "Each guide quotes the rule and names the page it is on.",
-      "lede": "Six questions a real estate brokerage in the UAE has to answer, each read from the published documents of the Ministry of Economy and Tourism and from the federal law. Last checked against the sources on {checked}. None of it is legal advice.",
+      "lede": "Ten questions a real estate brokerage in the UAE has to answer, each read from the published documents of the Ministry of Economy and Tourism and from the federal law. Last checked against the sources on {checked}. None of it is legal advice.",
       "label": "The guides",
       "cols": {
         "title": "Question",
@@ -1084,7 +1085,8 @@
       "next": "Next guide",
       "walkthrough": "Book a walkthrough",
       "notesLabel": "Notes",
-      "host": "moet.gov.ae, PDF"
+      "host": "moet.gov.ae, PDF",
+      "related": "Read with this guide"
     },
     "docs": {
       "dg": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026",
@@ -1095,7 +1097,8 @@
       "tf": "{cr74}, on terrorist lists and the implementation of UN Security Council resolutions",
       "c3": "{circ3}, on sanctions screening",
       "cr": "{circular}, on the real estate activity report",
-      "sr": "Ministry of Economy and Tourism, guidance on STRs, SARs and red flag indicators, March 2026 (cited as STR and SAR guidance)"
+      "sr": "Ministry of Economy and Tourism, guidance on STRs, SARs and red flag indicators, March 2026 (cited as STR and SAR guidance)",
+      "hc": "{circAml2}, on high-risk jurisdictions, September 2026"
     },
     "items": {
       "supervisor": {
@@ -1571,6 +1574,405 @@
           "latest": "Recorded. Latest",
           "until": "Kept until",
           "untilV": "Five years after the inspection"
+        }
+      },
+      "pep": {
+        "meta": {
+          "title": "Politically exposed persons on a UAE property sale | identlayer",
+          "description": "A foreign one always needs senior management approval, the source of funds and wealth, and closer monitoring. A domestic one, where the risk is high."
+        },
+        "title": "What changes when a buyer is a politically exposed person?",
+        "source": "The executive regulations, Articles 1 and 16; DNFBP guidelines, section 9.3.6.1",
+        "answer": "A foreign politically exposed person always brings four extra measures: a system to find them, senior management approval, reasonable measures on the source of funds and wealth, and closer monitoring.<n>1</n> For a domestic one, or someone at an international organisation, the last three apply where the relationship is high risk.<n>2</n> Close family and known close associates are covered by the definition too.<n>3</n>",
+        "rule": "“Obtaining senior management approval before initiating or continuing a business relationship with the PEP.”<n>4</n>",
+        "sections": {
+          "s1": {
+            "title": "Who counts.",
+            "p1": "The executive regulations define a politically exposed person as someone who is, or has been, entrusted with a prominent public function in the UAE or any other country, or with the management of, or a prominent function in, an international organisation.<n>5</n> The DNFBP guidelines give examples: heads of state or government, senior politicians, senior government, judicial or military officials, senior executives of state-owned companies and senior officials of political parties.<n>6</n>",
+            "p2": "The definition reaches past the person. Immediate family members are named by example: spouses, children and their spouses, and parents. Known close associates include anyone who shares beneficial ownership of a company or arrangement with the person, or has another close professional or social relationship with them, and anyone who is the sole beneficial owner of a company or arrangement set up for their benefit.<n>3</n>",
+            "p3": "Neither text gives a date after which a former office holder stops counting. The regulations say is, or has been, entrusted, and stop there.<n>5</n>"
+          },
+          "s2": {
+            "title": "Foreign and domestic are treated differently.",
+            "p1": "For a foreign politically exposed person, the regulations fix four measures whatever the risk rating: systems to find out whether the customer or a beneficial owner is one, senior management approval before the relationship starts or continues, reasonable measures to identify the source of funds and wealth, and enhanced ongoing monitoring.<n>1</n>",
+            "p2": "For a domestic one, and for a person at an international organisation, you still take adequate measures to find out whether the customer or a beneficial owner is such a person. The other three measures apply where the business relationship with them is high risk.<n>2</n>",
+            "p3": "The guidelines come at it from the other side. For domestic and former politically exposed persons, full enhanced checks are not automatic, but you assess whether the relationship is high risk: influence the person may still have, the seniority of the function, and links between the old role and the present one. Where those factors are present, the person is treated as high risk, and the decision is written down and reviewed.<n>7</n>"
+          },
+          "s3": {
+            "title": "Finding them is a standing duty.",
+            "p1": "The guidelines ask for internal systems that tell you whether a customer, beneficial owner, beneficiary or controlling person is a politically exposed person, at onboarding and through the relationship, with screening kept up to date so that a new link is found.<n>8</n>",
+            "p2": "The real estate guidance asks for background checks and open-source reviews to find adverse media, criminal associations or links to politically exposed persons.<n>9</n> Its second case study is a company buyer whose shareholder is a close relative of a foreign senior official. The expectation there is higher risk, enhanced checks, a deeper look at the source of wealth and funds, and a check of adverse media and sanctions.<n>10</n>",
+            "p3": "A customer can become one during the relationship. The guidelines ask for senior management approval again when that happens, when a review finds the risk profile has changed, or when a material transaction does not fit what you know of the person.<n>11</n>"
+          },
+          "s4": {
+            "title": "What the extra checks are.",
+            "p1": "When one is identified, the guidelines list senior management approval before the relationship starts or continues, the source of wealth and the source of funds backed by reliable documents, an assessment of whether the financial background is legitimate, and more frequent monitoring and reviews.<n>4</n>",
+            "p2": "The real estate guidance says the same in its case study: senior management approval should be obtained before the client is onboarded, with monitoring through the life of the transaction.<n>12</n>",
+            "p3": "On a property sale the source of funds is verified for each buyer in any case.<n>13</n> What a politically exposed person adds is the source of wealth: how the person came to hold what they hold, not only where the money for this sale came from."
+          },
+          "s5": {
+            "title": "The decision is written down and approved.",
+            "p1": "For each politically exposed person, the guidelines want the identification, the classification, the risk assessment and any decision to apply or not apply enhanced checks documented with its basis and evidence, kept with the records, formally approved by senior management and looked at again from time to time. The compliance officer is responsible for running that policy and the training on it.<n>14</n>",
+            "p2": "Where the risk stays high, or something suspicious appears, the guidelines say a suspicious transaction report must be considered.<n>11</n> Reviewing and submitting those reports is the compliance officer’s work.<n>15</n>"
+          }
+        },
+        "handles": "Your compliance officer records whether a person in the file is a politically exposed person, and which kind. identlayer then raises the risk rating and asks for the source of wealth where the pack’s rule calls for it, and keeps the officer’s decision and reason in the file.",
+        "notes": {
+          "n1": "{cr134}, Article 16(1)(a).",
+          "n2": "{cr134}, Article 16(1)(b).",
+          "n3": "{cr134}, Article 1, definition of politically exposed persons, items 1 and 2.",
+          "n4": "DNFBP guidelines, section 9.3.6.1, page 51.",
+          "n5": "{cr134}, Article 1, definition of politically exposed persons. It states no time limit.",
+          "n6": "DNFBP guidelines, section 9.3.6.1, page 50.",
+          "n7": "DNFBP guidelines, section 9.3.6.1, page 51. No period after leaving office is given.",
+          "n8": "DNFBP guidelines, section 9.3.6.1, page 51.",
+          "n9": "Real estate guidance, section 4.1, page 10.",
+          "n10": "Real estate guidance, section 8, case study 2, page 21.",
+          "n11": "DNFBP guidelines, section 9.3.6.1, page 51.",
+          "n12": "Real estate guidance, section 8, case study 2, page 21. It is the only place the guidance mentions this approval.",
+          "n13": "Real estate guidance, section 2.2, page 6.",
+          "n14": "DNFBP guidelines, section 9.3.6.1, pages 51 and 52.",
+          "n15": "DNFBP guidelines, section 7.1.2, page 21."
+        },
+        "drawing": {
+          "label": "Who a firm looks for, and when the further measures apply",
+          "alt": "A table of four kinds of politically exposed person. All four must be looked for. For a foreign one, senior management approval, the source of funds and wealth and closer monitoring always apply. For a domestic one and for a person at an international organisation, they apply where the relationship is high risk. For a former office holder, the guidelines ask the firm to assess whether the relationship is high risk.",
+          "cols": {
+            "c1": "Looked for",
+            "c2": "Approval, source of wealth, closer monitoring"
+          },
+          "rows": {
+            "r1": {
+              "name": "Foreign",
+              "kind": "A prominent public function in another country",
+              "c1": "Required",
+              "c2": "Always"
+            },
+            "r2": {
+              "name": "Domestic",
+              "kind": "A prominent public function in the UAE",
+              "c1": "Required",
+              "c2": "Where the relationship is high risk"
+            },
+            "r3": {
+              "name": "International organisation",
+              "kind": "Its management, or a prominent function in it",
+              "c1": "Required",
+              "c2": "Where the relationship is high risk"
+            },
+            "r4": {
+              "name": "Former",
+              "kind": "Held such a function in the past",
+              "c1": "Still in the definition",
+              "c2": "Assess whether the relationship is high risk"
+            }
+          },
+          "head": "Who"
+        }
+      },
+      "edd": {
+        "meta": {
+          "title": "Enhanced checks and high-risk countries for UAE brokers | identlayer",
+          "description": "When enhanced checks apply, what they are, and which countries the 2026 Ministry circular names: two for countermeasures, one for enhanced checks."
+        },
+        "title": "When do you apply enhanced checks, and which countries are high risk?",
+        "source": "The executive regulations, Articles 5 and 23; DNFBP guidelines, section 9.3.6; Ministry circular AML/002/2026",
+        "answer": "Where your risk assessment finds a higher risk, and always for some customers: politically exposed persons and people from high-risk countries among them.<n>1</n> On 24 September 2026 the Ministry named three countries: two where the FATF calls for countermeasures, and one where it calls for enhanced checks.<n>2</n> The grey list is not named. You take it from the FATF.<n>3</n>",
+        "rule": "“Enhanced measures must be applied for any Business Relationship, customer or transaction that is related to a high-risk country.”<n>4</n>",
+        "sections": {
+          "s1": {
+            "title": "What sets them off.",
+            "p1": "The guidelines make enhanced checks mandatory, and say the list is not closed, when a customer or transaction is rated high risk under your own assessment, when the customer falls in a category the law singles out, such as politically exposed persons or customers from high-risk countries, when you doubt the due diligence information you already hold, or when red flags appear.<n>1</n>",
+            "p2": "The real estate guidance gives its own examples: foreign clients, politically exposed persons and complex ownership structures,<n>5</n> and, elsewhere, large cash payments and cross-border transactions.<n>6</n> It also asks for heightened scrutiny, at a minimum, of transactions involving foreign legal persons, offshore structures or cross-border funding.<n>7</n>",
+            "p3": "The trigger has to be evidenced. The guidelines say enhanced checks follow a documented risk assessment rather than being applied by default, and that you keep the basis for a high rating and the factors that produced it.<n>8</n>"
+          },
+          "s2": {
+            "title": "What the checks are.",
+            "p1": "The executive regulations give examples, not a closed list: more information on identity, occupation, beneficial owners and amounts, from public databases and open sources; more on the purpose of the relationship; more regular updates; reasonable measures on the source of funds and wealth; closer monitoring; the first payment through an account in the customer’s name at a bank held to similar standards; and senior management approval.<n>9</n>",
+            "p2": "The guidelines add a review of financial records, more on counterparties and the customer’s international footprint, and, where proliferation risk appears, scrutiny of end use and supply chains.<n>10</n>",
+            "p3": "Whichever you choose, the rationale for applying enhanced checks, or simplified ones, is written down and matches your risk assessment and policies.<n>11</n>"
+          },
+          "s3": {
+            "title": "The countries the Ministry names.",
+            "p1": "The Ministry circular AML/002/2026 was issued and took effect on 24 September 2026, with no transition period.<n>12</n> It rests on a National Committee resolution of 19 June 2026 and replaces the circular before it.<n>13</n>",
+            "p2": "As of 19 June 2026, the FATF calls for countermeasures against the {dprk} and the {iran}.<n>14</n> For both, the circular asks for enhanced checks, in proportion to the risk, on all business relationships and transactions connected with them, including dealings with people acting on their behalf.<n>15</n>",
+            "p3": "{myanmar} is listed for enhanced checks, not countermeasures.<n>16</n> The circular adds that those checks must not interrupt or impede legitimate humanitarian assistance, legitimate non-profit work or legitimate financial transfers.<n>17</n>"
+          },
+          "s4": {
+            "title": "The lists move.",
+            "p1": "The circular names no grey list country. It tells firms to review that list regularly, from the FATF, and to analyse the deficiencies named for each jurisdiction.<n>3</n> It calls the lists dynamic and says to rely on the latest official FATF publications.<n>18</n>",
+            "p2": "It asks for a review of the FATF and National Committee lists at each FATF update, three times a year, and whenever another official update is issued.<n>19</n> When a country leaves a list, you reassess the measures you applied.<n>20</n>",
+            "p3": "The executive regulations tie the duty to the National Committee’s list: enhanced checks for a person from a country it names as high risk, and the countermeasures the supervisor requires.<n>21</n> Neither the law nor the regulations print a country’s name.<n>22</n>"
+          },
+          "s5": {
+            "title": "What it does not mean.",
+            "p1": "A high-risk nationality is not a reason to report on its own. The STR and SAR guidance lists raising a report on nationality alone as a failing: it raises the risk of the relationship, and that is all it does.<n>23</n>",
+            "p2": "Where the risk is extreme, the guidelines allow the authorities to direct countermeasures: limits on transactions, senior management approval for any dealings with the country, closer monitoring, or refusing or ending relationships.<n>24</n>",
+            "p3": "The guidelines list what to do for a relationship tied to a high-risk country: stricter identity checks from independent sources, the purpose and economic sense of the deal, the legitimacy of the source of wealth and funds, and any foreign politically exposed person among the people involved.<n>4</n>"
+          }
+        },
+        "handles": "identlayer raises the risk rating where a factor in the pack is present, and your compliance officer records which enhanced checks were done and why. The three countries of the 2026 circular are held as dated data with their source; the grey list is not loaded, because the circular does not name it.",
+        "notes": {
+          "n1": "DNFBP guidelines, section 9.3.6, page 49.",
+          "n2": "{circAml2}, issuance date and introduction, page 1.",
+          "n3": "{circAml2}, section C, page 2.",
+          "n4": "DNFBP guidelines, section 9.3.6.3, page 53.",
+          "n5": "Real estate guidance, section 4.1, page 10.",
+          "n6": "Real estate guidance, section 2.1, page 5.",
+          "n7": "Real estate guidance, section 3.2, page 8.",
+          "n8": "DNFBP guidelines, section 9.3.6.2, page 52.",
+          "n9": "{cr134}, Article 5(2)(c), items 1 to 7.",
+          "n10": "DNFBP guidelines, section 9.3.6, page 49.",
+          "n11": "Real estate guidance, section 4.1, page 10.",
+          "n12": "{circAml2}, issuance and effective date, page 1.",
+          "n13": "{circAml2}, introduction, page 1, and closing, page 3.",
+          "n14": "{circAml2}, introduction, page 1.",
+          "n15": "{circAml2}, section B, page 2.",
+          "n16": "{circAml2}, introduction, page 1, and section B, page 2.",
+          "n17": "{circAml2}, section B, page 2.",
+          "n18": "{circAml2}, introduction, page 1.",
+          "n19": "{circAml2}, section A, page 2.",
+          "n20": "{circAml2}, sections A and C, page 2.",
+          "n21": "{cr134}, Article 23(1) and (2).",
+          "n22": "{fdl10}, Article 14(3). {cr134}, Article 23.",
+          "n23": "STR and SAR guidance, section 8, page 8.",
+          "n24": "DNFBP guidelines, section 9.3.6.3, page 54."
+        },
+        "drawing": {
+          "label": "The jurisdictions {circAml2} names, as at 19 June 2026",
+          "alt": "A table of four rows. For the {dprk} and for the {iran}, the FATF calls for countermeasures and the circular asks for enhanced checks. For {myanmar}, it asks for enhanced checks, not countermeasures. The grey list is not named in the circular and is taken from the FATF.",
+          "cols": {
+            "c1": "Countermeasures",
+            "c2": "Enhanced checks"
+          },
+          "rows": {
+            "r1": {
+              "name": "{dprk}",
+              "kind": "Black list",
+              "c1": "Called for",
+              "c2": "On all relationships and transactions connected with it"
+            },
+            "r2": {
+              "name": "{iran}",
+              "kind": "Black list",
+              "c1": "Called for",
+              "c2": "On all relationships and transactions connected with it"
+            },
+            "r3": {
+              "name": "{myanmar}",
+              "kind": "High risk, enhanced checks only",
+              "c1": "Not called for",
+              "c2": "In proportion to the risk"
+            },
+            "r4": {
+              "name": "Grey list",
+              "kind": "Jurisdictions under increased monitoring",
+              "c1": "Not named in the circular",
+              "c2": "Take the list from the FATF"
+            }
+          },
+          "head": "Jurisdiction"
+        }
+      },
+      "tipping": {
+        "meta": {
+          "title": "Tipping off: what a UAE broker may never say | identlayer",
+          "description": "Never tell a customer or anyone else that a suspicious transaction report has been or is about to be made, or that an investigation is under way. It is a crime."
+        },
+        "title": "What may you never tell a customer?",
+        "source": "The federal law, Articles 24 and 29; the executive regulations, Article 19; DNFBP guidelines, sections 3.3, 9.3.8 and 10.10",
+        "answer": "That a suspicious transaction report has been made, or is about to be, what is in it, or that an investigation is under way.<n>1</n> The bar binds the firm, its directors, officers and employees, and covers the customer and anyone else.<n>1</n> Under the law, breaking it is a crime.<n>2</n>",
+        "rule": "“shall be prohibited from disclosing, whether directly or indirectly, to the Customer or any other person that they have submitted or are about to submit a {strName}”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "The bar starts before the report.",
+            "p1": "The executive regulations cover a report that has been submitted and one that is about to be.<n>1</n> The law makes it an offence for any person to warn another, to disclose information about transactions under review as suspicious, or to reveal that the authorities are making inquiries.<n>2</n> Under review means the bar applies while a case is still being looked at.",
+            "p2": "The law’s starting point is confidentiality: information about suspicious transactions may be disclosed only as far as needed for investigations or proceedings, or where the law allows it.<n>3</n>",
+            "p3": "The guidelines carry the same rule to the information the {fiu} is given and anything it asks for.<n>4</n>"
+          },
+          "s2": {
+            "title": "Who may know.",
+            "p1": "The confidentiality rule does not stop people inside the firm, or its group companies, from talking to each other to identify, prevent or report a crime.<n>5</n> Reporting itself is protected: people who report in good faith are shielded from liability, but the protection does not cover tipping off.<n>6</n>",
+            "p2": "Inside the firm, the guidelines still ask for access rights on the systems that hold cases and notifications, secure information flows, and training, especially for staff who face customers.<n>7</n> The STR and SAR guidance says customer-facing staff need to know which information they must never give the customer.<n>8</n>",
+            "p3": "So the question is not only what is said aloud. A status label, an email, or a screen a customer can see can say it for you."
+          },
+          "s3": {
+            "title": "When asking would give it away.",
+            "p1": "The regulations allow a firm to stop applying due diligence where a crime is suspected and asking would alert the customer. It then submits a suspicious transaction report that says why the checks were not done.<n>9</n>",
+            "p2": "The guidelines set out the steps: stop only if continuing would alert the customer, do not delay the transaction in a way that could raise suspicion, decline to go ahead if the risk cannot be managed without tipping off, and report to the {fiu} without delay.<n>10</n>",
+            "p3": "The report explains the suspicion, why no further checks were done, the red flags, and why the transaction was declined. The firm keeps its own record of the reasons, the timing and the people involved, and does not tell the customer that the decision was for anti-money laundering reasons.<n>11</n>"
+          },
+          "s4": {
+            "title": "Reporting without alerting.",
+            "p1": "The real estate guidance asks you to give the {fiu} all relevant documents and information while avoiding tipping off or arousing the customer’s suspicion.<n>12</n>",
+            "p2": "After a report on a pending deal, the guidelines ask for best efforts to delay it long enough for the {fiu} to respond, again without tipping off the customer.<n>13</n> Where the deal cannot wait any longer without raising suspicion, the guidelines say to ask the {fiu} for instructions.<n>14</n>",
+            "p3": "The guidelines also ask you to keep both the reported information and the fact of reporting confidential, and to protect it from anyone not authorised to see it.<n>15</n>"
+          },
+          "s5": {
+            "title": "One exception, not yours.",
+            "p1": "The regulations say that a lawyer, notary, other independent legal professional or independent auditor who tries to dissuade a customer from an unlawful act is not making a disclosure.<n>16</n> That exception is for those professions. A real estate brokerage is not among them.",
+            "p2": "The STR and SAR guidance repeats the rule in its own words: the firm, its managers, staff and representatives may not tell a customer or anyone else, directly or indirectly, that a report has been or will be submitted, what it contains, or that an investigation is under way.<n>17</n>",
+            "p3": "If you are unsure whether something you are about to say would give a report away, ask your compliance officer before you say it."
+          }
+        },
+        "handles": "identlayer keeps report drafts, their wording and the fact that one exists out of what agents, buyers, sellers and developers can read, in the database and not only on the screen. Each email to a buyer is checked for report words before it is queued.",
+        "notes": {
+          "n1": "{cr134}, Article 19(1).",
+          "n2": "{fdl10}, Article 29(1). The penalty is not stated in the guidance read.",
+          "n3": "{fdl10}, Article 24.",
+          "n4": "DNFBP guidelines, section 3.3, page 10.",
+          "n5": "DNFBP guidelines, section 3.3, page 10, and section 10.10, page 65.",
+          "n6": "DNFBP guidelines, section 10, page 58.",
+          "n7": "DNFBP guidelines, section 10.10, page 65.",
+          "n8": "STR and SAR guidance, section 6, page 8.",
+          "n9": "{cr134}, Article 14(2).",
+          "n10": "DNFBP guidelines, section 9.3.8, page 57.",
+          "n11": "DNFBP guidelines, section 9.3.8, page 57.",
+          "n12": "Real estate guidance, section 2.1, page 5.",
+          "n13": "DNFBP guidelines, section 10.12, page 66.",
+          "n14": "DNFBP guidelines, section 10.12, page 66.",
+          "n15": "DNFBP guidelines, section 10.10, page 64.",
+          "n16": "{cr134}, Article 19(2).",
+          "n17": "STR and SAR guidance, section 6, page 8."
+        },
+        "drawing": {
+          "label": "Who may be told that a report exists or is coming",
+          "alt": "A table of four kinds of people. The customer may never be told. Nobody else outside the firm may be told. People inside the firm and its group may share it to identify, prevent or report a crime. The {fiu} receives the report.",
+          "cols": {
+            "c1": "May know a report exists or is coming"
+          },
+          "rows": {
+            "r1": {
+              "name": "The customer",
+              "kind": "Buyer, seller, or anyone acting for them",
+              "c1": "Never"
+            },
+            "r2": {
+              "name": "Anyone else outside the firm",
+              "kind": "Including the other side of the deal",
+              "c1": "Never"
+            },
+            "r3": {
+              "name": "Inside the firm and its group",
+              "kind": "To identify, prevent or report a crime",
+              "c1": "As far as that purpose needs"
+            },
+            "r4": {
+              "name": "The {fiu}",
+              "kind": "The only place reports go",
+              "c1": "Receives it"
+            }
+          },
+          "head": "Who"
+        }
+      },
+      "suspicion": {
+        "meta": {
+          "title": "Suspicious transaction and activity reports in the UAE | identlayer",
+          "description": "When a broker reports to the FIU: reasonable grounds to suspect, any amount, without delay. The difference between an STR and a SAR."
+        },
+        "title": "When do you report a suspicion, and on which form?",
+        "source": "The federal law, Article 18; the executive regulations, Article 18; DNFBP guidelines, section 10; STR and SAR guidance",
+        "answer": "When you suspect, or have reasonable grounds to suspect, that a transaction or funds are connected to a crime: at any amount, and without delay.<n>1</n> A suspicious transaction report starts from a transaction, done or attempted. A suspicious activity report starts from an activity, or a transaction that was attempted and not carried out.<n>2</n>",
+        "rule": "“Immediately and without delay notify the Unit by submitting {strName}s, containing all available data and information relating to such Transaction or funds, and related parties”<n>3</n>",
+        "sections": {
+          "s1": {
+            "title": "Reasonable grounds are enough.",
+            "p1": "The law requires a report to the {fiu}, directly and without delay, where a firm suspects, or has reasonable grounds to suspect, that a transaction or funds, wholly or partly, are proceeds of crime, related to it or meant for it. There is no minimum value.<n>1</n>",
+            "p2": "You do not need proof. The guidelines say no evidence of a predicate offence, proof of the illicit source, or knowledge of the underlying crime is needed.<n>4</n> The STR and SAR guidance says suspicion can come from patterns in transactions or behaviour, from due diligence information, or from adverse media.<n>5</n>",
+            "p3": "Secrecy is not an excuse. The regulations say the duty cannot be avoided by banking secrecy, professional secrecy or a contract.<n>6</n>"
+          },
+          "s2": {
+            "title": "Two report types.",
+            "p1": "The guidelines describe a suspicious transaction report for a transaction, during the relationship or for an occasional customer, that may relate to money laundering, a predicate offence or terrorist financing.<n>7</n> A suspicious activity report is for an activity, or an attempted transaction that was not carried out.<n>2</n>",
+            "p2": "The STR and SAR guidance draws the line by evidence. An activity report arises from conduct, misuse of your services or adverse information, and can come before onboarding, for example from falsified documents. It carries the customer’s details and a narrative. A transaction report carries full transaction data and supporting documents.<n>8</n>",
+            "p3": "The law and the regulations name only the suspicious transaction report.<n>3</n> The activity report is a goAML report type that comes from the guidance.<n>2</n> The two guidance documents overlap on attempts: the STR and SAR guidance reports an attempted transaction as a transaction report.<n>9</n> Your compliance officer picks the type that fits the facts."
+          },
+          "s3": {
+            "title": "Attempted, declined and past deals count.",
+            "p1": "The guidelines include transactions that are incomplete, partly carried out, declined, attempted or in the past, including those stopped for missing documents or reversed by the customer after questions were asked.<n>10</n>",
+            "p2": "The real estate guidance says the same for a sale: the duty applies whether the transaction is completed, attempted or discontinued.<n>11</n> There is no amount too small to report.<n>12</n>"
+          },
+          "s4": {
+            "title": "Without delay has no number.",
+            "p1": "None of the texts gives a number of days. The guidelines say the report goes to the {fiu} as soon as the suspicious nature becomes clear, and that you can show continuous action from the moment of the alert.<n>13</n> Where an internal review comes first, it starts at once and runs without a break until the report is made.<n>14</n>",
+            "p2": "The STR and SAR guidance names what counts against you: unjustified delay, failure to escalate, and batching reports together.<n>15</n>",
+            "p3": "Reports go to the {fiu} only, through its electronic system, goAML, wherever the firm is licensed in the mainland or a free zone.<n>16</n>"
+          },
+          "s5": {
+            "title": "What a good report holds.",
+            "p1": "A report answers six questions: who is involved, what is suspicious, when and where it happened, why it is suspicious, and how the suspicion was found.<n>17</n> The narrative is concise and in date order, with an introduction, a body and a conclusion.<n>18</n>",
+            "p2": "In goAML you choose the right report type and the reasons for reporting that fit the facts. Generic narratives, missing owner information and delays without a reason are named as quality failings.<n>19</n>",
+            "p3": "The decision to report is the compliance officer’s. No one, including senior management, may interfere with or influence it.<n>20</n>"
+          },
+          "s6": {
+            "title": "After the report.",
+            "p1": "You follow any instructions the {fiu} gives on the transaction and the relationship.<n>21</n> The guidelines classify the customer as high risk, with enhanced checks and monitoring. They do not require you to end the relationship.<n>22</n>",
+            "p2": "If you decide to end a relationship you reported on, and the {fiu} has not replied after a reasonable time, the guidelines say to tell the {fiu} of your intention first.<n>23</n> They set no processing time for its reply, and expect it to take longer for complex deals such as property purchases.<n>24</n>",
+            "p3": "Nothing in this is said to the customer. That rule has a guide of its own."
+          }
+        },
+        "handles": "Your compliance officer records a suspicion and drafts the report in identlayer, with no countdown, because the sources set no number of days. Only the officer can raise one, and filing in goAML is the officer’s own step, recorded when they mark the report filed.",
+        "notes": {
+          "n1": "{fdl10}, Article 18(1).",
+          "n2": "DNFBP guidelines, section 10.9, page 63.",
+          "n3": "{cr134}, Article 18(1)(a). It does not use the term activity report.",
+          "n4": "DNFBP guidelines, section 10.3, page 59.",
+          "n5": "STR and SAR guidance, section 2.1, page 4.",
+          "n6": "{cr134}, Article 18(1).",
+          "n7": "DNFBP guidelines, section 10.9, page 63.",
+          "n8": "STR and SAR guidance, section 2.2, page 5.",
+          "n9": "STR and SAR guidance, section 2.1, page 4.",
+          "n10": "DNFBP guidelines, section 10.3, page 60.",
+          "n11": "Real estate guidance, section 7, page 19.",
+          "n12": "DNFBP guidelines, section 10.4, page 60.",
+          "n13": "DNFBP guidelines, section 10.4, page 60. No number of days is given.",
+          "n14": "DNFBP guidelines, section 10.8, page 63.",
+          "n15": "STR and SAR guidance, section 3.1, page 5.",
+          "n16": "DNFBP guidelines, section 10.5, page 61, and section 10.7, page 62.",
+          "n17": "STR and SAR guidance, section 5.1, page 6.",
+          "n18": "STR and SAR guidance, section 5.2, page 6.",
+          "n19": "STR and SAR guidance, section 5.3, page 7, and section 8, page 8.",
+          "n20": "DNFBP guidelines, section 7.1.2, page 21.",
+          "n21": "DNFBP guidelines, section 10.12, page 65.",
+          "n22": "DNFBP guidelines, section 10.12, page 65.",
+          "n23": "DNFBP guidelines, section 10.12, page 67.",
+          "n24": "DNFBP guidelines, section 10.12, page 67."
+        },
+        "drawing": {
+          "label": "The two reports side by side",
+          "alt": "A comparison of the suspicious transaction report and the suspicious activity report. The first starts from a transaction, done or attempted, and carries full transaction data. The second starts from conduct with no transaction, such as falsified documents, and carries the customer’s details and a narrative. Both are due without delay, at any amount, and go to the {fiu} through goAML.",
+          "cols": {
+            "c1": "Suspicious transaction report",
+            "c2": "Suspicious activity report"
+          },
+          "rows": {
+            "r1": {
+              "name": "Starts from",
+              "kind": "What gives you reasonable grounds",
+              "c1": "A transaction, completed, ongoing or attempted",
+              "c2": "Conduct, misuse of your services or adverse information"
+            },
+            "r2": {
+              "name": "Carries",
+              "kind": "What goes with it",
+              "c1": "Full transaction data and documents",
+              "c2": "The customer’s details and a narrative"
+            },
+            "r3": {
+              "name": "Due",
+              "kind": "When it goes",
+              "c1": "Without delay, no number of days",
+              "c2": "Without delay, no number of days"
+            },
+            "r4": {
+              "name": "Smallest amount",
+              "kind": "Below which you need not report",
+              "c1": "None",
+              "c2": "None"
+            }
+          },
+          "head": "Question"
         }
       }
     }

@@ -765,7 +765,7 @@ async function gatherProgramme(ctx: Ctx, stored: readonly StoredProgrammeRecord[
   return index
 }
 
-function reportRecord(report: ReportRow, pack: SectorPack, filings: ReadonlyArray<{ goamlReference: string | null; filedBy: string; filedAt: string; createdAt: string }>, asOf: string) {
+function reportRecord(report: ReportRow, pack: SectorPack, filings: ReadonlyArray<{ goamlReference: string | null; filedBy: string; filedAt: string; goamlFiledOn?: string | null; createdAt: string }>, asOf: string) {
   return {
     reportId: report.id,
     type: report.type,
@@ -781,7 +781,7 @@ function reportRecord(report: ReportRow, pack: SectorPack, filings: ReadonlyArra
     filedByUserId: report.filedBy,
     filedAt: report.filedAt,
     openedAt: report.createdAt,
-    filings: filings.map((row) => ({ goamlReference: row.goamlReference, filedBy: name(row.filedBy), filedByUserId: row.filedBy, filedAt: row.filedAt, recordedAt: row.createdAt })),
+    filings: filings.map((row) => ({ goamlReference: row.goamlReference, filedBy: name(row.filedBy), filedByUserId: row.filedBy, filedAt: row.filedAt, goamlFiledOn: row.goamlFiledOn ?? null, recordedAt: row.createdAt })),
     draft: report.payload,
   }
 }

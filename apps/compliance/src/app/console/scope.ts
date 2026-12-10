@@ -4,7 +4,8 @@ import { issueBuyerFileAction, shareBuyerFileAction, withdrawShareAction } from 
 import { placeLegalHoldAction, releaseLegalHoldAction } from '@/components/console/retention-actions'
 import { copyProviderDocumentsAction, retryOwnerLinksAction } from '@/components/console/provider-actions'
 import type { Ctx } from '@/server/usecases'
-import { recordDecisionAction } from './(main)/decisions/actions'
+import { recordDecisionAction, sendLinkAction } from './(main)/decisions/actions'
+import { formErrors } from '@/components/workspace/parts'
 import { exportInspectionPackAction } from './(main)/inspection/actions'
 import { recordMatchDecisionAction } from './(main)/matches/actions'
 import { rescreenAction } from './(main)/monitoring/actions'
@@ -18,6 +19,7 @@ import { recordTrainingAction, saveCourseAction } from './(main)/training/action
 /** The console's own way into the shared screens: the brokerage's own records, its own actions, every list. */
 export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
   const t = await getTranslations('console')
+  const w = await getTranslations('workspace')
   return {
     ctx,
     surface: 'console',
@@ -25,7 +27,33 @@ export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
     banner: null,
     lists: ['queue', 'matches', 'parties', 'decisions', 'reports', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'],
     home: { href: '/console', label: t('nav.home') },
+    /* The workspace's own link words: the link goes in the brokerage's name, as from the workspace deal page. */
+    linkWords: {
+      words: {
+        email: w('link.email'),
+        emailHint: w('link.emailHint'),
+        emailRequired: w('link.emailRequired'),
+        emailInvalid: w('link.emailInvalid'),
+        send: w('link.send'),
+        sending: w('link.sending'),
+        sent: w('link.sent'),
+        create: w('link.create'),
+        creating: w('link.creating'),
+        created: w('link.created'),
+        copy: w('link.copy'),
+        copied: w('link.copied'),
+        copyFailed: w('link.copyFailed'),
+        ready: w('link.ready'),
+        readyHint: w('link.readyHint'),
+        errors: formErrors(w),
+      },
+      title: w('link.title'),
+      resendTitle: w('link.resendTitle'),
+      description: w('link.description'),
+    },
     actions: {
+      /* Brief 7.2: the officer's deal page sends links too, like the desk's. The use-case is the workspace's (issuePartyLink). */
+      sendLink: sendLinkAction,
       recordDecision: recordDecisionAction,
       recordMatchDecision: recordMatchDecisionAction,
       raiseReport: raiseReportAction,

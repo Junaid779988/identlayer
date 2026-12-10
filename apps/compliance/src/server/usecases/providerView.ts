@@ -312,12 +312,18 @@ export type RetryOwnerLinksInput = z.input<typeof retryOwnerLinksInput>
  * so an owner already linked is not linked twice; each try is an event on
  * the company, as when the check started. Prepares; decides nothing.
  */
-export async function retryOwnerLinks(ctx: Ctx, input: RetryOwnerLinksInput, options: OwnerLinkOptions = {}) {
+export async function retryOwnerLinks(ctx: Ctx, input: RetryOwnerLinksInput, options: OwnerLinkOptions & { before?: () => Promise<void> } = {}) {
   await requireOfficerHere(ctx)
   const data = parse(retryOwnerLinksInput, input)
   const party = await partyFor(ctx, data.partyId)
   if (ctx.gateways.identity.linkOwner === undefined || party.sumsubApplicantId === null) {
     throw new UseCaseError('blocked', 'The identity provider has no check for this party to link.')
   }
+  /*
+   * Work a caller records once every check above has passed and before the
+   * provider is called: the desk's line (throughDeskBeforeProvider in
+   * deskConsole.ts). A refusal above writes nothing on either record.
+   */
+  await options.before?.()
   return linkProviderOwners(ctx, party, party.sumsubApplicantId, options)
 }

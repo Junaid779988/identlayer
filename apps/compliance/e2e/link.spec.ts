@@ -102,7 +102,7 @@ test('a person buying walks from the link to sent, and the link then closes', as
   await expect(heading(page)).toHaveText(`Hello ${buyer.name}`)
   await expect(flow(page)).toContainText('Demo Realty asks you to complete a few steps before the sale.')
   await expect(flow(page)).toContainText('UAE law requires your broker to confirm who you are')
-  await expect(flow(page)).toContainText('It takes about 10 minutes.')
+  await expect(flow(page)).toContainText('It takes about 9 minutes.')
   await expect(page.getByTestId('steps-left')).toHaveText('3 steps left')
   await expect(flow(page).locator('li[data-step]')).toHaveCount(4)
   await calmScreen(page)

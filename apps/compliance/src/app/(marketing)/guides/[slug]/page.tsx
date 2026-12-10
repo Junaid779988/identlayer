@@ -1,5 +1,5 @@
 /**
- * /guides/[slug] (docs/site/v2/DIRECTION.md, section 10.8): one guide. Six
+ * /guides/[slug] (docs/site/v2/DIRECTION.md, section 10.8): one guide. Ten
  * slugs, all prerendered; anything else is a 404. Static, no motion. Every
  * footnote is traced to its rows in components/marketing/guides/cite.ts.
  */
@@ -10,6 +10,7 @@ import { Article } from '@/components/marketing/guides/Article'
 import { FundsTable } from '@/components/marketing/guides/FundsTable'
 import { GUIDES, guideBySlug, type GuideKey } from '@/components/marketing/guides/guides'
 import { ReportForm } from '@/components/marketing/guides/ReportForm'
+import { RuleTable } from '@/components/marketing/guides/RuleTable'
 import { ScreenTimeline } from '@/components/marketing/guides/ScreenTimeline'
 import { ShareBars } from '@/components/marketing/guides/ShareBars'
 import { SpineLabel } from '@/components/marketing/guides/SpineLabel'
@@ -30,6 +31,10 @@ const DRAWINGS: Record<GuideKey, () => ReactNode> = {
   screening: () => <ScreenTimeline />,
   report: () => <ReportForm />,
   records: () => <SpineLabel />,
+  pep: () => <RuleTable guide="pep" />,
+  edd: () => <RuleTable guide="edd" />,
+  tipping: () => <RuleTable guide="tipping" />,
+  suspicion: () => <RuleTable guide="suspicion" />,
 }
 
 type Props = { params: Promise<{ slug: string }> }

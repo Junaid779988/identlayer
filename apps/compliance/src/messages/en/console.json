@@ -19,7 +19,11 @@
     "workspace": "Brokerage workspace"
   },
   "home": {
-    "greeting": "Hello, {name}",
+    "greeting": {
+      "morning": "Good morning, {name}",
+      "afternoon": "Good afternoon, {name}",
+      "evening": "Good evening, {name}"
+    },
     "subtitle": "{count, plural, =0 {Nothing needs you right now} one {One thing needs you} other {{n} things need you}}",
     "readOnly": "You can read this queue. Decisions are recorded by the compliance officer.",
     "queue": "Queue",
@@ -28,7 +32,8 @@
       "urgent": "File without delay or due today",
       "waiting": "Waiting in the queue",
       "cleared": "Deals cleared this week",
-      "reports": "Reports in draft or ready"
+      "reports": "Reports ready",
+      "reportsDrafts": "{count, plural, =0 {No drafts to review.} one {One draft to review.} other {{n} drafts to review.}}"
     },
     "todayLine": {
       "report": "{count, plural, one {One report to file} other {{n} reports to file}}",
@@ -497,7 +502,7 @@
     }
   },
   "decision": {
-    "subtitle": "{type}. {price}",
+    "subtitle": "{type}, {price}, agent {agent}",
     "dealType": {
       "sale": "Sale",
       "purchase": "Purchase"
@@ -566,6 +571,22 @@
         "virtual_asset": "Virtual asset",
         "other": "Other"
       }
+    },
+    "subtitleNoAgent": "{type}, {price}",
+    "paymentsCard": {
+      "title": "Payments",
+      "empty": "No payments recorded.",
+      "paidOn": "Paid {date}",
+      "recordedOn": "Recorded {date}, no payment date given",
+      "calls": "Calls for a {type}",
+      "callsNote": "A marked payment is one the engine counts for a threshold report. The draft is under Reports.",
+      "caption": "Payments on this deal, one per row"
+    },
+    "owners": {
+      "title": "Owners",
+      "description": "Each owner gets their own link and does their own steps.",
+      "sendTitle": "Send {name} a link",
+      "resendTitle": "Send {name} a new link"
     }
   },
   "reports": {
@@ -586,7 +607,7 @@
     "filedBody": "Filings are kept and never changed.",
     "raisedByOfficer": "Raised by an officer.",
     "raisedByEngine": "Created from recorded facts.",
-    "filedOn": "Filed on {date}.",
+    "filedOn": "Marked as filed on {date}.",
     "status": {
       "draft": "Draft",
       "ready": "Ready to file",
@@ -641,6 +662,7 @@
       "tenure": "Tenure",
       "price": "Price",
       "goaml": "Reference from goAML",
+      "goamlFiledOn": "Filed in goAML on",
       "filedAt": "Marked as filed",
       "filedBy": "Recorded by"
     },

@@ -9,6 +9,8 @@
  * its stage. A party with a report draft and one without read the same.
  */
 import type { AgentDealNext, AgentPartyStage, AgentWaitingOn } from '../engine/agentProgress'
+import { normalisePaymentMethods } from '../engine/payment-methods'
+import type { PaymentMethod } from '../sectors/types'
 
 export type ApiStepState = 'done' | 'open' | 'try_again' | 'not_needed'
 export type ApiDealStatus = 'with_compliance' | 'cleared' | 'declined'
@@ -37,6 +39,8 @@ export interface AgentDealSource {
   reference: string | null
   tenure: 'freehold' | 'leasehold' | 'other' | 'unknown'
   priceAed: number | null
+  /** How the client expects the deal to be paid, in core's order (PAYMENT_METHODS, engine/payment-methods.ts). */
+  expectedPaymentMethods: readonly PaymentMethod[]
   status: ApiDealStatus
   next: AgentDealNext
   waitingOn: AgentWaitingOn
@@ -68,6 +72,8 @@ export interface ApiDeal {
   reference: string | null
   tenure: 'freehold' | 'leasehold' | 'other' | 'unknown'
   priceAed: number | null
+  /** The expected payment methods written when the deal was created (CreateDeal), in core's order. Agent words: nothing from compliance. */
+  expectedPaymentMethods: PaymentMethod[]
   status: ApiDealStatus
   next: AgentDealNext
   waitingOn: AgentWaitingOn
@@ -126,6 +132,7 @@ export function toApiDeal(source: AgentDealSource): ApiDeal {
     reference: source.reference,
     tenure: source.tenure,
     priceAed: source.priceAed,
+    expectedPaymentMethods: normalisePaymentMethods(source.expectedPaymentMethods),
     status: source.status,
     next: source.next,
     waitingOn: source.waitingOn,
@@ -144,4 +151,4 @@ export function toApiLink(source: { linkId: string; partyId: string; dealId: str
 
 /** Every key an API party or deal may hold. Tests compare real answers against these lists. */
 export const API_PARTY_KEYS = ['object', 'id', 'displayName', 'side', 'kind', 'status', 'waitingOn', 'steps', 'stepsDone', 'stepsTotal', 'link'] as const
-export const API_DEAL_KEYS = ['object', 'id', 'type', 'emirate', 'community', 'unit', 'reference', 'tenure', 'priceAed', 'status', 'next', 'waitingOn', 'parties', 'createdAt'] as const
+export const API_DEAL_KEYS = ['object', 'id', 'type', 'emirate', 'community', 'unit', 'reference', 'tenure', 'priceAed', 'expectedPaymentMethods', 'status', 'next', 'waitingOn', 'parties', 'createdAt'] as const

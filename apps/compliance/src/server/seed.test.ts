@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { dubaiDate } from '@identlayer/core'
 import { describe, expect, it } from 'vitest'
+import { E2E_SEED_CLOCK } from '../../playwright.config'
 import { seededHarness, TEST_CLOCK } from '../test/harness'
 import { DEMO_ORGS, DEMO_PEOPLE, PERSONAS } from './personas'
 import { defaultSeedClock } from './seed'
@@ -32,8 +34,23 @@ describe('demo seed', () => {
     expect(dealA?.unit).toBe(dealB?.unit)
   })
 
-  it('uses six in the morning UTC as the default clock', () => {
+  it('uses ten in the morning in Dubai, on the Dubai business date, as the default clock', () => {
     expect(defaultSeedClock(new Date('2026-12-09T15:30:00.000Z')).toISOString()).toBe('2026-12-09T06:00:00.000Z')
+    /* 21:30 UTC on 9 December is 01:30 on 10 December in Dubai: the seed's day is the 10th, as the app's today(ctx). */
+    expect(defaultSeedClock(new Date('2026-12-09T21:30:00.000Z')).toISOString()).toBe('2026-12-10T06:00:00.000Z')
+    expect(dubaiDate(defaultSeedClock(new Date('2026-12-09T21:30:00.000Z')))).toBe(dubaiDate(new Date('2026-12-09T21:30:00.000Z')))
+    /* 20:00 UTC is midnight in Dubai, the first moment of the next business day. */
+    expect(defaultSeedClock(new Date('2026-12-09T19:59:59.999Z')).toISOString()).toBe('2026-12-09T06:00:00.000Z')
+    expect(defaultSeedClock(new Date('2026-12-09T20:00:00.000Z')).toISOString()).toBe('2026-12-10T06:00:00.000Z')
+    /* Every half hour over two days: the seed's Dubai date is always the real Dubai date. */
+    for (let at = Date.parse('2026-12-31T00:00:00.000Z'); at < Date.parse('2027-01-02T00:00:00.000Z'); at += 30 * 60 * 1000) {
+      expect(dubaiDate(defaultSeedClock(new Date(at)))).toBe(dubaiDate(new Date(at)))
+    }
+  })
+
+  it('pins the e2e seed clock to ten in the morning in Dubai on 9 December 2026', () => {
+    expect(dubaiDate(new Date(E2E_SEED_CLOCK))).toBe('2026-12-09')
+    expect(E2E_SEED_CLOCK).toBe(defaultSeedClock(new Date(E2E_SEED_CLOCK)).toISOString())
   })
 
   it('is fake: every name contains "Demo" and every reference number starts with DEMO-', async () => {

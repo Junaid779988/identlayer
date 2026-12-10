@@ -280,7 +280,14 @@ export interface ReportFilingRow extends StoreRow {
   reportId: string
   goamlReference: string | null
   filedBy: string
+  /** When the filing was recorded here, stamped by the store's clock whatever is sent (app.stamp_filed_at). */
   filedAt: string
+  /**
+   * The Dubai day the officer says they filed in goAML, as they typed it
+   * (goaml_filed_on, 20261210301000_goaml_filed_on.sql). Never after the
+   * Dubai day of filedAt. Null on a filing recorded without one.
+   */
+  goamlFiledOn: string | null
 }
 
 /* Record */
@@ -403,7 +410,7 @@ export interface ReportsCollection {
  */
 export interface ReportFilingsCollection {
   list(caller: Caller, orgId: string, where?: StoreWhere<ReportFilingRow>): Promise<ReportFilingRow[]>
-  append(caller: Caller, orgId: string, row: Omit<NewStoreRow<ReportFilingRow>, 'filedBy'>): Promise<ReportFilingRow>
+  append(caller: Caller, orgId: string, row: Omit<NewStoreRow<ReportFilingRow>, 'filedBy' | 'goamlFiledOn'> & { goamlFiledOn?: string | null }): Promise<ReportFilingRow>
 }
 
 /** What a caller passes to record an event. `at` defaults to the store's clock. */
@@ -529,6 +536,20 @@ export function providerScreeningIsStale(kept: ReadonlyArray<Pick<ScreeningRow, 
   const at = Date.parse(candidate)
   if (Number.isNaN(at)) throw new Error('providerObservedAt must be an ISO 8601 time')
   return kept.some((row) => typeof row.providerObservedAt === 'string' && Date.parse(row.providerObservedAt) > at)
+}
+
+/**
+ * Thrown when a second ZIP is written for an inspection pack that already has
+ * one. A pack's ZIP is written once, with the pack (exportInspectionPack). The
+ * local store checks and writes with no await between them; the database
+ * keeps it with the unique index files_one_zip_per_pack
+ * (20261210294500_one_zip_per_inspection_pack.sql).
+ */
+export class InspectionZipExistsError extends Error {
+  constructor() {
+    super('This inspection pack already has its ZIP')
+    this.name = 'InspectionZipExistsError'
+  }
 }
 
 export class OfficerApprovalWaitingError extends Error {

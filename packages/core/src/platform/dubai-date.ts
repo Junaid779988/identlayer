@@ -48,3 +48,21 @@ export function dubaiDateOfInstant(value: string): IsoDate {
 export function dubaiStartOf(date: IsoDate): Date {
   return new Date(parseIsoDate(date).getTime() - DUBAI_OFFSET_MS)
 }
+
+/** The part of the day a greeting names. */
+export type DubaiPartOfDay = 'morning' | 'afternoon' | 'evening'
+
+/**
+ * The part of the day on a wall clock in Dubai at `now`, for the console's
+ * greeting (brief 7.1, "Good morning, Sara"). Our own convention, not a rule:
+ * morning from 05:00 to 11:59, afternoon from 12:00 to 16:59, evening from
+ * 17:00 to 04:59. The server's own time zone never matters.
+ */
+export function dubaiPartOfDay(now: Date): DubaiPartOfDay {
+  const time = now.getTime()
+  if (Number.isNaN(time)) throw new RangeError('dubaiPartOfDay needs a valid instant')
+  const hour = new Date(time + DUBAI_OFFSET_MS).getUTCHours()
+  if (hour >= 5 && hour < 12) return 'morning'
+  if (hour >= 12 && hour < 17) return 'afternoon'
+  return 'evening'
+}

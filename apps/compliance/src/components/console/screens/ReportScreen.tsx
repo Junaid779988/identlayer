@@ -283,6 +283,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
                   <Facts
                     items={[
                       [t('report.fact.goaml'), <span key="ref" className="font-mono break-all">{view.filing.goamlReference ?? t('report.notOnRecord')}</span>],
+                      ...(view.filing.goamlFiledOn !== null ? [[t('report.fact.goamlFiledOn'), formatDate(view.filing.goamlFiledOn)] as [string, string]] : []),
                       [t('report.fact.filedAt'), formatDateTime(view.filing.filedAt)],
                       [t('report.fact.filedBy'), actorName(t, view.filing.filedBy)],
                     ]}

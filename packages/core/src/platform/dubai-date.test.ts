@@ -1,7 +1,7 @@
 /** Business dates are Dubai dates (dates and webhooks pass, 10 December 2026). */
 import { describe, expect, it } from 'vitest'
 import { deskServiceSummary } from './desk'
-import { BUSINESS_TIME_ZONE, dubaiDate, dubaiDateOfInstant, dubaiStartOf } from './dubai-date'
+import { BUSINESS_TIME_ZONE, dubaiDate, dubaiDateOfInstant, dubaiPartOfDay, dubaiStartOf } from './dubai-date'
 import { withinPeriod } from './inspection'
 
 /** The date in the IANA zone, read by the runtime's own time zone data. */
@@ -58,5 +58,18 @@ describe('dubaiDate', () => {
       today: '2026-12-10',
     })
     expect(summary.target).toMatchObject({ state: 'set', outside: 0 })
+  })
+
+  it('names the part of the day by the clock in Dubai, not the server', () => {
+    /* 04:59 Dubai is 00:59 UTC: still evening. 05:00 Dubai is 01:00 UTC: morning. */
+    expect(dubaiPartOfDay(new Date('2026-12-10T00:59:00.000Z'))).toBe('evening')
+    expect(dubaiPartOfDay(new Date('2026-12-10T01:00:00.000Z'))).toBe('morning')
+    expect(dubaiPartOfDay(new Date('2026-12-10T07:59:59.000Z'))).toBe('morning')
+    expect(dubaiPartOfDay(new Date('2026-12-10T08:00:00.000Z'))).toBe('afternoon')
+    expect(dubaiPartOfDay(new Date('2026-12-10T12:59:59.000Z'))).toBe('afternoon')
+    expect(dubaiPartOfDay(new Date('2026-12-10T13:00:00.000Z'))).toBe('evening')
+    /* 21:30 UTC is 01:30 the next day in Dubai. */
+    expect(dubaiPartOfDay(new Date('2026-12-10T21:30:00.000Z'))).toBe('evening')
+    expect(() => dubaiPartOfDay(new Date('nope'))).toThrow(RangeError)
   })
 })

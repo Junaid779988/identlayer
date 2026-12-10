@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { assertNoTippingOff, contrastRatio, EMAIL_TOKEN_SOURCES, EMAIL_TOKENS, emailAccent, renderEmail, tippingOffWords, TippingOffEmailError } from './email'
+import { assertNoTippingOff, contrastRatio, EMAIL_TOKEN_SOURCES, EMAIL_TOKENS, emailAccent, emailLogoSize, renderEmail, tippingOffWords, TippingOffEmailError } from './email'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const tokens = fs.readFileSync(path.resolve(here, '../../../ui/tokens.css'), 'utf8')
@@ -71,6 +71,25 @@ describe('renderEmail', () => {
     const rendered = renderEmail({ ...content, action: { label: 'Open', url: 'javascript:alert(1)' } })
     expect(rendered.html).not.toContain('javascript')
     expect(rendered.text).not.toContain('javascript')
+  })
+
+  it('puts the logo at the top in place of the name, with the name as its alternative text, scaled to 40 high and at most 200 wide', () => {
+    const { html, text } = renderEmail({ ...content, logo: { contentId: 'brand-logo', width: 480, height: 120 } })
+    expect(html).toContain('<img src="cid:brand-logo" alt="Demo Realty &lt;b&gt;" width="160" height="40"')
+    expect(html).not.toContain('font-weight:600;color:#15203a;">Demo Realty')
+    /* The plain text part still starts with the name. */
+    expect(text.split('\n')[0]).toBe('Demo Realty <b>')
+    expect(emailLogoSize(1000, 100)).toEqual({ width: 200, height: 20 })
+    expect(emailLogoSize(64, 32)).toEqual({ width: 64, height: 32 })
+  })
+
+  it('falls back to the name in text when the logo cannot be used', () => {
+    for (const logo of [null, { contentId: 'bad id"><script>', width: 100, height: 40 }, { contentId: 'brand-logo', width: 0, height: 40 }, { contentId: 'brand-logo', width: Number.NaN, height: 40 }]) {
+      const { html } = renderEmail({ ...content, logo })
+      expect(html).not.toContain('<img')
+      expect(html).not.toContain('<script>')
+      expect(html).toContain('Demo Realty &lt;b&gt;</p>')
+    }
   })
 })
 

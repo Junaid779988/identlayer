@@ -31,7 +31,20 @@ export async function markReportFiled(ctx: Ctx, input: MarkReportFiledInput) {
     const filing = await ctx.store.reportFilings.append(storeCaller(ctx), ctx.orgId, {
       reportId: report.id,
       goamlReference: data.goamlReference,
-      filedAt: `${data.filedOn}T00:00:00.000Z`,
+      /*
+       * One rule in both modes (parity pass, 10 December 2026): filed_at is
+       * the moment the filing is recorded, stamped by the store's clock (the
+       * database's in supabase mode, the local store's in local mode), never
+       * a time the caller chooses, so a filing cannot be back-dated. The day
+       * the officer says they filed in goAML is kept on the filing as typed
+       * (goamlFiledOn, goaml_filed_on; parity review: an event keeps only
+       * the hash of its payload, so the payload alone lost it). The proceed
+       * guard's reportedOn is the Dubai date of filed_at, never earlier than
+       * that day, so a hold counts from the recording and is never shorter
+       * (open question 194).
+       */
+      filedAt: ctx.now.toISOString(),
+      goamlFiledOn: data.filedOn,
     })
     await emit(ctx, {
       subjectType: 'report_filing',

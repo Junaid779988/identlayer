@@ -238,6 +238,24 @@ test.describe('the console for a named officer', () => {
     await expect(page.getByText('Marked as filed in goAML').first()).toBeVisible()
     await expect(page.getByTestId('report-status')).toHaveAttribute('data-status', 'filed')
     await expect(page.getByTestId('filing-record')).toContainText('DEMO-GOAML-0702')
+    /* The goAML day the officer gave is kept and shown beside the recording time (parity review, goaml_filed_on). */
+    await expect(page.getByTestId('filing-record')).toContainText('Filed in goAML on')
+    await expect(page.getByTestId('filing-record')).toContainText('Marked as filed')
+    if (process.env['PARITY_SHOTS'] === '1') {
+      const address = new URL(page.url()).pathname
+      for (const width of [390, 1440]) {
+        const context = await page.context().browser()!.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2 })
+        const other = await context.newPage()
+        await signInAs(other, 'officer')
+        await other.goto(address)
+        await streamed(other)
+        await other.getByTestId('filing-record').scrollIntoViewIfNeeded()
+        const file = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'console', `report-filed-goaml-day-${width}.png`)
+        await other.screenshot({ path: file })
+        expect(fs.statSync(file).size).toBeLessThan(1.5 * 1024 * 1024)
+        await context.close()
+      }
+    }
   })
 
   test('a high rating keeps "proceed" closed until the enhanced checks are on record', async ({ page }) => {

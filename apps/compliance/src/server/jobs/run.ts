@@ -52,6 +52,7 @@ import { buildSystemCtx, buildUserCtx, type CtxBase } from '../ctx-factory'
 import { emit, type Ctx } from '../usecases/_ctx'
 import { runScreening } from '../usecases/runScreening'
 import { agentDealView } from '../usecases/dealStatusForAgent'
+import { emailBranding } from '../email/branding'
 import { agentUpdateEmail, dealLabel, dealNames, developerFileSharedEmail, officerReminderEmail, sendTemplated, type AgentUpdateLine } from '../email/templates'
 import { newRunId, type JobLedger } from './ledger'
 
@@ -324,7 +325,8 @@ async function remindersJob(deps: JobDeps): Promise<JobCounts> {
     const today = dubaiDate(deps.now)
     const keys = items.flatMap((item) => (['due_soon', 'due_today', 'overdue'] as const).map((stage) => reminderKey(item.id, stage, today)))
     const already = await deps.ledger.marked(keys)
-    const public_ = await deps.system.publicOrganisation(org.id)
+    /* The brokerage's accent and logo, read once per organisation (../email/branding.ts). */
+    const branding = await emailBranding({ system: deps.system, storage: deps.gateways.storage }, org.id)
     for (const reminder of dueReminders(items, already, deps.now)) {
       due += 1
       const recipients = (await Promise.all(officers.map(async (officer) => ({ userId: officer.userId, to: await emailOf(deps, officer.userId) })))).filter((row): row is { userId: string; to: string } => row.to !== null)
@@ -335,7 +337,7 @@ async function remindersJob(deps: JobDeps): Promise<JobCounts> {
       const desk = new Set(officers.filter((officer) => officer.orgType === 'managed_service').map((officer) => officer.userId))
       const done = await stopIfTippingOff(async () => {
         const email = (queuePath: '/console/queue' | '/desk/queue') =>
-          officerReminderEmail({ organisation: org.name, accent: public_?.accentColour ?? null, baseUrl: deps.baseUrl, stage: reminder.stage, dueOn: reminder.dueOn, queuePath })
+          officerReminderEmail({ organisation: org.name, branding, baseUrl: deps.baseUrl, stage: reminder.stage, dueOn: reminder.dueOn, queuePath })
         /* Every email is built (and checked) before any is sent. */
         const built = { console: email('/console/queue'), desk: desk.size > 0 ? email('/desk/queue') : null }
         for (const { userId, to } of recipients) {
@@ -413,7 +415,7 @@ async function agentUpdates(deps: JobDeps): Promise<JobCounts> {
   for (const { org } of await brokerages(deps, { activeOnly: true })) {
     if (!notificationAllowed(resolveWorkspaceSettings(org.settings), 'agentUpdates')) continue
     const agents = (await deps.store.memberships.list(org.id)).filter((row) => row.role === 'agent')
-    const public_ = await deps.system.publicOrganisation(org.id)
+    const branding = await emailBranding({ system: deps.system, storage: deps.gateways.storage }, org.id)
     for (const member of agents) {
       const key = `agent_update:${member.userId}:${today}`
       if ((await deps.ledger.marked([key])).size > 0) continue
@@ -437,7 +439,7 @@ async function agentUpdates(deps: JobDeps): Promise<JobCounts> {
       const to = await emailOf(deps, member.userId)
       if (to === null) continue
       const sentOne = await stopIfTippingOff(async () => {
-        const email = agentUpdateEmail({ organisation: org.name, accent: public_?.accentColour ?? null, baseUrl: deps.baseUrl, lines })
+        const email = agentUpdateEmail({ organisation: org.name, branding, baseUrl: deps.baseUrl, lines })
         await sendTemplated(deps.gateways.email, { to, email, sentAt: deps.now.toISOString(), idempotencyKey: key })
       })
       if (!sentOne) {
@@ -468,7 +470,8 @@ async function developerNotices(deps: JobDeps): Promise<JobCounts> {
         const to = await emailOf(deps, member.userId)
         if (to === null) continue
         const sentOne = await stopIfTippingOff(async () => {
-          const email = developerFileSharedEmail({ brokerage: shared.fromOrg.name, developer: developer.name, baseUrl: deps.baseUrl })
+          /* Sent in the brokerage's name, so in its branding (brief 12). */
+          const email = developerFileSharedEmail({ brokerage: shared.fromOrg.name, developer: developer.name, baseUrl: deps.baseUrl, branding: await emailBranding({ system: deps.system, storage: deps.gateways.storage }, shared.fromOrg.id) })
           await sendTemplated(deps.gateways.email, { to, email, sentAt: deps.now.toISOString(), idempotencyKey: key })
         })
         if (!sentOne) {

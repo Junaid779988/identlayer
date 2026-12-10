@@ -54,7 +54,7 @@ function party(id: string, status: ApiParty['status'], identity: ApiParty['steps
 }
 
 function deal(id: string, parties: ApiParty[], createdAt = '2026-12-09T05:00:00.000Z'): ApiDeal {
-  return { object: 'deal', id, type: 'purchase', emirate: 'Dubai', community: 'Demo', unit: '1', reference: null, tenure: 'freehold', priceAed: null, status: 'with_compliance', next: 'send_links', waitingOn: 'you', parties, createdAt }
+  return { object: 'deal', id, type: 'purchase', emirate: 'Dubai', community: 'Demo', unit: '1', reference: null, tenure: 'freehold', priceAed: null, expectedPaymentMethods: [], status: 'with_compliance', next: 'send_links', waitingOn: 'you', parties, createdAt }
 }
 
 const payment = (id: string, dealId: string): ApiPayment => ({ object: 'payment', id, dealId, method: 'bank_transfer', amountAed: 10, paidOn: null, recordedAt: '2026-12-09T05:30:00.000Z' })

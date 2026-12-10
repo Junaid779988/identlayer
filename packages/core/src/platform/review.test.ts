@@ -572,7 +572,9 @@ describe('review: reports through every method, as every blocked caller', () => 
     expect((await store.reports.get(officerA, ORG_A, report.id))?.status).toBe('draft')
     const filing = await store.reportFilings.append(officerA, ORG_A, { reportId: report.id, goamlReference: 'DEMO-REF', filedAt: '2026-12-08T10:00:00.000Z', filedBy: 'someone-else' } as never)
     expect(filing.filedBy).toBe(officerA.userId)
-    expect(await store.reports.get(ownerA, ORG_A, report.id)).toMatchObject({ status: 'filed', filedBy: officerA.userId, goamlReference: 'DEMO-REF', filedAt: '2026-12-08T10:00:00.000Z' })
+    /* filed_at is the store's clock at the filing, never the time sent (parity pass, as the database's app.stamp_filed_at). */
+    expect(await store.reports.get(ownerA, ORG_A, report.id)).toMatchObject({ status: 'filed', filedBy: officerA.userId, goamlReference: 'DEMO-REF', filedAt: filing.filedAt })
+    expect(filing.filedAt).toBe(filing.createdAt)
     await expect(store.reports.update(officerA, ORG_A, report.id, { payload: {} })).rejects.toBeInstanceOf(ReportFiledError)
   })
 })

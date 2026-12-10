@@ -19,7 +19,7 @@ export function seedInfoPath(dir: string = dataDir()): string {
   return path.join(dir, 'seed.json')
 }
 
-/** The seed clock: `IDENTLAYER_SEED_CLOCK` when set (tests, e2e, screenshots), otherwise six in the morning today. */
+/** The seed clock: `IDENTLAYER_SEED_CLOCK` when set (tests, e2e, screenshots), otherwise ten in the morning in Dubai on today's Dubai date (defaultSeedClock). */
 export function seedClockFromEnv(env: NodeJS.ProcessEnv = process.env): Date {
   const configured = env['IDENTLAYER_SEED_CLOCK']
   if (configured !== undefined && configured.length > 0) {

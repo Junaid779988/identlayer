@@ -1,6 +1,6 @@
 import { requiredReports } from '@identlayer/core'
 import { z } from 'zod'
-import { dealFor, emit, packFor, parse, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { dealFor, emit, packFor, parse, requireWriter, today, UseCaseError, type Ctx } from './_ctx'
 import { dealFile } from './_facts'
 import { draftSpec } from './_reports'
 
@@ -29,6 +29,13 @@ export type RecordPaymentInput = z.input<typeof recordPaymentInput>
 export async function recordPayment(ctx: Ctx, input: RecordPaymentInput) {
   requireWriter(ctx)
   const data = parse(recordPaymentInput, input)
+  /*
+   * A payment's day has happened: not after today in Dubai (today(ctx), the
+   * business date). The form stops at the same day (max on the date field);
+   * this holds it on the server too, for the API and any other caller
+   * (parity pass, 10 December 2026).
+   */
+  if (data.paidOn !== null && data.paidOn > today(ctx)) throw new UseCaseError('invalid_input', 'The payment date cannot be in the future', ['paidOn: Use today or an earlier date'])
   const deal = await dealFor(ctx, data.dealId)
   const pack = await packFor(ctx)
   if (data.payerPartyId !== null) {

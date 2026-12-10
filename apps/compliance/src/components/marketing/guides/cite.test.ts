@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest'
 import marketing from '@/messages/en/marketing.json'
 import { cited } from './Article'
 import { TRACE } from './cite'
-import { GUIDES, holding, OWNER_LINE, OWNERS_BUYER, SALES } from './guides'
+import { aeRealEstate, type RuleSource } from '@identlayer/core'
+import { GUIDE_WORDS } from './guides'
+import { GUIDES, holding, OWNER_LINE, OWNERS_BUYER, PACK_RULES, RELATED, SALES, TABLES } from './guides'
 import { SOURCES } from './sources'
 
-type Row = { id: string; source: string; section: string; page?: number; requirement: string }
+type Row = { id: string; source: string; section: string; page?: number; requirement: string; quote: string }
 type Item = { answer: string; rule: string; handles: string; notes: Record<string, string>; sections: Record<string, Record<string, string>> }
 
 const root = path.resolve(import.meta.dirname, '../../../../../..')
@@ -93,6 +95,77 @@ describe('guides', () => {
       for (const [sid, block] of Object.entries(items[guide.key]!.sections)) {
         expect((JSON.stringify(block).match(/\bevery\b/gi) ?? []).length, `${guide.key}.${sid}`).toBeLessThanOrEqual(1)
       }
+    }
+  })
+
+  it('cites only documents and rows of the regulatory map, in every guide', () => {
+    /* docs/regulatory/sources.json lists the documents; docs/regulatory/requirements.json, the rows read from them. */
+    const mapped = new Set(sources.map((doc) => doc.id))
+    for (const guide of GUIDES) {
+      for (const doc of guide.docs) expect(mapped.has(SOURCES[doc].id), `${guide.key} lists ${doc}`).toBe(true)
+      for (const [note, ids] of Object.entries(TRACE[guide.key])) {
+        for (const id of ids as readonly string[]) {
+          const row = rows.get(id)
+          expect(row, `${guide.key}.${note} cites ${id}`).toBeDefined()
+          expect(mapped.has(row!.source), `${guide.key}.${note}: ${id} comes from ${row!.source}`).toBe(true)
+          expect(guide.docs as readonly string[], `${guide.key}.${note}: ${id} is not listed under Sources`).toContain(DOC_OF_SOURCE[row!.source])
+        }
+      }
+    }
+  })
+
+  it('explains rules that exist in the real estate pack, each sourced from a row of the regulatory map', () => {
+    const pack = aeRealEstate
+    const rules = new Map<string, RuleSource>([
+      ...Object.values(pack.requiredChecks).flat().map((check) => [check.id, check.source] as const),
+      ...pack.riskFactors.map((factor) => [factor.id, factor.source] as const),
+      ...pack.reportTypes.map((report) => [report.code, report.source] as const),
+      ...pack.triggers.map((trigger) => [trigger.id, trigger.source] as const),
+      ...pack.proceedRules.map((rule) => [rule.id, rule.source] as const),
+    ])
+    for (const [guide, ids] of Object.entries(PACK_RULES)) {
+      for (const id of ids) {
+        const source = rules.get(id)
+        expect(source, `${guide} explains ${id}`).toBeDefined()
+        expect(source!.kind, `${guide}: ${id}`).toBe('guidance')
+        if (source?.kind === 'guidance') expect(rows.has(source.requirementId), `${guide}: ${id} rests on ${source.requirementId}`).toBe(true)
+      }
+    }
+  })
+
+  it('links each guide to others, and each new guide from one of the first six', () => {
+    const keys = GUIDES.map((guide) => guide.key) as string[]
+    for (const [guide, others] of Object.entries(RELATED)) {
+      expect(others.length, guide).toBeGreaterThan(0)
+      for (const other of others) {
+        expect(keys).toContain(other)
+        expect(other).not.toBe(guide)
+      }
+    }
+    for (const added of Object.keys(PACK_RULES)) expect(keys.slice(0, 6).some((first) => (RELATED[first as keyof typeof RELATED] as readonly string[]).includes(added)), added).toBe(true)
+  })
+
+  it('gives each table drawing a word for every cell it marks, and invents no names', () => {
+    for (const [key, table] of Object.entries(TABLES)) {
+      const drawing = (items[key] as unknown as { drawing: { cols: Record<string, string>; rows: Record<string, Record<string, string>> } }).drawing
+      expect(Object.keys(drawing.cols).sort(), key).toEqual([...table.cols].sort())
+      for (const row of table.rows) {
+        expect(row.marks.length, `${key}.${row.key}`).toBe(table.cols.length)
+        for (const col of table.cols) expect(drawing.rows[row.key]?.[col], `${key}.${row.key}.${col}`).toBeTruthy()
+      }
+    }
+  })
+
+  it('quotes the rule of each guide added in the buyer pass word for word from a row it cites', () => {
+    const fill = (text: string) => text.replace(/\{(\w+)\}/g, (_, name: string) => (GUIDE_WORDS as Record<string, string>)[name] ?? `{${name}}`)
+    const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
+    for (const key of Object.keys(PACK_RULES)) {
+      const item = items[key]!
+      const quoted = /\u201c(.+?)\u201d/.exec(item.rule)?.[1]
+      expect(quoted, key).toBeTruthy()
+      const note = cited([item.rule])[0]!
+      const ids = (TRACE as Record<string, Record<string, readonly string[]>>)[key]![`n${note}`]!
+      expect(ids.some((id) => flat(rows.get(id)!.quote).includes(flat(fill(quoted!).replace(/[.]$/, '')))), `${key} quotes ${ids.join(', ')}`).toBe(true)
     }
   })
 })

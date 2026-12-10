@@ -92,7 +92,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
                               <Facts
                                 items={[
                                   [t('officer.sale.goaml'), <span key="ref" className="font-mono">{report.goamlReference}</span>],
-                                  [t('officer.sale.filedOn'), report.filedAt === null ? '' : formatDate(report.filedAt)],
+                                  [t('officer.sale.markedFiledOn'), report.filedAt === null ? '' : formatDate(report.filedAt)],
                                 ]}
                               />
                             ) : view.mayDecide ? (

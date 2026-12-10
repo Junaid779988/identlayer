@@ -8,7 +8,7 @@
  * apiWebhooks.ts) and the serialisers in @identlayer/core api-resources.ts;
  * src/server/api/openapi.test.ts checks they agree.
  */
-import { API_ERROR_CODES, API_PAGE_DEFAULT_LIMIT, API_PAGE_MAX_LIMIT, API_SCOPES, WEBHOOK_EVENT_TYPES, type ApiScope } from '@identlayer/core'
+import { API_ERROR_CODES, API_PAGE_DEFAULT_LIMIT, API_PAGE_MAX_LIMIT, API_SCOPES, PAYMENT_METHODS, WEBHOOK_EVENT_TYPES, type ApiScope } from '@identlayer/core'
 import messages from '../../messages/en/api.json'
 
 type Json = Record<string, unknown>
@@ -33,6 +33,13 @@ export interface OperationSpec {
 const PARTY_STATUSES = ['needs_link', 'link_expired', 'try_again', 'with_party', 'with_compliance'] as const
 const DEAL_STATUSES = ['with_compliance', 'cleared', 'declined'] as const
 const STEP_STATES = ['done', 'open', 'try_again', 'not_needed'] as const
+
+/**
+ * Expected payment methods, taken from core's list (PAYMENT_METHODS,
+ * engine/payment-methods.ts) so the published enum cannot drift from what
+ * CreateDeal accepts and the Deal answer returns. openapi.test.ts checks it.
+ */
+const expectedPaymentMethods = (description: string): Json => ({ type: 'array', uniqueItems: true, maxItems: PAYMENT_METHODS.length, items: { type: 'string', enum: [...PAYMENT_METHODS] }, description })
 
 /** Every operation, in the order the reference shows them. */
 export const OPERATIONS: readonly OperationSpec[] = [
@@ -111,7 +118,7 @@ function schemas(): Record<string, Json> {
     Deal: {
       type: 'object',
       additionalProperties: false,
-      required: ['object', 'id', 'type', 'emirate', 'community', 'unit', 'reference', 'tenure', 'priceAed', 'status', 'next', 'waitingOn', 'parties', 'createdAt'],
+      required: ['object', 'id', 'type', 'emirate', 'community', 'unit', 'reference', 'tenure', 'priceAed', 'expectedPaymentMethods', 'status', 'next', 'waitingOn', 'parties', 'createdAt'],
       properties: {
         object: { const: 'deal' },
         id: str(field('id')),
@@ -122,6 +129,7 @@ function schemas(): Record<string, Json> {
         reference: nullable(str(field('reference'))),
         tenure: enumOf(['freehold', 'leasehold', 'other', 'unknown'], field('tenure')),
         priceAed: { type: ['number', 'null'], description: field('priceAed') },
+        expectedPaymentMethods: expectedPaymentMethods(field('expectedPaymentMethodsAnswer')),
         status: enumOf(DEAL_STATUSES, words.statusWordsBody),
         next: enumOf(['add_buyer', 'send_links', 'wait_for_parties', 'wait_for_compliance', 'finished'], field('next')),
         waitingOn: enumOf(['you', 'party', 'compliance', 'nobody'], field('waitingOn')),
@@ -169,7 +177,7 @@ function schemas(): Record<string, Json> {
         reference: nullable(str(field('reference'), { maxLength: 80 })),
         tenure: enumOf(['freehold', 'leasehold', 'other', 'unknown'], field('tenure')),
         priceAed: { type: ['number', 'null'], exclusiveMinimum: 0, description: field('priceAed') },
-        expectedPaymentMethods: { type: 'array', uniqueItems: true, maxItems: 6, items: enumOf(['bank_transfer', 'mortgage', 'cheque', 'cash', 'virtual_asset', 'other']), description: field('expectedPaymentMethods') },
+        expectedPaymentMethods: expectedPaymentMethods(field('expectedPaymentMethods')),
       },
     },
     AddParty: {

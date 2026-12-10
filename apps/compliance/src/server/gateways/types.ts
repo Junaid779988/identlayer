@@ -175,6 +175,23 @@ export interface EmailMessage {
    * (resend 6.43.0 types: IdempotentRequest.idempotencyKey). No personal data.
    */
   idempotencyKey?: string
+  /**
+   * Images shown inside the HTML part, referenced there as `cid:<contentId>`:
+   * the brokerage's logo. Sent as Resend attachments with a content id
+   * (resend 6.43.0 types, node_modules/resend/dist/index.d.mts, Attachment:
+   * "contentId ... If set, this attachment will be sent as an inline
+   * attachment and you can reference it in the HTML content using the `cid:`
+   * prefix").
+   */
+  inline?: EmailInlineImage[]
+}
+
+export interface EmailInlineImage {
+  contentId: string
+  filename: string
+  contentType: 'image/png' | 'image/jpeg'
+  /** The image's bytes, base64. */
+  content: string
 }
 
 export interface EmailGateway {

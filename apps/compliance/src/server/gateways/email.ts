@@ -20,6 +20,10 @@ export function createResendEmailGateway(env: NodeJS.ProcessEnv = process.env): 
         text: message.text,
         ...(message.html !== undefined ? { html: message.html } : {}),
         tags: [{ name: 'kind', value: message.tag }],
+        /* An inline image: Attachment.contentId in the installed SDK's types (resend 6.43.0), referenced as `cid:` in the HTML. */
+        ...(message.inline !== undefined && message.inline.length > 0
+          ? { attachments: message.inline.map((image) => ({ content: image.content, filename: image.filename, contentType: image.contentType, contentId: image.contentId })) }
+          : {}),
       }, message.idempotencyKey !== undefined ? { idempotencyKey: message.idempotencyKey } : undefined)
       /* The error name only: Resend's message can quote the recipient. */
       if (error !== null || data === null) throw new Error(`Email was not sent (${error?.name ?? 'unknown'})`)

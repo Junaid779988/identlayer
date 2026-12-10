@@ -218,6 +218,7 @@
       "tenure": "freehold, leasehold, other or unknown",
       "priceAed": "The price in dirhams, if agreed",
       "expectedPaymentMethods": "How you expect the deal to be paid, each method once: bank_transfer, mortgage, cheque, cash, virtual_asset or other. Leave out for none. Set when the deal starts and never changed",
+      "expectedPaymentMethodsAnswer": "How the deal is expected to be paid, as set when it started, each method once in this order: bank_transfer, mortgage, cheque, cash, virtual_asset, other. Empty when none was given",
       "side": "buyer or seller",
       "kind": "individual, company or legal_arrangement",
       "displayName": "The name as the party gave it",

@@ -18,6 +18,7 @@ import { currentSubscription, dubaiDate, invitationEmailHash, invitationTokenHas
 import { z } from 'zod'
 import billingWords from '../../messages/en/billing.json'
 import workspace from '../../messages/en/workspace.json'
+import { emailBranding } from '../email/branding'
 import { memberInviteEmail, sendTemplated } from '../email/templates'
 import type { AccountsGateway } from '../gateways/types'
 import type { InvitableRole, TeamInvitation } from '../system-account'
@@ -129,9 +130,9 @@ export async function resendInvitation(ctx: Ctx, input: ResendInvitationInput): 
 async function emailInvitation(ctx: Ctx, input: { email: string; role: InvitableRole; token: string; invitationId: string; expiresAt: string; userId: string }): Promise<void> {
   try {
     const org = await organisation(ctx)
-    const branding = await ctx.system.publicOrganisation(ctx.orgId)
+    const branding = await emailBranding({ system: ctx.system, storage: ctx.gateways.storage }, ctx.orgId)
     const values = { organisation: org.name, role: workspace.team.role[input.role], url: `${ctx.baseUrl}/invite/${input.token}`, date: dubaiDate(new Date(input.expiresAt)) }
-    const email = memberInviteEmail({ organisation: org.name, accent: branding?.accentColour ?? null, subject: fill(workspace.email.invite.subject, values), text: fill(workspace.email.invite.text, values), url: values.url })
+    const email = memberInviteEmail({ organisation: org.name, branding, subject: fill(workspace.email.invite.subject, values), text: fill(workspace.email.invite.text, values), url: values.url })
     /* One email per invitation: a retry of the same send is one message. */
     await sendTemplated(ctx.gateways.email, { to: input.email, email, sentAt: ctx.now.toISOString(), idempotencyKey: `member-invite:${input.invitationId}` })
   } catch (error) {

@@ -12,6 +12,7 @@ import path from 'node:path'
 /* E2E_PORT, E2E_DATA_NAME and E2E_SERVER_COMMAND let one surface's spec run on its own port, data directory and server. */
 export const E2E_PORT = Number(process.env['E2E_PORT'] ?? 3217)
 export const E2E_DATA_DIR = path.resolve(import.meta.dirname, '.data', process.env['E2E_DATA_NAME'] ?? 'e2e')
+/* Ten in the morning in Dubai on 9 December 2026 (06:00 UTC), the same rule as defaultSeedClock in src/server/seed.ts; seed.test.ts holds the two together. */
 export const E2E_SEED_CLOCK = '2026-12-09T06:00:00.000Z'
 const baseURL = `http://localhost:${E2E_PORT}`
 
@@ -96,8 +97,12 @@ export default defineConfig({
     { name: 'flows', testMatch: /\/flows\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: desk parity with the console (desk pass): the client console's views, deals and links through the desk, "New deal" on the console home, the owner's inspection export. See the top of e2e/desk-parity.spec.ts. */
     { name: 'desk-parity', testMatch: /\/desk-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the officer's deal page to brief 7.2 and the console wording to 7.1 and 7.3 (officer pass), on its own server. See the top of e2e/officer-deal.spec.ts. */
+    { name: 'officer-deal', testMatch: /\/officer-deal\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: team invitations, the open checkout and unmatched billing events (team pass), on its own server. See the top of e2e/team.spec.ts. */
     { name: 'team', testMatch: /\/team\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: brief section 1, an overseas buyer finishes on a phone in under 10 minutes, modelled over slow 4G. See the top of e2e/buyer-time.spec.ts. */
+    { name: 'buyer-time', testMatch: /\/buyer-time\.spec\.ts$/, use: { ...devices['iPhone 13'], browserName: 'chromium' } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /\/screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */

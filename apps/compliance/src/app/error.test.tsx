@@ -102,4 +102,26 @@ describe('error pages', () => {
     for (const file of fs.readdirSync(messages).filter((name) => name.endsWith('.json'))) walk(JSON.parse(fs.readFileSync(path.join(messages, file), 'utf8')), [file])
     expect(found).toEqual([])
   })
+
+  /*
+   * Parity pass: the catch-all errors of sign-in, sign-up, the second factor,
+   * invitations and billing said "Nothing changed", "Nothing was created",
+   * "Nothing was sent" and "Nothing happened". A sign-up that fails after the
+   * account is made, a reset request whose answer is lost and a checkout
+   * opened at Stripe before the error all prove them wrong. No key named
+   * "error" in any message file promises that nothing happened.
+   */
+  it('no catch-all error in any message file promises that nothing happened', () => {
+    const messages = path.resolve(import.meta.dirname, '..', 'messages', 'en')
+    const found: string[] = []
+    const walk = (node: unknown, trail: string[]) => {
+      if (typeof node === 'string') {
+        if (trail[trail.length - 1] === 'error' && /\bnothing (changed|happened|was (created|sent|charged|saved|done|written|recorded)|has (changed|happened))\b/i.test(node)) found.push(`${trail.join('.')}: ${node}`)
+        return
+      }
+      if (node !== null && typeof node === 'object') for (const [key, value] of Object.entries(node)) walk(value, [...trail, key])
+    }
+    for (const file of fs.readdirSync(messages).filter((name) => name.endsWith('.json'))) walk(JSON.parse(fs.readFileSync(path.join(messages, file), 'utf8')), [file])
+    expect(found).toEqual([])
+  })
 })

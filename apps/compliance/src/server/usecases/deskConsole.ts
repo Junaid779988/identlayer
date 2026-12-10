@@ -276,7 +276,9 @@ export async function deskConsole(ctx: Ctx): Promise<DeskConsoleView> {
  * one database transaction, in local mode the local store's. So the client's
  * record never holds work the desk's record does not show, and a failure of
  * the desk's line takes the client's writes back. A refusal writes nothing on
- * either record.
+ * either record. Work that calls the identity provider does not come here: it
+ * goes through throughDeskAfterProvider or throughDeskBeforeProvider below,
+ * so the provider is never called with a transaction open.
  */
 async function throughDesk<T>(ctx: Ctx, action: DeskAction, work: () => Promise<T>, subject: (result: T) => { type: string; id: string } | null): Promise<T> {
   const { user, client } = await requireDeskClient(ctx)
@@ -285,6 +287,46 @@ async function throughDesk<T>(ctx: Ctx, action: DeskAction, work: () => Promise<
     await logDeskAction(ctx, user, client.orgId, action, subject(result))
     return result
   })
+}
+
+/*
+ * Work that calls the identity provider (parity pass, 10 December 2026).
+ * throughDesk holds one transaction around the whole use-case, so the
+ * provider's call ran with the transaction open: a slow provider held the
+ * client's and the desk's writes (and, in supabase mode, a database
+ * connection) for as long as it took. These two keep the provider's call
+ * outside any transaction and keep the desk's line on record with the work:
+ *
+ *  - throughDeskAfterProvider: the use-case calls the provider first, then
+ *    makes its own write, and the desk's line is written inside that write
+ *    (`within`). The client's record and the desk's record still stand or
+ *    fall together; a failure between the provider's answer and the write
+ *    leaves neither. The record is safe to make again: a document copy lands
+ *    at the path named by its hash, and a screening asks the provider again.
+ *  - throughDeskBeforeProvider: the owner link retry writes one event per
+ *    try as it goes, with no single write to join, so the desk's line (that
+ *    the officer tried again, true whatever the provider answers) is its own
+ *    write, after every check and before the provider's call. Each try reads
+ *    the provider first and never links an owner twice, so asking again after
+ *    a failure in between is safe.
+ *
+ * A refusal before the provider is called writes nothing on either record.
+ */
+async function throughDeskAfterProvider<T>(ctx: Ctx, action: DeskAction, work: (within: () => Promise<void>) => Promise<T>, subject: { type: string; id: string }): Promise<T> {
+  const { user, client } = await requireDeskClient(ctx)
+  let written = false
+  const result = await work(async () => {
+    await logDeskAction(ctx, user, client.orgId, action, subject)
+    written = true
+  })
+  /* Every use-case passed here calls `within`; this is the line for one that someday returns without its write. */
+  if (!written) await logDeskAction(ctx, user, client.orgId, action, subject)
+  return result
+}
+
+async function throughDeskBeforeProvider<T>(ctx: Ctx, action: DeskAction, work: (before: () => Promise<void>) => Promise<T>, subject: { type: string; id: string }): Promise<T> {
+  const { user, client } = await requireDeskClient(ctx)
+  return work(() => logDeskAction(ctx, user, client.orgId, action, subject))
 }
 
 const idOf = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -334,7 +376,7 @@ export async function deskMarkReportFiled(ctx: Ctx, input: MarkReportFiledInput)
  * same check applies, and the work is logged on the desk's record.
  */
 export async function deskRunScreening(ctx: Ctx, input: RunScreeningInput) {
-  return throughDesk(ctx, 'party_screened', () => runScreening(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+  return throughDeskAfterProvider(ctx, 'party_screened', (within) => runScreening(ctx, input, { within }), { type: 'party', id: idOf(input.partyId) })
 }
 
 /** "Assess risk" in the client console (reused identities). As above. */
@@ -463,12 +505,12 @@ export async function deskIssuePartyLink(ctx: Ctx, input: IssuePartyLinkInput) {
  * the desk's line, which names the party and never the report.
  */
 export async function deskCopyProviderDocuments(ctx: Ctx, input: CopyProviderDocumentsInput) {
-  return throughDesk(ctx, 'provider_documents_copied', () => copyProviderDocuments(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+  return throughDeskAfterProvider(ctx, 'provider_documents_copied', (within) => copyProviderDocuments(ctx, input, { within }), { type: 'party', id: idOf(input.partyId) })
 }
 
 /** "Try the owner link again" on a party in the client console. The console's use-case, through the desk's gate. */
 export async function deskRetryOwnerLinks(ctx: Ctx, input: RetryOwnerLinksInput) {
-  return throughDesk(ctx, 'owner_links_retried', () => retryOwnerLinks(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+  return throughDeskBeforeProvider(ctx, 'owner_links_retried', (before) => retryOwnerLinks(ctx, input, { before }), { type: 'party', id: idOf(input.partyId) })
 }
 
 /**

@@ -8,7 +8,9 @@
  * brokerage's accent colour (organisations.branding.accentColour, the same
  * value the buyer link page uses) colours the top rule and the button, and
  * only when white text on it still meets WCAG 2.2 AA (4.5:1); otherwise the
- * brand action colour stands in.
+ * brand action colour stands in. The brokerage's logo, when it has one,
+ * stands at the top in place of its name, as an inline image (`cid:`), the
+ * name kept as its text alternative and as the plain text part's first line.
  *
  * Copy is never written here: the caller passes the words, from
  * apps/compliance/src/messages/en/email.json.
@@ -86,6 +88,45 @@ export interface EmailContent {
   /** The small print at the foot. */
   footer: string
   accent?: string | null
+  /**
+   * The brokerage's logo, sent with the message as an inline image and
+   * referenced by `cid:` (emailLogoTag). When absent or unusable the
+   * organisation's name stands at the top in text, as before.
+   */
+  logo?: EmailLogoRef | null
+}
+
+/** A logo carried inside the email: its content id and its size in pixels as stored. */
+export interface EmailLogoRef {
+  contentId: string
+  width: number
+  height: number
+}
+
+/** The tallest and widest a logo is drawn at the top of an email, in CSS pixels. The link page draws it 40 high and at most 200 wide. */
+export const EMAIL_LOGO_MAX_HEIGHT = 40
+export const EMAIL_LOGO_MAX_WIDTH = 200
+
+/** A content id we write ourselves: letters, digits, dot, dash and underscore only, so it can sit in `src="cid:..."` unescaped and unchanged. */
+const CONTENT_ID = /^[A-Za-z0-9._-]{1,64}$/
+
+/**
+ * The size a logo is drawn at: scaled down, never up, to fit 40 high and
+ * 200 wide, keeping its shape. Null when the size is not usable, and the
+ * caller falls back to the name in text.
+ */
+export function emailLogoSize(width: number, height: number): { width: number; height: number } | null {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
+  const scale = Math.min(1, EMAIL_LOGO_MAX_HEIGHT / height, EMAIL_LOGO_MAX_WIDTH / width)
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+
+/** The `<img>` for a logo, with the organisation's name as its text alternative, or null when the logo cannot be used. */
+function emailLogoTag(logo: EmailLogoRef | null | undefined, from: string): string | null {
+  if (logo === null || logo === undefined || !CONTENT_ID.test(logo.contentId)) return null
+  const size = emailLogoSize(logo.width, logo.height)
+  if (size === null) return null
+  return `<p style="margin:0 0 16px 0;"><img src="cid:${logo.contentId}" alt="${escapeHtml(from)}" width="${size.width}" height="${size.height}" style="display:block;border:0;outline:none;width:${size.width}px;height:${size.height}px;"></p>`
 }
 
 export interface RenderedEmail {
@@ -125,7 +166,8 @@ export function renderEmail(content: EmailContent): RenderedEmail {
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${t.mist};"><tr><td align="center" style="padding:32px 16px;">`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${t.canvas};border:1px solid ${t.line};border-top:4px solid ${accent};border-radius:12px;">`,
     `<tr><td style="padding:28px;">`,
-    `<p style="margin:0 0 16px 0;font-size:${t.textLabel};font-weight:600;color:${t.ink};">${escapeHtml(content.from)}</p>`,
+    /* The brokerage's logo when there is one (its name is the image's alternative text), else its name. */
+    emailLogoTag(content.logo, content.from) ?? `<p style="margin:0 0 16px 0;font-size:${t.textLabel};font-weight:600;color:${t.ink};">${escapeHtml(content.from)}</p>`,
     `<h1 style="margin:0 0 16px 0;font-size:${t.textCard};line-height:1.3;font-weight:600;color:${t.ink};">${escapeHtml(content.heading)}</h1>`,
     ...content.paragraphs.map(p),
     items,

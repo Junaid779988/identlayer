@@ -76,6 +76,21 @@
   grid-column: 7 / 13;
   margin-block-start: var(--space-8);
 }
+.ed-ch-guides {
+  grid-column: 7 / 13;
+  margin-block-start: var(--space-6);
+}
+.ed-ch-guides-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+.ed-ch-guides ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
 .ed-rfig {
   grid-column: 1 / -1;
   margin: var(--site-drawing-gap) 0 0;

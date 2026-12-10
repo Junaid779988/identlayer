@@ -71,7 +71,7 @@
     "blocked": "This cannot be done yet.",
     "conflict": "This changed since the page opened. Reload it and try again.",
     "not_configured": "This opens once prices are set and payments are connected. Nothing was charged.",
-    "error": "Nothing happened. Try again.",
+    "error": "We could not confirm that this finished. Reload the page to see where your plan stands before you try again.",
     "alreadySubscribed": "Your plan is already active. Change it in the payment portal.",
     "checkoutOpen": "A checkout for another plan was opened in the last 40 minutes. Finish it, or cancel it below and choose again.",
     "noCustomer": "The payment portal opens once you have chosen a plan at checkout.",

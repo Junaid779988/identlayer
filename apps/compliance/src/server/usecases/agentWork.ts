@@ -50,6 +50,8 @@ export interface AgentDealSummary extends Omit<AgentDealView, 'parties'> {
   emirate: string | null
   reference: string | null
   tenure: DealRow['tenure']
+  /** The methods the agent expected when the deal was started, in core's order (PAYMENT_METHODS). Agent words, written once. */
+  expectedPaymentMethods: PaymentMethod[]
   parties: AgentPartyCard[]
   next: AgentDealNext
   waitingOn: AgentWaitingOn
@@ -155,7 +157,7 @@ async function summary(ctx: Ctx, deal: DealRow): Promise<AgentDealSummary> {
   const parties: AgentPartyCard[] = []
   for (const progress of view.parties) parties.push(await partyCard(ctx, progress))
   const { next, waitingOn } = agentDealNext({ outcome: view.status, parties: parties.map((party) => ({ side: party.side, stage: party.stage })) })
-  return { ...view, emirate: deal.emirate, reference: deal.permitOrTitleReference, tenure: deal.tenure, parties, next, waitingOn }
+  return { ...view, emirate: deal.emirate, reference: deal.permitOrTitleReference, tenure: deal.tenure, expectedPaymentMethods: normalisePaymentMethods(deal.expectedPaymentMethods), parties, next, waitingOn }
 }
 
 async function visibleDeals(ctx: Ctx): Promise<DealRow[]> {

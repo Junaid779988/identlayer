@@ -210,6 +210,7 @@ export const TABLES = {
     goamlReference: text('goaml_reference'),
     filedBy: uuid('filed_by'),
     filedAt: ts('filed_at'),
+    goamlFiledOn: date('goaml_filed_on'),
   }),
   files: org('files', {
     kind: enumOf('kind', 'file_kind'),

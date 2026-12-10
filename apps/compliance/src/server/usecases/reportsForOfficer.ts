@@ -93,7 +93,7 @@ export interface ReportView extends ReportSummary {
     parties: { partyId: string; name: string; kind: string; side: 'buyer' | 'seller' | null; residenceCountry: string | null; nationalityCountry: string | null }[]
     payments: { id: string; method: string; amountAed: number; paidOn: string | null; payer: string | null; thirdPartyPayer: boolean; virtualAssetConversion: string; inTrigger: boolean }[]
   }
-  filing: { goamlReference: string | null; filedAt: string; filedBy: ActorView } | null
+  filing: { goamlReference: string | null; filedAt: string; goamlFiledOn: string | null; filedBy: ActorView } | null
   events: { id: string; at: string; actor: ActorView; summary: string; hash: string }[]
   canDecide: boolean
 }
@@ -163,7 +163,7 @@ export async function reportForOfficer(ctx: Ctx, input: ReportForOfficerInput): 
         inTrigger: inTrigger.has(row.id),
       })),
     },
-    filing: filing ? { goamlReference: filing.goamlReference, filedAt: filing.filedAt, filedBy: actorView(filing.filedBy) } : null,
+    filing: filing ? { goamlReference: filing.goamlReference, filedAt: filing.filedAt, goamlFiledOn: filing.goamlFiledOn ?? null, filedBy: actorView(filing.filedBy) } : null,
     events: events.map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash })),
     canDecide: await mayDecide(ctx),
   }

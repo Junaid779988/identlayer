@@ -5,6 +5,16 @@ import { emit, parse, partyFor, requireWriter, type Ctx } from './_ctx'
 export const runScreeningInput = z.object({ partyId: z.string().min(1) })
 export type RunScreeningInput = z.input<typeof runScreeningInput>
 
+/**
+ * Work a caller adds to this use-case's own write, after the provider's
+ * call: the desk's line (throughDeskAfterProvider in deskConsole.ts), so the
+ * screening and the desk's line stand or fall together while the provider is
+ * never called inside a transaction.
+ */
+export interface WithinWrite {
+  within?: () => Promise<void>
+}
+
 /** Screening rows whose `listId` starts with this hold provider matches that belong to no list the pack names. */
 export const PROVIDER_LIST_PREFIX = 'provider:'
 
@@ -18,7 +28,7 @@ export const PROVIDER_LIST_PREFIX = 'provider:'
  * whether or not anything was found, so an agent or buyer who triggers a
  * screening learns nothing from it.
  */
-export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
+export async function runScreening(ctx: Ctx, input: RunScreeningInput, options: WithinWrite = {}) {
   if (ctx.caller.kind === 'user') requireWriter(ctx)
   const data = parse(runScreeningInput, input)
   const party = await partyFor(ctx, data.partyId)
@@ -106,6 +116,7 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
         officerOnly: true,
       })
     }
+    await options.within?.()
   })
   return { screened: true as const }
 }

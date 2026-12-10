@@ -1,10 +1,10 @@
-import { Button, CHECKLIST_ORDER, IndexCard, Link, PageHeader, ProgressRing, RiskMeter, StatusPill, SummaryCard } from '@identlayer/ui'
-import { Ban, Gavel, Info, TriangleAlert } from 'lucide-react'
+import { Button, CHECKLIST_ORDER, IndexCard, Link, PageHeader, ProgressRing, RiskMeter, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import { Ban, FileText, Gavel, Info, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { actorName, dealTitle, formErrors, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type CommonT, type ConsoleT } from '@/components/console/parts'
-import { formatAmount, formatDateTime, plural } from '@/i18n/format'
+import { formatAmount, formatDate, formatDateTime, plural } from '@/i18n/format'
 import { dealForDecision, UseCaseError, type DealForDecision } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
@@ -43,7 +43,12 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
           <ScreenTop scope={scope} list="decisions" label={t('decisions.back')} />
           <PageHeader
             title={title}
-            subtitle={t('decision.subtitle', { type: t(`decision.dealType.${view.deal.type}`), price: price === null ? c('money.notSet') : c('money.aed', { amount: price }) })}
+            /* Brief 7.2: "Sale, AED 3,450,000, agent Demo Agent". The agent is the deal's own (dealForDecision `agent`). */
+            subtitle={
+              view.agent === null
+                ? t('decision.subtitleNoAgent', { type: t(`decision.dealType.${view.deal.type}`), price: price === null ? c('money.notSet') : c('money.aed', { amount: price }) })
+                : t('decision.subtitle', { type: t(`decision.dealType.${view.deal.type}`), price: price === null ? c('money.notSet') : c('money.aed', { amount: price }), agent: actorName(t, view.agent) })
+            }
             action={
               view.canDecide ? (
                 /* Brief 7.2: "Record decision" on the trailing side of the header. It takes the officer to the form, which keeps the same name. */
@@ -94,15 +99,49 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 <ul className="flex flex-col gap-6" data-testid="decision-parties">
                   {view.partyDetail.map((party) => (
                     <li key={party.partyId} data-party={party.partyId}>
-                      <PartyCard t={t} c={c} base={scope.base} party={party} link={linkPanel(scope, view.deal.dealId, party)} />
+                      <PartyCard t={t} c={c} base={scope.base} party={party} link={linkPanels(t, scope, view.deal.dealId, party)} />
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="text-caption font-normal text-ink-2">
-                {t('decision.payments', plural(view.payments.count))}
-                {view.payments.count > 0 ? ` ${t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}` : null}
-              </p>
+            </Section>
+
+            {/* Brief 7.2: the Payments card, one row per payment, the engine's own marker on a payment that calls for a threshold report. */}
+            <Section id="payments" title={t('decision.paymentsCard.title')}>
+              <IndexCard sector="lagoon" className="flex flex-col gap-4" data-testid="decision-payments">
+                {view.paymentRows.length === 0 ? (
+                  <p className="text-body text-ink-2">{t('decision.paymentsCard.empty')}</p>
+                ) : (
+                  <ul className="flex flex-col gap-3" aria-label={t('decision.paymentsCard.caption')}>
+                    {view.paymentRows.map((payment) => (
+                      <li key={payment.id} data-testid="decision-payment" data-payment={payment.id} data-reports={payment.reports.join(' ')}>
+                        <RowCard className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                          <span className="flex min-w-0 flex-col gap-1">
+                            <span className="text-body font-medium text-ink">{t(`decision.paymentMethods.methods.${payment.method}`)}</span>
+                            <span className="text-label font-normal text-ink-2">
+                              {payment.paidOn !== null ? t('decision.paymentsCard.paidOn', { date: formatDate(payment.paidOn) }) : t('decision.paymentsCard.recordedOn', { date: formatDate(payment.recordedAt) })}
+                            </span>
+                          </span>
+                          <span className="flex flex-wrap items-center gap-3 sm:justify-end">
+                            <span className="font-mono text-body text-ink tabular-nums">{c('money.aed', { amount: formatAmount(payment.amountAed) ?? '0' })}</span>
+                            {payment.reports.map((type) => (
+                              <Tag key={type} tone="hold" icon={<FileText aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />} data-testid="payment-report-marker">
+                                <span aria-hidden>{type}</span>
+                                <span className="sr-only">{t('decision.paymentsCard.calls', { type })}</span>
+                              </Tag>
+                            ))}
+                          </span>
+                        </RowCard>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-caption font-normal text-ink-2">
+                  {t('decision.payments', plural(view.payments.count))}
+                  {view.payments.count > 0 ? ` ${t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}` : null}
+                  {view.paymentRows.some((payment) => payment.reports.length > 0) ? ` ${t('decision.paymentsCard.callsNote')}` : null}
+                </p>
+              </IndexCard>
               {view.paymentMethods !== null ? (
                 /* Expected against recorded payment methods, where the pack asks for it (RE-076 in the real estate pack). A prompt to look, never a finding. */
                 <div className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-testid="payment-methods" data-state={view.paymentMethods.state}>
@@ -233,26 +272,62 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
 
 type PartyDetail = DealForDecision['partyDetail'][number]
 
+/** A party or owner may be sent a link while they have only been invited or are still completing their steps: the same gate on both. */
+const LINK_OPEN = new Set(['invited', 'in_progress'])
+
 /**
- * The link panel on a party card, where the surface sends links (the desk's
- * client console) and the party has not sent their steps yet: open while they
- * have only been invited, folded behind "Send a new link" once they started.
+ * The link panels on a party card, where the surface sends links (the
+ * console and the desk's client console): one for the party and one for each
+ * owner recorded beneath it (brief 7.3, step 3: each owner gets their own
+ * link). A panel is open while that person has only been invited, folded
+ * behind "Send a new link" once they started, and absent once they sent their
+ * steps. The use-case behind the action checks the person again.
  */
-function linkPanel(scope: ConsoleScope, dealId: string, party: PartyDetail) {
+function linkPanels(t: ConsoleT, scope: ConsoleScope, dealId: string, party: PartyDetail) {
   const send = scope.actions.sendLink
-  if (send === undefined || scope.linkWords === undefined) return null
-  if (party.status !== 'invited' && party.status !== 'in_progress') return null
-  const folded = party.status !== 'invited'
+  const words = scope.linkWords
+  if (send === undefined || words === undefined) return null
+  const own = LINK_OPEN.has(party.status)
+  const owners = party.owners.filter((owner) => LINK_OPEN.has(owner.status))
+  if (!own && owners.length === 0) return null
   return (
-    <div className="border-t border-line pt-6">
-      <SendLinkPanel
-        words={scope.linkWords.words}
-        action={send.bind(null, dealId, party.partyId)}
-        testId="send-link"
-        title={folded ? scope.linkWords.resendTitle : scope.linkWords.title}
-        description={scope.linkWords.description}
-        folded={folded}
-      />
+    <div className="flex flex-col gap-6 border-t border-line pt-6">
+      {own ? (
+        <SendLinkPanel
+          words={words.words}
+          action={send.bind(null, dealId, party.partyId)}
+          testId="send-link"
+          title={party.status === 'invited' ? words.title : words.resendTitle}
+          description={words.description}
+          folded={party.status !== 'invited'}
+        />
+      ) : null}
+      {owners.length > 0 ? (
+        <div className="flex flex-col gap-4" data-testid="owner-links">
+          <div className="flex flex-col gap-1">
+            <h4 className="text-label text-ink">{t('decision.owners.title')}</h4>
+            <p className="text-body text-ink-2">{t('decision.owners.description')}</p>
+          </div>
+          <ul className="flex flex-col gap-4">
+            {owners.map((owner) => (
+              <li key={owner.partyId} className="flex flex-col gap-2 rounded-row border border-line p-4" data-owner={owner.partyId}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-body font-medium break-words text-ink">{owner.name}</span>
+                  <SubjectStatus t={t} status={owner.status} />
+                </div>
+                <SendLinkPanel
+                  words={words.words}
+                  action={send.bind(null, dealId, owner.partyId)}
+                  testId="send-owner-link"
+                  title={t(owner.status === 'invited' ? 'decision.owners.sendTitle' : 'decision.owners.resendTitle', { name: owner.name })}
+                  description={words.description}
+                  folded={owner.status !== 'invited'}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   )
 }

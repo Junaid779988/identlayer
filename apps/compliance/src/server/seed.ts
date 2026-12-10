@@ -14,7 +14,7 @@
  *
  * All of it is fake. Names contain "Demo". Reference numbers start with DEMO-.
  */
-import { createSlidingWindowRateLimiter, dubaiDate, hashCanonical, sha256Hex, type Caller, type OrgType, type Role } from '@identlayer/core'
+import { createSlidingWindowRateLimiter, dubaiDate, dubaiStartOf, hashCanonical, sha256Hex, type Caller, type OrgType, type Role } from '@identlayer/core'
 import { buildLinkCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import type { LocalGateways } from './gateways'
 import type { LocalHost } from './local-host'
@@ -103,9 +103,20 @@ export interface SeedResult {
   reuse?: { token: string; url: string; partyId: string; dealId: string; sourcePartyId: string }
 }
 
-/** The seed clock for a run that was not given one: six in the morning, UTC, of the given day. */
+/** The hour on a Dubai wall clock the default seed runs at. Our own choice: a working morning, so the greeting and "today" read naturally. */
+export const SEED_DUBAI_HOUR = 10
+
+/**
+ * The seed clock for a run that was not given one: ten in the morning in
+ * Dubai on today's Dubai business date (core dubaiDate and dubaiStartOf,
+ * platform/dubai-date.ts, IANA Asia/Dubai, UTC+4). Before the parity pass it
+ * was six in the morning UTC of the UTC date, so from 20:00 to 24:00 UTC
+ * (midnight to 04:00 in Dubai) the seed's "today" was the day before the
+ * app's. Before 10:00 in Dubai the seed sits up to ten hours ahead of the
+ * real clock, as six in the morning UTC did before.
+ */
 export function defaultSeedClock(today: Date = new Date()): Date {
-  return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), 6, 0, 0))
+  return new Date(dubaiStartOf(dubaiDate(today)).getTime() + SEED_DUBAI_HOUR * 60 * 60 * 1000)
 }
 
 export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<SeedResult> {

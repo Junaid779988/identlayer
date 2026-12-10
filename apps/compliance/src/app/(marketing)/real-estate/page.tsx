@@ -26,16 +26,16 @@ export default function RealEstatePage() {
     <>
       <PageLd page="realEstate" />
       <Opening />
-      <Chapter id="buyer" notes={['2']} className="ed-ch-buyer">
+      <Chapter id="buyer" notes={['2']} guides={['pep']} className="ed-ch-buyer">
         <IdentitySheet />
       </Chapter>
       <Chapter id="owners" notes={['3']}>
         <DeepOwnership />
       </Chapter>
-      <Chapter id="funds" notes={['4']} className="ed-ch-funds">
+      <Chapter id="funds" notes={['4']} guides={['funds', 'edd']} className="ed-ch-funds">
         <FundsSheet />
       </Chapter>
-      <Chapter id="screening" notes={['5', '6']} className="ed-ch-screening">
+      <Chapter id="screening" notes={['5', '6']} guides={['screening', 'pep']} className="ed-ch-screening">
         <ScreeningSheet />
       </Chapter>
       <Report />

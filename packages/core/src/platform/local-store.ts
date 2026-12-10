@@ -13,6 +13,8 @@ import { callerSeesOfficerOnly, roleMayDecide, type Caller } from './roles'
 import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, statusNeedsDecision, StatusNeedsDecisionError, type HoldWriter, type LocalStatusHolds, type StatusHoldRow } from './status-holds'
 import { holdsSeat, invitationsSentBy, invitationState, mayInvite, maySendInvitation, registerLocalInvitations, senderWithdrawal, type InvitationRow, type InvitationsPort, type SenderWithdrawalReason } from './invitations'
 import { hashCanonical } from './hash'
+import { dubaiDateOfInstant } from './dubai-date'
+import { isIsoDate } from './jobs'
 import { approvedRowId, OFFICER_APPROVAL_EVENT, waitingOfficerUploads } from './account'
 import {
   assertEmergencyGrantShape,
@@ -29,6 +31,7 @@ import {
 import {
   DecisionRefusedError,
   OfficerApprovalCheckedError,
+  InspectionZipExistsError,
   OfficerApprovalWaitingError,
   providerScreeningIsStale,
   ReportAccessError,
@@ -39,6 +42,7 @@ import {
   type AccessLogRow,
   type AppendOnlyCollection,
   type DecisionRow,
+  type IssuedFileRow,
   type ManagedAssignmentRow,
   type MembershipRow,
   type MutableCollection,
@@ -721,7 +725,19 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         }
         /* The filing and the report's new state are one write: nothing waits between them. */
         for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
-        const filing = insertNow('reportFilings', orgId, row, { filedBy: caller.userId }) as unknown as ReportFilingRow
+        /*
+         * filed_at is the moment the filing is recorded, on this store's clock,
+         * whatever time is sent: the same rule as the database
+         * (app.stamp_filed_at, 20261208100400_hardening.sql), so both modes
+         * agree (parity pass, 10 December 2026; open question 194).
+         */
+        const filedAt = now().toISOString()
+        /* The goAML day, as the database's check (goaml_filed_on, 20261210301000_goaml_filed_on.sql): a real date, not after the Dubai day of filed_at. */
+        const goamlFiledOn = row.goamlFiledOn ?? null
+        if (goamlFiledOn !== null && (!isIsoDate(goamlFiledOn) || goamlFiledOn > dubaiDateOfInstant(filedAt))) {
+          throw new ReportFiledError('The day it was filed in goAML cannot be after the day the filing is recorded')
+        }
+        const filing = insertNow('reportFilings', orgId, row, { filedBy: caller.userId, filedAt, goamlFiledOn }) as unknown as ReportFilingRow
         report['status'] = 'filed'
         report['filedBy'] = filing.filedBy
         report['filedAt'] = filing.filedAt
@@ -756,7 +772,23 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       },
     },
 
-    files: appendOnly('files'),
+    /*
+     * One ZIP per inspection pack, as the database's unique index
+     * files_one_zip_per_pack (20261210294500_one_zip_per_inspection_pack.sql).
+     * Checked and written with no await between them, so two writes at the
+     * same moment cannot both pass. The kind is INSPECTION_PACK_ZIP_KIND
+     * (./inspection.ts), spelled here to keep the store free of that module.
+     */
+    files: {
+      ...readable<IssuedFileRow>('files'),
+      async append(orgId, row) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        if (row.kind === 'inspection_pack_zip' && rows('files').some((kept) => kept['orgId'] === orgId && kept['kind'] === 'inspection_pack_zip' && kept['subjectId'] === row.subjectId)) {
+          throw new InspectionZipExistsError()
+        }
+        return addRow<IssuedFileRow>('files', orgId, row)
+      },
+    },
     shares: appendOnly('shares'),
     accessLog: {
       ...readable<AccessLogRow>('accessLog'),

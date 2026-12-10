@@ -1,7 +1,8 @@
 /**
  * Every email the platform writes from a template: the words come from
  * src/messages/en/email.json, the layout from renderEmail in packages/core
- * (design tokens, the brokerage's accent, an HTML and a plain text part).
+ * (design tokens, the brokerage's accent and logo, an HTML and a plain text part;
+ * the branding is read by ./branding.ts).
  *
  * No tipping off (CLAUDE.md rule 3): each template takes only values that are
  * safe for its reader, and every message passes assertNoTippingOff before it
@@ -13,11 +14,12 @@
  * node_modules/resend/dist/index.d.mts: CreateEmailBaseOptions,
  * IdempotentRequest), used by ../gateways/email.ts.
  */
-import { assertNoTippingOff, renderEmail, type EmailContent } from '@identlayer/core'
+import { assertNoTippingOff, renderEmail, type EmailContent, type EmailLogoRef } from '@identlayer/core'
 import { fill } from '../../components/link/copy'
 import { formatDate } from '../../i18n/format'
 import words from '../../messages/en/email.json'
-import type { EmailGateway, EmailMessage } from '../gateways/types'
+import type { EmailGateway, EmailInlineImage, EmailMessage } from '../gateways/types'
+import { brandingInline, NO_BRANDING, type EmailBranding } from './branding'
 
 export interface TemplatedEmail {
   tag: string
@@ -26,11 +28,24 @@ export interface TemplatedEmail {
   html: string
   /** Names the reader already knows that the email repeats (brokerage, developer, a deal's community and unit). Not read as tipping-off words. */
   names: readonly string[]
+  /** The brokerage's logo, carried inside the message and shown by `cid:` (./branding.ts). Present only when there is one. */
+  inline?: EmailInlineImage[]
 }
 
-function build(tag: string, subject: string, content: EmailContent, names: readonly string[]): TemplatedEmail {
-  const { html, text } = renderEmail(content)
-  const email = { tag, subject, text, html, names: [...names] }
+/** The logo reference renderEmail draws, or none. */
+function logoRef(branding: EmailBranding): EmailLogoRef | null {
+  return branding.logo === null ? null : branding.logo.ref
+}
+
+/** The inline images to send, only when the HTML refers to them. */
+function withInline<T extends object>(email: T, branding: EmailBranding): T & { inline?: EmailInlineImage[] } {
+  const inline = brandingInline(branding)
+  return inline.length > 0 ? { ...email, inline } : email
+}
+
+function build(tag: string, subject: string, content: EmailContent, names: readonly string[], branding: EmailBranding = NO_BRANDING): TemplatedEmail {
+  const { html, text } = renderEmail({ ...content, accent: branding.accent, logo: logoRef(branding) })
+  const email = withInline({ tag, subject, text, html, names: [...names] }, branding)
   assertNoTippingOff(email, email.names)
   return email
 }
@@ -46,6 +61,7 @@ export async function sendTemplated(gateway: EmailGateway, input: { to: string; 
     tag: input.email.tag,
     sentAt: input.sentAt,
     ...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {}),
+    ...(input.email.inline !== undefined && input.email.inline.length > 0 ? { inline: input.email.inline } : {}),
   }
   return gateway.send(message)
 }
@@ -64,8 +80,8 @@ export function dealNames(deal: { community: string | null; unit: string | null 
 
 /* Buyer and seller -------------------------------------------------------- */
 
-/** The party link email's HTML part. The plain text part is system.email.partyLink.text, unchanged. */
-export function partyLinkHtml(input: { organisation: string; accent: string | null; text: string; url: string }): string {
+/** The party link email's HTML part, with the brokerage's accent and logo (send `brandingInline(branding)` with it). The plain text part is system.email.partyLink.text, unchanged. */
+export function partyLinkHtml(input: { organisation: string; branding: EmailBranding; text: string; url: string }): string {
   const paragraphs = input.text.split('\n\n').filter((line) => line.trim() !== '' && line.trim() !== input.url)
   const { html } = renderEmail({
     from: input.organisation,
@@ -73,7 +89,8 @@ export function partyLinkHtml(input: { organisation: string; accent: string | nu
     paragraphs,
     action: { label: words.partyLink.action, url: input.url },
     footer: fill(words.common.footer, { organisation: input.organisation }),
-    accent: input.accent,
+    accent: input.branding.accent,
+    logo: logoRef(input.branding),
   })
   return html
 }
@@ -85,7 +102,7 @@ export function partyLinkHtml(input: { organisation: string; accent: string | nu
  * unchanged; the HTML part is the same words on the brand template with the
  * brokerage's accent. The reader is told the organisation and the role only.
  */
-export function memberInviteEmail(input: { organisation: string; accent: string | null; subject: string; text: string; url: string }): TemplatedEmail {
+export function memberInviteEmail(input: { organisation: string; branding: EmailBranding; subject: string; text: string; url: string }): TemplatedEmail {
   const paragraphs = input.text.split('\n\n').filter((line) => line.trim() !== '' && !line.includes(input.url))
   const { html } = renderEmail({
     from: input.organisation,
@@ -93,9 +110,10 @@ export function memberInviteEmail(input: { organisation: string; accent: string 
     paragraphs,
     action: { label: words.memberInvite.action, url: input.url },
     footer: fill(words.common.footer, { organisation: input.organisation }),
-    accent: input.accent,
+    accent: input.branding.accent,
+    logo: logoRef(input.branding),
   })
-  const email: TemplatedEmail = { tag: 'member_invite', subject: input.subject, text: input.text, html, names: [input.organisation] }
+  const email: TemplatedEmail = withInline({ tag: 'member_invite', subject: input.subject, text: input.text, html, names: [input.organisation] }, input.branding)
   assertNoTippingOff(email, email.names)
   return email
 }
@@ -136,7 +154,7 @@ export interface AgentUpdateLine {
   names?: readonly string[]
 }
 
-export function agentUpdateEmail(input: { organisation: string; accent: string | null; baseUrl: string; lines: readonly AgentUpdateLine[] }): TemplatedEmail {
+export function agentUpdateEmail(input: { organisation: string; branding: EmailBranding; baseUrl: string; lines: readonly AgentUpdateLine[] }): TemplatedEmail {
   const items: string[] = []
   for (const line of input.lines) {
     items.push(fill(words.agentUpdate.status[line.status], { deal: line.deal }))
@@ -149,8 +167,7 @@ export function agentUpdateEmail(input: { organisation: string; accent: string |
     items,
     action: { label: words.agentUpdate.action, url: `${input.baseUrl}/app` },
     footer: fill(words.agentUpdate.footer, { organisation: input.organisation }),
-    accent: input.accent,
-  }, [input.organisation, ...input.lines.flatMap((line) => line.names ?? [])])
+  }, [input.organisation, ...input.lines.flatMap((line) => line.names ?? [])], input.branding)
 }
 
 /* Officers ---------------------------------------------------------------- */
@@ -159,20 +176,26 @@ export type ReminderStageName = 'due_soon' | 'due_today' | 'overdue'
 
 /** Says when, never what: the reader signs in to see the item (an email can be forwarded). */
 /** `queuePath`: where the officer works the queue: the console for the brokerage's own officers, the desk for its named desk officer. */
-export function officerReminderEmail(input: { organisation: string; accent: string | null; baseUrl: string; stage: ReminderStageName; dueOn: string; queuePath?: '/console/queue' | '/desk/queue' }): TemplatedEmail {
+export function officerReminderEmail(input: { organisation: string; branding: EmailBranding; baseUrl: string; stage: ReminderStageName; dueOn: string; queuePath?: '/console/queue' | '/desk/queue' }): TemplatedEmail {
   return build('officer_deadline_reminder', fill(words.officerReminder.subject[input.stage], { organisation: input.organisation }), {
     from: input.organisation,
     heading: words.officerReminder.heading[input.stage],
     paragraphs: [fill(words.officerReminder.body, { date: formatDate(input.dueOn) }), words.officerReminder.privacy],
     action: { label: words.officerReminder.action, url: `${input.baseUrl}${input.queuePath ?? '/console/queue'}` },
     footer: fill(words.officerReminder.footer, { organisation: input.organisation }),
-    accent: input.accent,
-  }, [input.organisation])
+  }, [input.organisation], input.branding)
 }
 
 /* Developers -------------------------------------------------------------- */
 
-export function developerFileSharedEmail(input: { brokerage: string; developer: string; baseUrl: string }): TemplatedEmail {
+/**
+ * To a developer's people when a brokerage shares a buyer file. Sent in the
+ * brokerage's name (it comes "from" the brokerage), so it carries the
+ * brokerage's branding (brief 12), as the shared file itself already shows
+ * the brokerage's logo to the developer (brandingLogoOf). It names the
+ * brokerage and the developer only.
+ */
+export function developerFileSharedEmail(input: { brokerage: string; developer: string; baseUrl: string; branding: EmailBranding }): TemplatedEmail {
   const values = { brokerage: input.brokerage, developer: input.developer }
   return build('developer_file_shared', fill(words.developerFileShared.subject, values), {
     from: input.brokerage,
@@ -180,7 +203,5 @@ export function developerFileSharedEmail(input: { brokerage: string; developer: 
     paragraphs: [fill(words.developerFileShared.body, values)],
     action: { label: words.developerFileShared.action, url: `${input.baseUrl}/developer` },
     footer: fill(words.developerFileShared.footer, values),
-    /* The developer reads the platform's colours, not the brokerage's. */
-    accent: null,
-  }, [input.brokerage, input.developer])
+  }, [input.brokerage, input.developer], input.branding)
 }

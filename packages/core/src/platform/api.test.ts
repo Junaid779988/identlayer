@@ -170,6 +170,7 @@ describe('API resources', () => {
     reference: null,
     tenure: 'freehold',
     priceAed: 1,
+    expectedPaymentMethods: ['mortgage', 'bank_transfer'],
     status: 'with_compliance',
     next: 'wait_for_parties',
     waitingOn: 'party',
@@ -185,6 +186,8 @@ describe('API resources', () => {
     const apiDeal = toApiDeal(deal)
     expect(Object.keys(apiDeal).sort()).toEqual([...API_DEAL_KEYS].sort())
     expect(JSON.stringify(apiDeal)).not.toContain('never')
+    /* In core's order (PAYMENT_METHODS), whatever order they came in. */
+    expect(apiDeal.expectedPaymentMethods).toEqual(['bank_transfer', 'mortgage'])
     expect(toApiPayment({ id: 'x', dealId: 'd1', method: 'cash', amountAed: 60000, paidOn: null, recordedAt: 'r' })).toEqual({ object: 'payment', id: 'x', dealId: 'd1', method: 'cash', amountAed: 60000, paidOn: null, recordedAt: 'r' })
     expect(toApiLink({ linkId: 'l', partyId: 'p1', dealId: null, url: 'u', expiresAt: 'e' }).object).toBe('link')
   })

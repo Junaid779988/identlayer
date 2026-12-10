@@ -307,6 +307,54 @@ export function describeStoreContract(name: string, harness: ContractHarness): v
       }),
     )
 
+    /*
+     * One rule for filed_at in both modes (parity pass, 10 December 2026):
+     * the moment the filing was recorded, stamped by the store's own clock
+     * (the database's clock_timestamp(), app.stamp_filed_at; the local
+     * store's clock), whatever time is sent. The day the officer says they
+     * filed in goAML is kept in the filing event's payload (filedOn); see
+     * open question 194.
+     */
+    it(
+      'stamps filed_at with the store clock, whatever time is sent, on the filing and the report',
+      withStore(async (store) => {
+        const report = await ready(store)
+        const sent = '2001-01-01T00:00:00.000Z'
+        const filing = await store.reportFilings.append(officer, ORG, { reportId: report.id, goamlReference: 'DEMO-REF-T', filedAt: sent })
+        expect(filing.filedAt).not.toBe(sent)
+        expect(Math.abs(Date.parse(filing.filedAt) - Date.parse(filing.createdAt))).toBeLessThan(60_000)
+        const filed = await store.reports.get(officer, ORG, report.id)
+        expect(filed?.filedAt !== null && filed?.filedAt !== undefined && Date.parse(filed.filedAt)).toBe(Date.parse(filing.filedAt))
+        const [listed] = await store.reportFilings.list(officer, ORG, { reportId: report.id })
+        expect(listed && Date.parse(listed.filedAt)).toBe(Date.parse(filing.filedAt))
+      }),
+    )
+
+    /*
+     * filed_at is the recording; the day the officer filed in goAML is a fact
+     * of its own, kept on the filing row (goaml_filed_on,
+     * 20261210301000_goaml_filed_on.sql). Events keep only a hash of their
+     * payload (core events.ts), so a day kept only there is lost (parity
+     * review, 10 December 2026).
+     */
+    it(
+      'keeps the goAML day the officer gives on the filing, and refuses one after the day it is recorded',
+      withStore(async (store) => {
+        const report = await ready(store)
+        await expect(
+          store.reportFilings.append(officer, ORG, { reportId: report.id, goamlReference: 'DEMO-REF-F', filedAt: '2026-12-08T10:00:00.000Z', goamlFiledOn: '2999-01-01' }),
+        ).rejects.toBeInstanceOf(ReportFiledError)
+        expect((await store.reports.get(officer, ORG, report.id))?.status).toBe('ready')
+        await expect(
+          store.reportFilings.append(officer, ORG, { reportId: report.id, goamlReference: 'DEMO-REF-F', filedAt: '2026-12-08T10:00:00.000Z', goamlFiledOn: '8 December' }),
+        ).rejects.toBeInstanceOf(ReportFiledError)
+        const filing = await store.reportFilings.append(officer, ORG, { reportId: report.id, goamlReference: 'DEMO-REF-F', filedAt: '2026-12-08T10:00:00.000Z', goamlFiledOn: '2020-01-15' })
+        expect(filing.goamlFiledOn).toBe('2020-01-15')
+        const [listed] = await store.reportFilings.list(officer, ORG, { reportId: report.id })
+        expect(listed?.goamlFiledOn).toBe('2020-01-15')
+      }),
+    )
+
     it(
       'refuses to mark a report filed by editing it, and refuses a filing by the owner',
       withStore(async (store) => {

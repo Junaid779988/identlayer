@@ -1,8 +1,8 @@
-import { comparePaymentMethods, partyChecklist, type ChecklistPartKey, type ChecklistPartState, type DealRow, type DecisionRowKind, type EventRecord, type OfficerChoice, type PaymentMethod, type RiskRating, type UnexpectedMethod } from '@identlayer/core'
+import { comparePaymentMethods, partyChecklist, requiredReports, type ChecklistPartKey, type ChecklistPartState, type DealRow, type DecisionRowKind, type EventRecord, type OfficerChoice, type PaymentMethod, type ReportTypeCode, type RiskRating, type UnexpectedMethod } from '@identlayer/core'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
 import { actorView, dealRef, mayDecide, newestFirst, requireOfficerView, sourceView, type ActorView, type DealRef, type SourceView } from './_console'
-import { proceedFacts } from './_facts'
+import { dealFile, proceedFacts } from './_facts'
 
 /**
  * What the engine makes of a deal, as a recommendation. It never decides:
@@ -111,8 +111,27 @@ export interface DealForDecision extends DecisionCase {
     checklist: Record<ChecklistPartKey, ChecklistPartState>
     /** The latest assessment's heaviest reasons, at most three, for the risk meter. Each is shown in full on the party page. */
     riskReasons: { factorId: string; reason: string }[]
+    /**
+     * Everyone recorded beneath this party (a company's owners and controllers,
+     * and theirs), nearest first. Each gets their own link (brief 7.3, step 3),
+     * so the link panel covers them as well as the party.
+     */
+    owners: { partyId: string; name: string; status: string }[]
   }[]
+  /**
+   * The deal's agent (deals.agent_user_id: the person who started it, or the
+   * agent an officer named when starting it). Null when none is recorded.
+   */
+  agent: ActorView | null
   payments: { count: number; totalAed: number; cashAed: number }
+  /**
+   * One row per payment, in the order recorded (brief 7.2, the Payments card), each
+   * with the threshold reports the engine says it causes: core
+   * requiredReports, read off each fired trigger's own `paymentIds`. The
+   * screen shows what is here and never applies a rule itself. Officer
+   * material, like the rest of this view.
+   */
+  paymentRows: { id: string; method: PaymentMethod; amountAed: number; paidOn: string | null; recordedAt: string; reports: ReportTypeCode[] }[]
   /**
    * Expected payment methods against the methods recorded, where the pack
    * has a rule that asks for the comparison (the real estate pack: RE-076).
@@ -163,9 +182,13 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
         .slice(0, 3)
         .map((factor) => ({ factorId: String(factor['factorId'] ?? ''), reason: factor.reason })),
       enhancedChecks: (await ctx.store.enhancedChecks.list(ctx.orgId, { subjectId: party.partyId })).length + dealChecks,
+      owners: await ownersBeneath(ctx, party.partyId),
     })
   }
   const payments = await ctx.store.payments.list(ctx.orgId, { dealId: deal.id })
+  /* The same call recordPayment makes to draft threshold reports: the deal's own payments, no officer decisions. */
+  const fired = requiredReports(await dealFile(ctx, deal), [], pack).reports
+  const reportsOf = (paymentId: string): ReportTypeCode[] => fired.filter((report) => report.triggers.some((trigger) => trigger.paymentIds.includes(paymentId))).map((report) => report.reportType)
   const decisions = newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'deal', subjectId: deal.id }))
   const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { subjectId: deal.id })) as EventRecord[]
 
@@ -174,16 +197,39 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
     blockerList: facts.options.blockers.map((blocker) => ({ ruleId: blocker.ruleId, kind: blocker.kind, text: blocker.text, absolute: blocker.absolute, source: sourceView(blocker.source) })),
     mayChoose: facts.options.officerMayChoose,
     partyDetail,
+    agent: deal.agentUserId === null ? null : actorView(deal.agentUserId),
     payments: {
       count: payments.length,
       totalAed: payments.reduce((sum, row) => sum + row.amountAed, 0),
       cashAed: payments.filter((row) => row.method === 'cash').reduce((sum, row) => sum + row.amountAed, 0),
     },
+    paymentRows: [...payments]
+      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1))
+      .map((row) => ({ id: row.id, method: row.method, amountAed: row.amountAed, paidOn: row.paidOn, recordedAt: row.createdAt, reports: reportsOf(row.id) })),
     paymentMethods: paymentMethodsView(comparePaymentMethods(pack, deal.expectedPaymentMethods, payments)),
     history: decisions.map((row) => ({ id: row.id, subjectType: row.subjectType, deal: dealRef(deal), partyName: null, decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),
     events: events.map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash })),
     canDecide: await mayDecide(ctx),
   }
+}
+
+/** Everyone recorded beneath a party, breadth first, each once. */
+async function ownersBeneath(ctx: Ctx, rootId: string): Promise<DealForDecision['partyDetail'][number]['owners']> {
+  const links = await ctx.store.partyLinks.list(ctx.orgId)
+  const seen = new Set<string>([rootId])
+  const queue = [rootId]
+  const owners: DealForDecision['partyDetail'][number]['owners'] = []
+  while (queue.length > 0) {
+    const current = queue.shift() as string
+    for (const link of links) {
+      if (link.parentPartyId !== current || seen.has(link.childPartyId)) continue
+      seen.add(link.childPartyId)
+      queue.push(link.childPartyId)
+      const row = await ctx.store.parties.get(ctx.orgId, link.childPartyId)
+      if (row !== null) owners.push({ partyId: row.id, name: row.displayName, status: row.status })
+    }
+  }
+  return owners
 }
 
 function paymentMethodsView(result: ReturnType<typeof comparePaymentMethods>): DealForDecision['paymentMethods'] {

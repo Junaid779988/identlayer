@@ -9,7 +9,7 @@
  * through the system port (see syncSaleReports in ./_dealer.ts).
  */
 import { z } from 'zod'
-import { dealFor, emit, parse, partyFor, requireUser, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { dealFor, emit, parse, partyFor, requireUser, requireWriter, today, UseCaseError, type Ctx } from './_ctx'
 import { isSale, requireDealerOrg, saleFacts, saleStatus, syncSaleReports, type SaleFacts } from './_dealer'
 import { dealFileForAgent, partiesForAgent, partyForAgent, type AgentDealFile, type AgentPartyListItem, type AgentPartyPage } from './agentWork'
 
@@ -148,6 +148,8 @@ export async function addDealerPayment(ctx: Ctx, input: AddDealerPaymentInput): 
 }
 
 async function insertPayment(ctx: Ctx, dealId: string, payerPartyId: string | null, data: { method: DealerPaymentMethod; amountAed: number; paidOn: string | null; thirdPartyPayer: boolean }) {
+  /* Not after today in Dubai, as recordPayment (parity pass). For a new sale this runs inside its write, so the refused sale is taken back with it. */
+  if (data.paidOn !== null && data.paidOn > today(ctx)) throw new UseCaseError('invalid_input', 'The payment date cannot be in the future', ['paidOn: Use today or an earlier date'])
   /* The payment and its event are one write. */
   const { payment } = await ctx.system.atomically(async () => {
     const payment = await ctx.store.payments.insert(ctx.orgId, {

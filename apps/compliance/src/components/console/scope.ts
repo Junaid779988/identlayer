@@ -47,10 +47,11 @@ export interface ConsoleActions {
   copyProviderDocuments?: (partyId: string, values: FormValues) => Result
   retryOwnerLinks?: (partyId: string, values: FormValues) => Result
   /**
-   * "Send link" or "Create link to copy" for a party on a deal (brief 5: our
-   * managed officer creates deals and sends links). Optional: the desk has it
-   * (deskIssuePartyLink); on the console an officer sends links from the
-   * workspace's deal page, so the console leaves it out.
+   * "Send link" or "Create link to copy" for a party, or an owner beneath one,
+   * on a deal (brief 5 and 7.2). The console's runs the workspace's
+   * issuePartyLink; the desk's runs deskIssuePartyLink (the same use-case
+   * after the desk's named officer gate). Optional: a surface without it shows
+   * no link panel.
    */
   sendLink?: (dealId: string, partyId: string, email: string | null) => Promise<ActionResult<{ url: string; expiresAt: string }>>
   screenReusedParty: (partyId: string, values: FormValues) => Result
@@ -79,7 +80,7 @@ export interface ConsoleScope {
   /** Where a back link to a list this surface lacks goes instead, with its words. */
   home: { href: string; label: string }
   actions: ConsoleActions
-  /** The words of the link panel on a deal's party cards, when the surface has `actions.sendLink`. */
+  /** The words of the link panel on a deal's party cards and their owners, when the surface has `actions.sendLink`. */
   linkWords?: { words: SendLinkWords; title: string; resendTitle: string; description: string }
 }
 

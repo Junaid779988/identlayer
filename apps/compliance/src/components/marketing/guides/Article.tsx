@@ -13,7 +13,7 @@ import { getTranslations } from 'next-intl/server'
 import { say } from '../site/rich'
 import { Button, Head, Lede, Notes, Section, TextLink } from '../site/type'
 import { ROUTES } from '../site/links'
-import { GUIDE_WORDS, GUIDES, type Guide } from './guides'
+import { GUIDE_WORDS, GUIDES, RELATED, type Guide } from './guides'
 import { SOURCES } from './sources'
 
 type Loose = { rich: (key: never, values?: never) => ReactNode; raw: (key: never) => unknown } & ((key: never, values?: never) => string)
@@ -39,7 +39,9 @@ export async function Article({ guide, drawing }: { guide: Guide; drawing: React
   const id = guide.key
   const top = cited([t.raw(k('answer')) as string, t.raw(k('rule')) as string])
   const next = GUIDES[(GUIDES.findIndex((g) => g.key === guide.key) + 1) % GUIDES.length]!
-  const nextTitle = ((await getTranslations(`marketing.guides.items.${next.key}`)) as unknown as Loose)(k('title'))
+  const items = (await getTranslations('marketing.guides.items')) as unknown as Loose
+  const nextTitle = items(k(`${next.key}.title`))
+  const related = RELATED[guide.key].map((key) => GUIDES.find((g) => g.key === key)!).filter((g) => g.key !== next.key)
 
   return (
     <article className="ed-guide" aria-labelledby={`${id}-head`}>
@@ -122,6 +124,20 @@ export async function Article({ guide, drawing }: { guide: Guide; drawing: React
         <p className="ed-g-nexttitle">
           <a href={`${ROUTES.guides}/${next.slug}`}>{nextTitle}</a>
         </p>
+        {related.length ? (
+          <nav className="ed-g-related" aria-labelledby={`${id}-related`} data-testid="guide-related">
+            <p className="ed-g-nextlabel" id={`${id}-related`}>
+              {a('related')}
+            </p>
+            <ul>
+              {related.map((other) => (
+                <li key={other.key}>
+                  <a href={`${ROUTES.guides}/${other.slug}`}>{items(k(`${other.key}.title`))}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <div className="ed-g-actions">
           <TextLink href={ROUTES.guides}>{a('all')}</TextLink>
           <Button href={ROUTES.walkthrough} variant="line">

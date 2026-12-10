@@ -307,6 +307,35 @@
   margin-block-start: var(--space-7);
 }
 
+/* Related guides: a ruled list under the next guide, on the same columns. */
+.ed-g-related {
+  grid-column: 1 / 13;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--site-gutter);
+  margin-block-start: var(--space-7);
+}
+.ed-g-related ul {
+  grid-column: 5 / 13;
+  border-block-start: 1px solid var(--line);
+}
+.ed-g-related li {
+  border-block-end: 1px solid var(--line);
+}
+.ed-g-related li a {
+  display: block;
+  padding-block: var(--space-4);
+  font-size: var(--text-lede);
+  font-weight: var(--weight-lede);
+  line-height: 1.25;
+  text-decoration: none;
+}
+.ed-g-related li a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.14em;
+}
+
 /* ================================================================ drawing: share bars */
 
 .ed-shares {
@@ -686,6 +715,9 @@
 /* ================================================================ portrait tablet */
 
 @media (max-width: 900px) and (min-width: 761px) {
+  .ed-g-related ul {
+    grid-column: 5 / 13;
+  }
   .ed-g-dateline,
   .ed-g-part > .ed-notes,
   .ed-g-handles .ed-g-h2,
@@ -810,6 +842,12 @@
     font-size: 28px;
     line-height: 1.15;
     letter-spacing: -0.02em;
+    margin-block-start: var(--space-3);
+  }
+  .ed-g-related {
+    display: block;
+  }
+  .ed-g-related ul {
     margin-block-start: var(--space-3);
   }
   .ed-g-actions {
