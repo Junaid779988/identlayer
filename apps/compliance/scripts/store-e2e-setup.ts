@@ -15,8 +15,8 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { approvedRowId } from '@identlayer/core'
-import { createPostgresStore } from '@identlayer/db'
+import { approvedRowId, invitationEmailHash, invitationExpiry, invitationTokenHash } from '@identlayer/core'
+import { createPostgresInvitations, createPostgresStore } from '@identlayer/db'
 import { createPostgresClient } from '@identlayer/db/driver'
 import { createMigratedDatabase } from '@identlayer/db/testing'
 import type { FakeAuthState } from '../src/server/auth/fake-provider'
@@ -37,6 +37,20 @@ const SUBMISSION = 'a1b2c3d4-0000-4000-8000-00000000e2e4'
  */
 export const STORE_E2E_OWNER_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
+/**
+ * A second brokerage, whose owner has invited the agent above to be its admin
+ * (screens pass): the agent signs in at aal1 (an agent needs no second factor)
+ * and accepts, so the spec can follow the supabase-mode branch of
+ * acceptInvitationAction to the set-up step in a browser. The owner exists in
+ * the database only (they never sign in). The token stands in for the one an
+ * email would carry: the app stores only its hash (invitationTokenHash), and
+ * in supabase mode the email goes to Resend, which this throwaway run has no
+ * key for. Not a secret: it opens a made-up invitation on this computer only.
+ */
+export const STORE_E2E_SECOND_ORG = 'a1b2c3d4-0000-4000-8000-00000000e2e6'
+const SECOND_ORG_OWNER = { id: 'a1b2c3d4-0000-4000-8000-00000000e2e7', email: 'owner@demo-store-two.test', displayName: 'Demo Store Two Owner' } as const
+export const STORE_E2E_INVITATION_TOKEN = 'DemoStoreTwoAdminInvitationForTheAgent00001'
+
 function required(name: string): string {
   const value = process.env[name]
   if (value === undefined || value.trim() === '') throw new Error(`Set ${name}`)
@@ -55,7 +69,7 @@ async function main(): Promise<void> {
       const people = Object.values(STORE_E2E_PEOPLE)
       await client.transaction(async (tx) => {
         /* As Supabase Auth keeps them: the email, and the name in the metadata (the accounts gateway reads both). */
-        for (const person of people) {
+        for (const person of [...people, SECOND_ORG_OWNER]) {
           await tx.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1::uuid, $2, jsonb_build_object('display_name', $3::text))`, [person.id, person.email, person.displayName])
         }
       })
@@ -77,6 +91,30 @@ async function main(): Promise<void> {
       const approval = { userId: STORE_E2E_PEOPLE.officer.id, kind: 'officer' as const, outsourced: false, moetApprovalReference: 'DEMO-MOET-E2E1', documentPath: `uploads/${STORE_E2E_ORG}/officer/demo.pdf` }
       await store.officerApprovals.append(STORE_E2E_ORG, { id: SUBMISSION, ...approval, approvedAt: null })
       await store.officerApprovals.append(STORE_E2E_ORG, { id: approvedRowId(SUBMISSION), ...approval, approvedAt: new Date().toISOString() })
+      await store.organisations.insert({
+        id: STORE_E2E_SECOND_ORG,
+        type: 'brokerage',
+        name: 'Demo Store Two Brokerage',
+        slug: 'demo-store-two-brokerage',
+        tradeLicenceNumber: 'DEMO-TL-E2E2',
+        licensingAuthority: 'Demo Licensing Authority',
+        jurisdictionKind: 'mainland',
+        goamlOrgReference: null,
+        branding: {},
+        sectorPackIds: ['ae.real_estate'],
+        plan: null,
+      })
+      await store.memberships.insert(STORE_E2E_SECOND_ORG, { userId: SECOND_ORG_OWNER.id, role: 'owner', mfaRequired: true })
+      const sent = await createPostgresInvitations(() => client).create({
+        orgId: STORE_E2E_SECOND_ORG,
+        emailHash: invitationEmailHash(STORE_E2E_PEOPLE.agent.email),
+        role: 'admin',
+        tokenHash: invitationTokenHash(STORE_E2E_INVITATION_TOKEN),
+        invitedBy: SECOND_ORG_OWNER.id,
+        seatLimit: null,
+        expiresAt: invitationExpiry(new Date()),
+      }, new Date())
+      if (sent.result !== 'created') throw new Error(`The demo invitation was not written (${sent.result})`)
     } finally {
       await client.close()
     }

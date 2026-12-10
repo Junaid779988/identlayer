@@ -10,7 +10,8 @@
  *     needs a second factor (brief section 5) lands on /auth/second-factor at
  *     the set-up step, and once the code is entered reaches the organisation
  *     it joined. The supabase-mode branch of the same action
- *     (acceptInvitationAction) is held by its unit test only.
+ *     (acceptInvitationAction) is held by its unit test and, since the
+ *     screens pass, by e2e/second-factor.spec.ts on Postgres.
  *
  * It runs on its own server:
  *
@@ -35,8 +36,8 @@ const expect = baseExpect.configure({ timeout: 20_000 })
 const SHOTS = process.env['POLISH_SHOTS'] === '1'
 /* One line of the table's 14px label text is about 20px; two lines would be 40. */
 const ONE_LINE = 24
-/* common.json notForYou.mfaAction, the gate's link to the second-factor screens. */
-const MFA_ACTION = 'Enter your code'
+/* common.json notForYou.mfaSetUpAction, the gate's link to the second-factor screens for someone with no authenticator app yet (screens pass; it said "Enter your code" before). */
+const MFA_ACTION = 'Set up your authenticator app'
 
 async function context(browser: Browser, width: number) {
   const made = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
@@ -188,6 +189,7 @@ test('an account at aal1 that accepts an invitation to a role needing a second f
     const gate = guest.page.getByTestId('not-for-you')
     await expect(gate, `${address} at aal1`).toBeVisible()
     await expect(gate.getByRole('link', { name: MFA_ACTION })).toHaveAttribute('href', '/auth/second-factor')
+    await expect(gate.getByRole('link', { name: 'Enter your code' })).toHaveCount(0)
     await expect(guest.page.getByTestId('developer-invite-form')).toHaveCount(0)
     await expect(guest.page.getByText('Demo Developments')).toHaveCount(0)
   }

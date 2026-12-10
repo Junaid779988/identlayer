@@ -20,9 +20,18 @@ import common from '../messages/en/common.json'
 
 export const NAME_REFUSALS: { readonly address: string; readonly word: string } = common.nameRefusal
 
-/** The fields of a use-case's `invalid_input` details ("<field>: <message>") that were refused as names. */
+/**
+ * The fields held to nameRefusal that are not a name, each with its own words
+ * (gaps pass, 10 December 2026): a refused goods description read through the
+ * API said "goods: Use a different name". Neutral like NAME_REFUSALS: no
+ * refused word is named.
+ */
+export type RefusedField = 'name' | keyof typeof common.fieldRefusal
+export const FIELD_REFUSALS: Readonly<Record<RefusedField, { readonly address: string; readonly word: string }>> = { name: NAME_REFUSALS, ...common.fieldRefusal }
+
+/** The fields of a use-case's `invalid_input` details ("<field>: <message>") that were refused as names (any field held to nameRefusal). */
 export function refusedNameFields(details: readonly string[]): string[] {
-  const reasons: readonly string[] = Object.values(NAME_REFUSALS)
+  const reasons: readonly string[] = Object.values(FIELD_REFUSALS).flatMap((words) => [words.address, words.word])
   const fields: string[] = []
   for (const detail of details) {
     const colon = detail.indexOf(': ')

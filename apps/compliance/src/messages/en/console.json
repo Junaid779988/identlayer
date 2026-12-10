@@ -16,8 +16,7 @@
     "sectionReports": "Reports and monitoring",
     "sectionProgramme": "Programme",
     "sectionRecords": "Records",
-    "workspace": "Brokerage workspace",
-    "dealerOfficer": "Gold and gems"
+    "workspace": "Brokerage workspace"
   },
   "home": {
     "greeting": {
@@ -271,6 +270,10 @@
         "partial": "You cannot tell yet. A draft report is created for you to review.",
         "confirmed": "The party is the person or body on the list. A draft report is created for you to review."
       }
+    },
+    "backTo": {
+      "dealerCustomer": "Back to the customer file",
+      "dealerSupplier": "Back to the supplier file"
     }
   },
   "parties": {

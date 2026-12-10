@@ -1,27 +1,31 @@
-import { ICON_SIZE, Hash, IndexCard, PageHeader, StatusPill } from '@identlayer/ui'
-import { CircleCheck, CircleHelp, CircleMinus, CircleX } from 'lucide-react'
+import { Hash, IndexCard, matchStatus, PageHeader, StatusPill, type Sector } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, countryName, DeadlineBadge, dealTitle, Facts, formErrors, listName, Section, SourceCite, Tag } from '@/components/console/parts'
+import { actorName, countryName, DeadlineBadge, dealTitle, Facts, formErrors, listName, Section, SourceCite } from '@/components/console/parts'
+import { FieldOutcomeTag } from '@/components/console/fieldOutcome'
 import { formatDate, formatDateTime, formatNumber } from '@/i18n/format'
 import { matchForReview, UseCaseError, type MatchReview } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
 import { ProviderMatchSection } from '@/components/console/ProviderPanel'
 import { recordId } from '@/components/shell/record'
+import { matchReturnOf } from '@/config/return-paths'
 
 const countryOrNone = (value: string | null | undefined, none: string): string => (value ? countryName(value) : none)
 
-const CALL_STATUS = { false_positive: 'cleared', partial: 'hold', confirmed: 'declined' } as const
-const OUTCOME = {
-  match: { icon: CircleCheck, tone: 'declined' },
-  close: { icon: CircleMinus, tone: 'hold' },
-  mismatch: { icon: CircleX, tone: 'cleared' },
-  not_compared: { icon: CircleHelp, tone: 'plain' },
-} as const
 
-export async function MatchScreen({ scope, params }: { scope: ConsoleScope; params: { partyId: string; reference: string } }) {
+/**
+ * `from` is the address's `from` parameter: the dealer officer's customer or
+ * supplier file the review was opened from. Only a path on the allowlist in
+ * config/return-paths.ts is followed, and only on the console; anything else
+ * is ignored and the back link goes to the match list (dealer pass). The
+ * console page passes `from` for a dealer organisation only. `recordSector`
+ * colours "Our record": the organisation's sector, saffron for a dealer as on
+ * its files, lagoon (real estate) otherwise.
+ */
+export async function MatchScreen({ scope, params, from, recordSector = 'lagoon' }: { scope: ConsoleScope; params: { partyId: string; reference: string }; from?: string | string[] | undefined; recordSector?: Sector }) {
   const { partyId, reference } = params
+  const returnTo = scope.surface === 'console' ? matchReturnOf(from) : null
   let match: MatchReview
   try {
     match = await matchForReview(scope.ctx, { partyId: recordId(partyId), listEntryReference: recordId(reference) })
@@ -40,13 +44,13 @@ export async function MatchScreen({ scope, params }: { scope: ConsoleScope; para
     return (
       <div className="flex flex-col gap-12">
         <div className="flex flex-col gap-4">
-          <ScreenTop scope={scope} list="matches" label={t('matches.back')} />
+          <ScreenTop scope={scope} list="matches" label={t('matches.back')} back={returnTo === null ? null : { href: returnTo.href, label: t(`review.backTo.${returnTo.kind}`) }} />
           <PageHeader title={t('review.title', { party: match.partyName })} subtitle={match.customer ? t('review.subtitleOwner', { customer: match.customer.name, deal: dealTitle(t, c, match.deal) }) : dealTitle(t, c, match.deal)} />
           <div className="flex flex-wrap items-center gap-3">
             {match.decision ? (
-              <StatusPill status={CALL_STATUS[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />
+              <StatusPill status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />
             ) : (
-              <StatusPill status="progress" label={t('review.waiting')} />
+              <StatusPill status={matchStatus.waiting} label={t('review.waiting')} />
             )}
             <DeadlineBadge t={t} deadline={match.deadline} align="start" />
           </div>
@@ -54,7 +58,7 @@ export async function MatchScreen({ scope, params }: { scope: ConsoleScope; para
 
         <Section id="records" title={t('review.sideBySide')} description={t('review.sideBySideBody')}>
           <div className="grid gap-6 md:grid-cols-2">
-            <IndexCard tab={t('review.partyTab')} sector="lagoon" data-testid="party-record">
+            <IndexCard tab={t('review.partyTab')} sector={recordSector} data-testid="party-record">
               <Facts
                 items={[
                   [t('review.field.name'), match.comparisons.find((row) => row.field === 'name')?.party ?? t('review.notOnRecord')],
@@ -81,25 +85,19 @@ export async function MatchScreen({ scope, params }: { scope: ConsoleScope; para
 
         <Section id="matched" title={t('review.matched')} description={t('review.matchedBody', { score: percent(match.score), name: percent(match.nameScore) })}>
           <ul className="flex flex-col gap-3" data-testid="matched-fields">
-            {match.comparisons.map((row) => {
-              const look = OUTCOME[row.outcome]
-              const Icon = look.icon
-              return (
-                <li key={row.field} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6" data-field={row.field} data-outcome={row.outcome}>
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="text-label text-ink">{t(`review.field.${row.field}`)}</p>
-                    {row.details.map((detail) => (
-                      <p key={detail} className="text-label font-normal text-ink-2">
-                        {detail}
-                      </p>
-                    ))}
-                  </div>
-                  <Tag tone={look.tone} className="shrink-0 self-start" icon={<Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>
-                    {t(`review.outcome.${row.outcome}`)}
-                  </Tag>
-                </li>
-              )
-            })}
+            {match.comparisons.map((row) => (
+              <li key={row.field} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6" data-field={row.field} data-outcome={row.outcome}>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="text-label text-ink">{t(`review.field.${row.field}`)}</p>
+                  {row.details.map((detail) => (
+                    <p key={detail} className="text-label font-normal text-ink-2">
+                      {detail}
+                    </p>
+                  ))}
+                </div>
+                <FieldOutcomeTag outcome={row.outcome} label={t(`review.outcome.${row.outcome}`)} className="shrink-0 self-start" />
+              </li>
+            ))}
           </ul>
           <p className="max-w-reading text-caption font-normal text-ink-2">{t('review.scoreNote')}</p>
         </Section>
@@ -160,7 +158,7 @@ export async function MatchScreen({ scope, params }: { scope: ConsoleScope; para
               {match.history.map((row) => (
                 <li key={row.decidedAt} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                   <div className="flex flex-wrap items-center gap-3">
-                    <StatusPill size="sm" status={CALL_STATUS[row.decision]} label={t(`matches.call.${row.decision}`)} />
+                    <StatusPill size="sm" status={matchStatus[row.decision]} label={t(`matches.call.${row.decision}`)} />
                     <span className="text-caption font-normal text-ink-2">{t('matches.decidedBy', { name: actorName(t, row.decidedBy), date: formatDateTime(row.decidedAt) })}</span>
                   </div>
                   <p className="text-body break-words text-ink">{row.reason}</p>

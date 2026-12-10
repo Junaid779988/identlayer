@@ -57,7 +57,7 @@ test('the supplier file lists its match, and the risk reason resting on it opens
     const matches = page.getByTestId('supplier-matches')
     await expect(matches.getByTestId('dealer-match')).toHaveCount(1)
     await expect(matches).toContainText(listEntryReference)
-    await expect(matches).toContainText('Waiting for review')
+    await expect(matches).toContainText('Waiting for a call')
     if (index === 0) {
       /* Assess once: the sanctions factor rests on the one open match. */
       await page.locator('#risk summary').filter({ hasText: 'Assess risk' }).click()

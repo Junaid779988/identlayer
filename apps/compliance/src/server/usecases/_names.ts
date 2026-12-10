@@ -11,17 +11,21 @@
  */
 import { nameRefusal } from '@identlayer/core'
 import { z } from 'zod'
-import { NAME_REFUSALS } from '../../config/name-refusals'
+import { FIELD_REFUSALS, NAME_REFUSALS, type RefusedField } from '../../config/name-refusals'
 
 /*
  * Plain words for the refusal, which name no refused word: the API passes
  * them to its client as they are, and agents and sales staff type these
  * names (words pass). The screens show their own words for a refused name.
  */
-export { NAME_REFUSALS }
+export { FIELD_REFUSALS, NAME_REFUSALS }
 
-/** A trimmed name of `min` to `max` characters that nameRefusal accepts. */
-export function savedName(min: number, max: number) {
+/**
+ * A trimmed name of `min` to `max` characters that nameRefusal accepts. A
+ * refusal is worded for `field` (FIELD_REFUSALS): a goods description, a
+ * title, a community or a unit is not called a name (gaps pass).
+ */
+export function savedName(min: number, max: number, field: RefusedField = 'name') {
   return z
     .string()
     .trim()
@@ -29,6 +33,6 @@ export function savedName(min: number, max: number) {
     .max(max)
     .superRefine((value, issue) => {
       const refusal = nameRefusal(value)
-      if (refusal !== null) issue.addIssue({ code: 'custom', message: NAME_REFUSALS[refusal] })
+      if (refusal !== null) issue.addIssue({ code: 'custom', message: FIELD_REFUSALS[field][refusal] })
     })
 }

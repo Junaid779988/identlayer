@@ -10,14 +10,14 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 
 | Folder | Milestone it evidences | What it holds |
 |---|---|---|
-| `m1` | M1. Core and design foundation | The `/design` style guide, the shell with the rail collapsed and the phone rail sheet, and the risk meter states (risk pass). |
+| `m1` | M1. Core and design foundation | The `/design` style guide, the shell with the rail collapsed and the phone rail sheet, the risk meter states (risk pass), and the match states with the field comparison and the progress ring with a part not needed (icons pass). |
 | `m2` | M2. Data and access | Each surface's home behind sign-in (marketing, sign-in, buyer link, workspace, console, developer, desk, admin, billing, status), the "not for you" page and the 404, as first built. |
 | `link` | M3. Buyer and seller link | Every step of the party link: welcome, consent, identity (passed and retry), source of funds, owners, review, done, unavailable, the status page and the "verified with" footer. |
 | `sumsub` | M3 (verification), shown on M4's console | The party's identity provider section and the monitoring alerts (Sumsub screens pass). The local demo uses the simulator. |
 | `console` | M4. Compliance console | Home and its views, queue, matches, parties and party, decision (deal) page, reports, the copy view, the goAML filing day, monitoring, audit with emergency access, dense mode, the retention panel, the risk meter; also the admin usage chart and billing with a subscription on record (M6). `PAIRS.md` names the two phone-only screens and their 1440 counterpart. |
-| `workspace` | M4. Brokerage workspace | The agent's home, deals, the four-step new deal wizard, a deal (with expected payment methods, as a viewer, not available), parties, settings and team. |
+| `workspace` | M4. Brokerage workspace | The agent's home, deals, the four-step new deal wizard, a deal (with expected payment methods, as a viewer), the party page with "Identity not confirmed" (`party-identity-not-confirmed`), parties, settings and team. |
 | `workspace-settings` | M4 and M6 (workspace pass) | Deals as cards and as a table, workspace settings, the buyer link with a logo, sign-up, developer settings, the red flag picker; admin: create an organisation, desks (M9), the operator queue. |
-| `files` | M5. Buyer files and the developer portal | The buyer file on the console, the developer portal (home, brokers, projects, a file, a file not available, search, settings), the public file check (verified and refused), and the public file pages (`f-*`). |
+| `files` | M5. Buyer files and the developer portal | The buyer file on the console, the developer portal (home, brokers, projects, a file, search, settings), the public file check (verified and refused), and the public file pages (`f-*`). |
 | `developer` | M5. Developer portal | The file spine on a shared file, the project cards with files this month, the project counts. |
 | `account` | M6. Launch (accounts) | Sign-in, sign-up, the second factor screens, onboarding with the officer approval, plan and team, a paused organisation, billing; the platform admin (approvals, lists, packs, plans, usage, organisation) and emergency access (brief 5, outside the milestones); the desk's home, client and queue as first built (M9). |
 | `billing-hardening` | M6. Launch (billing) | Billing with the portal closed, sign-up with a developer chosen, the pricing plans. |
@@ -29,7 +29,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 | `desk` | M9. Managed service desk | The desk, its clients, queue and hand-off notes, and the client console (decisions, raising a report, documents, reused identities, risk, the greeting and "Reports ready", views, dense mode, new deal and links). |
 | `hardening` | M5 and M9 (platform hardening pass) | The developer's checks waiting and confirmed, and the desk's legal hold panel. |
 | `reuse` | M10. Reusable identity | The buyer's reuse step in all its states and the console's reused identities. |
-| `dpms` | M12. Dealer workspace | The dealer's home, customers, sales and new sale, and the officer's customers, sales (waiting, report), suppliers (documents, requirements, spine, screening matches and the supplier risk meter, sumsub pass) and the customer risk meter. |
+| `dpms` | M12. Dealer workspace | The dealer's home, customers, sales and new sale, and the officer's customers, sales (waiting, report), suppliers (documents, requirements, spine, screening matches and the supplier risk meter, sumsub pass), the customer risk meter, and the console match review opened from the customer file on the dealer officer rail (`match-review`, dealer pass, `e2e/dealer-parity.spec.ts`). |
 | `csp-auditors` | M13. Corporate service providers and auditors | Provider homes (open and closed), engagements (new, a file, owners, the staff spine, the staff list empty with "Open engagement", lists pass), the officer's list and file (reporting, risk, the risk meter). |
 | `api` | M14. Public API and webhooks | API settings (keys, webhooks, recent calls, read only, empty states) and the API reference (an operation, the webhooks section). |
 | `not-found` | No single milestone: every surface (record-level gaps pass) | The framed 404 inside each surface (console, desk, workspace, admin record), the site's 404 signed out and in, and an address that cannot be read. |
@@ -41,8 +41,473 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 - A key screen is the whole window at 390 by 844 or 1440 by 900 CSS px, device scale factor 2, shell included. A shot of one card or section alone is an extra detail, named `<name>-detail-<width>.png`, beside its key screen (polish pass, `e2e/key-screen.ts`). The helper sets the card's section heading just under the top bar and fails a key screen with no rail or top bar in the window, or with a heading cut at the top (polish review). Retaken that way: `console/party-risk-meter` and `decision-risk-meter`, `dpms/customer-risk-meter`, `supplier-risk-meter`, `supplier-matches` and `supplier-spine`, `csp-auditors/provider-risk-meter`, `api/keys-empty` and `webhooks-empty`, `inspection/history-empty`. Layout polish pass (10 December 2026): the rest were retaken the same way, each with its `-detail`: the dense tables, `programme/training-courses-empty` and `policy-versions-empty` and `csp-auditors/staff-engagements-empty` (`dense-lists.spec.ts`), `csp-auditors/provider-engagement-spine` at 390 and the two `site-v2` sections `how-new-deal-wizard` and `real-estate-report-guides` (`surface-parity.spec.ts`), `site-sectors/home-sectors` (`site.spec.ts`), `billing-hardening/pricing-plans` (`billing.spec.ts`, whose shots are now 390 by 844 and scale 2). `m1/design-risk-meter-states` is a section of the `/design` style guide and stays one.
 - `e2e/screens.spec.ts` writes its list of pages to `docs/screens/$MILESTONE/` (default `m2`).
 - `e2e/workspace-settings.spec.ts` (`SHOTS=1`) takes its full pages at device scale factor 2 since the polish review (they were at 1), each checked for size and width.
+- `e2e/gallery.spec.ts` with `GALLERY=retake` (screens pass) retakes the console, account, files, api, marketing site (`site-v2`, its `og/` cards and `seo/` first screens, `site-sectors`) and `m1` screens that no other switch writes: the full page, or the window when the full page would pass 1.5 MB, under the names they had. `GALLERY_NAMES` takes only some of them.
+- `e2e/account.spec.ts` (`ACCOUNT_SHOTS=1`, screens pass) writes the onboarding steps, `billing-new`, `console-not-approved`, `organisation-paused` and the platform admin's pages to `account`; `e2e/second-factor.spec.ts` (`SECOND_FACTOR_SHOTS`, Postgres) the supabase-mode sign-up and second factor screens, the gate asking to set an app up (`second-factor-gate-set-up`) and `team-reset`; `e2e/reuse.spec.ts` (`REUSE_SCREENS`) the reuse step; `e2e/name-refusals.spec.ts` (`HARDENING_SHOTS=1`) `workspace/new-deal-name-refused` and `account/sign-up-name-refused`.
+- `e2e/screens.spec.ts` (`MILESTONE=m2`) takes its pages at device scale factor 2 since the screens pass (they were at 1).
 - `e2e/polish.spec.ts` (`POLISH_SHOTS=1`) writes the inspection history as a dense table on the console and the desk (`console/inspection-history-table` and `desk/desk-inspection-history-table`, each a key screen with its `-detail`).
 
 ## Icon strokes
 
-Icons moved to brief 6.9 (Lucide at stroke 1.75, 20 px, 16 px only beside dense text) in the polish pass, after most screens were taken. The layout polish pass retook every folder a spec can still write on a production build in local mode: the gallery's three runs (`GALLERY=empty`, `filled`, `recent`) and the programme pages (`PROGRAMME_SCREENS`), and the shot switches of the surface specs named above and in `docs/CHANGELOG.md` ("Layout polish"). A file whose date is older than `packages/ui/src/icons.ts` may still show the old 16 px marks at stroke 2 or 2.5; the changelog entry lists the folders that kept such files and why (no spec writes them, or they record a milestone as first built: `m1`, `m2`).
+Icons moved to brief 6.9 (Lucide at stroke 1.75, 20 px, 16 px only beside dense text) in the polish pass, after most screens were taken. The layout polish pass retook every folder a spec could then write; the screens pass (10 December 2026) retook the 251 files left from before the change, `m1` and `m2` included, with the specs named above. One pair was not retaken: `site-sectors/global-error`, the root error page, which a root layout failure alone shows and no spec can cause on demand; it draws no Lucide icon (`app/global-error.tsx`: `Button`, `EmptyState`, `OrbitIllustration`). Removed in the same pass, because the screens no longer exist: `workspace/deal-not-available` and `files/developer-files-id-not-available` (a record the reader may not open is now the framed 404 of its surface, `not-found/`).
+
+## Every file
+
+Each PNG in `docs/screens`, under its folder, so a reader can find a screen without opening the folder. `src/test/screens-index.test.ts` fails when a PNG is not listed here or a file listed here is gone. Each name is the screen, then its width in CSS pixels, unless the folder says otherwise.
+
+### `account`
+
+- `admin-390.png`, `admin-1440.png`
+- `admin-approvals-390.png`, `admin-approvals-1440.png`
+- `admin-create-organisation-name-refused-390.png`, `admin-create-organisation-name-refused-1440.png`
+- `admin-emergency-390.png`, `admin-emergency-1440.png`
+- `admin-emergency-access-390.png`, `admin-emergency-access-1440.png`
+- `admin-emergency-access-log-390.png`, `admin-emergency-access-log-1440.png`
+- `admin-emergency-grant-390.png`, `admin-emergency-grant-1440.png`
+- `admin-emergency-grant-events-390.png`, `admin-emergency-grant-events-1440.png`
+- `admin-emergency-grant-reports-390.png`, `admin-emergency-grant-reports-1440.png`
+- `admin-emergency-log-390.png`, `admin-emergency-log-1440.png`
+- `admin-lists-390.png`, `admin-lists-1440.png`
+- `admin-organisation-390.png`, `admin-organisation-1440.png`
+- `admin-packs-390.png`, `admin-packs-1440.png`
+- `admin-plans-390.png`, `admin-plans-1440.png`
+- `admin-usage-390.png`, `admin-usage-1440.png`
+- `billing-390.png`, `billing-1440.png`
+- `billing-new-390.png`, `billing-new-1440.png`
+- `console-not-approved-390.png`, `console-not-approved-1440.png`
+- `desk-390.png`, `desk-1440.png`
+- `desk-client-390.png`, `desk-client-1440.png`
+- `desk-queue-390.png`, `desk-queue-1440.png`
+- `onboarding-done-390.png`, `onboarding-done-1440.png`
+- `onboarding-name-refused-390.png`, `onboarding-name-refused-1440.png`
+- `onboarding-officer-390.png`, `onboarding-officer-1440.png`
+- `onboarding-officer-submitted-390.png`, `onboarding-officer-submitted-1440.png`
+- `onboarding-organisation-390.png`, `onboarding-organisation-1440.png`
+- `onboarding-plan-390.png`, `onboarding-plan-1440.png`
+- `onboarding-progress-390.png`, `onboarding-progress-1440.png`
+- `onboarding-sector-390.png`, `onboarding-sector-1440.png`
+- `onboarding-team-390.png`, `onboarding-team-1440.png`
+- `organisation-paused-390.png`, `organisation-paused-1440.png`
+- `second-factor-bad-address-390.png`, `second-factor-bad-address-1440.png`
+- `second-factor-enrol-390.png`, `second-factor-enrol-1440.png`
+- `second-factor-gate-set-up-390.png`, `second-factor-gate-set-up-1440.png`
+- `second-factor-not-found-390.png`, `second-factor-not-found-1440.png`
+- `second-factor-verify-390.png`, `second-factor-verify-1440.png`
+- `sign-in-390.png`, `sign-in-1440.png`
+- `sign-up-390.png`, `sign-up-1440.png`
+- `sign-up-name-refused-390.png`, `sign-up-name-refused-1440.png`
+- `sign-up-password-390.png`, `sign-up-password-1440.png`
+- `team-reset-390.png`, `team-reset-1440.png`
+
+### `api`
+
+- `app-settings-api-390.png`, `app-settings-api-1440.png`
+- `app-settings-api-read-only-390.png`, `app-settings-api-read-only-1440.png`
+- `app-settings-api-recent-api-calls-390.png`, `app-settings-api-recent-api-calls-1440.png`
+- `app-settings-api-reference-390.png`, `app-settings-api-reference-1440.png`
+- `app-settings-api-reference-operation-390.png`, `app-settings-api-reference-operation-1440.png`
+- `app-settings-api-reference-webhooks-390.png`, `app-settings-api-reference-webhooks-1440.png`
+- `app-settings-api-webhooks-390.png`, `app-settings-api-webhooks-1440.png`
+- `keys-empty-390.png`, `keys-empty-1440.png`
+- `keys-empty-detail-390.png`, `keys-empty-detail-1440.png`
+- `webhooks-empty-390.png`, `webhooks-empty-1440.png`
+- `webhooks-empty-detail-390.png`, `webhooks-empty-detail-1440.png`
+
+### `billing-hardening`
+
+- `billing-portal-closed-390.png`, `billing-portal-closed-1440.png`
+- `pricing-plans-390.png`, `pricing-plans-1440.png`
+- `pricing-plans-detail-390.png`, `pricing-plans-detail-1440.png`
+- `sign-up-developer-390.png`, `sign-up-developer-1440.png`
+
+### `console`
+
+- `admin-usage-chart-390.png`, `admin-usage-chart-1440.png`
+- `audit-390.png`, `audit-1440.png`
+- `audit-emergency-access-390.png`, `audit-emergency-access-1440.png`
+- `billing-subscription-on-record-390.png`, `billing-subscription-on-record-1440.png`
+- `console-390.png`, `console-1440.png`
+- `decision-390.png`, `decision-1440.png`
+- `decision-methods-none-excluded-390.png`, `decision-methods-none-excluded-1440.png`
+- `decision-parties-390.png`
+- `decision-payments-390.png`, `decision-payments-1440.png`
+- `decision-raise-report-390.png`, `decision-raise-report-1440.png`
+- `decision-raise-report-raise-390.png`, `decision-raise-report-raise-1440.png`
+- `decision-risk-meter-390.png`, `decision-risk-meter-1440.png`
+- `decision-risk-meter-detail-390.png`, `decision-risk-meter-detail-1440.png`
+- `decision-send-link-390.png`, `decision-send-link-1440.png`
+- `decision-send-link-ready-390.png`, `decision-send-link-ready-1440.png`
+- `decision-send-owner-link-ready-390.png`, `decision-send-owner-link-ready-1440.png`
+- `decisions-390.png`, `decisions-1440.png`
+- `dense-more-columns-390.png`
+- `home-greeting-reports-ready-390.png`, `home-greeting-reports-ready-1440.png`
+- `home-new-deal-390.png`, `home-new-deal-1440.png`
+- `home-views-390.png`, `home-views-1440.png`
+- `home-waiting-on-client-390.png`, `home-waiting-on-client-1440.png`
+- `inspection-history-table-390.png`, `inspection-history-table-1440.png`
+- `inspection-history-table-detail-390.png`, `inspection-history-table-detail-1440.png`
+- `match-review-390.png`, `match-review-1440.png`
+- `matches-390.png`, `matches-1440.png`
+- `matches-dense-390.png`, `matches-dense-1440.png`
+- `monitoring-390.png`, `monitoring-1440.png`
+- `parties-390.png`, `parties-1440.png`
+- `party-390.png`, `party-1440.png`
+- `party-company-390.png`, `party-company-1440.png`
+- `party-documents-390.png`, `party-documents-1440.png`
+- `party-documents-funds-390.png`, `party-documents-funds-1440.png`
+- `party-documents-raise-390.png`, `party-documents-raise-1440.png`
+- `party-risk-meter-390.png`, `party-risk-meter-1440.png`
+- `party-risk-meter-detail-390.png`, `party-risk-meter-detail-1440.png`
+- `queue-390.png`, `queue-1440.png`
+- `queue-dense-390.png`, `queue-dense-1440.png`
+- `report-390.png`, `report-1440.png`
+- `report-copy-view-390.png`, `report-copy-view-1440.png`
+- `report-filed-goaml-day-390.png`, `report-filed-goaml-day-1440.png`
+- `reports-390.png`, `reports-1440.png`
+- `reports-dense-390.png`, `reports-dense-1440.png`
+- `retention-panel-390.png`, `retention-panel-1440.png`
+
+### `csp-auditors`
+
+- `engagement-name-refused-390.png`, `engagement-name-refused-1440.png`
+- `provider-auditors-390.png`, `provider-auditors-1440.png`
+- `provider-closed-390.png`, `provider-closed-1440.png`
+- `provider-csp-390.png`, `provider-csp-1440.png`
+- `provider-engagement-spine-390.png`, `provider-engagement-spine-1440.png`
+- `provider-engagement-spine-detail-390.png`
+- `provider-engagements-id-auditors-390.png`, `provider-engagements-id-auditors-1440.png`
+- `provider-engagements-id-csp-390.png`, `provider-engagements-id-csp-1440.png`
+- `provider-engagements-id-csp-owners-390.png`, `provider-engagements-id-csp-owners-1440.png`
+- `provider-engagements-new-csp-390.png`, `provider-engagements-new-csp-1440.png`
+- `provider-officer-auditors-390.png`, `provider-officer-auditors-1440.png`
+- `provider-officer-csp-390.png`, `provider-officer-csp-1440.png`
+- `provider-officer-id-auditors-390.png`, `provider-officer-id-auditors-1440.png`
+- `provider-officer-id-auditors-reporting-390.png`, `provider-officer-id-auditors-reporting-1440.png`
+- `provider-officer-id-auditors-risk-390.png`, `provider-officer-id-auditors-risk-1440.png`
+- `provider-officer-id-csp-390.png`, `provider-officer-id-csp-1440.png`
+- `provider-officer-id-csp-reporting-390.png`, `provider-officer-id-csp-reporting-1440.png`
+- `provider-officer-id-csp-risk-390.png`, `provider-officer-id-csp-risk-1440.png`
+- `provider-risk-meter-390.png`, `provider-risk-meter-1440.png`
+- `provider-risk-meter-detail-390.png`, `provider-risk-meter-detail-1440.png`
+- `staff-engagements-empty-390.png`, `staff-engagements-empty-1440.png`
+- `staff-engagements-empty-detail-390.png`, `staff-engagements-empty-detail-1440.png`
+
+### `desk`
+
+- `console-queue-dense-390.png`, `console-queue-dense-1440.png`
+- `console-views-390.png`, `console-views-1440.png`
+- `console-waiting-on-client-390.png`, `console-waiting-on-client-1440.png`
+- `deal-send-link-390.png`, `deal-send-link-1440.png`
+- `decision-send-owner-link-ready-390.png`, `decision-send-owner-link-ready-1440.png`
+- `desk-390.png`, `desk-1440.png`
+- `desk-client-390.png`, `desk-client-1440.png`
+- `desk-client-hand-off-notes-390.png`, `desk-client-hand-off-notes-1440.png`
+- `desk-clients-390.png`, `desk-clients-1440.png`
+- `desk-console-390.png`, `desk-console-1440.png`
+- `desk-console-decision-raise-report-390.png`, `desk-console-decision-raise-report-1440.png`
+- `desk-console-decision-raise-report-raise-390.png`, `desk-console-decision-raise-report-raise-1440.png`
+- `desk-console-greeting-reports-ready-390.png`, `desk-console-greeting-reports-ready-1440.png`
+- `desk-console-party-documents-390.png`, `desk-console-party-documents-1440.png`
+- `desk-console-party-documents-funds-390.png`, `desk-console-party-documents-funds-1440.png`
+- `desk-console-party-documents-raise-390.png`, `desk-console-party-documents-raise-1440.png`
+- `desk-console-reused-390.png`, `desk-console-reused-1440.png`
+- `desk-console-risk-empty-390.png`, `desk-console-risk-empty-1440.png`
+- `desk-console-risk-filled-390.png`, `desk-console-risk-filled-1440.png`
+- `desk-inspection-history-table-390.png`, `desk-inspection-history-table-1440.png`
+- `desk-inspection-history-table-detail-390.png`, `desk-inspection-history-table-detail-1440.png`
+- `desk-queue-390.png`, `desk-queue-1440.png`
+- `new-deal-390.png`, `new-deal-1440.png`
+- `queue-dense-390.png`, `queue-dense-1440.png`
+
+### `developer`
+
+- `file-spine-390.png`, `file-spine-1440.png`
+- `home-projects-390.png`, `home-projects-1440.png`
+- `projects-counts-390.png`, `projects-counts-1440.png`
+
+### `dpms`
+
+- `customer-matches-390.png`, `customer-matches-1440.png`
+- `customer-matches-detail-390.png`, `customer-matches-detail-1440.png`
+- `customer-risk-meter-390.png`, `customer-risk-meter-1440.png`
+- `customer-risk-meter-detail-390.png`, `customer-risk-meter-detail-1440.png`
+- `dealer-390.png`, `dealer-1440.png`
+- `dealer-customers-390.png`, `dealer-customers-1440.png`
+- `dealer-officer-390.png`, `dealer-officer-1440.png`
+- `dealer-officer-customers-390.png`, `dealer-officer-customers-1440.png`
+- `dealer-officer-sales-id-390.png`, `dealer-officer-sales-id-1440.png`
+- `dealer-officer-sales-id-officer-report-390.png`, `dealer-officer-sales-id-officer-report-1440.png`
+- `dealer-officer-sales-waiting-390.png`, `dealer-officer-sales-waiting-1440.png`
+- `dealer-officer-suppliers-390.png`, `dealer-officer-suppliers-1440.png`
+- `dealer-officer-suppliers-id-390.png`, `dealer-officer-suppliers-id-1440.png`
+- `dealer-officer-suppliers-id-supplier-documents-390.png`, `dealer-officer-suppliers-id-supplier-documents-1440.png`
+- `dealer-officer-suppliers-id-supplier-requirements-390.png`, `dealer-officer-suppliers-id-supplier-requirements-1440.png`
+- `dealer-sales-id-390.png`, `dealer-sales-id-1440.png`
+- `dealer-sales-new-390.png`, `dealer-sales-new-1440.png`
+- `match-review-390.png`, `match-review-1440.png`
+- `sale-name-refused-390.png`, `sale-name-refused-1440.png`
+- `supplier-matches-390.png`, `supplier-matches-1440.png`
+- `supplier-matches-detail-390.png`, `supplier-matches-detail-1440.png`
+- `supplier-risk-meter-390.png`, `supplier-risk-meter-1440.png`
+- `supplier-risk-meter-detail-390.png`, `supplier-risk-meter-detail-1440.png`
+- `supplier-spine-390.png`, `supplier-spine-1440.png`
+- `supplier-spine-detail-390.png`, `supplier-spine-detail-1440.png`
+
+### `files`
+
+- `console-parties-id-buyer-file-390.png`, `console-parties-id-buyer-file-1440.png`
+- `developer-390.png`, `developer-1440.png`
+- `developer-brokers-390.png`, `developer-brokers-1440.png`
+- `developer-files-id-390.png`, `developer-files-id-1440.png`
+- `developer-projects-390.png`, `developer-projects-1440.png`
+- `developer-search-empty-390.png`, `developer-search-empty-1440.png`
+- `developer-settings-390.png`, `developer-settings-1440.png`
+- `developer-verify-390.png`, `developer-verify-1440.png`
+- `developer-verify-refused-390.png`, `developer-verify-refused-1440.png`
+- `developer-verify-verified-390.png`, `developer-verify-verified-1440.png`
+- `f-file-number-390.png`, `f-file-number-1440.png`
+- `f-unknown-390.png`, `f-unknown-1440.png`
+
+### `hardening`
+
+- `desk-legal-hold-390.png`, `desk-legal-hold-1440.png`
+- `developer-checks-confirmed-390.png`, `developer-checks-confirmed-1440.png`
+- `developer-checks-waiting-390.png`, `developer-checks-waiting-1440.png`
+
+### `inspection`
+
+- `history-empty-390.png`, `history-empty-1440.png`
+- `history-empty-detail-390.png`, `history-empty-detail-1440.png`
+- `inspection-empty-390.png`, `inspection-empty-1440.png`
+- `inspection-empty-exported-packs-390.png`, `inspection-empty-exported-packs-1440.png`
+- `inspection-empty-what-a-pack-holds-390.png`, `inspection-empty-what-a-pack-holds-1440.png`
+- `inspection-filled-390.png`, `inspection-filled-1440.png`
+- `inspection-filled-exported-packs-390.png`, `inspection-filled-exported-packs-1440.png`
+- `inspection-filled-what-a-pack-holds-390.png`, `inspection-filled-what-a-pack-holds-1440.png`
+- `inspection-history-dense-390.png`, `inspection-history-dense-1440.png`
+- `inspection-history-dense-detail-390.png`, `inspection-history-dense-detail-1440.png`
+- `inspection-owner-390.png`, `inspection-owner-1440.png`
+- `inspection-pack-390.png`, `inspection-pack-1440.png`
+- `inspection-pack-inspection-access-390.png`, `inspection-pack-inspection-access-1440.png`
+- `inspection-pack-inspection-integrity-390.png`, `inspection-pack-inspection-integrity-1440.png`
+- `owner-export-390.png`, `owner-export-1440.png`
+
+### `link`
+
+- `footer-verified-with-390.png`, `footer-verified-with-1440.png`
+- `link-consent-390.png`, `link-consent-1440.png`
+- `link-consent-missing-390.png`, `link-consent-missing-1440.png`
+- `link-done-390.png`, `link-done-1440.png`
+- `link-funds-empty-390.png`, `link-funds-empty-1440.png`
+- `link-funds-form-390.png`, `link-funds-form-1440.png`
+- `link-funds-listed-390.png`, `link-funds-listed-1440.png`
+- `link-identity-390.png`, `link-identity-1440.png`
+- `link-identity-passed-390.png`, `link-identity-passed-1440.png`
+- `link-identity-retry-390.png`, `link-identity-retry-1440.png`
+- `link-owner-form-errors-390.png`, `link-owner-form-errors-1440.png`
+- `link-owners-empty-390.png`, `link-owners-empty-1440.png`
+- `link-owners-listed-390.png`, `link-owners-listed-1440.png`
+- `link-review-390.png`, `link-review-1440.png`
+- `link-unavailable-390.png`, `link-unavailable-1440.png`
+- `link-welcome-390.png`, `link-welcome-1440.png`
+- `status-page-390.png`, `status-page-1440.png`
+
+### `m1`
+
+- `design-en-390.png`, `design-en-1440.png`
+- `design-en-1440-shell-collapsed.png`
+- `design-en-390-rail-sheet.png`
+- `design-match-states-390.png`, `design-match-states-1440.png`
+- `design-ring-not-needed-390.png`, `design-ring-not-needed-1440.png`
+- `design-risk-meter-states-390.png`, `design-risk-meter-states-1440.png`
+
+### `m2`
+
+- `admin-home-390.png`, `admin-home-1440.png`
+- `billing-390.png`, `billing-1440.png`
+- `buyer-link-390.png`, `buyer-link-1440.png`
+- `console-home-390.png`, `console-home-1440.png`
+- `console-not-for-you-390.png`, `console-not-for-you-1440.png`
+- `desk-home-390.png`, `desk-home-1440.png`
+- `developer-home-390.png`, `developer-home-1440.png`
+- `marketing-home-390.png`, `marketing-home-1440.png`
+- `not-found-390.png`, `not-found-1440.png`
+- `sign-in-390.png`, `sign-in-1440.png`
+- `status-390.png`, `status-1440.png`
+- `workspace-home-390.png`, `workspace-home-1440.png`
+
+### `not-found`
+
+- `address-not-readable-390.png`, `address-not-readable-1440.png`
+- `address-not-readable-signed-in-390.png`, `address-not-readable-signed-in-1440.png`
+- `admin-record-390.png`, `admin-record-1440.png`
+- `console-390.png`, `console-1440.png`
+- `desk-390.png`, `desk-1440.png`
+- `site-390.png`, `site-1440.png`
+- `site-signed-in-390.png`, `site-signed-in-1440.png`
+- `workspace-390.png`, `workspace-1440.png`
+
+### `programme`
+
+- `policies-390.png`, `policies-1440.png`
+- `policies-dense-390.png`, `policies-dense-1440.png`
+- `policies-dense-detail-390.png`, `policies-dense-detail-1440.png`
+- `policies-empty-390.png`, `policies-empty-1440.png`
+- `policies-empty-policy-register-390.png`, `policies-empty-policy-register-1440.png`
+- `policies-filled-390.png`, `policies-filled-1440.png`
+- `policies-filled-policy-register-390.png`, `policies-filled-policy-register-1440.png`
+- `policies-topic-390.png`, `policies-topic-1440.png`
+- `policies-topic-policy-versions-390.png`, `policies-topic-policy-versions-1440.png`
+- `policy-versions-empty-390.png`, `policy-versions-empty-1440.png`
+- `policy-versions-empty-detail-390.png`, `policy-versions-empty-detail-1440.png`
+- `risk-390.png`, `risk-1440.png`
+- `risk-empty-390.png`, `risk-empty-1440.png`
+- `risk-empty-builder-390.png`, `risk-empty-builder-1440.png`
+- `risk-filled-390.png`, `risk-filled-1440.png`
+- `risk-filled-builder-390.png`, `risk-filled-builder-1440.png`
+- `risk-versions-2-390.png`, `risk-versions-2-1440.png`
+- `risk-versions-dense-390.png`, `risk-versions-dense-1440.png`
+- `risk-versions-dense-detail-390.png`, `risk-versions-dense-detail-1440.png`
+- `training-390.png`, `training-1440.png`
+- `training-course-390.png`, `training-course-1440.png`
+- `training-course-course-people-390.png`, `training-course-course-people-1440.png`
+- `training-courses-empty-390.png`, `training-courses-empty-1440.png`
+- `training-courses-empty-detail-390.png`, `training-courses-empty-detail-1440.png`
+- `training-dense-390.png`, `training-dense-1440.png`
+- `training-dense-detail-390.png`, `training-dense-detail-1440.png`
+- `training-empty-390.png`, `training-empty-1440.png`
+- `training-empty-courses-390.png`, `training-empty-courses-1440.png`
+- `training-empty-training-team-390.png`, `training-empty-training-team-1440.png`
+- `training-filled-390.png`, `training-filled-1440.png`
+- `training-filled-training-courses-390.png`, `training-filled-training-courses-1440.png`
+- `training-filled-training-team-390.png`, `training-filled-training-team-1440.png`
+
+### `reuse`
+
+- `console-reused-390.png`, `console-reused-1440.png`
+- `l-token-390.png`, `l-token-1440.png`
+- `l-token-consent-390.png`, `l-token-consent-1440.png`
+- `l-token-consent-missing-390.png`, `l-token-consent-missing-1440.png`
+- `l-token-done-390.png`, `l-token-done-1440.png`
+- `l-token-shared-390.png`, `l-token-shared-1440.png`
+
+### `site-sectors`
+
+- `auditors-and-accountants-390.png`, `auditors-and-accountants-1440.png`
+- `coming-next-390.png`, `coming-next-1440.png`
+- `corporate-service-providers-390.png`, `corporate-service-providers-1440.png`
+- `global-error-390.png`, `global-error-1440.png`
+- `home-sectors-390.png`, `home-sectors-1440.png`
+- `home-sectors-detail-390.png`, `home-sectors-detail-1440.png`
+- `inspection-390.png`, `inspection-1440.png`
+- `nav-sectors-390.png`, `nav-sectors-1440.png`
+- `precious-metals-and-stones-390.png`, `precious-metals-and-stones-1440.png`
+- `security-390.png`, `security-1440.png`
+
+### `site-v2`
+
+- `about-390.png`, `about-1440.png`
+- `coming-next-390.png`, `coming-next-1440.png`
+- `contact-390.png`, `contact-1440.png`
+- `guides-390.png`, `guides-1440.png`
+- `guides-beneficial-owners-25-percent-390.png`, `guides-beneficial-owners-25-percent-1440.png`
+- `guides-enhanced-checks-high-risk-countries-390.png`, `guides-enhanced-checks-high-risk-countries-1440.png`
+- `guides-enhanced-checks-high-risk-countries-drawing-390.png`, `guides-enhanced-checks-high-risk-countries-drawing-1440.png`
+- `guides-politically-exposed-persons-390.png`, `guides-politically-exposed-persons-1440.png`
+- `guides-politically-exposed-persons-drawing-390.png`, `guides-politically-exposed-persons-drawing-1440.png`
+- `guides-real-estate-activity-report-390.png`, `guides-real-estate-activity-report-1440.png`
+- `guides-record-keeping-five-years-390.png`, `guides-record-keeping-five-years-1440.png`
+- `guides-sanctions-screening-390.png`, `guides-sanctions-screening-1440.png`
+- `guides-source-of-funds-390.png`, `guides-source-of-funds-1440.png`
+- `guides-str-and-sar-390.png`, `guides-str-and-sar-1440.png`
+- `guides-str-and-sar-drawing-390.png`, `guides-str-and-sar-drawing-1440.png`
+- `guides-tipping-off-390.png`, `guides-tipping-off-1440.png`
+- `guides-tipping-off-drawing-390.png`, `guides-tipping-off-drawing-1440.png`
+- `guides-who-supervises-real-estate-brokers-390.png`, `guides-who-supervises-real-estate-brokers-1440.png`
+- `home-390.png`, `home-1440.png`
+- `how-it-works-390.png`, `how-it-works-1440.png`
+- `how-new-deal-wizard-390.png`, `how-new-deal-wizard-1440.png`
+- `how-new-deal-wizard-detail-390.png`, `how-new-deal-wizard-detail-1440.png`
+- `inspection-390.png`, `inspection-1440.png`
+- `not-found-390.png`, `not-found-1440.png`
+- `pricing-390.png`, `pricing-1440.png`
+- `privacy-390.png`, `privacy-1440.png`
+- `real-estate-390.png`, `real-estate-1440.png`
+- `real-estate-guide-links-390.png`, `real-estate-guide-links-1440.png`
+- `real-estate-report-guides-390.png`, `real-estate-report-guides-1440.png`
+- `real-estate-report-guides-detail-390.png`, `real-estate-report-guides-detail-1440.png`
+- `security-390.png`, `security-1440.png`
+- `terms-390.png`, `terms-1440.png`
+
+### `site-v2/og`
+
+- `og-about.png`
+- `og-coming-next.png`
+- `og-contact.png`
+- `og-guides-beneficial-owners-25-percent.png`
+- `og-guides-real-estate-activity-report.png`
+- `og-guides-record-keeping-five-years.png`
+- `og-guides-sanctions-screening.png`
+- `og-guides-source-of-funds.png`
+- `og-guides-who-supervises-real-estate-brokers.png`
+- `og-guides.png`
+- `og-how-it-works.png`
+- `og-inspection.png`
+- `og-pricing.png`
+- `og-privacy.png`
+- `og-real-estate.png`
+- `og-security.png`
+- `og-terms.png`
+
+### `site-v2/seo`
+
+- `contact-390.png`, `contact-1440.png`
+- `guides-source-of-funds-390.png`, `guides-source-of-funds-1440.png`
+- `privacy-390.png`, `privacy-1440.png`
+- `real-estate-390.png`, `real-estate-1440.png`
+
+### `sumsub`
+
+- `monitoring-alerts-390.png`, `monitoring-alerts-1440.png`
+- `provider-panel-390.png`, `provider-panel-1440.png`
+
+### `team`
+
+- `admin-billing-events-390.png`, `admin-billing-events-1440.png`
+- `billing-open-checkout-390.png`, `billing-open-checkout-1440.png`
+- `invite-join-390.png`, `invite-join-1440.png`
+- `invite-withdrawn-390.png`, `invite-withdrawn-1440.png`
+- `team-invitations-390.png`, `team-invitations-1440.png`
+- `team-resend-390.png`, `team-resend-1440.png`
+
+### `workspace`
+
+- `deal-390.png`, `deal-1440.png`
+- `deal-expected-methods-390.png`, `deal-expected-methods-1440.png`
+- `deal-viewer-390.png`, `deal-viewer-1440.png`
+- `deals-390.png`, `deals-1440.png`
+- `deals-empty-search-390.png`, `deals-empty-search-1440.png`
+- `deals-new-390.png`, `deals-new-1440.png`
+- `home-390.png`, `home-1440.png`
+- `new-deal-name-refused-390.png`, `new-deal-name-refused-1440.png`
+- `new-deal-parties-390.png`, `new-deal-parties-1440.png`
+- `new-deal-payment-390.png`, `new-deal-payment-1440.png`
+- `new-deal-property-390.png`, `new-deal-property-1440.png`
+- `new-deal-review-390.png`, `new-deal-review-1440.png`
+- `parties-390.png`, `parties-1440.png`
+- `party-390.png`, `party-1440.png`
+- `party-identity-not-confirmed-390.png`, `party-identity-not-confirmed-1440.png`
+- `settings-390.png`, `settings-1440.png`
+- `team-390.png`, `team-1440.png`
+
+### `workspace-settings`
+
+- `admin-create-organisation-390.png`, `admin-create-organisation-1440.png`
+- `admin-desks-390.png`, `admin-desks-1440.png`
+- `admin-operator-390.png`, `admin-operator-1440.png`
+- `buyer-link-logo-390.png`, `buyer-link-logo-1440.png`
+- `deals-cards-390.png`, `deals-cards-1440.png`
+- `deals-table-390.png`, `deals-table-1440.png`
+- `developer-settings-390.png`, `developer-settings-1440.png`
+- `red-flag-picker-390.png`, `red-flag-picker-1440.png`
+- `settings-390.png`, `settings-1440.png`
+- `sign-up-390.png`, `sign-up-1440.png`

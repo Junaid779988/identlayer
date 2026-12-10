@@ -17,12 +17,13 @@
  *
  * SECOND_FACTOR_SHOTS=<dir> also writes screenshots of sign-up, both second
  * factor steps, the reset request, the framed 404 and 400 before the second
- * step and the reset approval on /app/team, at 390 and 1440 and device scale
+ * step, the reset approval on /app/team and the gate asking to set an app up
+ * (second-factor-gate-set-up), at 390 and 1440 and device scale
  * factor 2, as <dir>/<name>-<width>.png (docs/screens/account for the record).
  * The set-up secret and its QR code are masked.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { STORE_E2E_OWNER_TOTP, STORE_E2E_PASSWORD, STORE_E2E_PEOPLE } from '../scripts/store-e2e-setup'
+import { STORE_E2E_INVITATION_TOKEN, STORE_E2E_OWNER_TOTP, STORE_E2E_PASSWORD, STORE_E2E_PEOPLE } from '../scripts/store-e2e-setup'
 import { totpCode } from '../src/server/auth/totp'
 import { holdsDesktopLayout, REPORT_WORDS, streamed } from './helpers'
 
@@ -89,7 +90,9 @@ test('an officer sets up an authenticator app, then reaches the console with rec
   await streamed(page)
   expect(await response?.text()).not.toMatch(REPORT_WORDS)
   await expect(page.getByTestId('not-for-you')).toBeVisible()
-  await page.getByRole('link', { name: 'Enter your code' }).click()
+  /* No authenticator app yet: the gate asks to set one up, not for a code (common.json notForYou.mfaSetUpAction, screens pass). */
+  await expect(page.getByRole('link', { name: 'Enter your code' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Set up your authenticator app' }).click()
   await expect(page).toHaveURL(/\/auth\/second-factor$/)
 
   await page.getByTestId('second-factor-start').click()
@@ -251,6 +254,9 @@ test('an owner approves the reset on the team page, and the officer sets up a ne
   await streamed(page)
   expect((await early?.text()) ?? '').not.toContain(STORE_E2E_PEOPLE.officer.displayName)
   await expect(page.getByTestId('second-factor-resets')).toHaveCount(0)
+  /* The owner's app is set up, so the gate asks for its code (screens pass). */
+  await expect(page.getByTestId('not-for-you').getByRole('link', { name: 'Enter your code' })).toHaveAttribute('href', '/auth/second-factor')
+  await expect(page.getByRole('link', { name: 'Set up your authenticator app' })).toHaveCount(0)
   await page.goto('/auth/second-factor')
   await streamed(page)
   const form = page.getByTestId('second-factor-form')
@@ -299,4 +305,48 @@ test('an owner approves the reset on the team page, and the officer sets up a ne
   await enrol.getByLabel('Six digit code').fill(codeFor(fresh))
   await enrol.getByRole('button', { name: 'Confirm code' }).click()
   await expect(page).toHaveURL(/\/console$/)
+})
+
+/*
+ * Screens pass: the supabase-mode branch of acceptInvitationAction in a browser. The agent signs in with
+ * the fake provider at aal1 (an agent needs no second factor, so the workspace opens), accepts the admin
+ * invitation of a second brokerage (written by scripts/store-e2e-setup.ts, as the email would carry it),
+ * and is sent to the set-up step, not to a gate asking for a code they never had.
+ */
+test('an agent at aal1 accepts an admin invitation and lands on the set-up step', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, STORE_E2E_PEOPLE.agent.email, STORE_E2E_PASSWORD)
+  await expect(page).toHaveURL(/\/app$/)
+  await page.goto(`/invite/${STORE_E2E_INVITATION_TOKEN}`)
+  await streamed(page)
+  await expect(page.getByRole('heading', { name: 'Accept with the account you are signed in to' })).toBeVisible()
+  await noSideScroll(page)
+  await page.getByTestId('invite-accept-form').getByRole('button', { name: 'Accept invitation' }).click()
+  await page.waitForURL('**/auth/second-factor')
+  await streamed(page)
+  await expect(page.getByTestId('second-factor')).toHaveAttribute('data-step', 'enrol')
+  for (const width of [390, 1440] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    /* At aal1 the brokerage just joined stays closed, and the gate asks to set an app up, not for a code. */
+    const response = await page.goto('/app/team')
+    await streamed(page)
+    const gate = page.getByTestId('not-for-you')
+    await expect(gate).toBeVisible()
+    await expect(gate.getByRole('link', { name: 'Set up your authenticator app' })).toHaveAttribute('href', '/auth/second-factor')
+    await expect(gate.getByRole('link', { name: 'Enter your code' })).toHaveCount(0)
+    const html = (await response?.text()) ?? ''
+    expect(html).not.toContain('Demo Store Two Owner')
+    expect(html).not.toContain('owner@demo-store-two.test')
+    expect(html).not.toMatch(REPORT_WORDS)
+    await noSideScroll(page)
+    await shot(page, 'second-factor-gate-set-up', width)
+    await gate.getByRole('link', { name: 'Set up your authenticator app' }).click()
+    await expect(page).toHaveURL(/\/auth\/second-factor$/)
+    await expect(page.getByTestId('second-factor')).toHaveAttribute('data-step', 'enrol')
+  }
+  /* Replay: the link the email carried is spent once accepted; it offers no second acceptance. */
+  await page.goto(`/invite/${STORE_E2E_INVITATION_TOKEN}`)
+  await streamed(page)
+  await expect(page.getByTestId('invite-closed')).toBeVisible()
+  await expect(page.getByTestId('invite-accept-form')).toHaveCount(0)
 })

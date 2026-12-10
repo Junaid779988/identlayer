@@ -195,7 +195,7 @@ const country = z.string().trim().length(2).toUpperCase().nullable().default(nul
 export const openEngagementInput = z.object({
   /** The covered service: an activity id of the pack's scope rule. Anything else is refused. */
   serviceId: z.string().min(1),
-  title: savedName(2, 160),
+  title: savedName(2, 160, 'title'),
   reference: z.string().trim().max(60).nullable().default(null),
   client: z.object({
     kind: z.enum(['individual', 'company', 'legal_arrangement']),

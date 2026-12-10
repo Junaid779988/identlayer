@@ -41,7 +41,9 @@
     "switchPerson": "Sign in as someone else",
     "mfaTitle": "One more step to open this area",
     "mfaBody": "This area needs a second sign-in step. Enter the code from your authenticator app.",
-    "mfaAction": "Enter your code"
+    "mfaAction": "Enter your code",
+    "mfaSetUpBody": "This area needs a second sign-in step. Set up an authenticator app on your phone, then enter the code it shows.",
+    "mfaSetUpAction": "Set up your authenticator app"
   },
   "planned": {
     "title": "{page} is not built yet",
@@ -69,5 +71,23 @@
   "nameRefusal": {
     "address": "Use a name without a web or email address",
     "word": "Use a different name. This one has a word that names cannot carry"
+  },
+  "fieldRefusal": {
+    "community": {
+      "address": "Use a community without a web or email address",
+      "word": "Use a different community. This one has a word that communities cannot carry"
+    },
+    "unit": {
+      "address": "Use a unit without a web or email address",
+      "word": "Use a different unit. This one has a word that units cannot carry"
+    },
+    "goods": {
+      "address": "Describe the goods without a web or email address",
+      "word": "Describe the goods in other words. This description has a word that descriptions cannot carry"
+    },
+    "title": {
+      "address": "Use a title without a web or email address",
+      "word": "Use a different title. This one has a word that titles cannot carry"
+    }
   }
 }

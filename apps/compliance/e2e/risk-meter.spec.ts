@@ -246,3 +246,40 @@ test('/design shows every risk meter state and the rating icon', async ({ browse
     await context.close()
   }
 })
+
+/*
+ * Icons pass (10 December 2026): /design's match states, each with the icon of
+ * its status through `matchStatus` (brief 6.3), the match review's field
+ * comparison on plain tags with neutral marks, and the progress ring with a
+ * part not needed (left out, listed with a minus, no arc when nothing is done).
+ * Saved as m1/design-match-states with RISK_SHOTS=1.
+ */
+test('/design shows the match states, the field comparison and a ring with a part not needed', async ({ browser }) => {
+  for (const width of WIDTHS) {
+    const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2 })
+    const page = await context.newPage()
+    await open(page, '/design')
+    const states = page.getByTestId('match-states')
+    const expected = { waiting: ['progress', 'Waiting for a call'], false_positive: ['cleared', 'Not the same person'], partial: ['hold', 'Partial match, more information needed'], confirmed: ['declined', 'Confirmed match'] } as const
+    for (const [state, [status, words]] of Object.entries(expected)) {
+      const pill = states.locator(`[data-match-state="${state}"] [data-status="${status}"]`)
+      await expect(pill).toContainText(words)
+    }
+    await expect(states.locator('svg.lucide-circle-check')).toHaveCount(1)
+    await expect(states.locator('svg.lucide-circle-x')).toHaveCount(1)
+    const fields = page.getByTestId('field-outcomes')
+    for (const words of ['Same', 'Close', 'Different', 'Could not be compared']) await expect(fields).toContainText(words)
+    await expect(fields.locator('svg.lucide-circle-check, svg.lucide-circle-x, svg.lucide-circle-pause, svg.lucide-loader')).toHaveCount(0)
+    await expect(fields.locator('svg.lucide-equal')).toHaveCount(1)
+    await expect(fields.locator('svg.lucide-equal-not')).toHaveCount(1)
+    const rings = page.getByTestId('ring-not-needed')
+    const empty = rings.locator('[role="img"][aria-label="0 of 3 checks complete"]')
+    await expect(empty.locator('circle[data-part]')).toHaveCount(3)
+    await expect(empty.locator('circle[stroke="var(--cobalt-500)"]')).toHaveCount(0)
+    await expect(rings.locator('[role="img"][aria-label="3 of 3 checks complete"] circle[stroke="var(--cobalt-500)"]')).toHaveCount(3)
+    await expect(rings.locator('li[data-not-needed="true"]')).toHaveCount(2)
+    await shot(page, 'm1', 'design-match-states', width, page.getByTestId('match-specimens'))
+    await shot(page, 'm1', 'design-ring-not-needed', width, rings)
+    await context.close()
+  }
+})

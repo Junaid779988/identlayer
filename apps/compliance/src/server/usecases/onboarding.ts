@@ -30,7 +30,7 @@ import {
 import { z } from 'zod'
 import { savedName } from './_names'
 import { sourceView, type SourceView } from './_console'
-import { emit, notPermitted, organisation, parse, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { emit, notPermitted, organisation, organisationHasOfficer, parse, reconcileOwnerLinksIfFirstOfficer, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { settleInvitedOfficer } from './_undo'
 import { createDeal } from './createDeal'
 import { addParty } from './addParty'
@@ -292,6 +292,8 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
     return { submissionId: row.id }
   }
 
+  /* Whether this names the organisation's first officer: then the deferred owner link reconcile runs once it is written. */
+  const hadOfficer = await organisationHasOfficer(ctx, ctx.orgId)
   /* Local mode: an account on this computer. Supabase mode: Supabase Auth invites them by email; the link lands on /auth/callback. */
   const account = await ctx.gateways.accounts
     .create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
@@ -316,6 +318,11 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
       await submitted(appended.id)
       return appended
     })
+    /*
+     * Committed: the organisation has its first officer, so links a companyStructureChanged webhook
+     * deferred (deferred_no_officer) are recorded now, officer-only (gaps pass, jobs/run.ts).
+     */
+    await reconcileOwnerLinksIfFirstOfficer(ctx, ctx.orgId, hadOfficer)
     return { submissionId: row.id }
   } catch (error) {
     await settleInvitedOfficer(ctx, account.userId)

@@ -13,7 +13,7 @@
  *   E2E_PORT=3335 E2E_DATA_NAME=workspace-e2e NEXT_DIST_DIR=.next-workspace E2E_SERVER_COMMAND="$CMD" \
  *     node_modules/.bin/playwright test --project=workspace-settings
  */
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { REPORT_WORDS, seedInfo, signInAs, streamed, type PersonaId } from './helpers'
@@ -223,7 +223,54 @@ const SHOTS = process.env['SHOTS'] === '1'
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'workspace-settings')
 const MAX_BYTES = 1.5 * 1024 * 1024
 
-async function shoot(browser: Browser, persona: PersonaId | null, name: string, go: (page: Page) => Promise<void>, prepare?: (page: Page) => Promise<void>) {
+/**
+ * The window shot (a full page over 1.5 MB) is framed from the top of the page, or with `anchor` set
+ * just under the sticky top bar (screens pass: the red flag picker's window kept the scroll the search
+ * field had left, so a line of text sat cut under the bar at 390).
+ */
+async function frameWindow(page: Page, anchor: Locator | null): Promise<void> {
+  if (anchor === null) {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  } else {
+    await anchor.evaluate((element) => {
+      let bar = 0
+      for (const node of document.querySelectorAll('body *')) {
+        const style = getComputedStyle(node)
+        if (style.position !== 'sticky' && style.position !== 'fixed') continue
+        const rect = node.getBoundingClientRect()
+        if (rect.top <= 1 && rect.width > window.innerWidth * 0.5 && rect.height < 200) bar = Math.max(bar, rect.bottom)
+      }
+      window.scrollTo({ top: Math.max(0, element.getBoundingClientRect().top + window.scrollY - bar - 16), behavior: 'instant' })
+    })
+  }
+  await page.waitForTimeout(200)
+}
+
+/** True when some text line is drawn across the bottom edge of the sticky top bar: a line cut off under it. */
+async function lineCutUnderBar(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    let bar = 0
+    for (const node of document.querySelectorAll('body *')) {
+      const style = getComputedStyle(node)
+      if (style.position !== 'sticky' && style.position !== 'fixed') continue
+      const rect = node.getBoundingClientRect()
+      if (rect.top <= 1 && rect.width > window.innerWidth * 0.5 && rect.height < 200) bar = Math.max(bar, rect.bottom)
+    }
+    if (bar === 0) return null
+    const walker = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT)
+    for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+      if ((text.textContent ?? '').trim() === '') continue
+      const range = document.createRange()
+      range.selectNodeContents(text)
+      for (const rect of range.getClientRects()) {
+        if (rect.height > 0 && rect.top < bar - 1 && rect.bottom > bar + 1) return (text.textContent ?? '').trim().slice(0, 40)
+      }
+    }
+    return null
+  })
+}
+
+async function shoot(browser: Browser, persona: PersonaId | null, name: string, go: (page: Page) => Promise<void>, prepare?: (page: Page) => Promise<void>, anchor?: (page: Page) => Locator) {
   fs.mkdirSync(ROOT, { recursive: true })
   for (const width of [390, 1440] as const) {
     const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
@@ -235,7 +282,11 @@ async function shoot(browser: Browser, persona: PersonaId | null, name: string, 
     const file = path.join(ROOT, `${name}-${String(width)}.png`)
     await page.screenshot({ path: file, fullPage: true })
     /* Brief 6.12 and docs/screens/README.md: under 1.5 MB; a full page that would pass it is the window instead (programme.spec.ts). */
-    if (fs.statSync(file).size >= MAX_BYTES) await page.screenshot({ path: file })
+    if (fs.statSync(file).size >= MAX_BYTES) {
+      await frameWindow(page, anchor === undefined ? null : anchor(page))
+      expect(await lineCutUnderBar(page), `${file}: a line cut off under the top bar`).toBeNull()
+      await page.screenshot({ path: file })
+    }
     expect(fs.statSync(file).size, file).toBeLessThan(MAX_BYTES)
     /* Device scale factor 2 (polish review): the PNG is twice the CSS width. These shots were taken at 1 until then. */
     expect(fs.readFileSync(file).readUInt32BE(16), file).toBe(width * 2)
@@ -288,6 +339,6 @@ test.describe('screenshots', () => {
       await streamed(page)
       await shown(page, 'record-red-flag').locator('summary').click()
       await shown(page, 'red-flag-form').getByTestId('pick-flagId-search').fill('cash')
-    })
+    }, undefined, (page) => shown(page, 'record-red-flag'))
   })
 })

@@ -23,7 +23,18 @@
  *   GALLERY=recent E2E_PORT=3124 E2E_DATA_NAME=gallery NEXT_DIST_DIR=.next-gallery E2E_SERVER_COMMAND="$CMD" \
  *     node_modules/.bin/playwright test --project=gallery
  *
- * GALLERY_DIR changes the root folder (default docs/screens).
+ * A fourth run, GALLERY=retake on a fresh desk seed, retakes the screens of
+ * the console, account, files, workspace, api, the marketing site
+ * (site-v2, site-sectors, their social cards) and the M1 style guide that
+ * were taken before the stroke 1.75 icons (screens pass). Each is the full
+ * page, or the window when the full page would pass 1.5 MB, under the name
+ * it had; a few are one section or element, as they were:
+ *
+ *   GALLERY=retake E2E_PORT=3124 E2E_DATA_NAME=gallery NEXT_DIST_DIR=.next-gallery E2E_SERVER_COMMAND="$CMD" \
+ *     node_modules/.bin/playwright test --project=gallery
+ *
+ * GALLERY_DIR changes the root folder (default docs/screens). GALLERY_NAMES
+ * (comma separated) takes only the shots of the phase with those names.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import fs from 'node:fs'
@@ -45,10 +56,23 @@ type Shot = {
   go: string | ((page: Page) => Promise<void>)
   /** Headings (h2 text) or test ids of the sections to show after the first screen. */
   sections?: string[]
+  /** Retake run: the full page, or the window when the full page would pass 1.5 MB. */
+  full?: boolean
+  /** Retake run: only this element, as an element screenshot. */
+  crop?: string
+  /** Retake run: a step after the page has loaded (open a menu, fill a form). */
+  act?: (page: Page, width: number) => Promise<void>
+  /** Retake run: one width only, and the file name for it (the M1 shell shots). */
+  only?: { width: (typeof WIDTHS)[number]; file: string }
 }
 
+const MAX_BYTES = 1.5 * 1024 * 1024
+/* The marketing film frozen at its end, and the scroll moment's runway flattened, as scripts/site/shoot.mjs does for a full page. */
+const SITE_QUERY = '?t=16&p=1'
+const FLATTEN = '.ed-pin{block-size:auto!important}.ed-stage{position:static!important;block-size:auto!important;padding-block:48px}'
+
 test.describe.configure({ mode: 'serial' })
-test.skip(PHASE !== 'empty' && PHASE !== 'filled' && PHASE !== 'recent', 'Set GALLERY=empty, GALLERY=filled or GALLERY=recent to take the screenshots')
+test.skip(PHASE !== 'empty' && PHASE !== 'filled' && PHASE !== 'recent' && PHASE !== 'retake', 'Set GALLERY=empty, GALLERY=filled, GALLERY=recent or GALLERY=retake to take the screenshots')
 
 async function openDeskClient(page: Page, client: string, then: string): Promise<void> {
   await page.goto('/desk')
@@ -96,6 +120,10 @@ async function take(page: Page, shot: Shot, width: number): Promise<void> {
   /* Nothing moving, no caret, and the page's own top. */
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' })
   await page.evaluate(() => window.scrollTo(0, 0))
+  if (shot.full === true || shot.crop !== undefined || shot.act !== undefined || shot.only !== undefined) {
+    await retakeOne(page, shot, width, dir)
+    return
+  }
   await page.screenshot({ path: path.join(dir, `${shot.name}-${width}.png`) })
   for (const section of shot.sections ?? []) {
     /* A section is a test id, an element id written as #id, or the text of its h2. */
@@ -109,6 +137,183 @@ async function take(page: Page, shot: Shot, width: number): Promise<void> {
     })
     const slug = section.replace(/-title$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     await page.screenshot({ path: path.join(dir, `${shot.name}-${slug}-${width}.png`) })
+  }
+}
+
+/** One retake (GALLERY=retake): a full page that falls back to the window over 1.5 MB, or one element. Checks size and scale. */
+async function retakeOne(page: Page, shot: Shot, width: number, dir: string): Promise<void> {
+  if (shot.only !== undefined && shot.only.width !== width) return
+  if (shot.act !== undefined) {
+    await shot.act(page, width)
+    await page.waitForTimeout(400)
+  }
+  const file = path.join(dir, shot.only?.file ?? `${shot.name}-${width}.png`)
+  if (shot.crop !== undefined) {
+    const element = page.locator(shot.crop).filter({ visible: true }).first()
+    await element.scrollIntoViewIfNeeded()
+    await element.screenshot({ path: file })
+  } else {
+    await page.screenshot({ path: file, fullPage: shot.full === true })
+    if (fs.statSync(file).size >= MAX_BYTES) {
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.screenshot({ path: file })
+    }
+  }
+  expect(fs.statSync(file).size, file).toBeLessThan(MAX_BYTES)
+  if (shot.crop === undefined) expect(fs.readFileSync(file).readUInt32BE(16), file).toBe(width * SCALE)
+}
+
+/** A row of this run's local store (the desk seed), for ids the seed file does not name. */
+function storeRows<T>(collection: string): T[] {
+  const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'gallery', 'local.json')
+  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { collections: Record<string, T[] | undefined> }
+  return data.collections[collection] ?? []
+}
+
+/** The issued buyer file PDF shared with Demo Developments, as the seed stored it. */
+function sharedPdf(): { fileId: string; pdf: Buffer } {
+  const shares = storeRows<{ fileId: string; toOrgId: string }>('shares').filter((row) => row.toOrgId === 'org-demo-developments')
+  const files = storeRows<{ id: string; kind: string; subjectId: string; storagePath: string }>('files')
+  for (const share of shares) {
+    const issued = files.find((row) => row.id === share.fileId)
+    const rendition = files.find((row) => row.kind === 'buyer_file_pdf' && row.subjectId === share.fileId)
+    if (issued === undefined || rendition === undefined) continue
+    const stored = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'gallery', 'uploads', rendition.storagePath)
+    /* The local disk keeps a rendition as a folder holding the PDF under its own name. */
+    const pdf = fs.existsSync(stored) && fs.statSync(stored).isDirectory() ? fs.readdirSync(stored).find((name) => name.endsWith('.pdf')) : undefined
+    if (pdf !== undefined) return { fileId: issued.id, pdf: fs.readFileSync(path.join(stored, pdf)) }
+    if (fs.existsSync(stored) && fs.statSync(stored).isFile()) return { fileId: issued.id, pdf: fs.readFileSync(stored) }
+  }
+  throw new Error('The seed has no buyer file shared with Demo Developments')
+}
+
+async function verifyPdf(page: Page, pdf: Buffer, state: 'verified' | 'changed'): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({ name: 'file.pdf', mimeType: 'application/pdf', buffer: pdf })
+  await page.getByRole('button', { name: 'Verify file' }).click()
+  await expect(page.getByTestId('verify-result')).toHaveAttribute('data-state', state)
+}
+
+/**
+ * The screens taken before the stroke 1.75 icons (docs/STATUS.md,
+ * "Screenshots"), that a desk seed and a signed-in persona can reach. The
+ * onboarding steps, the paused organisation and the admin pages are in
+ * account.spec.ts (ACCOUNT_SHOTS); the supabase-mode second factor in
+ * second-factor.spec.ts; the reuse step in reuse.spec.ts; the name
+ * refusals in name-refusals.spec.ts; m2 in screens.spec.ts.
+ */
+function retakeShots(): Shot[] {
+  const seed = seedInfo()
+  const company = storeRows<{ id: string; orgId: string; kind: string }>('parties').find((row) => row.orgId === 'org-demo-realty' && row.kind === 'company')?.id ?? ''
+  const shared = sharedPdf()
+  const changed = Buffer.from(shared.pdf)
+  const at = changed.indexOf('Demo')
+  if (at <= 0) throw new Error('The issued PDF holds no "Demo" to change')
+  changed[at] = 0x58
+  const fileNumber = async (page: Page): Promise<string> => {
+    await page.goto(`/developer/files/${encodeURIComponent(shared.fileId)}`)
+    await streamed(page)
+    const found = /IL-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}/.exec(await page.locator('#main-content').innerText())
+    if (found === null) throw new Error('No file number on the developer file page')
+    return found[0]
+  }
+  const site = (name: string, route: string, extra: Partial<Shot> = {}): Shot => ({
+    dir: 'site-v2', name, persona: null, full: true,
+    go: async (page) => {
+      await page.goto(`${route}${SITE_QUERY}`)
+      await streamed(page)
+      await page.addStyleTag({ content: FLATTEN })
+      await page.evaluate(() => document.fonts.ready)
+    },
+    ...extra,
+  })
+  const guides = ['beneficial-owners-25-percent', 'enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'real-estate-activity-report', 'record-keeping-five-years', 'sanctions-screening', 'source-of-funds', 'str-and-sar', 'tipping-off', 'who-supervises-real-estate-brokers']
+  const drawings = ['enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'str-and-sar', 'tipping-off']
+  const firstScreen = (dir: string, name: string, route: string): Shot => ({ dir, name, persona: null, go: route, act: async () => undefined })
+  return [
+    /* Account (M6, M9): pages a persona reaches on the seed. */
+    { dir: 'account', name: 'billing', persona: 'owner', go: '/app/billing', full: true },
+    { dir: 'account', name: 'desk', persona: 'managed-officer', go: '/desk', full: true },
+    { dir: 'account', name: 'desk-queue', persona: 'managed-officer', go: '/desk/queue', full: true },
+    { dir: 'account', name: 'desk-client', persona: 'managed-officer', go: async (page) => page.goto(await firstHref(page, '/desk', '/desk/clients/')).then(() => undefined), full: true },
+    { dir: 'account', name: 'sign-in', persona: null, go: '/sign-in', full: true },
+    { dir: 'account', name: 'sign-up', persona: null, go: '/sign-up', full: true },
+    /* API reference (M14): its webhooks section, as the gallery takes a section. */
+    { dir: 'api', name: 'app-settings-api-reference', persona: 'owner', go: '/app/settings/api/reference', sections: ['#webhooks'] },
+    /* Console (M4). */
+    { dir: 'console', name: 'console', persona: 'officer', go: '/console', full: true },
+    { dir: 'console', name: 'queue', persona: 'officer', go: '/console/queue', full: true },
+    { dir: 'console', name: 'matches', persona: 'officer', go: '/console/matches', full: true },
+    { dir: 'console', name: 'match-review', persona: 'officer', go: async (page) => page.goto(await firstHref(page, '/console/matches', '/console/matches/')).then(() => undefined), full: true },
+    { dir: 'console', name: 'parties', persona: 'officer', go: '/console/parties', full: true },
+    { dir: 'console', name: 'party', persona: 'officer', go: async (page) => page.goto(await firstHref(page, '/console/parties', '/console/parties/')).then(() => undefined), full: true },
+    { dir: 'console', name: 'party-company', persona: 'officer', go: `/console/parties/${company}`, full: true },
+    { dir: 'console', name: 'decisions', persona: 'officer', go: '/console/decisions', full: true },
+    { dir: 'console', name: 'reports', persona: 'officer', go: '/console/reports', full: true },
+    { dir: 'console', name: 'report', persona: 'officer', go: async (page) => page.goto(await firstHref(page, '/console/reports', '/console/reports/')).then(() => undefined), full: true },
+    { dir: 'console', name: 'monitoring', persona: 'officer', go: '/console/monitoring', full: true },
+    /* Buyer files and the developer portal (M5). */
+    { dir: 'files', name: 'console-parties-id-buyer-file', persona: 'officer', go: async (page) => {
+      const party = storeRows<{ id: string; subjectId: string }>('files').find((row) => row.id === shared.fileId)?.subjectId ?? ''
+      await page.goto(`/console/parties/${party}`)
+      await streamed(page)
+    }, crop: '[data-testid="buyer-file-panel"]' },
+    { dir: 'files', name: 'developer', persona: 'developer-owner', go: '/developer', full: true },
+    { dir: 'files', name: 'developer-brokers', persona: 'developer-owner', go: '/developer/brokers', full: true },
+    { dir: 'files', name: 'developer-projects', persona: 'developer-owner', go: '/developer/projects', full: true },
+    { dir: 'files', name: 'developer-settings', persona: 'developer-owner', go: '/developer/settings', full: true },
+    { dir: 'files', name: 'developer-search-empty', persona: 'developer-owner', go: '/developer?q=Demo%20nobody%20by%20this%20name', full: true },
+    { dir: 'files', name: 'developer-files-id', persona: 'developer-owner', go: `/developer/files/${encodeURIComponent(shared.fileId)}`, full: true },
+    { dir: 'files', name: 'developer-verify', persona: 'developer-owner', go: '/developer/verify', full: true },
+    { dir: 'files', name: 'developer-verify-verified', persona: 'developer-owner', go: '/developer/verify', full: true, act: (page) => verifyPdf(page, shared.pdf, 'verified') },
+    { dir: 'files', name: 'developer-verify-refused', persona: 'developer-owner', go: '/developer/verify', full: true, act: (page) => verifyPdf(page, changed, 'changed') },
+    { dir: 'files', name: 'f-file-number', persona: 'developer-owner', go: async (page) => page.goto(`/f/${await fileNumber(page)}`).then(() => undefined), full: true },
+    { dir: 'files', name: 'f-unknown', persona: null, go: '/f/IL-0000-0000-0000', full: true },
+    /* The style guide (M1). */
+    { dir: 'm1', name: 'design-en', persona: null, go: '/design', full: true },
+    /* The app shell specimen (#shell): its rail collapsed at 1440, as the section; its phone rail sheet open at 390, as the window. */
+    { dir: 'm1', name: 'design-en-shell', persona: null, go: '/design', only: { width: 1440, file: 'design-en-1440-shell-collapsed.png' }, crop: '#shell', act: async (page) => {
+      await page.locator('#shell').getByRole('button', { name: /collapse/i }).first().click()
+    } },
+    { dir: 'm1', name: 'design-en-sheet', persona: null, go: '/design', only: { width: 390, file: 'design-en-390-rail-sheet.png' }, act: async (page) => {
+      await page.locator('#shell').scrollIntoViewIfNeeded()
+      await page.locator('#shell').getByRole('button', { name: /menu/i }).first().click()
+      await expect(page.getByRole('dialog').filter({ visible: true }).first()).toBeVisible()
+    } },
+    /* Marketing site: sector pages, security, inspection, coming next and the Sectors menu (site-sectors). */
+    ...['auditors-and-accountants', 'corporate-service-providers', 'precious-metals-and-stones', 'security', 'inspection', 'coming-next'].map((route) => ({ ...site(route, `/${route}`), dir: 'site-sectors' })),
+    { ...site('nav-sectors', '/'), dir: 'site-sectors', full: false, act: async (page: Page, width: number) => {
+      await page.evaluate(() => window.scrollTo(0, 0))
+      if (width === 390) await page.locator('.ed-menu-button').click()
+      else await page.locator('button[aria-controls="ed-sectors"]').click()
+    } },
+    /* Marketing site, every address (site-v2). */
+    ...['about', 'coming-next', 'contact', 'guides', 'how-it-works', 'inspection', 'pricing', 'privacy', 'real-estate', 'security', 'terms'].map((route) => site(route, `/${route}`)),
+    site('home', '/'),
+    site('not-found', '/no-such-page'),
+    ...guides.map((slug) => site(`guides-${slug}`, `/guides/${slug}`)),
+    ...drawings.map((slug) => site(`guides-${slug}-drawing`, `/guides/${slug}`, { full: false, crop: '.ed-g-figure' })),
+    site('real-estate-guide-links', '/real-estate', { full: false, crop: '#screening' }),
+    ...['contact', 'guides-source-of-funds', 'privacy', 'real-estate'].map((name) => ({ ...firstScreen('site-v2/seo', name, `/${name.replace(/^guides-/, 'guides/')}`) })),
+  ]
+}
+
+/**
+ * The social cards (/og/<path>), saved as drawn: they are images, not pages.
+ * Which cards exist is read from the record (docs/screens/site-v2/og), not from
+ * GALLERY_DIR, so a check run into an empty folder takes the same cards
+ * (integration, 10 December 2026: the retake failed there on a missing folder).
+ */
+async function retakeCards(page: Page): Promise<void> {
+  const record = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'site-v2', 'og')
+  const dir = path.join(ROOT, 'site-v2', 'og')
+  fs.mkdirSync(dir, { recursive: true })
+  const files = fs.readdirSync(record).filter((name) => name.startsWith('og-') && name.endsWith('.png'))
+  expect(files.length, 'social cards on record').toBeGreaterThan(0)
+  for (const file of files) {
+    const route = file.replace(/^og-/, '').replace(/\.png$/, '').replace(/^guides-/, 'guides/')
+    const response = await page.request.get(`/og/${route}`)
+    expect(response.status(), route).toBe(200)
+    fs.writeFileSync(path.join(dir, file), await response.body())
   }
 }
 
@@ -180,6 +385,7 @@ function recentShots(): Shot[] {
 
 function shots(): Shot[] {
   if (PHASE === 'recent') return recentShots()
+  if (PHASE === 'retake') return retakeShots()
   const seed = seedInfo() as ReturnType<typeof seedInfo> & {
     dealer: Record<string, string>
     engagements: Record<'csp' | 'auditors', { engagementId: string }>
@@ -249,10 +455,13 @@ for (const width of WIDTHS) {
   test(`${PHASE} surfaces at ${String(width)}`, async ({ browser }) => {
     test.setTimeout(600_000)
     const byPersona = new Map<PersonaId | null, Shot[]>()
-    for (const shot of shots()) byPersona.set(shot.persona, [...(byPersona.get(shot.persona) ?? []), shot])
+    /* GALLERY_NAMES (comma separated) takes only those shots of the phase, to retake one or two. */
+    const names = (process.env['GALLERY_NAMES'] ?? '').split(',').map((name) => name.trim()).filter((name) => name !== '')
+    for (const shot of shots().filter((entry) => names.length === 0 || names.includes(entry.name))) byPersona.set(shot.persona, [...(byPersona.get(shot.persona) ?? []), shot])
     for (const [persona, list] of byPersona) {
       const page = await signIn(browser, persona, width)
       for (const shot of list) await take(page, shot, width)
+      if (PHASE === 'retake' && persona === null && width === 1440 && names.length === 0) await retakeCards(page)
       await page.context().close()
     }
   })

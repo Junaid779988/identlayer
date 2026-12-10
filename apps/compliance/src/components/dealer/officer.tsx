@@ -8,6 +8,7 @@ import NextLink from 'next/link'
 import type { FormValues } from '@/components/console/OfficerForm'
 import type { ActionResult } from '@/server/action-result'
 import { officerSaleHref, type DealerT } from './parts'
+import { withMatchReturn } from '@/config/return-paths'
 
 const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline', 'exit_relationship'] as const
 
@@ -15,7 +16,9 @@ const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline'
 /**
  * A dealer file's possible matches (customer or supplier): each row names the
  * party that matched (the file's own party or someone recorded beneath it),
- * the list entry, the call in force or "Waiting for review" (brief 6.2.4), and
+ * the list entry, the call in force or "Waiting for a call" (brief 6.2.4), in
+ * the console's own words (`console.json` `matches.call` and `review.waiting`,
+ * one message key set for the console and the dealer, icons pass), and
  * links to the console's match review for that party and entry, where the
  * named officer makes the call. An open match blocks proceed, so the review is
  * one click away. Rows are keyed by party plus reference: two parties can match
@@ -24,7 +27,8 @@ const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline'
  * only; the review page runs the same officer gate (matchForReview starts with
  * requireOfficerView).
  */
-export function DealerMatchList({ t, matches, empty, testId }: { t: DealerT; matches: readonly DealerMatchRow[]; empty: string; testId: string }) {
+/* `returnTo` is the file's own path: the review's back link leads back to it (config/return-paths.ts). */
+export function DealerMatchList({ t, k, matches, empty, testId, returnTo }: { t: DealerT; k: ConsoleT; matches: readonly DealerMatchRow[]; empty: string; testId: string; returnTo: string }) {
   if (matches.length === 0) return <p className="text-body text-ink-2">{empty}</p>
   return (
     <ul className="flex flex-col gap-2" data-testid={testId}>
@@ -44,9 +48,9 @@ export function DealerMatchList({ t, matches, empty, testId }: { t: DealerT; mat
               <span className="min-w-0 break-all font-mono text-label font-normal text-ink-2">{match.listEntryReference}</span>
             </span>
             <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <MatchState state={match.decision ?? 'waiting'} label={match.decision === null ? t('officer.customer.matchOpen') : t(`officer.customer.matchCall.${match.decision}`)} />
+              <MatchState state={match.decision ?? 'waiting'} label={match.decision === null ? k('review.waiting') : k(`matches.call.${match.decision}`)} />
               <NextLink
-                href={matchHref(match.partyId, match.listEntryReference)}
+                href={withMatchReturn(matchHref(match.partyId, match.listEntryReference), returnTo)}
                 aria-label={t('officer.customer.matchLinkLabel', { action, party: match.partyName, reference: match.listEntryReference })}
                 className="inline-flex min-h-11 items-center text-label text-cobalt-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
               >

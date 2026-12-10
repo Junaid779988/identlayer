@@ -49,7 +49,7 @@ import {
 import type { Gateways } from '../gateways/types'
 import type { SystemPort } from '../system'
 import { buildSystemCtx, buildUserCtx, type CtxBase } from '../ctx-factory'
-import { emit, type Ctx } from '../usecases/_ctx'
+import { emit, type Ctx, type OwnerLinksOnFirstOfficer } from '../usecases/_ctx'
 import { runScreening } from '../usecases/runScreening'
 import { reconcileOwnerLinks } from '../usecases/_providerOwners'
 import { agentDealView } from '../usecases/dealStatusForAgent'
@@ -219,7 +219,6 @@ async function brokerages(deps: JobDeps, options: { activeOnly: boolean }) {
   return out
 }
 
-/** The organisation's officers and deputies, as callers the store will confirm. */
 /**
  * Who gets a brokerage's deadline reminders: its own officers and deputies,
  * and the desk officer a managed service desk names as its officer (one per
@@ -243,6 +242,61 @@ export async function officersOf(deps: Pick<JobDeps, 'store'>, orgId: string): P
     }
   }
   return own
+}
+
+/** The summary of an owner link recorded when an organisation's first officer is named. No names, no numbers. */
+export const FIRST_OFFICER_LINK_SUMMARY = 'Owner link found at the identity provider and recorded when the first officer was named'
+
+/** The system actor of that run, written to its events as `system:owner-links.first-officer`. */
+export const FIRST_OFFICER_ACTOR = 'owner-links.first-officer'
+
+/**
+ * The deferred owner link reconcile for one organisation, run when its first
+ * officer is named (gaps pass, 10 December 2026). Until then nobody could
+ * read the record's events, so a `companyStructureChanged` webhook answered
+ * `deferred_no_officer` and the daily job skipped the organisation; the
+ * record itself is what is pending (webhooks/sumsub.ts). Now it is brought
+ * into line at once, not at the next daily run.
+ *
+ * As the daily job runs it: a system actor, the officer as the reader, the
+ * provider read only for a company with an unrecorded link, never a link
+ * made. Each event is written officer-only, inside ctx.system.atomically
+ * under the organisation's lock, and only when the record does not already
+ * hold that link (recordOwnerLinkOnce), so two officers named at once, or
+ * this and the daily job, write it once. The provider is read outside any
+ * transaction: a lock is never held across a network call.
+ *
+ * Not run for an organisation the platform holds (read only or suspended):
+ * every write to it is refused, events included (account-store.ts, rule 2;
+ * question 246), so the link waits for the first daily run after it is
+ * reinstated. A failure is logged by name and left for the daily job; it
+ * never undoes the officer's naming.
+ */
+export async function reconcileOwnerLinksForFirstOfficer(
+  deps: Pick<JobDeps, 'store' | 'gateways' | 'system' | 'baseUrl' | 'now'>,
+  orgId: string,
+): Promise<{ recorded: number; unreadable: number; skipped: 'held' | 'no_officer' | null }> {
+  if ((await deps.system.emergencyState(orgId)) !== 'active') return { recorded: 0, unreadable: 0, skipped: 'held' }
+  const officer = (await officersOf(deps, orgId))[0]
+  if (officer === undefined) return { recorded: 0, unreadable: 0, skipped: 'no_officer' }
+  const ctx = buildSystemCtx({ store: deps.store, gateways: deps.gateways, baseUrl: deps.baseUrl, now: deps.now, system: deps.system }, orgId, FIRST_OFFICER_ACTOR)
+  const links = await reconcileOwnerLinks(ctx, { reader: { caller: officer, store: deps.store }, officerOnly: true, summary: FIRST_OFFICER_LINK_SUMMARY })
+  return { ...links, skipped: null }
+}
+
+/**
+ * The hook every person's context carries (Ctx.ownerLinksOnFirstOfficer):
+ * how many officers an organisation has, and the run above. Built on the
+ * server's own store, never the person's.
+ */
+export function ownerLinksOnFirstOfficer(deps: Pick<JobDeps, 'store' | 'gateways' | 'system' | 'baseUrl' | 'now'>): OwnerLinksOnFirstOfficer {
+  return {
+    officerCount: async (orgId) => (await officersOf(deps, orgId)).length,
+    reconcile: async (orgId) => {
+      const result = await reconcileOwnerLinksForFirstOfficer(deps, orgId)
+      return { recorded: result.recorded, unreadable: result.unreadable }
+    },
+  }
 }
 
 /**
@@ -283,7 +337,10 @@ async function emailOf(deps: JobDeps, userId: string): Promise<string | null> {
  * 10 December 2026): a link made at the provider whose event could not be
  * written is on the record by the next day's run. It reads the provider only
  * for a company with an unrecorded link, never links, and a second run finds
- * nothing to do.
+ * nothing to do. Its links are written officer-only (gaps pass). An
+ * organisation the platform holds (read only or suspended) is not run: every
+ * write to it is refused, events included (account-store.ts, rule 2;
+ * question 246), so its links wait for the first run after it is reinstated.
  */
 async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
   let organisations = 0
@@ -324,7 +381,13 @@ async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
        */
       const officer = (await officersOf(deps, org.id))[0]
       const reader = officer === undefined ? undefined : { caller: officer, store: deps.store }
-      const links = reader === undefined ? { recorded: 0, unreadable: 0 } : await reconcileOwnerLinks(ctx, { reader })
+      /*
+       * Officer-only (gaps pass, 10 December 2026), as the companyStructureChanged webhook and the
+       * first officer's run write theirs: a link this run finds may be one a deferred webhook left
+       * for it, and it is written as the webhook would have written it. An officer's own "Screen
+       * again" still writes its links as the officer's other owner link events are written.
+       */
+      const links = reader === undefined ? { recorded: 0, unreadable: 0 } : await reconcileOwnerLinks(ctx, { reader, officerOnly: true })
       ownerLinksRecorded += links.recorded
       ownerLinksUnreadable += links.unreadable
     } catch (error) {

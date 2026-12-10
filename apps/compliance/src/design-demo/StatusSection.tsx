@@ -1,8 +1,20 @@
 import { ICON_SIZE, DeadlineChip, MATCH_STATES, MatchState, ProgressRing, RiskMeter, STATUSES, StatusPill, type RiskLevel } from '@identlayer/ui'
 import { LevelIcon } from '@/components/shell/LevelIcon'
+import { FieldOutcomeTag } from '@/components/console/fieldOutcome'
 import { checklist, riskReasons } from './data'
 import { fill, type Messages } from './messages'
 import { Grid, Mono, Section, Specimen, Sub } from './parts'
+
+/** The checklist with owners not needed (a person, not a company): three parts, `done` of them finished. */
+function notNeededChecklist(t: Messages, done: number) {
+  const base = checklist(t, 0)
+  return {
+    identity: { ...base.identity, done: done >= 1 },
+    owners: { label: t.status.ringNotNeededLabel, done: false, notNeeded: true },
+    sourceOfFunds: { ...base.sourceOfFunds, done: done >= 2 },
+    screening: { ...base.screening, done: done >= 3 },
+  }
+}
 
 const LEVELS: readonly RiskLevel[] = ['low', 'medium', 'high']
 const METER_SPAN: Record<RiskLevel, string> = { low: 'lg:col-span-4', medium: 'lg:col-span-4', high: 'lg:col-span-4' }
@@ -36,13 +48,23 @@ export function StatusSection({ t }: { t: Messages }) {
         </Sub>
       </Grid>
 
-      <Sub title={s.matchState.title} note={s.matchState.note}>
-        <div className="flex flex-wrap gap-3" data-testid="match-states">
-          {MATCH_STATES.map((state) => (
-            <MatchState key={state} state={state} label={s.matchState[state]} />
-          ))}
-        </div>
-      </Sub>
+      <div className="flex flex-col gap-8" data-testid="match-specimens">
+        <Sub title={s.matchState.title} note={s.matchState.note}>
+          <div className="flex flex-wrap gap-3" data-testid="match-states">
+            {MATCH_STATES.map((state) => (
+              <MatchState key={state} state={state} label={s.matchState[state]} />
+            ))}
+          </div>
+        </Sub>
+
+        <Sub title={s.matchState.fieldTitle} note={s.matchState.fieldNote}>
+          <div className="flex flex-wrap gap-3" data-testid="field-outcomes">
+            {(['match', 'close', 'mismatch', 'not_compared'] as const).map((outcome) => (
+              <FieldOutcomeTag key={outcome} outcome={outcome} label={s.matchState.field[outcome]} />
+            ))}
+          </div>
+        </Sub>
+      </div>
 
       <Sub title={s.meter} note={s.meterNote}>
         <Grid className="gap-y-8">
@@ -116,6 +138,14 @@ export function StatusSection({ t }: { t: Messages }) {
             ))}
           </div>
           <ProgressRing parts={checklist(t, 2)} summary={fill(s.ringSummary, { done: 2 })} size={64} showList />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-12 gap-y-6" data-testid="ring-not-needed">
+          {[0, 3].map((done) => (
+            <Specimen key={done} label={<Mono>{`${done} / 3`}</Mono>}>
+              <ProgressRing parts={notNeededChecklist(t, done)} summary={fill(s.ringNotNeededSummary, { done })} size={64} showList />
+            </Specimen>
+          ))}
+          <p className="max-w-reading text-label font-normal text-ink-2">{s.ringNotNeededNote}</p>
         </div>
       </Sub>
     </Section>

@@ -1,5 +1,5 @@
 import { ICON_SIZE, EmptyState, IndexCard, Link, OverlapIllustration, StatusPill, SummaryCard } from '@identlayer/ui'
-import { BadgeCheck, CircleCheck, CircleDot, Info } from 'lucide-react'
+import { BadgeCheck, CircleDot, FolderOpen, Info } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import NextLink from 'next/link'
@@ -194,7 +194,7 @@ function ReusedCard({ item, mayPrepare, t, ct, c, decisionHref, screenAction, as
       {item.deal !== null ? (
         <Link asChild className="inline-flex items-center gap-2 self-start text-label">
           <NextLink href={decisionHref(item.deal.dealId)}>
-            <CircleCheck aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
+            <FolderOpen aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
             {t('officer.openDeal')}
             <span className="sr-only">{ct('action.about', { what: item.name })}</span>
           </NextLink>

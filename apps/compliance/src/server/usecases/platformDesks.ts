@@ -20,7 +20,7 @@ import { z } from 'zod'
 import { savedName } from './_names'
 import { AccountExistsError } from '../gateways/types'
 import { demoDisplayName } from '../personas'
-import { emit, parse, UseCaseError, type Ctx } from './_ctx'
+import { emit, organisationHasOfficer, parse, reconcileOwnerLinksIfFirstOfficer, UseCaseError, type Ctx } from './_ctx'
 import { requirePlatformStaff } from './platformAdmin'
 import { takeBackAccount } from './_undo'
 
@@ -185,6 +185,8 @@ export async function assignDeskOfficer(ctx: Ctx, input: AssignDeskOfficerInput)
   const staff = requirePlatformStaff(ctx)
   const data = parse(assignDeskOfficerInput, input)
   const reasonHash = sha256Hex(data.reason)
+  /* A desk officer named for a client with no officer of its own is that client's first officer (gaps pass). */
+  const hadOfficer = data.assignment !== 'named' || (await organisationHasOfficer(ctx, data.clientOrgId))
   const outcome = await ctx.system.atomically(async () => {
     const result = await ctx.system.setManagedAssignment({ managedOrgId: data.managedOrgId, clientOrgId: data.clientOrgId, userId: data.userId, assignment: data.assignment, actor: staff.userId, reasonHash, at: ctx.now })
     if (result === 'recorded') {
@@ -201,5 +203,7 @@ export async function assignDeskOfficer(ctx: Ctx, input: AssignDeskOfficerInput)
   if (outcome === 'not_found') throw new UseCaseError('not_found', 'Not found')
   if (outcome === 'refused') throw new UseCaseError('invalid_input', 'Only a desk officer or deputy can be assigned, and only to a brokerage')
   if (outcome === 'conflict') throw new UseCaseError('conflict', 'Another desk officer is named for this client. Change that assignment first.')
+  /* Committed: links a companyStructureChanged webhook deferred for the client are recorded now, officer-only (jobs/run.ts). */
+  if (outcome === 'recorded') await reconcileOwnerLinksIfFirstOfficer(ctx, data.clientOrgId, hadOfficer)
   return { outcome }
 }

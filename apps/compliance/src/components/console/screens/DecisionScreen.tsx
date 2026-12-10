@@ -342,7 +342,7 @@ function PartyCard({ t, c, base, dealId, party, link }: { t: ConsoleT; c: Common
   const needed = CHECKLIST_ORDER.filter((key) => party.checklist[key] !== 'not_needed')
   const done = needed.filter((key) => party.checklist[key] === 'done').length
   const parts = Object.fromEntries(
-    CHECKLIST_ORDER.map((key) => [key, { label: `${t(`decision.checklist.${key}`)}: ${t(`decision.checklist.state.${party.checklist[key]}`)}`, done: party.checklist[key] !== 'open' }]),
+    CHECKLIST_ORDER.map((key) => [key, { label: `${t(`decision.checklist.${key}`)}: ${t(`decision.checklist.state.${party.checklist[key]}`)}`, done: party.checklist[key] === 'done', notNeeded: party.checklist[key] === 'not_needed' }]),
   ) as Parameters<typeof ProgressRing>[0]['parts']
   return (
     <IndexCard tab={c(`side.${party.side}`)} sector="lagoon" className="flex flex-col gap-6" data-testid="decision-party-card">

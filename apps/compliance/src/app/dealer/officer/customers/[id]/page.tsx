@@ -99,7 +99,7 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                 </Section>
 
                 <Section id="screening" title={t('officer.customer.matchesTitle')}>
-                  <DealerMatchList t={t} matches={view.matches} empty={t('officer.customer.matchesEmpty')} testId="customer-matches" />
+                  <DealerMatchList t={t} k={k} matches={view.matches} empty={t('officer.customer.matchesEmpty')} testId="customer-matches" returnTo={path} />
                 </Section>
 
                 <Section id="sales" title={t('officer.customer.salesTitle')}>

@@ -42,7 +42,7 @@ export const recordDealerSaleInput = z
     /** Or a new customer. Exactly one of the two. */
     newCustomer: newCustomerInput.nullable().default(null),
     /** What was sold, in the sales person's words, for example "Gold bangles, 21 carat". */
-    goods: savedName(1, 120),
+    goods: savedName(1, 120, 'goods'),
     /** The dealer's own invoice or receipt number. */
     reference: z
       .string()

@@ -252,12 +252,6 @@
       "toAssessTitle": "To assess",
       "matchesTitle": "Screening",
       "matchesEmpty": "No possible matches.",
-      "matchOpen": "Waiting for review",
-      "matchCall": {
-        "false_positive": "Not the same person",
-        "partial": "Partial match",
-        "confirmed": "Confirmed match"
-      },
       "matchParty": "Matched: {party}",
       "matchReview": "Review match",
       "matchSeeCall": "See the call",

@@ -113,7 +113,7 @@ describe('dealer match review, attacked', () => {
     const after = await seen()
 
     expect(after).toBe(before)
-    for (const word of [REFERENCE, ENTRY, 'confirmed', 'false_positive', 'match', 'report', 'Waiting for review']) expect(after.toLowerCase(), word).not.toContain(word.toLowerCase())
+    for (const word of [REFERENCE, ENTRY, 'confirmed', 'false_positive', 'match', 'report', 'Waiting for review', 'Waiting for a call']) expect(after.toLowerCase(), word).not.toContain(word.toLowerCase())
   })
 
   it('tells the console layout which way out to draw: the dealer pages for the dealer only', async () => {

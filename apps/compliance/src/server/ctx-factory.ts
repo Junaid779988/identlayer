@@ -24,7 +24,7 @@ import type { Gateways } from './gateways/types'
 import { guardAccountRecords } from './account-store'
 import { guardDecidedStatus, maskOfficerMaterial, scopeStoreToOrg } from './org-store'
 import { createSystemPort, type SystemPort } from './system'
-import { seesOfficerOnly, UseCaseError, type Ctx, type LinkActor } from './usecases/_ctx'
+import { seesOfficerOnly, UseCaseError, type Ctx, type LinkActor, type OwnerLinksOnFirstOfficer } from './usecases/_ctx'
 
 export interface CtxBase {
   /** The bare store. Never handed to a use-case as it is. */
@@ -34,6 +34,8 @@ export interface CtxBase {
   now: Date
   system?: SystemPort
   random?: (size: number) => Uint8Array
+  /** Ctx.ownerLinksOnFirstOfficer, built on the server's own store (context.ts). */
+  ownerLinksOnFirstOfficer?: OwnerLinksOnFirstOfficer
 }
 
 function common(base: CtxBase) {
@@ -43,6 +45,7 @@ function common(base: CtxBase) {
     now: base.now,
     system: base.system ?? createSystemPort(base.store),
     ...(base.random ? { random: base.random } : {}),
+    ...(base.ownerLinksOnFirstOfficer ? { ownerLinksOnFirstOfficer: base.ownerLinksOnFirstOfficer } : {}),
   }
 }
 

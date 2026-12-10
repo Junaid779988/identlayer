@@ -9,6 +9,7 @@
  */
 import {
   addDays,
+  apiErrorBody,
   createApiStore,
   createSlidingWindowRateLimiter,
   dubaiDate,
@@ -22,7 +23,7 @@ import {
 import { beforeEach, describe, expect, it } from 'vitest'
 import { callerOf, seededHarness, type Harness } from '../../test/harness'
 import { API_CLIENT_USER_ID, createApiKey, createWebhookEndpoint, revokeApiKey, type ApiDeps, type WebhookRequest } from '../usecases'
-import { NAME_REFUSALS } from '../../config/name-refusals'
+import { FIELD_REFUSALS } from '../../config/name-refusals'
 import { buildApiCtx } from './ctx'
 import { handleApiRequest, type ApiEnvironment } from './handler'
 import { OPERATIONS, openApiDocument, type OperationId } from './openapi'
@@ -924,9 +925,14 @@ describe('every API error body passes the word check (words pass)', () => {
       const community = await w.call('createDeal', { key: token, body: { ...newDeal, community: name } })
       expect(community.status, name).toBe(400)
       /* The use-case's own reason reaches the client as written: it names no refused word, so the API's last-line check does not need to replace it. */
-      expect(community.body.error.details, name).toEqual([`community: ${name.endsWith('.ae') ? NAME_REFUSALS.address : NAME_REFUSALS.word}`])
+      const reason = name.endsWith('.ae') ? 'address' : 'word'
+      expect(community.body.error.details, name).toEqual([`community: ${FIELD_REFUSALS.community[reason]}`])
       keep(`community ${name}`, community)
-      keep(`unit ${name}`, await w.call('createDeal', { key: token, body: { ...newDeal, unit: name } }))
+      /* Each field its own words (gaps pass): a unit is not called a community or a name. */
+      const unit = await w.call('createDeal', { key: token, body: { ...newDeal, unit: name } })
+      expect(unit.status, name).toBe(400)
+      expect(unit.body.error.details, name).toEqual([`unit: ${FIELD_REFUSALS.unit[reason]}`])
+      keep(`unit ${name}`, unit)
     }
 
     /* Every operation: no key, a key without the scope, an empty or wrong body, and records that do not exist. */
@@ -947,6 +953,18 @@ describe('every API error body passes the word check (words pass)', () => {
       await w.call('createDeal', { key: token, body: { ...newDeal, unit: 'WORDS-1' }, idempotencyKey: 'demo-words-key' })
       return w.call('createDeal', { key: token, body: { ...newDeal, unit: 'WORDS-2' }, idempotencyKey: 'demo-words-key' })
     })())
+
+    /*
+     * Every field's refusal as an API body (gaps pass): the goods and title fields are not on the API today,
+     * but their words are the same use-case details any client of the use-cases reads.
+     */
+    for (const [field, words] of Object.entries(FIELD_REFUSALS)) {
+      for (const reason of ['address', 'word'] as const) {
+        const body = apiErrorBody('invalid_request', 'req_demo_words', { details: [`${field}: ${words[reason]}`] })
+        expect(body.error.details, field).toEqual([`${field}: ${words[reason]}`])
+        bodies.push({ label: `${field} ${reason} refusal`, status: 400, body })
+      }
+    }
 
     const errors = bodies.filter((entry) => entry.status >= 400)
     expect(errors.length).toBeGreaterThan(60)

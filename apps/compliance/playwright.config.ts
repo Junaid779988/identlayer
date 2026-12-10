@@ -109,6 +109,8 @@ export default defineConfig({
     { name: 'supplier-matches', testMatch: /\/supplier-matches\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the dealer customer and supplier files' matches, each naming its party and its call and opening the console's match review, and the sales desk refused (matches pass), on its own server with scripts/dealer-match-fixtures.ts. See the top of e2e/dealer-matches.spec.ts. */
     { name: 'dealer-matches', testMatch: /\/dealer-matches\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the dealer officer rail on every console page, the match review's back link to the file it came from and a foreign return path ignored (dealer pass), on its own server with scripts/dealer-match-fixtures.ts. See the top of e2e/dealer-parity.spec.ts. */
+    { name: 'dealer-parity', testMatch: /\/dealer-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: dense mode on the programme lists, the console home's subtitle and three empty states in a browser (lists pass), on its own server with scripts/lists-empty-fixtures.ts. See the top of e2e/dense-lists.spec.ts. */
     { name: 'dense-lists', testMatch: /\/dense-lists\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: console, desk and site parity (parity pass): the greeting and "Reports ready" on both console homes, the provider staff spine, setup without the Stepper, the wizard drawing and the report chapter's guides, on its own server. See the top of e2e/surface-parity.spec.ts. */

@@ -151,7 +151,8 @@ describe('an owner link Sumsub made but the record could not write', () => {
     expect(posts()).toBe(1)
     const linked = await linkedEvents(flow.company.id)
     expect(linked).toHaveLength(1)
-    expect(linked[0]).toMatchObject({ actor: 'system:jobs.rescreen', summary: 'Owner link found at the identity provider and recorded' })
+    /* Officer-only since the gaps pass, as the companyStructureChanged webhook writes it. */
+    expect(linked[0]).toMatchObject({ actor: 'system:jobs.rescreen', summary: 'Owner link found at the identity provider and recorded', officerOnly: true })
     const after = await providerViewForOfficer(h.as('officer'), { partyId: flow.company.id })
     expect(after.timeline[0]?.kind).toBe('verification.owner_linked')
 

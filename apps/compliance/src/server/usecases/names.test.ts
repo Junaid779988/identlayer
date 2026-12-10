@@ -15,7 +15,7 @@ import { seededHarness, TEST_BASE_URL, type Harness } from '../../test/harness'
 import { NO_BRANDING } from '../email/branding'
 import { agentUpdateEmail, dealLabel, dealNames } from '../email/templates'
 import { DEMO_ORGS } from '../personas'
-import { NAME_REFUSALS } from './_names'
+import { FIELD_REFUSALS, NAME_REFUSALS } from './_names'
 import { apiCreateDealInput } from './apiDeals'
 import { openEngagementInput } from './engagements'
 import { createDeal, createOrganisationForPlatform, recordDealerSale, saveOrganisationDetails, signUpOrganisation, startDeal, UseCaseError } from './index'
@@ -37,23 +37,24 @@ async function refusal(promise: Promise<unknown>): Promise<UseCaseError> {
 }
 
 const deal = { type: 'sale' as const, emirate: 'Dubai', tenure: 'freehold' as const, priceAed: 900_000 }
+/* The reason each bad name is refused for; each field words it its own way (FIELD_REFUSALS, gaps pass). */
 const BAD_NAMES = [
-  ['Demo Report Court', NAME_REFUSALS.word],
-  ['Demo On Hold Tower', NAME_REFUSALS.word],
-  ['Demo STR Heights', NAME_REFUSALS.word],
-  ['www.demo-court.test', NAME_REFUSALS.address],
-  ['Demo https://demo.identlayer.test/l/x', NAME_REFUSALS.address],
-  ['demo-court.ae', NAME_REFUSALS.address],
+  ['Demo Report Court', 'word'],
+  ['Demo On Hold Tower', 'word'],
+  ['Demo STR Heights', 'word'],
+  ['www.demo-court.test', 'address'],
+  ['Demo https://demo.identlayer.test/l/x', 'address'],
+  ['demo-court.ae', 'address'],
 ] as const
 
 describe('a deal community and unit', () => {
   it('is refused with an address or a refused word, by createDeal and the wizard, and nothing is written', async () => {
     const before = (await h.host.store.deals.list(REALTY)).length
-    for (const [name, message] of BAD_NAMES) {
+    for (const [name, reason] of BAD_NAMES) {
       const community = await refusal(createDeal(h.as('agent'), { ...deal, community: name, unit: '5' }))
       expect(community.code, name).toBe('invalid_input')
-      expect(community.details, name).toEqual([`community: ${message}`])
-      expect((await refusal(createDeal(h.as('agent'), { ...deal, community: 'Demo Marina', unit: name }))).details, name).toEqual([`unit: ${message}`])
+      expect(community.details, name).toEqual([`community: ${FIELD_REFUSALS.community[reason]}`])
+      expect((await refusal(createDeal(h.as('agent'), { ...deal, community: 'Demo Marina', unit: name }))).details, name).toEqual([`unit: ${FIELD_REFUSALS.unit[reason]}`])
       expect((await refusal(startDeal(h.as('agent'), { ...deal, community: name, unit: '5', parties: [{ side: 'buyer', kind: 'individual', displayName: 'Demo Buyer' }] }))).code, name).toBe('invalid_input')
     }
     expect((await h.host.store.deals.list(REALTY)).length).toBe(before)
@@ -67,10 +68,10 @@ describe('a deal community and unit', () => {
   })
 
   it('is refused by the API and by the engagement and dealer sale forms', async () => {
-    for (const [name, message] of BAD_NAMES) {
+    for (const [name, reason] of BAD_NAMES) {
       expect(apiCreateDealInput.safeParse({ ...deal, community: name, unit: '5' }).success, name).toBe(false)
       expect(openEngagementInput.safeParse({ serviceId: 'demo', title: name, client: { kind: 'company', displayName: 'Demo Client Ltd' } }).success, name).toBe(false)
-      expect((await refusal(recordDealerSale(h.as('dealer-sales'), { newCustomer: { kind: 'individual', displayName: 'Demo Names Customer' }, goods: name, amountAed: 1_000, method: 'bank_transfer' }))).details, name).toEqual([`goods: ${message}`])
+      expect((await refusal(recordDealerSale(h.as('dealer-sales'), { newCustomer: { kind: 'individual', displayName: 'Demo Names Customer' }, goods: name, amountAed: 1_000, method: 'bank_transfer' }))).details, name).toEqual([`goods: ${FIELD_REFUSALS.goods[reason]}`])
     }
     expect(apiCreateDealInput.safeParse({ ...deal, community: 'Demo Holding Gardens', unit: '5' }).success).toBe(true)
     expect((await recordDealerSale(h.as('dealer-sales'), { newCustomer: { kind: 'individual', displayName: 'Demo Names Customer' }, goods: 'Gold bangles, 21 carat', amountAed: 1_000, method: 'bank_transfer' })).saleId).toBeTruthy()
@@ -80,10 +81,10 @@ describe('a deal community and unit', () => {
 describe('an organisation name', () => {
   it('is refused at sign-up before any account or organisation is made', async () => {
     const before = { orgs: (await h.host.store.organisations.list()).length }
-    for (const [name, message] of BAD_NAMES) {
+    for (const [name, reason] of BAD_NAMES) {
       const email = `names-${before.orgs}-${name.length}@demo-brokerage.test`
       const error = await refusal(signUpOrganisation({ system: h.system, accounts: h.gateways.accounts, now: h.now }, { name: 'Demo New Owner', email, organisationName: name }))
-      expect(error.details, name).toEqual([`organisationName: ${message}`])
+      expect(error.details, name).toEqual([`organisationName: ${NAME_REFUSALS[reason]}`])
       expect(await h.gateways.accounts.findByEmail(email), name).toBeNull()
     }
     expect((await h.host.store.organisations.list()).length).toBe(before.orgs)
@@ -94,8 +95,8 @@ describe('an organisation name', () => {
   it('is refused in onboarding and by the platform', async () => {
     const owner = h.as('owner')
     const name = (await h.host.store.organisations.get(REALTY))?.name
-    for (const [bad, message] of BAD_NAMES) {
-      expect((await refusal(saveOrganisationDetails(owner, { name: bad, tradeLicenceNumber: 'DEMO-TL-1', licensingAuthority: 'Demo Licensing Authority', jurisdictionKind: 'mainland' }))).details, bad).toEqual([`name: ${message}`])
+    for (const [bad, reason] of BAD_NAMES) {
+      expect((await refusal(saveOrganisationDetails(owner, { name: bad, tradeLicenceNumber: 'DEMO-TL-1', licensingAuthority: 'Demo Licensing Authority', jurisdictionKind: 'mainland' }))).details, bad).toEqual([`name: ${NAME_REFUSALS[reason]}`])
       expect((await refusal(createOrganisationForPlatform(h.as('platform-admin'), { type: 'developer', name: bad, ownerName: 'Demo Towers Owner', ownerEmail: 'demo.names@example.test' }))).code, bad).toBe('invalid_input')
     }
     expect((await h.host.store.organisations.get(REALTY))?.name).toBe(name)

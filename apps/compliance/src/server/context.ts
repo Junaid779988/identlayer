@@ -21,7 +21,7 @@ import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-
 import { getStore } from './data'
 import { baseUrl, dataMode } from './env'
 import { getGateways, getOutbox, type StoredEmail } from './gateways'
-import { officersOf } from './jobs/run'
+import { officersOf, ownerLinksOnFirstOfficer } from './jobs/run'
 import { requireRole } from './session'
 import { createSystemPort, type SystemPort } from './system'
 import { createPostgresSeenStore } from './webhooks/seen-store'
@@ -41,8 +41,13 @@ async function base(): Promise<CtxBase> {
  */
 async function personBase(user: SessionUser): Promise<CtxBase> {
   const shared = await base()
-  if (dataMode() !== 'supabase') return shared
-  return { ...shared, store: getSupabasePersonStore({ userId: user.userId, aal: user.aal }) }
+  /*
+   * The deferred owner link reconcile when a first officer is named (gaps pass): on the server's
+   * own store and system port, as the daily job runs it, never on the person's store.
+   */
+  const ownerLinks = ownerLinksOnFirstOfficer({ store: shared.store, gateways: shared.gateways, system: shared.system ?? createSystemPort(shared.store), baseUrl: shared.baseUrl, now: shared.now })
+  if (dataMode() !== 'supabase') return { ...shared, ownerLinksOnFirstOfficer: ownerLinks }
+  return { ...shared, store: getSupabasePersonStore({ userId: user.userId, aal: user.aal }), ownerLinksOnFirstOfficer: ownerLinks }
 }
 
 /**

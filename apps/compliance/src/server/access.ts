@@ -94,6 +94,20 @@ export function homePathFor(user: Pick<SessionUser, 'role' | 'orgType'> & { orgI
   return decides ? '/console' : '/app'
 }
 
+/**
+ * Which rail the console draws for this person: the dealer officer rail when
+ * their organisation works in the dealer workspace (ae.dpms, open to it as on
+ * homePathFor), otherwise the brokerage console rail. Null when the session
+ * does not know the organisation's sector, so the layout asks the store
+ * (inDealerWorkspace). Read from the session, so a refusal on the page (an
+ * emergency switch, a record not found) never turns a dealer's rail into the
+ * brokerage one (dealer pass).
+ */
+export function consoleRailKindFor(user: Pick<SessionUser, 'orgId'> & { sectorPackId?: string | null }): 'brokerage' | 'dealer' | null {
+  if (user.sectorPackId === undefined) return null
+  return user.sectorPackId === 'ae.dpms' && workspaceOpenFor('ae.dpms', user.orgId) ? 'dealer' : 'brokerage'
+}
+
 /** Where the second factor is asked for: sign-in sends a person there when their role needs it and this session has not passed it. */
 export const SECOND_FACTOR_PATH = '/auth/second-factor'
 

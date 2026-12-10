@@ -1,4 +1,4 @@
-import { EmptyState, Link, OverlapIllustration, RowCard, StatusPill } from '@identlayer/ui'
+import { EmptyState, Link, matchStatus, OverlapIllustration, RowCard, StatusPill } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { actorName, DeadlineBadge, dealTitle, listName, matchHref, Section, type CommonT, type ConsoleT } from '@/components/console/parts'
@@ -8,7 +8,6 @@ import { matchesForOfficer, type MatchSummary } from '@/server/usecases'
 import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
 import { consoleViewFor, deadlineSort, saveConsoleView, tableWords, DenseSwitch } from '@/components/console/dense'
 
-const CALL_STATUS = { false_positive: 'cleared', partial: 'hold', confirmed: 'declined' } as const
 
 function who(t: ConsoleT, match: MatchSummary): string {
   return match.customer === null ? match.partyName : t('matches.ownerOf', { party: match.partyName, customer: match.customer.name })
@@ -30,7 +29,7 @@ function matchRow(t: ConsoleT, c: CommonT, base: string, match: MatchSummary, de
       deal: { node: deal, sort: deal },
       deadline: { node: <DeadlineBadge t={t} deadline={match.deadline} align="start" />, sort: deadlineSort(match.deadline) },
       call: match.decision
-        ? { node: <StatusPill size="sm" status={CALL_STATUS[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />, sort: match.decision.decision }
+        ? { node: <StatusPill size="sm" status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />, sort: match.decision.decision }
         : { node: <span className="text-ink-2">{t('dense.none')}</span>, sort: '' },
       decided: match.decision
         ? { node: t('matches.decidedBy', { name: actorName(t, match.decision.decidedBy), date: formatDate(match.decision.decidedAt) }), sort: match.decision.decidedAt }
@@ -123,7 +122,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                         ) : null}
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-4 md:justify-end">
-                        {match.decision ? <StatusPill size="sm" status={CALL_STATUS[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} /> : null}
+                        {match.decision ? <StatusPill size="sm" status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} /> : null}
                         <Link asChild className="text-label">
                           <NextLink href={matchHref(match.partyId, match.listEntryReference, scope.base)}>
                             {t('action.open')}

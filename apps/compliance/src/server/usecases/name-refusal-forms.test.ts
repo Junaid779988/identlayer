@@ -15,7 +15,7 @@ import { seededHarness, type Harness } from '../../test/harness'
 import admin from '../../messages/en/admin.json'
 import onboarding from '../../messages/en/onboarding.json'
 import workspace from '../../messages/en/workspace.json'
-import { NAME_REFUSALS, refusedNameFields } from '../../config/name-refusals'
+import { FIELD_REFUSALS, NAME_REFUSALS, refusedNameFields } from '../../config/name-refusals'
 import { createOrganisationForPlatform, openEngagement, recordDealerSale, saveOrganisationDetails, UseCaseError } from './index'
 
 let h: Harness
@@ -51,9 +51,26 @@ describe('a refused name, as each of the four forms reads it', () => {
   })
 
   it('tells a refused name from any other field problem', () => {
-    expect(refusedNameFields([`goods: ${NAME_REFUSALS.word}`, 'amountAed: Too small'])).toEqual(['goods'])
+    expect(refusedNameFields([`goods: ${FIELD_REFUSALS.goods.word}`, 'amountAed: Too small'])).toEqual(['goods'])
+    expect(refusedNameFields([`title: ${FIELD_REFUSALS.title.address}`, `community: ${FIELD_REFUSALS.community.word}`, `unit: ${FIELD_REFUSALS.unit.address}`])).toEqual(['title', 'community', 'unit'])
     expect(refusedNameFields(['name: String must contain at least 2 character(s)', 'title'])).toEqual([])
     expect(refusedNameFields([`name: ${NAME_REFUSALS.address}`, `name: ${NAME_REFUSALS.word}`])).toEqual(['name'])
+  })
+
+  it('gives each refused field its own neutral words: a goods description, a title, a community and a unit are not called a name (gaps pass)', async () => {
+    const sale = await details(recordDealerSale(h.as('dealer-sales'), { newCustomer: { kind: 'individual', displayName: 'Demo Words Customer' }, goods: 'Demo Report Bangles', amountAed: 1_000, method: 'bank_transfer' }))
+    expect(sale).toEqual([`goods: ${FIELD_REFUSALS.goods.word}`])
+    const engagement = await details(openEngagement(h.as('csp-staff'), { serviceId: 'nominee_shareholder', title: 'demo-court.ae', client: { kind: 'company', displayName: 'Demo Words Holdings Ltd', residenceCountry: 'AE', nationalityCountry: 'AE' } }))
+    expect(engagement).toEqual([`title: ${FIELD_REFUSALS.title.address}`])
+    for (const [field, words] of Object.entries(FIELD_REFUSALS)) {
+      for (const text of [words.address, words.word]) {
+        expect(tippingOffWords(text), text).toEqual([])
+        expect(text.includes(String.fromCharCode(0x2014)), text).toBe(false)
+        if (field !== 'name') expect(text, field).not.toMatch(/\bnames?\b/i)
+      }
+    }
+    const messages = Object.values(FIELD_REFUSALS).flatMap((words) => [words.address, words.word])
+    expect(new Set(messages).size).toBe(messages.length)
   })
 
   it('has words for each form: the staff forms name no refused word; the owner and platform forms name the rule', () => {

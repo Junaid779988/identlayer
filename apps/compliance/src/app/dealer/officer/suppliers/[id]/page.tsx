@@ -201,7 +201,7 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
                 </Section>
 
                 <Section id="screening" title={t('officer.supplier.matchesTitle')}>
-                  <DealerMatchList t={t} matches={file.matches} empty={t('officer.supplier.matchesEmpty')} testId="supplier-matches" />
+                  <DealerMatchList t={t} k={k} matches={file.matches} empty={t('officer.supplier.matchesEmpty')} testId="supplier-matches" returnTo={path} />
                 </Section>
 
                 <Section id="risk" title={t('officer.supplier.riskTitle')}>

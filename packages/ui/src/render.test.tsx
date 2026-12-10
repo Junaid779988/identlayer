@@ -229,6 +229,41 @@ describe('status and record components', () => {
     expect(out.match(/var\(--cobalt-500\)/g)?.length).toBe(2)
     expect(out).toContain('Source of funds')
   })
+  it('progress ring leaves a part that is not needed undrawn and unfilled', () => {
+    const none = html(
+      <ui.ProgressRing
+        summary="0 of 3 checks done"
+        showList
+        parts={{
+          identity: { label: 'Identity', done: false },
+          owners: { label: 'Owners: not needed', done: true, notNeeded: true },
+          sourceOfFunds: { label: 'Source of funds', done: false },
+          screening: { label: 'Screening', done: false },
+        }}
+      />,
+    )
+    /* No step done: no cobalt arc at all, three quarters drawn, the fourth left out. */
+    expect(none).not.toContain('var(--cobalt-500)')
+    expect(none.match(/data-part=/g)?.length).toBe(3)
+    expect(none).not.toContain('data-part="owners"')
+    expect(none).toContain('data-not-needed="true"')
+    expect(none).toContain('lucide-circle-minus')
+    expect(none).not.toContain('lucide-circle-check')
+    expect(none).toMatch(/>0<\/span>/)
+    const all = html(
+      <ui.ProgressRing
+        summary="3 of 3 checks done"
+        parts={{
+          identity: { label: 'Identity', done: true },
+          owners: { label: 'Owners', done: false, notNeeded: true },
+          sourceOfFunds: { label: 'Source of funds', done: true },
+          screening: { label: 'Screening', done: true },
+        }}
+      />,
+    )
+    expect(all.match(/var\(--cobalt-500\)/g)?.length).toBe(3)
+    expect(all).toMatch(/>3<\/span>/)
+  })
   it('stepper marks the current step', () => {
     const out = html(
       <ui.Stepper

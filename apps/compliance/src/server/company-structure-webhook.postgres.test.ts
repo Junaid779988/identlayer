@@ -39,7 +39,7 @@ import { buildLinkCtx, buildSystemCtx, buildUserCtx } from './ctx-factory'
 import { createMemoryGateways } from './gateways'
 import type { IdentityGateway } from './gateways/types'
 import { createMemoryJobLedger } from './jobs/ledger'
-import { createMemoryListSnapshots, PURGE_OFF, runJob, type JobDeps } from './jobs/run'
+import { createMemoryListSnapshots, FIRST_OFFICER_ACTOR, FIRST_OFFICER_LINK_SUMMARY, PURGE_OFF, reconcileOwnerLinksForFirstOfficer, runJob, type JobDeps } from './jobs/run'
 import { createSystemPort, type SystemPort } from './system'
 import { addOwner, addParty, createDeal, type Ctx } from './usecases'
 import { linkProviderOwners } from './usecases/_providerOwners'
@@ -237,11 +237,44 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(await linked()).toHaveLength(0)
       expect((await runJob('rescreen', jobDeps(new Date(today.getTime() + DAY)))).counts).toMatchObject({ ownerLinksRecorded: 1, ownerLinksUnreadable: 0 })
       expect(await linked()).toHaveLength(1)
+      /* Officer-only since the gaps pass, as the webhook would have written it. */
+      expect((await linked())[0]?.officerOnly).toBe(true)
       expect(await system.ownerLinkHashes(ORG, company.id)).toHaveLength(1)
       /* A replay of the deferred change now finds it recorded. */
       expect(await handleSumsubWebhook(delivery('req-demo-pg-deferred-replay'), webhookDeps())).toEqual({ status: 200, body: { received: true, outcome: 'owners_reconciled' } })
       expect((await runJob('rescreen', jobDeps(new Date(today.getTime() + 2 * DAY)))).counts).toMatchObject({ ownerLinksRecorded: 0 })
       expect(await linked()).toHaveLength(1)
+    }, 120_000)
+
+    it('records a deferred link when the first officer is named, officer-only and once, even with the daily job at the same moment (gaps pass)', async () => {
+      const { system, linked, seenByAgent, webhookDeps, jobDeps, company, bare, reads } = await setUp({ officer: false, linkedAtSumsub: true })
+      expect(await handleSumsubWebhook(delivery('req-demo-pg-first'), webhookDeps())).toEqual({ status: 200, body: { received: true, outcome: 'deferred_no_officer' } })
+      const now = new Date()
+      expect(await reconcileOwnerLinksForFirstOfficer(jobDeps(now), ORG)).toEqual({ recorded: 0, unreadable: 0, skipped: 'no_officer' })
+
+      await bare.memberships.insert(ORG, { userId: OFFICER.userId, role: 'officer', mfaRequired: true })
+      const [first, second, daily] = await Promise.all([reconcileOwnerLinksForFirstOfficer(jobDeps(now), ORG), reconcileOwnerLinksForFirstOfficer(jobDeps(now), ORG), runJob('rescreen', jobDeps(now))])
+      expect(first.recorded + second.recorded + Number(daily.counts['ownerLinksRecorded'] ?? 0)).toBe(1)
+      const events = await linked()
+      expect(events).toHaveLength(1)
+      expect(events[0]?.officerOnly).toBe(true)
+      /* Hidden from the agent by row-level security. */
+      expect(await seenByAgent()).toBe(0)
+      expect(await system.ownerLinkHashes(ORG, company.id)).toEqual([events[0]?.payloadHash])
+
+      /* Again: nothing written, and Sumsub not read. */
+      const asked = reads()
+      expect(await reconcileOwnerLinksForFirstOfficer(jobDeps(now), ORG)).toEqual({ recorded: 0, unreadable: 0, skipped: null })
+      expect(reads()).toBe(asked)
+      expect(await linked()).toHaveLength(1)
+      expect((await bare.events.verify(ORG)).ok).toBe(true)
+    }, 120_000)
+
+    it('the first officer run writes as its own actor and summary (gaps pass)', async () => {
+      const { linked, jobDeps, bare } = await setUp({ officer: false, linkedAtSumsub: true })
+      await bare.memberships.insert(ORG, { userId: OFFICER.userId, role: 'officer', mfaRequired: true })
+      expect(await reconcileOwnerLinksForFirstOfficer(jobDeps(new Date()), ORG)).toEqual({ recorded: 1, unreadable: 0, skipped: null })
+      expect((await linked())[0]).toMatchObject({ actor: `system:${FIRST_OFFICER_ACTOR}`, summary: FIRST_OFFICER_LINK_SUMMARY, officerOnly: true })
     }, 120_000)
   })
 }

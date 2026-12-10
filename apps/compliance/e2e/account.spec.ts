@@ -17,11 +17,43 @@
  *
  * The tests run in order and share one organisation: each step is the next
  * thing a real brokerage would do.
+ *
+ * With ACCOUNT_SHOTS=1 it also saves the onboarding steps, billing and the
+ * console of the new organisation, the paused page and the platform admin's
+ * pages to docs/screens/account at 390 by 844 and 1440 by 900, device scale
+ * factor 2: the full page, or the window when the full page would pass
+ * 1.5 MB (screens pass).
  */
 import { expect, test, type Page } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
 import { holdsDesktopLayout, REPORT_WORDS, signInAs, streamed } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
+
+const SHOTS = process.env['ACCOUNT_SHOTS'] === '1'
+if (SHOTS) test.use({ deviceScaleFactor: 2 })
+const SHOTS_DIR = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'account')
+const MAX_BYTES = 1.5 * 1024 * 1024
+
+/** The page as it stands, at 390 and 1440, only with ACCOUNT_SHOTS=1; the viewport is put back after. */
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return
+  const before = page.viewportSize()
+  fs.mkdirSync(SHOTS_DIR, { recursive: true })
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' })
+  for (const width of [390, 1440] as const) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await page.waitForTimeout(300)
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    const file = path.join(SHOTS_DIR, `${name}-${String(width)}.png`)
+    await page.screenshot({ path: file, fullPage: true })
+    if (fs.statSync(file).size >= MAX_BYTES) await page.screenshot({ path: file })
+    expect(fs.statSync(file).size, file).toBeLessThan(MAX_BYTES)
+    expect(fs.readFileSync(file).readUInt32BE(16), file).toBe(width * 2)
+  }
+  if (before !== null) await page.setViewportSize(before)
+}
 
 const ORG = 'Demo Harbour Homes'
 const OWNER = 'Demo Owner Hessa'
@@ -56,6 +88,8 @@ test('a new brokerage signs up and completes onboarding', async ({ page }) => {
   await signUp.getByLabel('Brokerage name').fill(ORG)
   await signUp.getByRole('button', { name: 'Create organisation' }).click()
   await page.waitForURL('**/onboarding/organisation')
+  await streamed(page)
+  await shot(page, 'onboarding-organisation')
 
   /* Organisation and licence. */
   const organisation = page.getByTestId('organisation-form')
@@ -67,6 +101,8 @@ test('a new brokerage signs up and completes onboarding', async ({ page }) => {
   await organisation.getByRole('radio', { name: 'Mainland' }).click()
   await organisation.getByRole('button', { name: 'Save and continue' }).click()
   await page.waitForURL('**/onboarding/sector')
+  await streamed(page)
+  await shot(page, 'onboarding-sector')
 
   /* Sector: only real estate can be chosen. */
   const sector = page.getByTestId('sector-form')
@@ -83,18 +119,24 @@ test('a new brokerage signs up and completes onboarding', async ({ page }) => {
   /* The officer, with the rule and its source, and the supervisor's approval. */
   await expect(page.getByTestId('officer-rule')).toBeVisible()
   await expect(page.getByTestId('officer-rule').getByTestId('rule-sources').locator('li').first()).toBeVisible()
+  await shot(page, 'onboarding-officer')
   const officer = page.getByTestId('officer-form')
   await officer.getByLabel("Officer's name").fill(OFFICER)
   await officer.getByLabel("Officer's work email").fill('officer@harbour.demo')
   await officer.locator('input[type="file"]').setInputFiles({ name: 'approval.pdf', mimeType: 'application/pdf', buffer: PDF })
   await officer.getByRole('button', { name: 'Upload for the check' }).click()
   await expect(page.getByTestId('officer-status')).toContainText('Waiting for the platform check')
+  await shot(page, 'onboarding-officer-submitted')
   await page.getByRole('link', { name: 'Continue' }).click()
   await page.waitForURL('**/onboarding/team')
+  await streamed(page)
+  await shot(page, 'onboarding-team')
 
   /* Team: skipped for now. */
   await page.getByTestId('team-skip').click()
   await page.waitForURL('**/onboarding/plan')
+  await streamed(page)
+  await shot(page, 'onboarding-plan')
 
   /* Plan: no price is shown that is not set. */
   const plan = page.getByTestId('plan-form')
@@ -106,6 +148,7 @@ test('a new brokerage signs up and completes onboarding', async ({ page }) => {
 
   /* Done: the officer approval still waits; a sample deal gives the console something. */
   await expect(page.getByTestId('done-officer')).toContainText('Waiting for the platform check')
+  await shot(page, 'onboarding-done')
   await page.getByTestId('add-sample-deal').click()
   const open = page.getByRole('link', { name: 'Open the sample deal' })
   await expect(open).toBeVisible()
@@ -130,6 +173,7 @@ test('billing shows no invented price and checkout stays closed', async ({ page 
   await expect(page.getByTestId('plans').locator('[data-price="set"]')).toHaveCount(0)
   expect(await page.locator('#main-content').innerText()).not.toMatch(/AED\s*\d/)
   await expect(page.getByTestId('invoices')).toContainText('No invoices yet')
+  await shot(page, 'billing-new')
   /* Billing is not connected: no portal button, a sentence instead (billing hardening pass). */
   await expect(page.getByTestId('open-portal')).toHaveCount(0)
   await expect(page.getByTestId('portal-closed')).toHaveText('The payment portal opens once payments are connected.')
@@ -142,6 +186,7 @@ test('without an accepted approval, the officer cannot record a decision', async
   await page.goto('/console', { waitUntil: 'networkidle' })
   await streamed(page)
   await expect(page.getByTestId('officer-approval-notice')).toContainText('Decisions are closed for now')
+  await shot(page, 'console-not-approved')
 
   const dealId = sampleDealPath.split('/').pop() ?? ''
   await page.goto(`/console/decisions/${dealId}`, { waitUntil: 'networkidle' })
@@ -158,8 +203,10 @@ test('the platform admin accepts the approval, sees no party data, and the decis
   await signInAs(page, 'platform-admin')
   await page.goto('/admin', { waitUntil: 'networkidle' })
   await streamed(page)
+  await shot(page, 'admin')
   await page.getByRole('link', { name: `Open ${ORG}` }).click()
   await expect(page.getByTestId('org-approval')).toContainText('Waiting for the check')
+  await shot(page, 'admin-organisation')
   const detail = await page.locator('#main-content').innerText()
   expect(detail).not.toContain('Demo Sample Buyer')
   expect(detail).not.toContain('DEMO-SAMPLE-0001')
@@ -170,6 +217,7 @@ test('the platform admin accepts the approval, sees no party data, and the decis
   await expect(card).toContainText('Waiting for the check')
   /* The check is of the approval of the person named, so the person is named. */
   await expect(card.getByTestId('approval-officer')).toHaveText(`Named officer: ${OFFICER}`)
+  await shot(page, 'admin-approvals')
   documentPath = (await card.getByRole('link', { name: 'Open the document' }).getAttribute('href')) ?? ''
   expect(documentPath).toMatch(/^\/admin\/approvals\/document\//)
   const opened = await page.request.get(documentPath)
@@ -201,15 +249,19 @@ test('the platform pages show config as it is: prices and costs not set', async 
   await page.goto('/admin/plans', { waitUntil: 'networkidle' })
   await streamed(page)
   await expect(page.getByTestId('admin-plans').locator('[data-price="not-set"]').first()).toBeVisible()
+  await shot(page, 'admin-plans')
   await page.goto('/admin/usage', { waitUntil: 'networkidle' })
   await streamed(page)
   await expect(page.getByTestId('costs-not-set')).toBeVisible()
+  await shot(page, 'admin-usage')
   await page.goto('/admin/packs', { waitUntil: 'networkidle' })
   await streamed(page)
   await expect(page.locator('[data-pack="ae.real_estate"]')).toContainText('Built')
+  await shot(page, 'admin-packs')
   await page.goto('/admin/lists', { waitUntil: 'networkidle' })
   await streamed(page)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('List health')
+  await shot(page, 'admin-lists')
 })
 
 test('read only is confirmed, recorded, and stops changes until reinstated', async ({ page }) => {
@@ -261,6 +313,7 @@ test('a suspended organisation sees one calm page, and opens again when reinstat
     await streamed(page)
     await expect(page.getByTestId('organisation-paused')).toContainText('This organisation is paused')
     await expect(page.locator('nav')).toHaveCount(0)
+    if (path === '/console') await shot(page, 'organisation-paused')
   }
   /* The page data holds nothing from the surface either: no queue, no deal. */
   const html = await (await page.request.get('/console')).text()
@@ -276,6 +329,7 @@ test('a suspended organisation sees one calm page, and opens again when reinstat
   await page.getByTestId('set-active-confirm').click()
   await expect(page.getByText('State changed').first()).toBeVisible()
   await expect(page.getByTestId('emergency-log')).toContainText('Demo reason: the account is under review.')
+  await shot(page, 'admin-emergency-log')
 
   await signOut(page)
   await signInAsAccount(page, OFFICER)

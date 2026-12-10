@@ -199,7 +199,177 @@ export const LOOK_ALIKES: Readonly<Record<string, string>> = {
   '\u1D22': 'Z', // LATIN LETTER SMALL CAPITAL Z
 }
 
-const LOOK_ALIKE_PATTERN = new RegExp(`[${Object.keys(LOOK_ALIKES).join('')}]`, 'gu')
+/**
+ * Letters with a stroke or a bar, read as the plain letter (gaps pass, 10 December 2026). Unicode gives them no
+ * decomposition, so step 3 leaves "h\u00F8ld" and "\u0127old" as they are, while a reader sees "hold". Each line below
+ * is a line of confusables.txt (Version 18.0.0, ICU's copy, see LOOK_ALIKES) that maps a Latin letter, or a Cyrillic
+ * letter with a stroke or barred, to a plain Latin letter with COMBINING SHORT STROKE OVERLAY (0335) or COMBINING LONG
+ * SOLIDUS OVERLAY (0338), or to the plain letter alone; step 3 takes the overlay off, so the letter is read. The
+ * file's own mapping is kept, case included (LATIN CAPITAL LETTER I WITH STROKE maps to a small l). Generated from
+ * the file, not typed: confusables lines whose source name starts LATIN, or CYRILLIC with STROKE or BARRED, and whose
+ * target is one letter A to Z with or without one of the overlays 0335 to 0338; theta, Cherokee, Tifinagh and the
+ * mathematical letters the same lines map are left out (question 247).
+ */
+export const STROKE_LOOK_ALIKES: Readonly<Record<string, string>> = {
+  '\u{1DF41}': 'a', // LATIN SMALL LETTER BARRED A → LATIN SMALL LETTER A, COMBINING SHORT STROKE OVERLAY (1DF41 ; 0061 0335)
+  '\u{1DF40}': 'A', // LATIN CAPITAL LETTER BARRED A → LATIN CAPITAL LETTER A, COMBINING SHORT STROKE OVERLAY (1DF40 ; 0041 0335)
+  '\u0180': 'b', // LATIN SMALL LETTER B WITH STROKE → LATIN SMALL LETTER B, COMBINING SHORT STROKE OVERLAY (0180 ; 0062 0335)
+  '\u023C': 'c', // LATIN SMALL LETTER C WITH STROKE → LATIN SMALL LETTER C, COMBINING LONG SOLIDUS OVERLAY (023C ; 0063 0338)
+  '\u0111': 'd', // LATIN SMALL LETTER D WITH STROKE → LATIN SMALL LETTER D, COMBINING SHORT STROKE OVERLAY (0111 ; 0064 0335)
+  '\u0110': 'D', // LATIN CAPITAL LETTER D WITH STROKE → LATIN CAPITAL LETTER D, COMBINING SHORT STROKE OVERLAY (0110 ; 0044 0335)
+  '\u00D0': 'D', // LATIN CAPITAL LETTER ETH → LATIN CAPITAL LETTER D, COMBINING SHORT STROKE OVERLAY (00D0 ; 0044 0335)
+  '\u0189': 'D', // LATIN CAPITAL LETTER AFRICAN D → LATIN CAPITAL LETTER D, COMBINING SHORT STROKE OVERLAY (0189 ; 0044 0335)
+  '\u{1DF81}': 'E', // LATIN CAPITAL LETTER E WITH BENT TOPBAR → LATIN CAPITAL LETTER E (1DF81 ; 0045)
+  '\u0247': 'e', // LATIN SMALL LETTER E WITH STROKE → LATIN SMALL LETTER E, COMBINING LONG SOLIDUS OVERLAY (0247 ; 0065 0338)
+  '\u0246': 'E', // LATIN CAPITAL LETTER E WITH STROKE → LATIN CAPITAL LETTER E, COMBINING LONG SOLIDUS OVERLAY (0246 ; 0045 0338)
+  '\uA799': 'f', // LATIN SMALL LETTER F WITH STROKE → LATIN SMALL LETTER F (A799 ; 0066)
+  '\u0284': 'f', // LATIN SMALL LETTER DOTLESS J WITH STROKE AND HOOK → LATIN SMALL LETTER F (0284 ; 0066)
+  '\u1E9D': 'f', // LATIN SMALL LETTER LONG S WITH HIGH STROKE → LATIN SMALL LETTER F (1E9D ; 0066)
+  '\uA798': 'F', // LATIN CAPITAL LETTER F WITH STROKE → LATIN CAPITAL LETTER F (A798 ; 0046)
+  '\u01E5': 'g', // LATIN SMALL LETTER G WITH STROKE → LATIN SMALL LETTER G, COMBINING SHORT STROKE OVERLAY (01E5 ; 0067 0335)
+  '\u{1DF45}': 'g', // LATIN SMALL LETTER G WITH STROKE AND PALATAL HOOK → LATIN SMALL LETTER G, COMBINING SHORT STROKE OVERLAY (1DF45 ; 0067 0335)
+  '\u01E4': 'G', // LATIN CAPITAL LETTER G WITH STROKE → LATIN CAPITAL LETTER G, COMBINING SHORT STROKE OVERLAY (01E4 ; 0047 0335)
+  '\u0127': 'h', // LATIN SMALL LETTER H WITH STROKE → LATIN SMALL LETTER H, COMBINING SHORT STROKE OVERLAY (0127 ; 0068 0335)
+  '\u{1DF46}': 'h', // LATIN SMALL LETTER BARRED H → LATIN SMALL LETTER H, COMBINING SHORT STROKE OVERLAY (1DF46 ; 0068 0335)
+  '\u0126': 'H', // LATIN CAPITAL LETTER H WITH STROKE → LATIN CAPITAL LETTER H, COMBINING SHORT STROKE OVERLAY (0126 ; 0048 0335)
+  '\u0268': 'i', // LATIN SMALL LETTER I WITH STROKE → LATIN SMALL LETTER I, COMBINING SHORT STROKE OVERLAY (0268 ; 0069 0335)
+  '\u1D7B': 'i', // LATIN SMALL CAPITAL LETTER I WITH STROKE → LATIN SMALL LETTER I, COMBINING SHORT STROKE OVERLAY (1D7B ; 0069 0335)
+  '\u1D7C': 'i', // LATIN SMALL LETTER IOTA WITH STROKE → LATIN SMALL LETTER I, COMBINING SHORT STROKE OVERLAY (1D7C ; 0069 0335)
+  '\u0249': 'j', // LATIN SMALL LETTER J WITH STROKE → LATIN SMALL LETTER J, COMBINING SHORT STROKE OVERLAY (0249 ; 006A 0335)
+  '\u025F': 'j', // LATIN SMALL LETTER DOTLESS J WITH STROKE → LATIN SMALL LETTER J, COMBINING SHORT STROKE OVERLAY (025F ; 006A 0335)
+  '\u0248': 'J', // LATIN CAPITAL LETTER J WITH STROKE → LATIN CAPITAL LETTER J, COMBINING SHORT STROKE OVERLAY (0248 ; 004A 0335)
+  '\u{1DF49}': 'k', // LATIN SMALL LETTER BARRED K → LATIN SMALL LETTER K, COMBINING SHORT STROKE OVERLAY (1DF49 ; 006B 0335)
+  '\uA740': 'K', // LATIN CAPITAL LETTER K WITH STROKE → LATIN CAPITAL LETTER K, COMBINING SHORT STROKE OVERLAY (A740 ; 004B 0335)
+  '\u{1DF48}': 'K', // LATIN CAPITAL LETTER BARRED K → LATIN CAPITAL LETTER K, COMBINING SHORT STROKE OVERLAY (1DF48 ; 004B 0335)
+  '\u049E': 'K', // CYRILLIC CAPITAL LETTER KA WITH STROKE → LATIN CAPITAL LETTER K, COMBINING SHORT STROKE OVERLAY (049E ; 004B 0335)
+  '\u0142': 'l', // LATIN SMALL LETTER L WITH STROKE → LATIN SMALL LETTER L, COMBINING LONG SOLIDUS OVERLAY (0142 ; 006C 0338)
+  '\u0141': 'L', // LATIN CAPITAL LETTER L WITH STROKE → LATIN CAPITAL LETTER L, COMBINING LONG SOLIDUS OVERLAY (0141 ; 004C 0338)
+  '\u0197': 'l', // LATIN CAPITAL LETTER I WITH STROKE → LATIN SMALL LETTER L, COMBINING SHORT STROKE OVERLAY (0197 ; 006C 0335)
+  '\u{1DF6E}': 'l', // LATIN CAPITAL LETTER PHONOTYPIC DIPHTHONG AI → LATIN SMALL LETTER L, COMBINING SHORT STROKE OVERLAY (1DF6E ; 006C 0335)
+  '\u019A': 'l', // LATIN SMALL LETTER L WITH BAR → LATIN SMALL LETTER L, COMBINING SHORT STROKE OVERLAY (019A ; 006C 0335)
+  '\u{1DF4A}': 'M', // LATIN CAPITAL LETTER BARRED M → LATIN CAPITAL LETTER M, COMBINING SHORT STROKE OVERLAY (1DF4A ; 004D 0335)
+  '\u{1DF4E}': 'n', // LATIN SMALL LETTER BARRED N → LATIN SMALL LETTER N, COMBINING SHORT STROKE OVERLAY (1DF4E ; 006E 0335)
+  '\u{1DF4D}': 'N', // LATIN CAPITAL LETTER BARRED N → LATIN CAPITAL LETTER N, COMBINING SHORT STROKE OVERLAY (1DF4D ; 004E 0335)
+  '\u00F8': 'o', // LATIN SMALL LETTER O WITH STROKE → LATIN SMALL LETTER O, COMBINING LONG SOLIDUS OVERLAY (00F8 ; 006F 0338)
+  '\uAB3E': 'o', // LATIN SMALL LETTER BLACKLETTER O WITH STROKE → LATIN SMALL LETTER O, COMBINING LONG SOLIDUS OVERLAY (AB3E ; 006F 0338)
+  '\u00D8': 'O', // LATIN CAPITAL LETTER O WITH STROKE → LATIN CAPITAL LETTER O, COMBINING LONG SOLIDUS OVERLAY (00D8 ; 004F 0338)
+  '\u0275': 'o', // LATIN SMALL LETTER BARRED O → LATIN SMALL LETTER O, COMBINING SHORT STROKE OVERLAY (0275 ; 006F 0335)
+  '\uA74B': 'o', // LATIN SMALL LETTER O WITH LONG STROKE OVERLAY → LATIN SMALL LETTER O, COMBINING SHORT STROKE OVERLAY (A74B ; 006F 0335)
+  '\u04E9': 'o', // CYRILLIC SMALL LETTER BARRED O → LATIN SMALL LETTER O, COMBINING SHORT STROKE OVERLAY (04E9 ; 006F 0335)
+  '\u019F': 'O', // LATIN CAPITAL LETTER O WITH MIDDLE TILDE → LATIN CAPITAL LETTER O, COMBINING SHORT STROKE OVERLAY (019F ; 004F 0335)
+  '\uA74A': 'O', // LATIN CAPITAL LETTER O WITH LONG STROKE OVERLAY → LATIN CAPITAL LETTER O, COMBINING SHORT STROKE OVERLAY (A74A ; 004F 0335)
+  '\u04E8': 'O', // CYRILLIC CAPITAL LETTER BARRED O → LATIN CAPITAL LETTER O, COMBINING SHORT STROKE OVERLAY (04E8 ; 004F 0335)
+  '\u1D7D': 'p', // LATIN SMALL LETTER P WITH STROKE → LATIN SMALL LETTER P, COMBINING SHORT STROKE OVERLAY (1D7D ; 0070 0335)
+  '\u024C': 'R', // LATIN CAPITAL LETTER R WITH STROKE → LATIN CAPITAL LETTER R (024C ; 0052)
+  '\u024D': 'r', // LATIN SMALL LETTER R WITH STROKE → LATIN SMALL LETTER R, COMBINING SHORT STROKE OVERLAY (024D ; 0072 0335)
+  '\u0493': 'r', // CYRILLIC SMALL LETTER GHE WITH STROKE → LATIN SMALL LETTER R, COMBINING SHORT STROKE OVERLAY (0493 ; 0072 0335)
+  '\u023E': 'T', // LATIN CAPITAL LETTER T WITH DIAGONAL STROKE → LATIN CAPITAL LETTER T, COMBINING LONG SOLIDUS OVERLAY (023E ; 0054 0338)
+  '\u0167': 't', // LATIN SMALL LETTER T WITH STROKE → LATIN SMALL LETTER T, COMBINING SHORT STROKE OVERLAY (0167 ; 0074 0335)
+  '\u0166': 'T', // LATIN CAPITAL LETTER T WITH STROKE → LATIN CAPITAL LETTER T, COMBINING SHORT STROKE OVERLAY (0166 ; 0054 0335)
+  '\u1D7E': 'u', // LATIN SMALL CAPITAL LETTER U WITH STROKE → LATIN SMALL LETTER U, COMBINING SHORT STROKE OVERLAY (1D7E ; 0075 0335)
+  '\u0244': 'U', // LATIN CAPITAL LETTER U BAR → LATIN CAPITAL LETTER U, COMBINING SHORT STROKE OVERLAY (0244 ; 0055 0335)
+  '\u{1DF52}': 'v', // LATIN SMALL LETTER BARRED V → LATIN SMALL LETTER V, COMBINING SHORT STROKE OVERLAY (1DF52 ; 0076 0335)
+  '\u{1DF51}': 'V', // LATIN CAPITAL LETTER BARRED V → LATIN CAPITAL LETTER V, COMBINING SHORT STROKE OVERLAY (1DF51 ; 0056 0335)
+  '\u{1DF3F}': 'w', // LATIN SMALL LETTER BARRED W → LATIN SMALL LETTER W, COMBINING SHORT STROKE OVERLAY (1DF3F ; 0077 0335)
+  '\u024F': 'y', // LATIN SMALL LETTER Y WITH STROKE → LATIN SMALL LETTER Y, COMBINING SHORT STROKE OVERLAY (024F ; 0079 0335)
+  '\u{1DF55}': 'y', // LATIN SMALL LETTER Y WITH LOW STROKE → LATIN SMALL LETTER Y, COMBINING SHORT STROKE OVERLAY (1DF55 ; 0079 0335)
+  '\u04B1': 'y', // CYRILLIC SMALL LETTER STRAIGHT U WITH STROKE → LATIN SMALL LETTER Y, COMBINING SHORT STROKE OVERLAY (04B1 ; 0079 0335)
+  '\u024E': 'Y', // LATIN CAPITAL LETTER Y WITH STROKE → LATIN CAPITAL LETTER Y, COMBINING SHORT STROKE OVERLAY (024E ; 0059 0335)
+  '\u04B0': 'Y', // CYRILLIC CAPITAL LETTER STRAIGHT U WITH STROKE → LATIN CAPITAL LETTER Y, COMBINING SHORT STROKE OVERLAY (04B0 ; 0059 0335)
+  '\u01B6': 'z', // LATIN SMALL LETTER Z WITH STROKE → LATIN SMALL LETTER Z, COMBINING SHORT STROKE OVERLAY (01B6 ; 007A 0335)
+  '\u01B5': 'Z', // LATIN CAPITAL LETTER Z WITH STROKE → LATIN CAPITAL LETTER Z, COMBINING SHORT STROKE OVERLAY (01B5 ; 005A 0335)
+  /*
+   * Not in confusables.txt 18.0.0 (no line maps them), our own reading: each is a plain letter with a stroke or bar
+   * through it, drawn like the letters above (question 247).
+   */
+  '\u2C65': 'a', // LATIN SMALL LETTER A WITH STROKE
+  '\u023A': 'A', // LATIN CAPITAL LETTER A WITH STROKE
+  '\u0243': 'B', // LATIN CAPITAL LETTER B WITH STROKE
+  '\u023B': 'C', // LATIN CAPITAL LETTER C WITH STROKE
+  '\uA741': 'k', // LATIN SMALL LETTER K WITH STROKE
+  '\u023D': 'L', // LATIN CAPITAL LETTER L WITH BAR
+  '\uA751': 'p', // LATIN SMALL LETTER P WITH STROKE THROUGH DESCENDER
+  '\uA750': 'P', // LATIN CAPITAL LETTER P WITH STROKE THROUGH DESCENDER
+  '\uA7A9': 's', // LATIN SMALL LETTER S WITH OBLIQUE STROKE
+  '\uA7A8': 'S', // LATIN CAPITAL LETTER S WITH OBLIQUE STROKE
+  '\u0289': 'u', // LATIN SMALL LETTER U BAR
+}
+
+/**
+ * Negative circled and negative squared Latin capitals (white letters on a black circle or square), read as the
+ * capital (gaps pass). NFKC maps the circled (U+24B6 to U+24E9) and squared (U+1F130 to U+1F149) letters to their
+ * letter, but these 52 have no decomposition, and confusables.txt 18.0.0 has no line for them: our own reading
+ * (question 247). Read as capitals, so "\u{1F182}\u{1F183}\u{1F181}" reads "STR". The regional indicator symbols
+ * are read too (REGIONAL_LOOK_ALIKES below).
+ */
+export const ENCLOSED_LOOK_ALIKES: Readonly<Record<string, string>> = {
+  '\u{1F150}': 'A', // NEGATIVE CIRCLED LATIN CAPITAL LETTER A
+  '\u{1F151}': 'B', // NEGATIVE CIRCLED LATIN CAPITAL LETTER B
+  '\u{1F152}': 'C', // NEGATIVE CIRCLED LATIN CAPITAL LETTER C
+  '\u{1F153}': 'D', // NEGATIVE CIRCLED LATIN CAPITAL LETTER D
+  '\u{1F154}': 'E', // NEGATIVE CIRCLED LATIN CAPITAL LETTER E
+  '\u{1F155}': 'F', // NEGATIVE CIRCLED LATIN CAPITAL LETTER F
+  '\u{1F156}': 'G', // NEGATIVE CIRCLED LATIN CAPITAL LETTER G
+  '\u{1F157}': 'H', // NEGATIVE CIRCLED LATIN CAPITAL LETTER H
+  '\u{1F158}': 'I', // NEGATIVE CIRCLED LATIN CAPITAL LETTER I
+  '\u{1F159}': 'J', // NEGATIVE CIRCLED LATIN CAPITAL LETTER J
+  '\u{1F15A}': 'K', // NEGATIVE CIRCLED LATIN CAPITAL LETTER K
+  '\u{1F15B}': 'L', // NEGATIVE CIRCLED LATIN CAPITAL LETTER L
+  '\u{1F15C}': 'M', // NEGATIVE CIRCLED LATIN CAPITAL LETTER M
+  '\u{1F15D}': 'N', // NEGATIVE CIRCLED LATIN CAPITAL LETTER N
+  '\u{1F15E}': 'O', // NEGATIVE CIRCLED LATIN CAPITAL LETTER O
+  '\u{1F15F}': 'P', // NEGATIVE CIRCLED LATIN CAPITAL LETTER P
+  '\u{1F160}': 'Q', // NEGATIVE CIRCLED LATIN CAPITAL LETTER Q
+  '\u{1F161}': 'R', // NEGATIVE CIRCLED LATIN CAPITAL LETTER R
+  '\u{1F162}': 'S', // NEGATIVE CIRCLED LATIN CAPITAL LETTER S
+  '\u{1F163}': 'T', // NEGATIVE CIRCLED LATIN CAPITAL LETTER T
+  '\u{1F164}': 'U', // NEGATIVE CIRCLED LATIN CAPITAL LETTER U
+  '\u{1F165}': 'V', // NEGATIVE CIRCLED LATIN CAPITAL LETTER V
+  '\u{1F166}': 'W', // NEGATIVE CIRCLED LATIN CAPITAL LETTER W
+  '\u{1F167}': 'X', // NEGATIVE CIRCLED LATIN CAPITAL LETTER X
+  '\u{1F168}': 'Y', // NEGATIVE CIRCLED LATIN CAPITAL LETTER Y
+  '\u{1F169}': 'Z', // NEGATIVE CIRCLED LATIN CAPITAL LETTER Z
+  '\u{1F170}': 'A', // NEGATIVE SQUARED LATIN CAPITAL LETTER A
+  '\u{1F171}': 'B', // NEGATIVE SQUARED LATIN CAPITAL LETTER B
+  '\u{1F172}': 'C', // NEGATIVE SQUARED LATIN CAPITAL LETTER C
+  '\u{1F173}': 'D', // NEGATIVE SQUARED LATIN CAPITAL LETTER D
+  '\u{1F174}': 'E', // NEGATIVE SQUARED LATIN CAPITAL LETTER E
+  '\u{1F175}': 'F', // NEGATIVE SQUARED LATIN CAPITAL LETTER F
+  '\u{1F176}': 'G', // NEGATIVE SQUARED LATIN CAPITAL LETTER G
+  '\u{1F177}': 'H', // NEGATIVE SQUARED LATIN CAPITAL LETTER H
+  '\u{1F178}': 'I', // NEGATIVE SQUARED LATIN CAPITAL LETTER I
+  '\u{1F179}': 'J', // NEGATIVE SQUARED LATIN CAPITAL LETTER J
+  '\u{1F17A}': 'K', // NEGATIVE SQUARED LATIN CAPITAL LETTER K
+  '\u{1F17B}': 'L', // NEGATIVE SQUARED LATIN CAPITAL LETTER L
+  '\u{1F17C}': 'M', // NEGATIVE SQUARED LATIN CAPITAL LETTER M
+  '\u{1F17D}': 'N', // NEGATIVE SQUARED LATIN CAPITAL LETTER N
+  '\u{1F17E}': 'O', // NEGATIVE SQUARED LATIN CAPITAL LETTER O
+  '\u{1F17F}': 'P', // NEGATIVE SQUARED LATIN CAPITAL LETTER P
+  '\u{1F180}': 'Q', // NEGATIVE SQUARED LATIN CAPITAL LETTER Q
+  '\u{1F181}': 'R', // NEGATIVE SQUARED LATIN CAPITAL LETTER R
+  '\u{1F182}': 'S', // NEGATIVE SQUARED LATIN CAPITAL LETTER S
+  '\u{1F183}': 'T', // NEGATIVE SQUARED LATIN CAPITAL LETTER T
+  '\u{1F184}': 'U', // NEGATIVE SQUARED LATIN CAPITAL LETTER U
+  '\u{1F185}': 'V', // NEGATIVE SQUARED LATIN CAPITAL LETTER V
+  '\u{1F186}': 'W', // NEGATIVE SQUARED LATIN CAPITAL LETTER W
+  '\u{1F187}': 'X', // NEGATIVE SQUARED LATIN CAPITAL LETTER X
+  '\u{1F188}': 'Y', // NEGATIVE SQUARED LATIN CAPITAL LETTER Y
+  '\u{1F189}': 'Z', // NEGATIVE SQUARED LATIN CAPITAL LETTER Z
+}
+
+/**
+ * The regional indicator symbols A to Z (U+1F1E6 to U+1F1FF), read as capitals (adversarial review of the gaps pass,
+ * 10 December 2026). The gaps pass left them out because two side by side may be drawn as a flag, but one alone, or a
+ * pair that names no country ("\u{1F1ED}\u{1F1F4}\u{1F1F1}\u{1F1E9}" for HOLD), is drawn as a boxed capital, and
+ * "\u{1F1F8} \u{1F1F9} \u{1F1F7}" was read as nothing. No decomposition and no confusables.txt line: our own reading
+ * (question 247). A flag in an ordinary name reads as two capitals ("AE"), which is no refused word.
+ */
+export const REGIONAL_LOOK_ALIKES: Readonly<Record<string, string>> = Object.fromEntries(
+  Array.from({ length: 26 }, (_, at) => [String.fromCodePoint(0x1f1e6 + at), String.fromCharCode(65 + at)]),
+)
+
+const LOOK_ALIKE_PATTERN = new RegExp(`[${[...Object.keys(LOOK_ALIKES), ...Object.keys(STROKE_LOOK_ALIKES), ...Object.keys(ENCLOSED_LOOK_ALIKES), ...Object.keys(REGIONAL_LOOK_ALIKES)].join('')}]`, 'gu')
+const lookAlike = (char: string): string => LOOK_ALIKES[char] ?? STROKE_LOOK_ALIKES[char] ?? ENCLOSED_LOOK_ALIKES[char] ?? REGIONAL_LOOK_ALIKES[char] ?? char
 
 /**
  * Letters and signs drawn as the punctuation that splits letters (step 6), read as that punctuation (adversarial
@@ -229,8 +399,26 @@ export const SPLIT_LOOK_ALIKES: Readonly<Record<string, string>> = {
 }
 const SPLIT_LOOK_ALIKE_PATTERN = new RegExp(`[${Object.keys(SPLIT_LOOK_ALIKES).join('')}]`, 'gu')
 
-/** Marks that may split single letters (step 6): white space, hyphens and dashes, dots, underscores, slashes, bars, bullets, asterisks, plus signs, tildes, commas, apostrophes, colons. */
-const SPLIT = "[\\s\\-\\u2010-\\u2015\\u2212.\\u00B7\\u2022\\u2027_/\\\\|*+~,'\\u2019:]+"
+/**
+ * Marks that may split single letters (step 6): white space, hyphens and dashes, dots, underscores, slashes, bars,
+ * bullets, asterisks, plus signs, tildes, commas, apostrophes, colons. The gaps pass (10 December 2026) adds the
+ * other marks a run of letters can be split with and still be read: equals, number sign, circumflex, semicolon,
+ * ampersand, percent, question mark, brackets of every kind, double and single quotation marks, grave and acute
+ * accents, degree, broken and double bars, daggers, the fraction and division slashes, and the bullet and dot
+ * operators, white bullet, word separator middle dot and hyphen bullet. confusables.txt 18.0.0 maps BULLET OPERATOR
+ * (2219), DOT OPERATOR (22C5), WORD SEPARATOR MIDDLE DOT (2E31) and BULLET (2022) to MIDDLE DOT, WHITE BULLET (25E6)
+ * to DEGREE SIGN, LEFT DOUBLE QUOTATION MARK (201C) to two apostrophes and GRAVE ACCENT to APOSTROPHE; the rest are
+ * our own list (question 247). The exclamation mark, the dollar sign and the commercial at are not here: they are read
+ * as letters (SUBSTITUTES). A mark joins only single letters, three or more of them, or pieces that make exactly a
+ * refused word (joinedPiecesReading), so "Tower A & B" and "Unit (5)" are left alone.
+ */
+/*
+ * Adversarial review of the gaps pass (10 December 2026): a list of marks always left others out ("S★T★R",
+ * "r→e→p→o→r→t", "re§port" passed), so every punctuation mark and symbol (Unicode general categories P and S) splits
+ * letters, besides white space. The dollar sign, the commercial at, the euro sign and the exclamation mark are not:
+ * they are read as letters (SUBSTITUTES). The marks listed above are all in P or S.
+ */
+const SPLIT = '(?:\\s|(?![$@!€])[\\p{P}\\p{S}])+'
 /** Three or more single letters with marks between them: each letter stands alone (no letter or digit touches it except across a mark). */
 const SPLIT_LETTERS = new RegExp(`(?<![\\p{L}\\p{N}])\\p{L}(?:${SPLIT}\\p{L}(?![\\p{L}\\p{N}])){2,}`, 'gu')
 
@@ -333,7 +521,7 @@ function plainLetters(text: string, fillersAsSpaces = false): string {
    * and draw nothing, so "rep\u3164ort" reads "report" (adversarial review of the words pass).
    */
   const plain = spaced.normalize('NFKC').normalize('NFD').replace(/[\p{M}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').normalize('NFC')
-  return plain.replace(LOOK_ALIKE_PATTERN, (char) => LOOK_ALIKES[char] ?? char).replace(SPLIT_LOOK_ALIKE_PATTERN, (char) => SPLIT_LOOK_ALIKES[char] ?? char)
+  return plain.replace(LOOK_ALIKE_PATTERN, lookAlike).replace(SPLIT_LOOK_ALIKE_PATTERN, (char) => SPLIT_LOOK_ALIKES[char] ?? char)
 }
 
 /** Step 6: runs of three or more split single letters joined, then any underscore left read as a space. */
@@ -496,6 +684,15 @@ export function joinedPiecesReading(text: string): string | null {
       letters += pieces[to]!.letters
       if (letters.length > 16) break
       if (JOINED_WORD_SET.has(letters.toLowerCase()) || JOINED_CODES.test(letters)) joinedTo = to
+      /*
+       * Two disguises on one word (gaps pass): split and misspelt, "rep rt", "sus picous", "inv estigaton". Joined when
+       * the joined letters are a misspelling of a refused word (misspeltWordOf; misspeltReading then reads them as it)
+       * and one piece has one or two letters, or the joined letters are eight or more: two ordinary words are not
+       * joined into a short misspelling ("Free Zen" would read "freezen", one edit from "freeze"), a piece of one or
+       * two letters is rarely an ordinary word in a name, and two ordinary words that join one edit from a refused
+       * word of eight letters or more were not found in any list we tried (question 247).
+       */
+      else if ((letters.length >= 8 || pieces.slice(at, to + 1).some((piece) => piece.letters.length <= 2)) && misspeltWordOf(letters) !== null) joinedTo = to
     }
     if (joinedTo < 0) continue
     out += text.slice(from, pieces[at]!.start) + pieces.slice(at, joinedTo + 1).map((piece) => piece.letters).join('')

@@ -1,7 +1,7 @@
 'use client'
 
 import { BrandScope, Button, Field, Input, resolveBrandAccent, useToast } from '@identlayer/ui'
-import { CircleAlert, CircleCheck, Info } from 'lucide-react'
+import { Check, CircleAlert, Info } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 import type { ActionResult } from '@/server/action-result'
@@ -63,7 +63,7 @@ export function BrandingForm({ words, initial, canManage, action }: { words: Bra
     }
   }
 
-  const Icon = result === null || result.status === 'default' ? Info : result.status === 'applied' ? CircleCheck : CircleAlert
+  const Icon = result === null || result.status === 'default' ? Info : result.status === 'applied' ? Check : CircleAlert
   return (
     <div className="grid gap-8 md:grid-cols-2">
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4" data-testid="branding-form">

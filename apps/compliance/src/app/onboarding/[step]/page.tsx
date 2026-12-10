@@ -1,6 +1,6 @@
 import { ONBOARDING_STEPS, type OnboardingStep } from '@identlayer/core'
 import { ICON_SIZE, Button, IndexCard, Link, StatusPill } from '@identlayer/ui'
-import { ArrowLeft, CircleCheck, Info, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, CircleDashed, Info, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { notFound, redirect } from 'next/navigation'
@@ -421,11 +421,11 @@ async function DoneStep({ view, t, errors }: { view: OnboardingView; t: T; error
         <h2 className="text-card text-ink">{t('done.nextTitle')}</h2>
         <ul className="flex max-w-reading flex-col gap-2 text-body text-ink-2">
           <li className="flex items-start gap-2">
-            <CircleCheck aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-3" />
+            <CircleDashed aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-3" />
             {t('done.nextOfficer')}
           </li>
           <li className="flex items-start gap-2">
-            <CircleCheck aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-3" />
+            <CircleDashed aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-3" />
             {t('done.nextAgents')}
           </li>
         </ul>

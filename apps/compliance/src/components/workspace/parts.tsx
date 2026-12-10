@@ -95,13 +95,19 @@ export function WaitingTag({ t, waitingOn, className }: { t: WorkspaceT; waiting
   )
 }
 
-/** The four-part ring of a party's own steps. */
+/**
+ * The four-part ring of a party's own steps. A step that is not needed is
+ * passed as `notNeeded`: its quarter is left out, not filled, so the ring's
+ * cobalt arcs always equal the count in its centre (`stepsDone`, which counts
+ * done steps only). Before the icons pass "Not needed" filled its quarter, so
+ * a party with nothing done drew a partial arc around a 0.
+ */
 export function PartyRing({ t, party, size = 48, showList = false }: { t: WorkspaceT; party: AgentPartyCard; size?: 48 | 64; showList?: boolean }) {
   const parts = Object.fromEntries(
     CHECKLIST_ORDER.map((key) => {
       const state = party.steps[key]
       const label = state === 'not_needed' ? `${t(`step.${key}`)}: ${t('stepState.not_needed')}` : `${t(`step.${key}`)}: ${t(`stepState.${state}`)}`
-      return [key, { label, done: state === 'done' || state === 'not_needed' }]
+      return [key, { label, done: state === 'done', notNeeded: state === 'not_needed' }]
     }),
   ) as Parameters<typeof ProgressRing>[0]['parts']
   return (

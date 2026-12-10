@@ -221,18 +221,31 @@ export const DEALER_NAV = {
 } as const
 
 /**
- * The console's rail for the organisation in hand. A dealer's officer (ae.dpms)
- * comes into the console from the dealer rail's "Match review", so the way out
- * of the console is back to the dealer officer pages, behind the same console
- * gate, and not the brokerage workspace, where a sale would read as a property
- * deal (review of the matches pass). Every console item is the same for both.
+ * The console's rail for the organisation in hand (dealer pass, 10 December
+ * 2026). A dealer's officer (ae.dpms) comes into the console from the dealer
+ * rail's "Match review" or a match row on a customer or supplier file. Every
+ * console page they reach is drawn with the dealer officer rail, the same one
+ * as on /dealer/officer, so nothing on it leads to a brokerage page (a deal,
+ * a party, the brokerage workspace): a gold sale must not read as a property
+ * deal. A brokerage keeps the console rail. Labels: `console.nav.<id>` for the
+ * brokerage rail, `dealer.nav.<id>` for the dealer one.
  */
-export const DEALER_CONSOLE_RETURN = { id: 'dealerOfficer', href: '/dealer/officer', icon: 'queue', built: true, requires: 'console' } as const
+export type ConsoleRailKind = 'brokerage' | 'dealer'
 
-export function consoleRail(workspace: 'brokerage' | 'dealer') {
-  if (workspace === 'brokerage') return NAV.console
-  return NAV.console.map((group) => ({ ...group, items: group.items.map((item) => (item.id === 'workspace' ? DEALER_CONSOLE_RETURN : item)) }))
+export function consoleRail(kind: ConsoleRailKind) {
+  return kind === 'dealer' ? DEALER_NAV.officer : NAV.console
 }
+
+/**
+ * Every rail link that belongs to the brokerage only: the brokerage workspace
+ * and console items that are not on the dealer officer rail. None of them may
+ * be drawn for a dealer organisation (dealer-shell.test.ts, e2e/dealer-parity.spec.ts).
+ */
+export const BROKERAGE_ONLY_HREFS: readonly string[] = (() => {
+  const dealer = new Set<string>(DEALER_NAV.officer.flatMap((group) => group.items.map((item) => item.href as string)))
+  const brokerage = [...NAV.workspace, ...NAV.console].flatMap((group) => group.items.map((item) => item.href as string))
+  return [...new Set(brokerage.filter((href) => !dealer.has(href)))]
+})()
 
 /**
  * The engagement workspace (M13, ae.csp and ae.auditors): one rail for both

@@ -2,7 +2,7 @@
  * Matches pass (10 December 2026, critic findings 2 to 4): on the dealer
  * officer's customer and supplier files, each possible match says which party
  * matched (the file's own party or an owner beneath it, both on one list entry
- * here), names the call in force or "Waiting for review" (brief 6.2.4), and
+ * here), names the call in force or "Waiting for a call" (brief 6.2.4), and
  * opens the console's match review for that party and entry in one click, as
  * an open match blocks proceed. The officer rail has "Match review". The sales
  * desk gets neither the files nor the review. It runs on its own server, with
@@ -65,7 +65,9 @@ async function expectBothRows(page: Page, list: Locator, reference: string, name
 async function openReview(page: Page, list: Locator, partyId: string, reference: string, partyName: string): Promise<void> {
   const row = list.locator(`[data-testid="dealer-match"][data-party="${partyId}"]`).filter({ hasText: reference })
   const link = row.getByRole('link')
-  await expect(link).toHaveAttribute('href', reviewPath(partyId, reference))
+  /* Dealer pass: the address carries the file it was opened from, for the review's back link. */
+  const href = await link.getAttribute('href')
+  expect(href?.startsWith(`${reviewPath(partyId, reference)}?from=%2Fdealer%2Fofficer%2F`)).toBe(true)
   await link.click()
   await page.waitForURL((url) => url.pathname === reviewPath(partyId, reference))
   await streamed(page)
@@ -97,7 +99,7 @@ test('the dealer officer opens each match from the customer file and the supplie
     await expect(ownerRow.locator('[data-match-state="false_positive"]')).toContainText('Not the same person')
     await expect(ownerRow.getByRole('link')).toHaveText('See the call')
     const companyRow = customerList.locator(`[data-testid="dealer-match"][data-party="${customer.customerId}"]`).filter({ hasText: reference })
-    await expect(companyRow.locator('[data-match-state="waiting"]')).toContainText('Waiting for review')
+    await expect(companyRow.locator('[data-match-state="waiting"]')).toContainText('Waiting for a call')
     await expect(companyRow.getByRole('link')).toHaveText('Review match')
     if (SHOTS) await keyScreenWithDetail(page.locator('#screening'), 'dpms', 'customer-matches', width)
     await openReview(page, customerList, customer.customerId, reference, customer.customerName)
@@ -119,11 +121,11 @@ test('the dealer officer opens each match from the customer file and the supplie
       await expect(page.locator('#main-content h1')).toHaveText('Match review')
       await expect(page.locator('#main-content')).toContainText(supplier.ownerName)
     }
-    /* Review of the matches pass: from the console the dealer officer goes back to the dealer pages, never to the brokerage workspace (at 390 the rail sits behind the menu button). */
+    /* Review of the matches pass, dealer pass: in the console the dealer officer has the dealer officer rail, so the way back to the dealer pages is its "Queue", and nothing leads to the brokerage workspace (at 390 the rail sits behind the menu button). e2e/dealer-parity.spec.ts checks every console page. */
     await open(page, '/console/matches')
     if (width < 600) await page.getByRole('button', { name: 'Open menu' }).click()
     await expect(page.locator('nav a[href="/app"]')).toHaveCount(0)
-    const back = page.getByRole('link', { name: 'Gold and gems', exact: true })
+    const back = page.locator('nav').getByRole('link', { name: 'Queue', exact: true }).last()
     await expect(back).toHaveAttribute('href', '/dealer/officer')
     await back.click()
     await page.waitForURL((url) => url.pathname === '/dealer/officer')

@@ -16,7 +16,7 @@
  * The database stamps grants with its own clock, so the grant is asked for at
  * the real time (docs/APP_GUIDE.md, "Times on the Postgres store").
  */
-import { approvedRowId, EMERGENCY_ACCESS_GRANTED_EVENT, type Caller, type OrgType, type Store } from '@identlayer/core'
+import { approvedRowId, dubaiDate, EMERGENCY_ACCESS_GRANTED_EVENT, type Caller, type OrgType, type Store } from '@identlayer/core'
 import { atomically, createPostgresStore } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -132,8 +132,9 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       await opened.superuser(`create function public.demo_refuse_export() returns trigger language plpgsql as $$ begin if new.kind = 'inspection.exported' then raise exception 'Demo fault in the export record'; end if; return new; end $$`)
       await opened.superuser(`create trigger demo_refuse_export before insert on public.events for each row execute function public.demo_refuse_export()`)
       const stamped = new Date()
-      const today = stamped.toISOString().slice(0, 10)
-      const period = { from: `${String(stamped.getUTCFullYear() - 1)}${today.slice(4)}`, to: today, scope: 'all' as const }
+      /* The inspection period is a Dubai date, as exportInspectionPack reads it (core dubaiDate); the UTC date is a day behind between 20:00 and 24:00 UTC (gaps pass). */
+      const today = dubaiDate(stamped)
+      const period = { from: `${String(Number(today.slice(0, 4)) - 1)}${today.slice(4)}`, to: today, scope: 'all' as const }
       expect(await code(exportInspectionPack(asAt(PACK_OFFICER, stamped), period))).toMatch(/Demo fault in the export record/)
       /* An issued pack with no record of its export, or a pack with no ZIP, is evidence no one can account for. */
       expect(await bare.files.list(PACK_ORG)).toEqual([])

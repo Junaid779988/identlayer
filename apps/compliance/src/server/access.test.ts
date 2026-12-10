@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aalFromClaim, gateFor, homePathFor, mfaSatisfied, roleRequiresMfa, surfaceAllows, SURFACES, type SessionUser, type SurfaceId } from './access'
+import { aalFromClaim, consoleRailKindFor, gateFor, homePathFor, mfaSatisfied, roleRequiresMfa, surfaceAllows, SURFACES, type SessionUser, type SurfaceId } from './access'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DEMO_ORGS, PERSONAS, type PersonaId } from './personas'
@@ -168,5 +168,16 @@ describe('multi-factor sign-in', () => {
   it('reads only "aal2" as a second factor', () => {
     expect(aalFromClaim('aal2')).toBe('aal2')
     for (const claim of ['aal1', 'AAL2', '', undefined, null, 2, true, { aal: 'aal2' }]) expect(aalFromClaim(claim)).toBe('aal1')
+  })
+})
+
+describe('console rail by sector (dealer pass)', () => {
+  it('draws the dealer officer rail for a dealer whose workspace is open, the brokerage rail otherwise, and asks the store when the session does not know', () => {
+    expect(consoleRailKindFor({ orgId: DEMO_ORGS.dealer.id, sectorPackId: 'ae.dpms' })).toBe('dealer')
+    /* Not a demo organisation: the dealer workspace is not open to it, so it is not sent to dealer pages (homePathFor does the same). */
+    expect(consoleRailKindFor({ orgId: 'org-real-dealer', sectorPackId: 'ae.dpms' })).toBe('brokerage')
+    expect(consoleRailKindFor({ orgId: DEMO_ORGS.dealer.id, sectorPackId: 'ae.real_estate' })).toBe('brokerage')
+    expect(consoleRailKindFor({ orgId: DEMO_ORGS.dealer.id, sectorPackId: null })).toBe('brokerage')
+    expect(consoleRailKindFor({ orgId: DEMO_ORGS.dealer.id })).toBeNull()
   })
 })

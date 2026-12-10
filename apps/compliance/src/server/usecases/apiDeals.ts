@@ -60,8 +60,8 @@ export const apiCreateDealInput = z
   .object({
     type: z.enum(['sale', 'purchase']),
     emirate: z.string().trim().min(1).max(80),
-    community: savedName(1, 120),
-    unit: savedName(1, 40),
+    community: savedName(1, 120, 'community'),
+    unit: savedName(1, 40, 'unit'),
     reference: z.string().trim().max(80).nullable().default(null),
     tenure: z.enum(['freehold', 'leasehold', 'other', 'unknown']).default('unknown'),
     priceAed: z.number().positive().max(1e12).nullable().default(null),

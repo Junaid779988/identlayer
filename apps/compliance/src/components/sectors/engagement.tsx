@@ -1,5 +1,5 @@
-import { ICON_SIZE, Button, EmptyState, Link, OverlapIllustration, StatusPill, cx, type Sector, type Status } from '@identlayer/ui'
-import { BookOpenText, CircleCheck, CircleDashed, CircleHelp, CircleX, RotateCcw, ScanSearch } from 'lucide-react'
+import { ICON_SIZE, Button, EmptyState, Link, OverlapIllustration, StatusPill, cx, statusIcon, type Sector, type Status } from '@identlayer/ui'
+import { BookOpenText, CircleDashed, CircleHelp, CircleMinus, ScanSearch, type LucideIcon } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
@@ -90,11 +90,26 @@ export function Tag({ icon, children, tone = 'plain', className, ...rest }: { ic
   )
 }
 
-const icon = (Icon: typeof CircleCheck) => <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
+const icon = (Icon: LucideIcon) => <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
+
+/**
+ * How each step looks (icons pass, 10 December 2026). A step with a status
+ * tone takes that status's own icon from `statusIcon` (brief 6.3): "Done" is
+ * Cleared with check-circle; "Not confirmed" (`try_again`) keeps its declined
+ * tone and now takes x-circle, not the retry arrow it had. "To do" and "Not
+ * needed" are not statuses: plain tag, a dashed circle and a minus. "Not
+ * needed" drew check-circle before, which brief 6.3 keeps for Cleared.
+ */
+export const STEP_LOOK = {
+  done: { tone: 'cleared', Icon: statusIcon.cleared },
+  open: { tone: 'plain', Icon: CircleDashed },
+  try_again: { tone: 'declined', Icon: statusIcon.declined },
+  not_needed: { tone: 'plain', Icon: CircleMinus },
+} as const satisfies Record<string, { tone: 'plain' | 'cleared' | 'hold' | 'declined'; Icon: LucideIcon }>
 
 /** One step of the client's checks. */
 export function StepTag({ t, label, step }: { t: SectorT; label: string; step: 'done' | 'open' | 'try_again' | 'not_needed' }) {
-  const look = { done: { tone: 'cleared', Icon: CircleCheck }, open: { tone: 'plain', Icon: CircleDashed }, try_again: { tone: 'declined', Icon: RotateCcw }, not_needed: { tone: 'plain', Icon: CircleCheck } } as const
+  const look = STEP_LOOK
   const { tone, Icon } = look[step]
   return (
     <Tag tone={tone} icon={icon(Icon)} data-testid={`step-${step}`}>
@@ -103,9 +118,14 @@ export function StepTag({ t, label, step }: { t: SectorT; label: string; step: '
   )
 }
 
-/** Whether a person's identity check passed. Staff see this, as they would see it anyway. */
+/**
+ * Whether a person's identity check passed. Staff see this, as they would see
+ * it anyway. A status tint takes that status's own brief 6.3 icon: "Waiting
+ * for result" sits on the hold tint, so it draws pause-circle (review of the
+ * icons pass; it drew a dashed circle before).
+ */
 export function IdentityTag({ t, identity }: { t: SectorT; identity: 'not_started' | 'pending' | 'passed' | 'failed' }) {
-  const look = { passed: { tone: 'cleared', Icon: CircleCheck }, failed: { tone: 'declined', Icon: CircleX }, pending: { tone: 'hold', Icon: CircleDashed }, not_started: { tone: 'plain', Icon: CircleDashed } } as const
+  const look = { passed: { tone: 'cleared', Icon: statusIcon.cleared }, failed: { tone: 'declined', Icon: statusIcon.declined }, pending: { tone: 'hold', Icon: statusIcon.hold }, not_started: { tone: 'plain', Icon: CircleDashed } } as const
   const { tone, Icon } = look[identity]
   return (
     <Tag tone={tone} icon={icon(Icon)} data-testid={`identity-${identity}`}>

@@ -72,6 +72,41 @@ export interface Ctx {
    * buildUserCtx; absent for everyone else.
    */
   emergencyReader?: (orgId: string) => Store
+  /**
+   * The deferred owner link reconcile, for the moment an organisation's first
+   * officer is named (gaps pass, 10 December 2026; jobs/run.ts,
+   * reconcileOwnerLinksForFirstOfficer). Set by context.ts on the server's
+   * own store, and by tests; absent elsewhere, when nothing runs.
+   */
+  ownerLinksOnFirstOfficer?: OwnerLinksOnFirstOfficer
+}
+
+/** See Ctx.ownerLinksOnFirstOfficer. */
+export interface OwnerLinksOnFirstOfficer {
+  /** The organisation's officers and deputies, its named desk officer included. */
+  officerCount(orgId: string): Promise<number>
+  /** Record, officer-only, each owner link the provider holds and the record does not. Never links. */
+  reconcile(orgId: string): Promise<{ recorded: number; unreadable: number }>
+}
+
+/**
+ * Run the deferred owner link reconcile when `hadOfficer` says the
+ * organisation had no officer before this write. Called after the write that
+ * named the officer has committed. A failure is logged by name only and left
+ * for the daily job: it never undoes the naming.
+ */
+export async function reconcileOwnerLinksIfFirstOfficer(ctx: Ctx, orgId: string, hadOfficer: boolean): Promise<void> {
+  if (hadOfficer || ctx.ownerLinksOnFirstOfficer === undefined) return
+  try {
+    await ctx.ownerLinksOnFirstOfficer.reconcile(orgId)
+  } catch (error) {
+    console.warn('[owner-links] the record could not be brought into line when the first officer was named:', error instanceof Error ? error.name : 'unknown')
+  }
+}
+
+/** Whether the organisation has an officer now. True when no hook is set, so nothing runs. */
+export async function organisationHasOfficer(ctx: Ctx, orgId: string): Promise<boolean> {
+  return ctx.ownerLinksOnFirstOfficer === undefined ? true : (await ctx.ownerLinksOnFirstOfficer.officerCount(orgId)) > 0
 }
 
 export type UseCaseErrorCode =
