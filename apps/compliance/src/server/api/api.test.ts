@@ -971,8 +971,16 @@ describe('every API error body passes the word check (words pass)', () => {
     for (const { label, body } of errors) {
       const text = JSON.stringify(body)
       expect(body.error.code, label).toEqual(expect.any(String))
-      expect(tippingOffWords(text), `${label}: ${text}`).toEqual([])
-      expect(OFFICER_WORDS.exec(text.replace(/"requestId":"[^"]*"/, '')), `${label}: ${text}`).toBeNull()
+      /*
+       * The request id is a random token (req_ and a UUID, or this test's fixed one), not words, and is read
+       * out like a link's token in an email (assertNoTippingOff): "req_bec585c3-f149-..." read as "flag" once
+       * (digits standing for letters), a one in tens of thousands chance per id (integration, round 16).
+       * Its form is held here instead, so nothing but hex and the prefix can ride in it.
+       */
+      expect(body.error.requestId, label).toMatch(/^req_(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|demo_words)$/)
+      const words = text.replace(/"requestId":"[^"]*"/, '')
+      expect(tippingOffWords(words), `${label}: ${text}`).toEqual([])
+      expect(OFFICER_WORDS.exec(words), `${label}: ${text}`).toBeNull()
     }
   })
 })

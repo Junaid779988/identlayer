@@ -134,7 +134,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const stamped = new Date()
       /* The inspection period is a Dubai date, as exportInspectionPack reads it (core dubaiDate); the UTC date is a day behind between 20:00 and 24:00 UTC (gaps pass). */
       const today = dubaiDate(stamped)
-      const period = { from: `${String(Number(today.slice(0, 4)) - 1)}${today.slice(4)}`, to: today, scope: 'all' as const }
+      /* From the first of the month a year back, a date that always exists: the same day a year back does not on 29 February (integration). */
+      const period = { from: `${String(Number(today.slice(0, 4)) - 1)}${today.slice(4, 8)}01`, to: today, scope: 'all' as const }
       expect(await code(exportInspectionPack(asAt(PACK_OFFICER, stamped), period))).toMatch(/Demo fault in the export record/)
       /* An issued pack with no record of its export, or a pack with no ZIP, is evidence no one can account for. */
       expect(await bare.files.list(PACK_ORG)).toEqual([])
