@@ -48,6 +48,7 @@ type Choice = { value: string; label: string }
  * client component gets no console wording of its own.
  */
 export function ExportForm({
+  id,
   words,
   action,
   base = '/console',
@@ -56,6 +57,8 @@ export function ExportForm({
   deals,
   parties,
 }: {
+  /** For the pack history's empty state to jump to (`EmptyStateJump`). */
+  id?: string
   words: ExportFormWords
   action: (input: ExportFormInput) => Promise<ActionResult<{ packId: string }>>
   /** '/console' or '/desk/console': where the new pack's preview opens. */
@@ -108,6 +111,7 @@ export function ExportForm({
     <DecisionCard
       title={words.title}
       description={words.body}
+      id={id}
       data-testid="inspection-export"
       primaryAction={
         <Button type="submit" form={formId} loading={pending} loadingLabel={words.submitting}>

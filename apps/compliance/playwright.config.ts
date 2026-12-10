@@ -91,6 +91,8 @@ export default defineConfig({
     { name: 'console-views', testMatch: /\/console-views\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the developer checks screen (hardening pass), on its own server. See the top of e2e/hardening.spec.ts. */
     { name: 'hardening', testMatch: /hardening\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: names refused for their words say why, in the deal wizard and at sign-up (hardening review), on its own server. See the top of e2e/name-refusals.spec.ts. */
+    { name: 'name-refusals', testMatch: /\/name-refusals\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: legal holds through the desk (hardening pass), on the desk demo seed. See the top of e2e/hardening-desk.spec.ts. */
     { name: 'hardening-desk', testMatch: /hardening-desk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the new deal wizard, the buyer's status page, the developer's file spine and the desk's dense queues (flows pass), on its own server. See the top of e2e/flows.spec.ts. */
@@ -99,6 +101,10 @@ export default defineConfig({
     { name: 'desk-parity', testMatch: /\/desk-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the officer's deal page to brief 7.2 and the console wording to 7.1 and 7.3 (officer pass), on its own server. See the top of e2e/officer-deal.spec.ts. */
     { name: 'officer-deal', testMatch: /\/officer-deal\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: empty states with one button to create (brief 6.7) and the supplier file spine (surfaces pass), on its own server. See the top of e2e/empty-states.spec.ts. */
+    { name: 'empty-states', testMatch: /\/empty-states\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the risk meter to brief 6.7 on the console, dealer and provider officer files, each reason linking to its evidence, and its states on /design (risk pass), on its own server. See the top of e2e/risk-meter.spec.ts. */
+    { name: 'risk-meter', testMatch: /\/risk-meter\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: console, desk and site parity (parity pass): the greeting and "Reports ready" on both console homes, the provider staff spine, setup without the Stepper, the wizard drawing and the report chapter's guides, on its own server. See the top of e2e/surface-parity.spec.ts. */
     { name: 'surface-parity', testMatch: /\/surface-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: team invitations, the open checkout and unmatched billing events (team pass), on its own server. See the top of e2e/team.spec.ts. */

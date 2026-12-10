@@ -203,7 +203,8 @@ const TIPPING_OFF_EMAIL_WORDS: readonly RegExp[] = [
   /\bgo\s?aml\b/i,
   /\bfinancial intelligence\b/i,
   /\bFIU\b/,
-  /\b(?:STR|SAR|REAR|DPMSR|HRCA?|CNMR|PNMR|AIFT?|RFIT?)\b/,
+  /* A code in the plural too ("STRs", "SARs"; hardening review): it names reports as plainly. */
+  /\b(?:STR|SAR|REAR|DPMSR|HRCA?|CNMR|PNMR|AIFT?|RFIT?)s?\b/,
   /\bon hold\b/i,
   /\bhold(s|ing)?\b/i,
   /\blegal hold\b/i,
@@ -286,8 +287,73 @@ export function isAllowedEmailLink(link: string): boolean {
   return EMAIL_LINK_PATHS.some((path) => path.test(url.pathname))
 }
 
-/** Characters that would carry an address on past the end of a listed link: then it is a longer, unlisted address and is not taken out. */
-const URL_CONTINUES = '(?![A-Za-z0-9_\\-/?#%&=~+@:])'
+/**
+ * The public address of the app (IDENTLAYER_BASE_URL), checked before it is
+ * used (hardening pass). Every link an email carries is built on it and must
+ * pass isAllowedEmailLink, so it must be an http or https origin: no user,
+ * no path, no query, no fragment, and a host with no refused word. A base
+ * with a path ("https://example.test/app") would make every listed link
+ * fail and stop every email that has one. Trailing slashes are dropped, as
+ * the app always did. Returns the origin, or the reason in plain words.
+ */
+export function checkBaseUrl(value: string): { ok: true; origin: string } | { ok: false; reason: string } {
+  const trimmed = value.trim().replace(/\/+$/, '')
+  let url: URL
+  try {
+    url = new URL(trimmed)
+  } catch {
+    return { ok: false, reason: 'it is not an address' }
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { ok: false, reason: 'it must start with https:// or http://' }
+  if (url.username !== '' || url.password !== '') return { ok: false, reason: 'it must not hold a user name or password' }
+  /* The parser drops an empty "?" or "#", so they are looked for in the text too. */
+  if (url.search !== '' || trimmed.includes('?')) return { ok: false, reason: 'it must not have a query (?)' }
+  if (url.hash !== '' || trimmed.includes('#')) return { ok: false, reason: 'it must not have a fragment (#)' }
+  if (url.pathname !== '/') return { ok: false, reason: `it must be an origin with no path, and "${url.pathname}" is a path` }
+  if (!isAllowedEmailLink(`${url.origin}/app`)) return { ok: false, reason: 'its host holds a word no email may carry, so every email with a link would be stopped' }
+  return { ok: true, origin: url.origin }
+}
+
+/**
+ * Words of the refused list that are ordinary in the name of a company, a
+ * community or a building and say nothing on their own: "Demo Holding
+ * Realty", "Flag Tower", "Match Point Residences". Every other refused word
+ * ("On hold", "Flagged", "Report", a report code) is refused in a name.
+ */
+const ORDINARY_IN_NAMES = /\b(?:holding|flag|match)\b/giu
+
+/** A domain written bare, such as "example.ae" or "demo-realty.co.uk": a mail client links it. */
+const BARE_DOMAIN = /(?<![\p{L}\p{N}.-])[\p{L}\p{N}-]{2,}(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?![\p{L}\p{N}])/u
+
+/** An address in a name: a scheme, "www.", an email address, or a bare domain. */
+const ADDRESS_IN_NAME: readonly RegExp[] = [/[a-z][a-z0-9+.-]*:\/\//i, /\bwww\./i, /[^\s@]+@[^\s@]+\.[^\s@]+/u, BARE_DOMAIN]
+
+/**
+ * Why a name the email check takes out whole (assertNoTippingOff's `names`:
+ * a brokerage, a developer, a deal's community and unit) may not be saved,
+ * or null when it may (hardening pass). A name holding an address, or a
+ * refused word other than the ordinary ones above, would be repeated to the
+ * reader unread. The use-cases refuse such a name where it is saved, and
+ * assertNoTippingOff does not take out a name that fails here, so one saved
+ * before this check, or by another path, is read like every other word.
+ */
+export function nameRefusal(name: string): 'address' | 'word' | null {
+  if (ADDRESS_IN_NAME.some((pattern) => pattern.test(name))) return 'address'
+  if (tippingOffWords(name.replace(ORDINARY_IN_NAMES, ' ')).length > 0) return 'word'
+  return null
+}
+
+/**
+ * What would carry an address on past the end of a listed link: then it is a
+ * longer, unlisted address and is not taken out, so the address check refuses
+ * the email. A character of an address straight after the link, or
+ * punctuation that an address may hold (RFC 3986: `.`, `!`, `$`, `'`, `(`,
+ * `)`, `*`, `,`, `;`) followed straight away by such a character: "<link>.x"
+ * and "<link>,evil" are other addresses a mail client links whole (hardening
+ * pass). Punctuation followed by a space, a tag or the end, as in a sentence
+ * ending "<link>.", is not part of the address.
+ */
+const URL_CONTINUES = "(?![A-Za-z0-9_\\-/?#%&=~+@:]|[.!$'()*,;]+[A-Za-z0-9_\\-/?#%&=~+@:])"
 
 /** A link as given and as the URL parser writes it (renderEmail writes the parser's form). */
 function linkForms(link: string): string[] {
@@ -358,9 +424,11 @@ export function assertNoTippingOff(parts: { subject: string; text: string; html?
       }
     }
   }
-  const read = (text: string) => withoutNames(withoutLinks(text, links), names)
+  /* Only a name that could be saved today is taken out: one holding an address or a refused word is read (nameRefusal). */
+  const known = names.filter((name) => nameRefusal(name) === null)
+  const read = (text: string) => withoutNames(withoutLinks(text, links), known)
   const words = `${read(parts.subject)}\n${read(parts.text)}\n${read(rawHtml.replace(/<[^>]*>/g, ' '))}\n${read(attributeWords.join('\n'))}`
-  /* An address the template did not list is refused, whatever its words. */
-  if (/\b(?:https?:\/\/|www\.)/i.test(words)) throw new TippingOffEmailError()
+  /* An address the template did not list is refused, whatever its words: a scheme, "www.", or a bare domain a mail client links ("example.ae"; hardening pass). */
+  if (/\b(?:https?:\/\/|www\.)/i.test(words) || BARE_DOMAIN.test(words)) throw new TippingOffEmailError()
   if (tippingOffWords(words).length > 0) throw new TippingOffEmailError()
 }

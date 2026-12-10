@@ -44,8 +44,8 @@ export async function newDealWords(): Promise<NewDealWords> {
     reviewTitle: t('dealNew.reviewTitle'),
     reviewDescription: t('dealNew.reviewDescription'),
     reviewNoParties: t('dealNew.reviewNoParties'),
-    /* Filled on the client with the step's name. */
-    change: t.raw('dealNew.change') as string,
+    /* Whole phrases per step, in sentence case (brief 17), never "Change" plus the step's title-cased name. */
+    change: { property: t('dealNew.change.property'), payment: t('dealNew.change.payment'), parties: t('dealNew.change.parties') },
     stepNames: { property: t('dealNew.steps.property'), payment: t('dealNew.steps.payment'), parties: t('dealNew.steps.parties'), review: t('dealNew.steps.review') },
     progress: t('dealNew.progress'),
     position: t.raw('dealNew.position') as string,
@@ -54,6 +54,7 @@ export async function newDealWords(): Promise<NewDealWords> {
     back: t('dealNew.previous'),
     checking: t('dealNew.checking'),
     checkField: t('dealNew.checkField'),
+    nameRefused: t('dealNew.nameRefused'),
     partiesTitle: t('dealNew.partiesTitle'),
     partiesDescription: t('dealNew.partiesDescription'),
     addParty: t('dealNew.addParty'),

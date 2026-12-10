@@ -3,6 +3,7 @@ import { Download } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
+import { EmptyStateJump } from '@/components/shell/EmptyStateJump'
 import { Facts, Section } from '@/components/console/parts'
 import { PolicyEditor, type PolicyEditorWords } from '@/components/programme/PolicyEditor'
 import { personName, PolicyStatus, programmeErrors, Sources, type ProgrammeT } from '@/components/programme/parts'
@@ -200,7 +201,7 @@ export async function PolicyScreen({ scope, params }: { scope: ConsoleScope; par
 
         <Section id="versions" title={t('policies.detail.versions')}>
           {view.versions.length === 0 ? (
-            <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('policies.detail.versionsEmpty')} />
+            <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('policies.detail.versionsEmpty')} action={view.canPrepare ? <EmptyStateJump target="editor" label={t('policies.detail.editor.titleNew')} testId="empty-write-policy" /> : undefined} />
           ) : (
             <ul className="flex flex-col gap-3" data-testid="policy-versions">
               {view.versions.map((version) => (

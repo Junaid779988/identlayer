@@ -3,7 +3,7 @@ import { AE_REAL_ESTATE_DEFAULT_WEIGHTS, aeRealEstate } from '../sectors/ae-real
 import type { AeRealEstateRiskFactorId } from '../sectors/ae-real-estate'
 import { aeAuditors } from '../sectors/ae-auditors'
 import { cleanIndividual, company, DEMO_COUNTRY_LIST, owns, payment, person } from './fixtures'
-import { assessRisk, ratingForScore, reasonsVisibleToAll, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP } from './risk'
+import { assessRisk, ratingForScore, reasonsVisibleToAll, riskEvidenceOf, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP } from './risk'
 import type { RiskSubject } from './risk'
 import type { PartyGraph } from './types'
 
@@ -123,6 +123,107 @@ describe('assessRisk: every risk factor', () => {
       expect(result.rating).toBe(expected)
     })
   }
+})
+
+/**
+ * The one record each factor's reason links to, from the same minimal cases.
+ * Null means the reason links to its factor row: the facts name no single record.
+ */
+const EVIDENCE: Record<AeRealEstateRiskFactorId, { kind: string; id: string } | null> = {
+  're.financial_profile_mismatch': { kind: 'event', id: '1' },
+  /* The layered structure is the root party's ownership chain: its answers, not one link. */
+  're.complex_or_offshore_structure': { kind: 'answer', id: 'top' },
+  /* The party and the event recorded as the PEP's evidence are two records: no single one. */
+  're.pep': null,
+  're.pep_domestic_or_former': { kind: 'answer', id: 'buyer' },
+  're.high_risk_jurisdiction': { kind: 'answer', id: 'buyer' },
+  're.nominee_or_third_party': { kind: 'ownership', id: 'nominee-link' },
+  're.foreign_legal_person': { kind: 'answer', id: 'co' },
+  're.non_resident': { kind: 'answer', id: 'buyer' },
+  're.urgency_or_funding_pattern': { kind: 'event', id: '2' },
+  're.unusually_high_value': { kind: 'event', id: '3' },
+  're.cash_payment': { kind: 'payment', id: 'cash-1' },
+  're.third_party_payer': { kind: 'payment', id: 'tp-1' },
+  're.virtual_asset': { kind: 'payment', id: 'va-1' },
+  're.funds_not_traceable': { kind: 'event', id: '4' },
+  're.funds_from_unconnected_jurisdiction': { kind: 'event', id: '5' },
+  're.payment_high_risk_country': { kind: 'payment', id: 'hr-1' },
+  're.non_face_to_face': { kind: 'answer', id: 'buyer' },
+  're.introducer_or_intermediary': { kind: 'event', id: '6' },
+  're.partial_sanctions_match': { kind: 'screening', id: 'md-1' },
+  're.red_flags_recorded': { kind: 'event', id: '7' },
+  're.suspicion_reported': { kind: 'event', id: '8' },
+}
+
+describe('assessRisk: the evidence each reason links to', () => {
+  for (const factor of aeRealEstate.riskFactors) {
+    it(`${factor.id} carries the record its facts name, or none`, () => {
+      const id = factor.id as AeRealEstateRiskFactorId
+      const reason = assessRisk(CASES[id].input, pack).reasons[0]!
+      const expected = EVIDENCE[id]
+      if (expected === null) {
+        expect(reason.evidence).toBeNull()
+      } else {
+        expect(reason.evidence).toMatchObject(expected)
+        /* Never invented: the reference is one the engine wrote from the facts. */
+        expect(reason.evidenceRefs).toContain(reason.evidence!.ref)
+      }
+    })
+  }
+
+  it('links to the factor row when several payments make the factor', () => {
+    const result = assessRisk(
+      subject({ payments: [payment({ id: 'cash-a', method: 'cash', amountAed: 1000 }), payment({ id: 'cash-b', method: 'cash', amountAed: 2000 })] }),
+      pack,
+    )
+    const cash = result.reasons.find((reason) => reason.factorId === 're.cash_payment')!
+    expect(cash.evidenceRefs).toEqual(['payment:cash-a', 'payment:cash-b'])
+    expect(cash.evidence).toBeNull()
+  })
+
+  it('links to the factor row when an observation points at no record', () => {
+    const result = assessRisk(subject({ observations: [{ code: 'funds_not_traceable', evidenceRefs: [] }] }), pack)
+    expect(result.reasons[0]!.evidenceRefs).toEqual(['observation:funds_not_traceable'])
+    expect(result.reasons[0]!.evidence).toBeNull()
+  })
+
+  it('links to the factor row when two people give the same reason', () => {
+    const both: PartyGraph = {
+      rootId: 'co',
+      parties: [company('co'), person('p', { onboardingChannel: 'non_face_to_face' }), person('q', { onboardingChannel: 'non_face_to_face' })],
+      links: [owns('p', 'co', 50), owns('q', 'co', 50)],
+    }
+    const reason = assessRisk(subject({ parties: [both] }), pack).reasons.find((item) => item.factorId === 're.non_face_to_face')!
+    expect(reason.evidence).toBeNull()
+  })
+})
+
+describe('riskEvidenceOf', () => {
+  it('reads each kind of reference the engine writes', () => {
+    expect(riskEvidenceOf(['payment:p1'])).toEqual({ kind: 'payment', id: 'p1', ref: 'payment:p1' })
+    expect(riskEvidenceOf(['match_decision:undecided:party-1:UN:1'])).toEqual({ kind: 'screening', id: 'undecided:party-1:UN:1', ref: 'match_decision:undecided:party-1:UN:1' })
+    expect(riskEvidenceOf(['party:a'])).toMatchObject({ kind: 'answer', id: 'a' })
+    expect(riskEvidenceOf(['link:l1'])).toMatchObject({ kind: 'ownership', id: 'l1' })
+    expect(riskEvidenceOf(['red_flag:f1', 'record:r1'])).toMatchObject({ kind: 'record', id: 'r1' })
+    expect(riskEvidenceOf(['suspicion_reported', 'report:s1'])).toMatchObject({ kind: 'report', id: 's1' })
+    expect(riskEvidenceOf(['observation:x', 'event:e1'])).toMatchObject({ kind: 'event', id: 'e1' })
+    expect(riskEvidenceOf(['observation:x', 'a'.repeat(64)])).toMatchObject({ kind: 'event', id: 'a'.repeat(64) })
+  })
+
+  it('counts the same reference once', () => {
+    expect(riskEvidenceOf(['payment:p1', 'payment:p1'])).toMatchObject({ kind: 'payment', id: 'p1' })
+  })
+
+  it('names nothing for labels, context, several records or a reference it does not know', () => {
+    expect(riskEvidenceOf([])).toBeNull()
+    expect(riskEvidenceOf(['observation:x', 'red_flag:y', 'suspicion_reported', 'deal:d1'])).toBeNull()
+    expect(riskEvidenceOf(['payment:p1', 'payment:p2'])).toBeNull()
+    expect(riskEvidenceOf(['payment:p1', 'party:a'])).toBeNull()
+    expect(riskEvidenceOf(['something:else'])).toBeNull()
+    expect(riskEvidenceOf(['payment:'])).toBeNull()
+    /* An unknown reference beside a known one still makes two records: no guess. */
+    expect(riskEvidenceOf(['payment:p1', 'something:else'])).toBeNull()
+  })
 })
 
 describe('assessRisk: rating', () => {

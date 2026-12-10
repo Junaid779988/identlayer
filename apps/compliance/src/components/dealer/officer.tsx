@@ -1,10 +1,12 @@
 import { formatDate } from '@/i18n/format'
 import type { DecisionView, RiskView, dealerRiskOptions } from '@/server/usecases'
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
-import { actorName, RatingTag, SourceCite, type ConsoleT } from '@/components/console/parts'
+import { actorName, SourceCite, type ConsoleT } from '@/components/console/parts'
+import { factorAnchor, meterReasons, type EvidenceTargets } from '@/components/console/riskEvidence'
+import { RiskMeter } from '@identlayer/ui'
 import type { FormValues } from '@/components/console/OfficerForm'
 import type { ActionResult } from '@/server/action-result'
-import type { DealerT } from './parts'
+import { officerSaleHref, type DealerT } from './parts'
 
 const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline', 'exit_relationship'] as const
 
@@ -44,25 +46,42 @@ export function DecisionForm({ t, may, action, errors, title }: { t: DealerT; ma
   )
 }
 
-/** The latest assessment: the rating, the factors that gave it with their sources, and the red flags recorded. Officers only. */
-export function RiskPanel({ t, k, risk, flagText }: { t: DealerT; k: ConsoleT; risk: RiskView | null; flagText: (id: string) => string }) {
+/**
+ * The latest assessment as the risk meter (brief 6.7): the segmented bar, the
+ * top three reasons each linking to the record behind it (or to its factor
+ * row, saying so), then every factor with its source, and the red flags
+ * recorded. Officers only, as before: the pages that render it are behind the
+ * dealer officer gate.
+ */
+export function RiskPanel({ t, k, risk, flagText, targets }: { t: DealerT; k: ConsoleT; risk: RiskView | null; flagText: (id: string) => string; targets: EvidenceTargets }) {
   if (risk === null) return <p className="text-body text-ink-2" data-testid="risk-none">{t('officer.risk.none')}</p>
+  const top = [...risk.reasons].sort((a, b) => b.weight - a.weight)
   return (
     <div className="flex flex-col gap-6" data-testid="risk">
-      <div className="flex flex-wrap items-center gap-4">
-        <RatingTag t={k} rating={risk.rating} />
+      <div className="flex max-w-reading flex-col gap-3" data-testid="risk-meter" data-level={risk.rating}>
+        <RiskMeter
+          level={risk.rating}
+          labels={{ low: k('risk.level.low'), medium: k('risk.level.medium'), high: k('risk.level.high') }}
+          summary={k('risk.summary', { rating: k(`rating.${risk.rating}`) })}
+          reasonsLabel={k('risk.why')}
+          reasons={meterReasons(top, (factorId) => `#${factorAnchor(factorId)}`, targets, k('risk.toFactor'))}
+        />
         <span className="text-label font-normal text-ink-2">{t('officer.risk.assessedOn', { date: formatDate(risk.at) })}</span>
       </div>
       <div className="flex flex-col gap-3">
         <h3 className="text-label text-ink">{t('officer.risk.reasons')}</h3>
-        <ul className="flex flex-col gap-3">
-          {risk.reasons.map((reason) => (
-            <li key={reason.factorId} className="flex flex-col gap-1">
-              <span className="text-body text-ink">{reason.reason}</span>
-              <SourceCite t={k} source={reason.source} />
-            </li>
-          ))}
-        </ul>
+        {risk.reasons.length === 0 ? (
+          <p className="text-body text-ink-2">{k('risk.noFactors')}</p>
+        ) : (
+          <ul className="flex flex-col gap-3" data-testid="risk-factors">
+            {risk.reasons.map((reason) => (
+              <li key={reason.factorId} id={factorAnchor(reason.factorId)} className="flex scroll-mt-24 flex-col gap-1 target:outline-2 target:outline-offset-4 target:outline-cobalt-500" data-factor={reason.factorId}>
+                <span className="text-body text-ink">{reason.reason}</span>
+                <SourceCite t={k} source={reason.source} />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {risk.recordedFlags.length > 0 ? (
         <div className="flex flex-col gap-2">
@@ -125,4 +144,30 @@ export function AssessForm({ t, options, action, errors, customer }: { t: Dealer
 export function flagTextFor(options: ReturnType<typeof dealerRiskOptions>): (id: string) => string {
   const texts = new Map(options.redFlags.flatMap((group) => group.flags.map((flag) => [flag.id, flag.text] as const)))
   return (id) => texts.get(id) ?? id
+}
+
+/**
+ * Where the dealer officer's customer and supplier files show each kind of
+ * record behind a risk reason. A payment is on its sale's page; a screening
+ * match, an owner and the file's own answers are on this page; an event is on
+ * this page's file spine. Anything else (a report, a record of another file)
+ * links to the factor row.
+ */
+export function dealerEvidenceTargets(page: {
+  partyId: string
+  /** The section that shows the file's own answers: "identity" for a customer, "origin" for a supplier. */
+  answersAnchor: string
+  ownerIds?: readonly string[]
+  matchRefs?: readonly string[]
+  spine: readonly { hash: string }[]
+}): EvidenceTargets {
+  const owners = new Set(page.ownerIds ?? [])
+  const matches = new Set(page.matchRefs ?? [])
+  return {
+    payment: (evidence) => `${officerSaleHref(evidence.dealId)}#payment-${encodeURIComponent(evidence.paymentId)}`,
+    screening: (evidence) => (matches.has(evidence.listEntryReference) ? `#match-${encodeURIComponent(evidence.listEntryReference)}` : null),
+    answer: (evidence) => (evidence.partyId === page.partyId ? `#${page.answersAnchor}` : owners.has(evidence.partyId) ? `#owner-${encodeURIComponent(evidence.partyId)}` : null),
+    ownership: () => (owners.size > 0 ? '#owners' : null),
+    event: (evidence) => (page.spine.some((entry) => entry.hash === evidence.hash) ? `#evidence-${evidence.hash}` : null),
+  }
 }

@@ -2,6 +2,7 @@ import { EmptyState, FilesIllustration, PageHeader, SummaryCard } from '@identla
 import { getTranslations } from 'next-intl/server'
 import { Section } from '@/components/console/parts'
 import { ExportForm, type ExportFormWords } from '@/components/inspection/ExportForm'
+import { EmptyStateJump } from '@/components/shell/EmptyStateJump'
 import { dealText, HoldsSection, PackRows, periodText, RefusalCard } from '@/components/inspection/parts'
 import { formatDate, formatNumber } from '@/i18n/format'
 import { INSPECTION_SOURCES } from '@identlayer/core'
@@ -83,6 +84,7 @@ export async function InspectionScreen({ scope }: { scope: ConsoleScope }) {
       </div>
 
       <ExportForm
+        id="export-pack"
         base={scope.base}
         words={words}
         action={scope.actions.exportInspectionPack}
@@ -93,7 +95,7 @@ export async function InspectionScreen({ scope }: { scope: ConsoleScope }) {
       />
 
       <Section id="packs" title={t('history.title')} description={t('history.body')}>
-        {view.packs.length === 0 ? <EmptyState illustration={<FilesIllustration />} message={t('history.empty')} /> : <PackRows t={t} packs={view.packs} base={scope.base} />}
+        {view.packs.length === 0 ? <EmptyState illustration={<FilesIllustration />} message={t('history.empty')} action={<EmptyStateJump target="export-pack" label={t('export.title')} testId="empty-export-pack" />} /> : <PackRows t={t} packs={view.packs} base={scope.base} />}
       </Section>
 
       {holds}

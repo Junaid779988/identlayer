@@ -20,7 +20,7 @@ import { UseCaseError } from '../usecases/_ctx'
 import { ACCOUNT_COOKIE, getCaller, PERSONA_COOKIE } from '../session'
 import { endLocalSecondFactorSession, localSecondFactorOn, localSecondFactorProvider } from './local-second-factor'
 import type { TotpEnrolment } from './provider'
-import { getAuthProvider, readSupabaseSessionUser } from './supabase-session'
+import { getAuthProvider, ORG_COOKIE, readSupabaseSessionUser } from './supabase-session'
 import { signUpWithSupabase } from './sign-up'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -140,6 +140,7 @@ export async function signOutSupabaseAction(): Promise<void> {
     const jar = await cookies()
     jar.delete(ACCOUNT_COOKIE)
     jar.delete(PERSONA_COOKIE)
+    jar.delete(ORG_COOKIE)
   } else if (dataMode() === 'supabase') {
     const auth = await getAuthProvider()
     if (auth.mode === 'supabase') await auth.signOut()

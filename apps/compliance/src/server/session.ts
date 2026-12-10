@@ -15,7 +15,7 @@ import { cookies } from 'next/headers'
 import { cache } from 'react'
 import { gateFor, type Gate, type SessionUser, type SurfaceId } from './access'
 import { localAccountAal } from './auth/local-second-factor'
-import { readSupabaseSessionUser } from './auth/supabase-session'
+import { ORG_COOKIE, readSupabaseSessionUser } from './auth/supabase-session'
 import { getStore } from './data'
 import { dataMode } from './env'
 import { getGateways } from './gateways'
@@ -26,17 +26,23 @@ export const PERSONA_COOKIE = 'il_persona'
 export const ACCOUNT_COOKIE = 'il_account'
 
 /**
- * A local account: only one the accounts gateway holds, and only in the
- * organisation it was made for. No value of the cookie reaches a seeded
- * organisation, because no seeded person is an account.
+ * A local account: only one the accounts gateway holds, in the organisation
+ * it was made for or, once it has joined another from an invitation, the one
+ * it chose last (ORG_COOKIE, as in supabase mode: an id that selects among
+ * the account's own memberships only, so no value of it reaches an
+ * organisation the account does not belong to). No value of the account
+ * cookie reaches a seeded organisation, because no seeded person is an
+ * account.
  */
-async function readLocalAccount(userId: string | undefined): Promise<SessionUser | null> {
+async function readLocalAccount(userId: string | undefined, chosenOrgId: string | undefined): Promise<SessionUser | null> {
   if (userId === undefined || !userId.startsWith('user-local-')) return null
   const account = await getGateways().accounts.get(userId)
   if (account === null) return null
   const store = await getStore()
-  const org = await store.organisations.get(account.orgId)
-  const [membership] = await store.memberships.list(account.orgId, { userId: account.userId })
+  const chosen = chosenOrgId !== undefined && chosenOrgId !== account.orgId ? (await store.memberships.list(chosenOrgId, { userId: account.userId }))[0] : undefined
+  const orgId = chosen === undefined ? account.orgId : (chosenOrgId as string)
+  const org = await store.organisations.get(orgId)
+  const membership = chosen ?? (await store.memberships.list(account.orgId, { userId: account.userId }))[0]
   if (org === null || membership === undefined) return null
   /*
    * Like a persona, a local account stands for someone who has passed the second factor, unless the
@@ -50,7 +56,7 @@ async function readLocalAccount(userId: string | undefined): Promise<SessionUser
 async function readLocalSession(): Promise<SessionUser | null> {
   const jar = await cookies()
   const persona = personaById(jar.get(PERSONA_COOKIE)?.value)
-  if (persona === null) return readLocalAccount(jar.get(ACCOUNT_COOKIE)?.value)
+  if (persona === null) return readLocalAccount(jar.get(ACCOUNT_COOKIE)?.value, jar.get(ORG_COOKIE)?.value)
   const store = await getStore()
   const membership = (await store.memberships.list(persona.orgId, { userId: persona.userId })).find((row) => row.role === persona.role)
   const org = await store.organisations.get(persona.orgId)

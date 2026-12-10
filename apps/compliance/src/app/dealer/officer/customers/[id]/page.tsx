@@ -6,7 +6,7 @@ import { formatNumber } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { dealerCustomerForOfficer } from '@/server/usecases'
 import { BackLink, countryName, Facts, RecordSpine, Section, SourceCite } from '@/components/console/parts'
-import { AssessForm, DecisionForm, DecisionList, flagTextFor, RiskPanel } from '@/components/dealer/officer'
+import { AssessForm, dealerEvidenceTargets, DecisionForm, DecisionList, flagTextFor, RiskPanel } from '@/components/dealer/officer'
 import { FormDisclosure } from '@/components/workspace/parts'
 import { dealerFormErrors, IdentityPill, load, NotAvailable, officerCustomerHref, officerSaleHref, SaleStatusPill } from '@/components/dealer/parts'
 import { assessAction, decideAction } from '@/app/dealer/officer/actions'
@@ -40,7 +40,7 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
             </div>
             <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
               <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
-                <IndexCard tab={t('officer.customer.identityTitle')} sector="saffron" className="flex flex-col gap-4">
+                <IndexCard id="identity" tab={t('officer.customer.identityTitle')} sector="saffron" className="flex scroll-mt-24 flex-col gap-4">
                   <Facts
                     items={[
                       [t('sales.new.country'), view.customer.residenceCountry === null ? t('officer.supplier.notGiven') : countryName(view.customer.residenceCountry)],
@@ -55,7 +55,7 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                   ) : (
                     <ul className="flex flex-col gap-3">
                       {view.owners.map((owner) => (
-                        <li key={owner.partyId} className="flex flex-col gap-2 rounded-evidence border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <li key={owner.partyId} id={`owner-${encodeURIComponent(owner.partyId)}`} className="scroll-mt-24 flex flex-col gap-2 rounded-evidence border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between">
                           <span className="flex flex-col gap-1">
                             <span className="text-body text-ink">{owner.name}</span>
                             <span className="text-label font-normal text-ink-2">
@@ -104,7 +104,7 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                   ) : (
                     <ul className="flex flex-col gap-2">
                       {view.matches.map((match) => (
-                        <li key={match.listEntryReference} className="flex items-center justify-between gap-4 rounded-evidence border border-line bg-canvas p-4">
+                        <li key={match.listEntryReference} id={`match-${encodeURIComponent(match.listEntryReference)}`} className="scroll-mt-24 flex items-center justify-between gap-4 rounded-evidence border border-line bg-canvas p-4">
                           <span className="font-mono text-label text-ink">{match.listEntryReference}</span>
                           <span className="text-label font-normal text-ink-2">{match.decided ? t('officer.customer.matchDecided') : t('officer.customer.matchOpen')}</span>
                         </li>
@@ -127,7 +127,13 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                 </Section>
 
                 <Section id="risk" title={t('officer.risk.title')}>
-                  <RiskPanel t={t} k={k} risk={view.risk} flagText={flagTextFor(view.riskOptions)} />
+                  <RiskPanel
+                    t={t}
+                    k={k}
+                    risk={view.risk}
+                    flagText={flagTextFor(view.riskOptions)}
+                    targets={dealerEvidenceTargets({ partyId: view.customer.customerId, answersAnchor: 'identity', ownerIds: view.owners.map((owner) => owner.partyId), matchRefs: view.matches.map((match) => match.listEntryReference), spine: view.spine })}
+                  />
                   {view.mayPrepare ? (
                     <FormDisclosure label={t('officer.risk.assessTitle')}>
                       <AssessForm t={t} options={view.riskOptions} action={assessAction.bind(null, customerId, 'customer', path)} errors={errors} customer />

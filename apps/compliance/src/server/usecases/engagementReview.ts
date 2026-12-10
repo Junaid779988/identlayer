@@ -39,6 +39,7 @@ import { emit, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx }
 import { actorView, mayDecide, mayPrepare, requireOfficerHere, requireOfficerView, sourceView, storedSourceView, type ActorView, type SourceView } from './_console'
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
 import { matchesFor, partyGraph, proceedFacts, sanctionsDecision } from './_facts'
+import { riskEvidenceFinder } from './_riskEvidence'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -179,6 +180,8 @@ export async function engagementForOfficer(ctx: Ctx, input: EngagementForOfficer
   const recorded = recordedRedFlags(records)
   const confirmed = confirmedControls(records)
   const assessment = client === null ? null : await latestRating(ctx, client.id)
+  const findEvidence = riskEvidenceFinder(ctx)
+  const evidence = assessment === null ? [] : await Promise.all(assessment.factors.map(findEvidence))
 
   const decisions = (await ctx.store.decisions.list(ctx.orgId, { subjectType: 'deal', subjectId: deal.id }))
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
@@ -221,7 +224,10 @@ export async function engagementForOfficer(ctx: Ctx, input: EngagementForOfficer
               rating: assessment.rating,
               score: assessment.score,
               at: assessment.at,
-              reasons: assessment.factors.map((factor) => ({
+              reasons: assessment.factors.map((factor, index) => ({
+                factorId: String(factor['factorId'] ?? ''),
+                /* The one record the factor rests on (core riskEvidenceOf); null links to the factor row. */
+                evidence: evidence[index] ?? null,
                 reason: factor.reason,
                 weight: factor.weight,
                 officerOnly: factor['visibility'] === 'officer_only',

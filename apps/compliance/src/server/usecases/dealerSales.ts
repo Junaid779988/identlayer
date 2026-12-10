@@ -9,6 +9,7 @@
  * through the system port (see syncSaleReports in ./_dealer.ts).
  */
 import { z } from 'zod'
+import { savedName } from './_names'
 import { dealFor, emit, parse, partyFor, requireUser, requireWriter, today, UseCaseError, type Ctx } from './_ctx'
 import { isSale, requireDealerOrg, saleFacts, saleStatus, syncSaleReports, type SaleFacts } from './_dealer'
 import { dealFileForAgent, partiesForAgent, partyForAgent, type AgentDealFile, type AgentPartyListItem, type AgentPartyPage } from './agentWork'
@@ -40,7 +41,7 @@ export const recordDealerSaleInput = z
     /** Or a new customer. Exactly one of the two. */
     newCustomer: newCustomerInput.nullable().default(null),
     /** What was sold, in the sales person's words, for example "Gold bangles, 21 carat". */
-    goods: z.string().trim().min(1).max(120),
+    goods: savedName(1, 120),
     /** The dealer's own invoice or receipt number. */
     reference: z
       .string()

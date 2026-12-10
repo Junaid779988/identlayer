@@ -3,7 +3,8 @@ import { Ban, FileText, Gavel, Info, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, dealTitle, formErrors, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type CommonT, type ConsoleT } from '@/components/console/parts'
+import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
+import { actorName, dealTitle, formErrors, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type CommonT, type ConsoleT } from '@/components/console/parts'
 import { formatAmount, formatDate, formatDateTime, plural } from '@/i18n/format'
 import { dealForDecision, UseCaseError, type DealForDecision } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
@@ -99,7 +100,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 <ul className="flex flex-col gap-6" data-testid="decision-parties">
                   {view.partyDetail.map((party) => (
                     <li key={party.partyId} data-party={party.partyId}>
-                      <PartyCard t={t} c={c} base={scope.base} party={party} link={linkPanels(t, scope, view.deal.dealId, party)} />
+                      <PartyCard t={t} c={c} base={scope.base} dealId={view.deal.dealId} party={party} link={linkPanels(t, scope, view.deal.dealId, party)} />
                     </li>
                   ))}
                 </ul>
@@ -114,7 +115,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 ) : (
                   <ul className="flex flex-col gap-3" aria-label={t('decision.paymentsCard.caption')}>
                     {view.paymentRows.map((payment) => (
-                      <li key={payment.id} data-testid="decision-payment" data-payment={payment.id} data-reports={payment.reports.join(' ')}>
+                      <li key={payment.id} id={`payment-${encodeURIComponent(payment.id)}`} className="scroll-mt-24 rounded-row target:outline-2 target:outline-offset-4 target:outline-cobalt-500" data-testid="decision-payment" data-payment={payment.id} data-reports={payment.reports.join(' ')}>
                         <RowCard className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                           <span className="flex min-w-0 flex-col gap-1">
                             <span className="text-body font-medium text-ink">{t(`decision.paymentMethods.methods.${payment.method}`)}</span>
@@ -336,7 +337,7 @@ function linkPanels(t: ConsoleT, scope: ConsoleScope, dealId: string, party: Par
 }
 
 /** One party on the deal (brief 7.2): its side as the index tab, its checklist as a progress ring, its latest rating as a risk meter. */
-function PartyCard({ t, c, base, party, link }: { t: ConsoleT; c: CommonT; base: string; party: PartyDetail; link: ReactNode }) {
+function PartyCard({ t, c, base, dealId, party, link }: { t: ConsoleT; c: CommonT; base: string; dealId: string; party: PartyDetail; link: ReactNode }) {
   const href = `${base}/parties/${encodeURIComponent(party.partyId)}`
   const needed = CHECKLIST_ORDER.filter((key) => party.checklist[key] !== 'not_needed')
   const done = needed.filter((key) => party.checklist[key] === 'done').length
@@ -371,7 +372,21 @@ function PartyCard({ t, c, base, party, link }: { t: ConsoleT; c: CommonT; base:
             labels={{ low: t('risk.level.low'), medium: t('risk.level.medium'), high: t('risk.level.high') }}
             summary={t('risk.summary', { rating: t(`rating.${party.rating}`) })}
             reasonsLabel={t('risk.why')}
-            reasons={party.riskReasons.map((reason) => ({ id: reason.factorId, text: reason.reason, href: `${href}#factor-${encodeURIComponent(reason.factorId)}` }))}
+            reasons={meterReasons(
+              party.riskReasons,
+              (factorId) => `${href}#${factorAnchor(factorId)}`,
+              {
+                /* A payment on this deal is in the Payments card below; one on another deal is on that deal's page. */
+                payment: (evidence) => `${evidence.dealId === dealId ? '' : `${base}/decisions/${encodeURIComponent(evidence.dealId)}`}#payment-${encodeURIComponent(evidence.paymentId)}`,
+                screening: (evidence) => matchHref(evidence.partyId, evidence.listEntryReference, base),
+                answer: (evidence) => `${base}/parties/${encodeURIComponent(evidence.partyId)}#identity`,
+                ownership: () => `${href}#ownership`,
+                report: (evidence) => `${base}/reports/${encodeURIComponent(evidence.reportId)}`,
+                /* The party page's file spine holds the party's own events only. */
+                event: (evidence) => (evidence.subjectId === party.partyId ? `${href}#evidence-${evidence.hash}` : null),
+              },
+              t('risk.toFactor'),
+            )}
           />
         )}
       </div>

@@ -159,7 +159,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
                   ) : (
                     <ul className="flex flex-col gap-3" data-testid="officer-payments">
                       {view.payments.map((payment) => (
-                        <li key={payment.paymentId}>
+                        <li key={payment.paymentId} id={`payment-${encodeURIComponent(payment.paymentId)}`} className="scroll-mt-24 rounded-row target:outline-2 target:outline-offset-4 target:outline-cobalt-500">
                           <RowCard className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                             <span className="flex flex-col gap-1">
                               <span className="text-body font-medium text-ink">{t(`method.${payment.method as 'cash'}`)}</span>

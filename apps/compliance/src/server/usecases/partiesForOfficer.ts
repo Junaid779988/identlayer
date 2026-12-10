@@ -1,6 +1,7 @@
 import { cddCompleteness, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
+import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
 import {
   actorView,
   dealRef,
@@ -101,6 +102,8 @@ export interface RiskFactorView {
   source: SourceView | null
   /** Hash of the event that evidences the factor, when one was found. */
   evidenceEventHash: string | null
+  /** The one record the factor rests on, from its evidence references (core riskEvidenceOf); null links to the factor row. */
+  evidence: RiskEvidenceView | null
 }
 
 export interface OfficerPartyView {
@@ -192,6 +195,8 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
   const assessments = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id }))
   const latest = assessments[0]
   const rating = ratingOf(latest?.rating)
+  const findEvidence = riskEvidenceFinder(ctx)
+  const evidence = await Promise.all((latest?.factors ?? []).map(findEvidence))
 
   const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { subjectId: party.id })) as EventRecord[]
   const proceedRule = pack.proceedRules.find((rule) => rule.kind === 'high_rating_needs_enhanced_checks')
@@ -248,13 +253,14 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
             assessedAt: latest.createdAt,
             engineVersion: latest.engineVersion,
             packVersion: latest.packVersion,
-            factors: latest.factors.map((factor) => ({
+            factors: latest.factors.map((factor, index) => ({
               factorId: typeof factor['factorId'] === 'string' ? factor['factorId'] : '',
               weight: factor.weight,
               reason: factor.reason,
               officerOnly: factor['visibility'] === 'officer_only',
               source: storedSourceView(factor['source']),
               evidenceEventHash: factor.evidenceEventId,
+              evidence: evidence[index] ?? null,
             })),
             earlier: assessments.slice(1).map((row) => ({ rating: ratingOf(row.rating), score: row.score, at: row.createdAt })),
           },

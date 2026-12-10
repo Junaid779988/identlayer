@@ -20,8 +20,12 @@ export type RiskReason = {
   id: string
   /** The reason in plain words, for example "Partial match on the UN list". */
   text: ReactNode
-  /** Where the evidence lives, usually an anchor on the file spine. */
+  /** Where the evidence lives: the record behind the reason, or the factor row when no single record is. */
   href: string
+  /** A short line under the reason, for example to say the link opens the factor rather than one record. */
+  note?: ReactNode
+  /** What the link opens, written to `data-evidence` for tests, for example "payment" or "factor". */
+  evidence?: string
 }
 
 export type RiskMeterProps = {
@@ -58,7 +62,7 @@ export function RiskMeter({ level, labels, summary, reasonsLabel, reasons = [], 
           {reasonsLabel !== undefined ? <div className="text-caption text-ink-2">{reasonsLabel}</div> : null}
           <ol className="flex flex-col gap-1 [@media(pointer:coarse)]:gap-0">
             {top.map((reason) => (
-              <li key={reason.id} className="text-label font-normal">
+              <li key={reason.id} className="flex flex-col text-label font-normal" data-evidence={reason.evidence}>
                 {/* A reason can wrap, so on coarse pointers the link itself becomes a 44px row. */}
                 <Link
                   href={reason.href}
@@ -67,6 +71,7 @@ export function RiskMeter({ level, labels, summary, reasonsLabel, reasons = [], 
                 >
                   {reason.text}
                 </Link>
+                {reason.note !== undefined ? <span className="text-caption font-normal text-ink-2">{reason.note}</span> : null}
               </li>
             ))}
           </ol>

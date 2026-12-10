@@ -24,6 +24,7 @@ import {
   type PaymentMethod,
 } from '@identlayer/core'
 import { z } from 'zod'
+import { savedName } from './_names'
 import { demoDisplayName } from '../personas'
 import { dealFor, notFound, parse, partyFor, requireUser, requireWriter, type Ctx } from './_ctx'
 import { addParty } from './addParty'
@@ -388,8 +389,8 @@ export async function partyForAgent(ctx: Ctx, input: PartyForAgentInput): Promis
 export const startDealInput = z.object({
   type: z.enum(['sale', 'purchase']),
   emirate: z.string().trim().min(1).max(80),
-  community: z.string().trim().min(1).max(120),
-  unit: z.string().trim().min(1).max(40),
+  community: savedName(1, 120),
+  unit: savedName(1, 40),
   permitOrTitleReference: z
     .string()
     .trim()
@@ -455,7 +456,7 @@ export type CheckNewDealStepInput = z.input<typeof checkNewDealStepInput>
  * valid so the screen can say what to fix. Writes nothing. A viewer is
  * refused, as for creating the deal.
  */
-export async function checkNewDealStep(ctx: Ctx, input: CheckNewDealStepInput): Promise<{ ok: boolean; fields: string[] }> {
+export async function checkNewDealStep(ctx: Ctx, input: CheckNewDealStepInput): Promise<{ ok: boolean; fields: string[]; refused?: string[] }> {
   requireWriter(ctx)
   const data = parse(checkNewDealStepInput, input)
   const schema = data.step === 'review' ? startDealInput : startDealInput.pick(Object.fromEntries(STEP_FIELDS[data.step].map((field) => [field, true])) as never)
@@ -465,5 +466,11 @@ export async function checkNewDealStep(ctx: Ctx, input: CheckNewDealStepInput): 
   if (result.success) return { ok: true, fields: [] }
   /* A party's name is reported as `parties.<n>`, so the screen can mark that row. */
   const named = result.error.issues.map((issue) => (issue.path[0] === 'parties' && typeof issue.path[1] === 'number' ? `parties.${issue.path[1]}` : String(issue.path[0] ?? '')))
-  return { ok: false, fields: [...new Set(named.filter((name) => name !== ''))] }
+  /*
+   * A community or unit refused for its words (savedName's own check, core
+   * nameRefusal) is named apart, so the screen says why rather than asking
+   * for a name the agent has entered (hardening review).
+   */
+  const refused = [...new Set(result.error.issues.filter((issue) => issue.code === 'custom' && (issue.path[0] === 'community' || issue.path[0] === 'unit')).map((issue) => String(issue.path[0])))]
+  return { ok: false, fields: [...new Set(named.filter((name) => name !== ''))], ...(refused.length > 0 ? { refused } : {}) }
 }

@@ -10,6 +10,7 @@
  */
 import { InvalidCursorError, paginate, toApiDeal, toApiLink, toApiParty, toApiPayment, type ApiDeal, type ApiParty, type ApiPayment, type Page } from '@identlayer/core'
 import { z } from 'zod'
+import { savedName } from './_names'
 import { PAGE_LIMIT_WORDS, requireApiClient } from './_api'
 import { notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { dealFileForAgent, dealListForAgent, partyForAgent, type AgentDealSummary } from './agentWork'
@@ -59,8 +60,8 @@ export const apiCreateDealInput = z
   .object({
     type: z.enum(['sale', 'purchase']),
     emirate: z.string().trim().min(1).max(80),
-    community: z.string().trim().min(1).max(120),
-    unit: z.string().trim().min(1).max(40),
+    community: savedName(1, 120),
+    unit: savedName(1, 40),
     reference: z.string().trim().max(80).nullable().default(null),
     tenure: z.enum(['freehold', 'leasehold', 'other', 'unknown']).default('unknown'),
     priceAed: z.number().positive().max(1e12).nullable().default(null),

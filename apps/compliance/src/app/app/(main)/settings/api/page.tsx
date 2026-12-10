@@ -87,6 +87,56 @@ export default async function ApiSettingsPage() {
   const activeKeys = settings.keys.filter((key) => key.revokedAt === null)
   const liveEndpoints = settings.endpoints.filter((endpoint) => endpoint.disabledAt === null)
 
+  /*
+   * The create forms. With an empty list the toggle is the empty state's one button (brief 6.7),
+   * centred under its sentence; it stays in the same place in the tree either way, so the key or
+   * secret shown once after the first one is made is not lost when the list fills.
+   */
+  const keyCreate = (inEmptyState: boolean) => (
+    <FormDisclosure label={t('keys.create')} description={t('keys.createDescription')} testId="create-key-disclosure" inEmptyState={inEmptyState}>
+      <CreateKeyForm
+        action={createApiKeyAction}
+        scopes={API_SCOPES.map((scope) => ({ value: scope, label: t(`scope.${scopeKey(scope)}`) }))}
+        words={{
+          name: t('keys.name'),
+          nameHint: t('keys.nameHint'),
+          nameRequired: t('keys.nameRequired'),
+          nameTaken: t('keys.nameTaken'),
+          scopes: t('keys.scopes'),
+          scopesHint: t('keys.scopesHint'),
+          scopesRequired: t('keys.scopesRequired'),
+          submit: t('keys.submit'),
+          submitting: t('keys.submitting'),
+          created: t('keys.created'),
+          secret: secretWords('keys'),
+          errors: errorWords,
+        }}
+      />
+    </FormDisclosure>
+  )
+  const endpointCreate = (inEmptyState: boolean) => (
+    <FormDisclosure label={t('webhooks.create')} description={t('webhooks.createDescription')} testId="create-endpoint-disclosure" inEmptyState={inEmptyState}>
+      <CreateEndpointForm
+        action={createWebhookEndpointAction}
+        events={WEBHOOK_EVENT_TYPES.map((event) => ({ value: event, label: t(`event.${eventKey(event)}`), hint: t(`eventHint.${eventKey(event)}`) }))}
+        words={{
+          url: t('webhooks.url'),
+          urlHint: t('webhooks.urlHint'),
+          urlRequired: t('webhooks.urlRequired'),
+          events: t('webhooks.events'),
+          eventsRequired: t('webhooks.eventsRequired'),
+          note: t('webhooks.note'),
+          noteHint: t('webhooks.noteHint'),
+          submit: t('webhooks.submit'),
+          submitting: t('webhooks.submitting'),
+          created: t('webhooks.created'),
+          secret: secretWords('webhooks'),
+          errors: errorWords,
+        }}
+      />
+    </FormDisclosure>
+  )
+
   return (
     <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-4">
@@ -158,26 +208,7 @@ export default async function ApiSettingsPage() {
                 ))}
               </Rows>
             )}
-            <FormDisclosure label={t('keys.create')} description={t('keys.createDescription')} testId="create-key-disclosure">
-              <CreateKeyForm
-                action={createApiKeyAction}
-                scopes={API_SCOPES.map((scope) => ({ value: scope, label: t(`scope.${scopeKey(scope)}`) }))}
-                words={{
-                  name: t('keys.name'),
-                  nameHint: t('keys.nameHint'),
-                  nameRequired: t('keys.nameRequired'),
-                  nameTaken: t('keys.nameTaken'),
-                  scopes: t('keys.scopes'),
-                  scopesHint: t('keys.scopesHint'),
-                  scopesRequired: t('keys.scopesRequired'),
-                  submit: t('keys.submit'),
-                  submitting: t('keys.submitting'),
-                  created: t('keys.created'),
-                  secret: secretWords('keys'),
-                  errors: errorWords,
-                }}
-              />
-            </FormDisclosure>
+            {keyCreate(settings.keys.length === 0)}
           </Section>
 
           <Section
@@ -233,26 +264,7 @@ export default async function ApiSettingsPage() {
                 ))}
               </Rows>
             )}
-            <FormDisclosure label={t('webhooks.create')} description={t('webhooks.createDescription')} testId="create-endpoint-disclosure">
-              <CreateEndpointForm
-                action={createWebhookEndpointAction}
-                events={WEBHOOK_EVENT_TYPES.map((event) => ({ value: event, label: t(`event.${eventKey(event)}`), hint: t(`eventHint.${eventKey(event)}`) }))}
-                words={{
-                  url: t('webhooks.url'),
-                  urlHint: t('webhooks.urlHint'),
-                  urlRequired: t('webhooks.urlRequired'),
-                  events: t('webhooks.events'),
-                  eventsRequired: t('webhooks.eventsRequired'),
-                  note: t('webhooks.note'),
-                  noteHint: t('webhooks.noteHint'),
-                  submit: t('webhooks.submit'),
-                  submitting: t('webhooks.submitting'),
-                  created: t('webhooks.created'),
-                  secret: secretWords('webhooks'),
-                  errors: errorWords,
-                }}
-              />
-            </FormDisclosure>
+            {endpointCreate(settings.endpoints.length === 0)}
           </Section>
 
           <Section id="deliveries" title={t('deliveries.title')} description={t('deliveries.description')}>

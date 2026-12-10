@@ -1,4 +1,5 @@
 import { IndexCard, Link, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
+import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
 import { CircleCheck, CircleDashed, FlaskConical, Lock, UserRoundCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -254,7 +255,19 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                         labels={{ low: t('risk.level.low'), medium: t('risk.level.medium'), high: t('risk.level.high') }}
                         summary={t('risk.summary', { rating: t(`rating.${risk.rating}`) })}
                         reasonsLabel={t('risk.why')}
-                        reasons={risk.factors.map((factor) => ({ id: factor.factorId, text: factor.reason, href: `#factor-${factor.factorId}` }))}
+                        reasons={meterReasons(
+                          [...risk.factors].sort((a, b) => b.weight - a.weight),
+                          (factorId) => `#${factorAnchor(factorId)}`,
+                          {
+                            payment: (evidence) => `${scope.base}/decisions/${encodeURIComponent(evidence.dealId)}#payment-${encodeURIComponent(evidence.paymentId)}`,
+                            screening: (evidence) => matchHref(evidence.partyId, evidence.listEntryReference, scope.base),
+                            answer: (evidence) => (evidence.partyId === party.partyId ? '#identity' : `${scope.base}/parties/${encodeURIComponent(evidence.partyId)}#identity`),
+                            ownership: () => (view.ownership === null ? null : '#ownership'),
+                            report: (evidence) => `${scope.base}/reports/${encodeURIComponent(evidence.reportId)}`,
+                            event: (evidence) => (view.events.some((event) => event.hash === evidence.hash) ? `#evidence-${evidence.hash}` : null),
+                          },
+                          t('risk.toFactor'),
+                        )}
                       />
                       <p className="text-caption font-normal text-ink-2">
                         {t('risk.score', { score: formatNumber(risk.score), cap: formatNumber(risk.cap), medium: formatNumber(risk.thresholds.medium), high: formatNumber(risk.thresholds.high) })}
@@ -268,7 +281,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                       ) : (
                         <ol className="flex flex-col gap-4" data-testid="risk-factors">
                           {risk.factors.map((factor) => (
-                            <li key={factor.factorId} id={`factor-${factor.factorId}`} className="flex scroll-mt-24 flex-col gap-2 border-t border-line pt-4 target:outline-2 target:outline-offset-4 target:outline-cobalt-500" data-factor={factor.factorId}>
+                            <li key={factor.factorId} id={factorAnchor(factor.factorId)} className="flex scroll-mt-24 flex-col gap-2 border-t border-line pt-4 target:outline-2 target:outline-offset-4 target:outline-cobalt-500" data-factor={factor.factorId}>
                               <div className="flex items-start justify-between gap-4">
                                 <p className="min-w-0 text-body text-ink">{factor.reason}</p>
                                 <span className="shrink-0 font-mono text-label tabular-nums text-ink" data-testid="factor-weight">

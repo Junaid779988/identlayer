@@ -71,9 +71,79 @@ export interface RiskReason {
   /** Plain English, from the pack. */
   reason: string
   evidenceRefs: EvidenceRef[]
+  /**
+   * The one record the reason rests on, read from evidenceRefs, or null when
+   * the facts behind it name no single record (several payments, several
+   * people, or only a recorded observation). A null sends the reader to the
+   * factor itself, never to a record chosen at random.
+   */
+  evidence: RiskEvidence | null
   /** 'officer_only' reasons must never reach agents, buyers, sellers or developers. */
   visibility: 'all' | 'officer_only'
   source: RuleSource
+}
+
+/**
+ * What kind of record an evidence reference points at. Each comes from the
+ * reference prefixes `evaluate` writes from the subject's own facts:
+ *
+ *   payment:<id>         a payment (payment method, third-party payer, virtual asset, country of origin)
+ *   match_decision:<id>  a screening match and the officer's call on it, if any
+ *   party:<id>           what a party answered about itself (residence, nationality, incorporation, channel, PEP)
+ *   link:<id>            an ownership link (a nominee)
+ *   record:<id>          a recorded entry, such as a red flag an officer noted on an engagement
+ *   report:<id>          a suspicion report (officer-only)
+ *   event:<id> or a bare id with no prefix: an event on the record (evidence an observation pointed at)
+ *
+ * `observation:<code>`, `red_flag:<id>`, `suspicion_reported` and `deal:<id>`
+ * name the fact or its context, not a record, so they never count.
+ */
+export type RiskEvidenceKind = 'payment' | 'screening' | 'answer' | 'ownership' | 'record' | 'report' | 'event'
+
+export interface RiskEvidence {
+  kind: RiskEvidenceKind
+  /** The record's id, the reference without its prefix. */
+  id: string
+  /** The reference as the engine wrote it. */
+  ref: EvidenceRef
+}
+
+const EVIDENCE_PREFIXES: Record<string, RiskEvidenceKind> = {
+  payment: 'payment',
+  match_decision: 'screening',
+  party: 'answer',
+  link: 'ownership',
+  record: 'record',
+  report: 'report',
+  event: 'event',
+}
+const LABEL_PREFIXES = new Set(['observation', 'red_flag', 'deal'])
+const LABELS = new Set(['suspicion_reported'])
+
+/**
+ * The single record behind a reason, from its evidence references only.
+ *
+ * Returns null when the references name no record, or more than one, or a
+ * record of a kind this function does not know: the caller then links to the
+ * factor row and says so. Nothing is guessed.
+ */
+export function riskEvidenceOf(evidenceRefs: readonly EvidenceRef[]): RiskEvidence | null {
+  const pieces = new Map<EvidenceRef, RiskEvidence | null>()
+  for (const ref of evidenceRefs) {
+    if (LABELS.has(ref)) continue
+    const colon = ref.indexOf(':')
+    if (colon === -1) {
+      if (ref.length > 0) pieces.set(ref, { kind: 'event', id: ref, ref })
+      continue
+    }
+    const prefix = ref.slice(0, colon)
+    if (LABEL_PREFIXES.has(prefix)) continue
+    const kind = EVIDENCE_PREFIXES[prefix]
+    const id = ref.slice(colon + 1)
+    pieces.set(ref, kind === undefined || id.length === 0 ? null : { kind, id, ref })
+  }
+  if (pieces.size !== 1) return null
+  return [...pieces.values()][0] ?? null
 }
 
 export interface AppliedFloor {
@@ -338,6 +408,7 @@ function toReason(factor: RiskFactor, evidenceRefs: EvidenceRef[]): RiskReason {
     weight: factor.weight,
     reason: factor.reason,
     evidenceRefs,
+    evidence: riskEvidenceOf(evidenceRefs),
     visibility: factor.visibility,
     source: factor.source,
   }

@@ -10,9 +10,10 @@
  *  - the customer is on the deal as its `buyer`;
  *  - `emirate` and `tenure` are not used.
  */
-import { requiredReports, type DealRow, type PartyRow, type SectorPack } from '@identlayer/core'
+import { requiredReports, type DealRow, type EventRecord, type PartyRow, type SectorPack } from '@identlayer/core'
 import { workspaceOpenFor } from '../../config/availability'
-import { emit, organisation, packFor, UseCaseError, type Ctx } from './_ctx'
+import { emit, organisation, packFor, storeCaller, UseCaseError, type Ctx } from './_ctx'
+import { actorView, type ActorView } from './_console'
 import { dealFile } from './_facts'
 import { draftSpec } from './_reports'
 
@@ -108,4 +109,26 @@ export async function saleStatus(_ctx: Ctx, deal: DealRow): Promise<'with_compli
   if (deal.status === 'cleared') return 'cleared'
   if (deal.status === 'declined' || deal.status === 'exited') return 'declined'
   return 'with_compliance'
+}
+
+export interface SpineEntry {
+  id: string
+  at: string
+  actor: ActorView
+  summary: string
+  hash: string
+}
+
+/**
+ * The officer's file spine (brief 6.7) for a set of subjects: every event the
+ * reader may see about them, newest first. Read through the caller's store, so
+ * officer-only events (risk, matches, decisions, reports, supplier entries)
+ * reach the officer and deputy only.
+ */
+export async function dealerSpine(ctx: Ctx, subjectIds: ReadonlySet<string>): Promise<SpineEntry[]> {
+  const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId)) as EventRecord[]
+  return events
+    .filter((event) => subjectIds.has(event.subjectId))
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.seq - a.seq))
+    .map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash }))
 }

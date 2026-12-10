@@ -33,8 +33,9 @@ import {
 import { z } from 'zod'
 import { emit, notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, requireOfficerHere, requireOfficerView, sourceView, type ActorView, type SourceView } from './_console'
-import { requireDealerOrg } from './_dealer'
+import { dealerSpine, requireDealerOrg, type SpineEntry } from './_dealer'
 import { dealerRiskOptions, dealerRiskView, type DecisionView, type RiskView } from './dealerOfficer'
+import { riskEvidenceFinder } from './_riskEvidence'
 
 async function supplierRecords(ctx: Ctx, partyId?: string) {
   const rows = await ctx.store.riskAssessments.list(ctx.orgId, partyId === undefined ? { subjectType: SUPPLIER_SUBJECT } : { subjectType: SUPPLIER_SUBJECT, subjectId: supplierSubjectId(partyId) })
@@ -231,6 +232,8 @@ export interface SupplierFileView {
   risk: RiskView | null
   riskOptions: ReturnType<typeof dealerRiskOptions>
   decisions: DecisionView[]
+  /** The file spine: every event on the supplier the reader may see, newest first (brief 6.7). */
+  spine: SpineEntry[]
   mayPrepare: boolean
   mayDecide: boolean
 }
@@ -265,9 +268,10 @@ export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOff
     })),
     notConfirmed: SUPPLIER_NOT_CONFIRMED.map((item) => ({ id: item.id, openQuestion: item.openQuestion })),
     progress: { settled: state.settled, open: state.open, total: state.checks.length, couldNotComplete: state.couldNotComplete },
-    risk: latestRisk === undefined ? null : dealerRiskView(latestRisk),
+    risk: latestRisk === undefined ? null : dealerRiskView(latestRisk, await Promise.all(latestRisk.factors.map(riskEvidenceFinder(ctx)))),
     riskOptions: dealerRiskOptions('supplier'),
     decisions: newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: party.id })).map((row) => ({ decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),
+    spine: await dealerSpine(ctx, new Set([party.id])),
     mayPrepare: mayPrepare(ctx),
     mayDecide: await mayDecide(ctx),
   }

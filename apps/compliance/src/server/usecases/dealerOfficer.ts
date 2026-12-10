@@ -22,8 +22,9 @@ import {
 import { z } from 'zod'
 import { emit, notFound, parse, requireOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireOfficerView, sourceView, storedSourceView, type ActorView, type DeadlineView, type SourceView } from './_console'
-import { isSale, requireDealerOrg, saleFacts, saleStatus, type SaleFacts } from './_dealer'
+import { dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type SaleFacts, type SpineEntry } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision } from './_facts'
+import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
 
 export type DealerIdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
 type PartyKind = 'individual' | 'company' | 'legal_arrangement'
@@ -61,21 +62,7 @@ async function decisionsOf(ctx: Ctx, subjectType: 'deal' | 'party', subjectId: s
   }))
 }
 
-export interface SpineEntry {
-  id: string
-  at: string
-  actor: ActorView
-  summary: string
-  hash: string
-}
-
-async function spineFor(ctx: Ctx, subjectIds: ReadonlySet<string>): Promise<SpineEntry[]> {
-  const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId)) as EventRecord[]
-  return events
-    .filter((event) => subjectIds.has(event.subjectId))
-    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.seq - a.seq))
-    .map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash }))
-}
+export type { SpineEntry } from './_dealer'
 
 /* Queue ------------------------------------------------------------------------ */
 
@@ -236,7 +223,7 @@ export async function dealerSaleForOfficer(ctx: Ctx, input: DealerSaleForOfficer
     reports,
     blockers: facts.options.blockers.map((blocker) => ({ text: blocker.text, source: sourceView(blocker.source) })),
     decisions: await decisionsOf(ctx, 'deal', deal.id),
-    spine: await spineFor(ctx, subjects),
+    spine: await dealerSpine(ctx, subjects),
     mayDecide: await mayDecide(ctx),
   }
 }
@@ -280,13 +267,14 @@ export interface RiskView {
   rating: RiskRating
   score: number
   at: string
-  reasons: { factorId: string; reason: string; weight: number; source: SourceView | null }[]
+  /** `evidence`: the one record the factor rests on (core riskEvidenceOf, found by _riskEvidence); null links to the factor row. */
+  reasons: { factorId: string; reason: string; weight: number; source: SourceView | null; evidence: RiskEvidenceView | null }[]
   /** What the officer recorded on the assessment, read back from its evidence references. */
   recordedFlags: string[]
   recordedObservations: string[]
 }
 
-export function dealerRiskView(row: { rating: string; score: number; createdAt: string; factors: StoredRiskFactor[] }): RiskView | null {
+export function dealerRiskView(row: { rating: string; score: number; createdAt: string; factors: StoredRiskFactor[] }, evidence: readonly (RiskEvidenceView | null)[] = []): RiskView | null {
   const rating = ratingOf(row.rating)
   if (rating === null) return null
   const refs = row.factors.flatMap((factor) => (Array.isArray(factor['evidenceRefs']) ? (factor['evidenceRefs'] as unknown[]).filter((ref): ref is string => typeof ref === 'string') : []))
@@ -294,7 +282,7 @@ export function dealerRiskView(row: { rating: string; score: number; createdAt: 
     rating,
     score: row.score,
     at: row.createdAt,
-    reasons: row.factors.map((factor) => ({ factorId: String(factor['factorId'] ?? ''), reason: factor.reason, weight: factor.weight, source: storedSourceView(factor['source']) })),
+    reasons: row.factors.map((factor, index) => ({ factorId: String(factor['factorId'] ?? ''), reason: factor.reason, weight: factor.weight, source: storedSourceView(factor['source']), evidence: evidence[index] ?? null })),
     recordedFlags: [...new Set(refs.filter((ref) => ref.startsWith('red_flag:')).map((ref) => ref.slice('red_flag:'.length)))],
     recordedObservations: [...new Set(refs.filter((ref) => ref.startsWith('observation:')).map((ref) => ref.slice('observation:'.length)))],
   }
@@ -359,11 +347,11 @@ export async function dealerCustomerForOfficer(ctx: Ctx, input: DealerCustomerFo
     missing: cdd.missing.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     toAssess: cdd.toAssess.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     matches: matches.map((item) => ({ listEntryReference: item.match.listEntryRef, decided: item.decision !== null })),
-    risk: latest === null ? null : dealerRiskView(latest),
+    risk: latest === null ? null : dealerRiskView(latest, await Promise.all(latest.factors.map(riskEvidenceFinder(ctx)))),
     riskOptions: dealerRiskOptions('customer'),
     sales: newestFirst(sales),
     decisions: await decisionsOf(ctx, 'party', party.id),
-    spine: await spineFor(ctx, new Set([party.id, ...owners.map((owner) => owner.partyId)])),
+    spine: await dealerSpine(ctx, new Set([party.id, ...owners.map((owner) => owner.partyId)])),
     mayDecide: await mayDecide(ctx),
     mayPrepare: mayPrepare(ctx),
   }

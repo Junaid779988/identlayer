@@ -28,6 +28,14 @@ describe('the owner link demo seed', () => {
     expect(company?.name).toBe('Demo Lagoon Holdings Ltd')
     expect(company?.owners).toEqual([expect.objectContaining({ partyId: seed.ownerLink.ownerPartyId, name: 'Omar Demo Lagoon', status: 'invited' })])
 
+    /* The same at Demo Estates, whose named officer is the desk's managed officer (e2e/officer-deal.spec.ts opens it through the desk). */
+    const estates = DEMO_ORGS.estates.id
+    expect((await host.store.parties.get(estates, seed.ownerLink.desk.companyPartyId))?.displayName).toBe('Demo Lagoon Estates Ltd')
+    expect((await host.store.parties.get(estates, seed.ownerLink.desk.ownerPartyId))?.displayName).toBe('Huda Demo Lagoon')
+    expect((await host.store.partyLinks.list(estates)).filter((link) => link.childPartyId === seed.ownerLink?.desk.ownerPartyId).map((link) => link.parentPartyId)).toEqual([seed.ownerLink.desk.companyPartyId])
+    /* Nothing of it reaches Demo Realty's officer. */
+    expect(await dealForDecision(officer, { dealId: seed.ownerLink.desk.dealId }).then(() => 'ok', (error: Error) => error.name)).not.toBe('ok')
+
     const plain = await seedDemo(await createLocalHost(), { clock: TEST_CLOCK, gateways: createMemoryGateways(), baseUrl: TEST_BASE_URL })
     expect(plain.ownerLink).toBeUndefined()
   })

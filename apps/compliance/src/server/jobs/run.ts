@@ -309,9 +309,19 @@ async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
       }
     }
     try {
-      /* The record's events are read as the organisation's officer; with none, the links wait for a run that has one. */
+      /*
+       * The record's events are read as the organisation's officer, through
+       * the job's own store as the reminders job reads reports (in supabase
+       * mode the service role store runs each read as that officer, at the
+       * level an officer reads the record with). Not storeFor: that is the
+       * officer's store at aal1, where an officer who must use a second factor
+       * reads no event, so every run found no link recorded, asked the
+       * provider again and wrote the same link again (hardening pass,
+       * owner-link.postgres.test.ts). With no officer, the links wait for a
+       * run that has one.
+       */
       const officer = (await officersOf(deps, org.id))[0]
-      const reader = officer === undefined ? undefined : { caller: officer, store: deps.storeFor ? deps.storeFor(officer) : deps.store }
+      const reader = officer === undefined ? undefined : { caller: officer, store: deps.store }
       const links = reader === undefined ? { recorded: 0, unreadable: 0 } : await reconcileOwnerLinks(ctx, { reader })
       ownerLinksRecorded += links.recorded
       ownerLinksUnreadable += links.unreadable

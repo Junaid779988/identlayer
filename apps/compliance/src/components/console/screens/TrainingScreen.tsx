@@ -2,6 +2,7 @@ import { EmptyState, Link, PageHeader, RowCard, SummaryCard, TabsIllustration, t
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
+import { EmptyStateJump } from '@/components/shell/EmptyStateJump'
 import { Section } from '@/components/console/parts'
 import { NotConfirmed, programmeErrors, Sources, TrainingStatus, type ProgrammeT } from '@/components/programme/parts'
 import { formatDate, plural } from '@/i18n/format'
@@ -136,7 +137,7 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
 
       <Section id="courses" title={t('training.courses.title')} description={t('training.courses.description')}>
         {view.courses.length === 0 ? (
-          <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('training.courses.empty')} />
+          <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('training.courses.empty')} action={view.canPrepare ? <EmptyStateJump target="add-course" label={t('training.courseForm.titleNew')} testId="empty-add-course" /> : undefined} />
         ) : (
           <ul className="flex flex-col gap-3" data-testid="training-courses">
             {view.courses.map((course) => (

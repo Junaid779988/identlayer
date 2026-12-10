@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
-import { addEngagementOwner, checkEngagementParty, engagementForStaff, flagSuspicion, openEngagement, recordDecision, recordEngagementRedFlag, runScreening } from './index'
+import { addEngagementOwner, applyVerificationResult, checkEngagementParty, engagementForStaff, flagSuspicion, openEngagement, recordDecision, recordEngagementRedFlag, runScreening, startVerification } from './index'
 
 async function engagement(h: Harness) {
   const staff = h.as('csp-staff')
@@ -64,5 +64,53 @@ describe('the staff spine on an engagement', () => {
     await runScreening(h.as('csp-officer'), { partyId: made.clientPartyId })
     await runScreening(h.as('csp-officer'), { partyId: made.ownerPartyId })
     expect((await engagementForStaff(h.as('csp-staff'), { engagementId: made.engagementId })).spine).toEqual(before)
+  })
+
+  it('never shows an identity check compliance started as "started by Compliance" (rule 3, question 199; surfaces pass)', async () => {
+    const h = await seededHarness()
+    const staff = h.as('csp-staff')
+    const opened = await openEngagement(staff, {
+      serviceId: 'nominee_shareholder',
+      title: 'Demo officer check engagement',
+      client: { kind: 'company', displayName: 'Demo Officer Check Ltd', residenceCountry: 'AE', nationalityCountry: 'AE' },
+    })
+    const before = (await engagementForStaff(staff, { engagementId: opened.engagementId })).spine
+    /* The officer starts the client's identity check, out of sight of staff. */
+    h.now = new Date(h.now.getTime() + 60 * 60 * 1000)
+    const started = await startVerification(h.as('csp-officer'), { partyId: opened.clientPartyId })
+    const during = (await engagementForStaff(staff, { engagementId: opened.engagementId })).spine
+    expect(during).toEqual(before)
+    expect(during.some((entry) => entry.kind === 'verification.started')).toBe(false)
+    /* The provider's answer is what the page shows anyway: it appears, by identlayer, never by compliance. */
+    await applyVerificationResult(h.as('csp-officer'), { verificationId: started.verificationId })
+    const after = (await engagementForStaff(staff, { engagementId: opened.engagementId })).spine
+    expect(after.some((entry) => entry.kind === 'verification.started')).toBe(false)
+    expect(after.filter((entry) => entry.actor.kind === 'compliance')).toEqual([])
+    expect(after.find((entry) => entry.kind === 'verification.passed' || entry.kind === 'verification.failed')?.actor).toEqual({ kind: 'system' })
+    /* Staff's own check still shows, by them. */
+    h.now = new Date(h.now.getTime() + 60 * 60 * 1000)
+    await startVerification(staff, { partyId: opened.clientPartyId })
+    const own = (await engagementForStaff(staff, { engagementId: opened.engagementId })).spine
+    expect(own.filter((entry) => entry.kind === 'verification.started').map((entry) => entry.actor)).toEqual([{ kind: 'you' }])
+  })
+
+  it('adds nothing when compliance re-checks a person whose check passed and it passes again (review of the surfaces pass)', async () => {
+    const h = await seededHarness()
+    const staff = h.as('csp-staff')
+    const opened = await openEngagement(staff, {
+      serviceId: 'nominee_shareholder',
+      title: 'Demo recheck engagement',
+      client: { kind: 'company', displayName: 'Demo Recheck Ltd', residenceCountry: 'AE', nationalityCountry: 'AE' },
+    })
+    const own = await startVerification(staff, { partyId: opened.clientPartyId })
+    await applyVerificationResult(staff, { verificationId: own.verificationId })
+    const before = (await engagementForStaff(staff, { engagementId: opened.engagementId })).spine
+    expect(before.filter((entry) => entry.kind === 'verification.passed')).toHaveLength(1)
+    h.now = new Date(h.now.getTime() + 60 * 60 * 1000)
+    const recheck = await startVerification(h.as('csp-officer'), { partyId: opened.clientPartyId })
+    h.now = new Date(h.now.getTime() + 60 * 1000)
+    /* The webhook's system actor fetches the answer, as in production. */
+    await applyVerificationResult(h.asSystem(h.as('csp-officer').orgId, 'identity-webhook'), { verificationId: recheck.verificationId })
+    expect((await engagementForStaff(staff, { engagementId: opened.engagementId })).spine).toEqual(before)
   })
 })

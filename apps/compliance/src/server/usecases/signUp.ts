@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { savedName } from './_names'
 import type { AccountsGateway } from '../gateways/types'
 import type { SystemPort } from '../system'
 import { parse, UseCaseError } from './_ctx'
@@ -7,7 +8,7 @@ import { takeBackAccount } from './_undo'
 export const signUpInput = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.email().max(254),
-  organisationName: z.string().trim().min(2).max(160),
+  organisationName: savedName(2, 160),
   /** A brokerage (the default) or a developer receiving buyer files (brief, section 4: "Developer portal"). */
   organisationKind: z.enum(['brokerage', 'developer']).default('brokerage'),
 })

@@ -12,8 +12,10 @@
  *   node_modules/.bin/playwright test --project=officer-deal
  *
  * IDENTLAYER_SEED_OWNER_LINK_DEMO=1 adds the deal whose company buyer has an
- * owner who has not sent their steps (src/server/seed.ts, ownerLinkDemo); the
- * owner link test is skipped, and says so, on a seed without it.
+ * owner who has not sent their steps (src/server/seed.ts, ownerLinkDemo), at
+ * Demo Realty for the console and at Demo Estates for the desk's client
+ * console (surfaces pass); the owner link tests are skipped, and say so, on a
+ * seed without it.
  *
  * With OFFICER_SHOTS=1 it saves the new screens to docs/screens/<surface> at
  * 390 and 1440, device scale factor 2, each under 1.5 MB.
@@ -145,6 +147,58 @@ test('the console deal page sends a link to an owner who has not sent their step
     await holder.close()
     await context.close()
   }
+})
+
+test("the desk's client console sends a link to an owner who has not sent their steps", async ({ browser }) => {
+  const { ownerLink } = seedInfo() as ReturnType<typeof seedInfo> & { ownerLink?: { desk?: { dealId: string; companyPartyId: string; ownerPartyId: string } } }
+  const desk = ownerLink?.desk
+  test.skip(desk === undefined, 'The seed has no owner link demo at Demo Estates: reset it with IDENTLAYER_SEED_OWNER_LINK_DEMO=1')
+  if (desk === undefined) return
+  for (const width of WIDTHS) {
+    const { context, page } = await signedIn(browser, 'managed-officer', width)
+    /* The managed officer is Demo Estates' named officer: open its console from the desk, then the deal. */
+    await open(page, '/desk')
+    await page.locator('[data-testid="clients"] li[data-client="Demo Estates"]').getByTestId('open-console').getByRole('button').click()
+    await page.waitForURL('**/desk/console')
+    await open(page, `/desk/console/decisions/${desk.dealId}`)
+    await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+    await expect(page.locator('#main-content h1')).toHaveText('Demo Lagoon Walk, unit 306')
+    const card = page.getByTestId('decision-party-card').filter({ hasText: 'Demo Lagoon Estates Ltd' })
+    const owner = card.getByTestId('owner-links').locator(`[data-owner="${desk.ownerPartyId}"]`)
+    await expect(owner).toContainText('Huda Demo Lagoon')
+    const panel = owner.getByTestId('send-owner-link')
+    await expect(panel).toBeVisible()
+    /* Links stay inside the desk: nothing on the page points at /console. */
+    expect(await page.locator('#main-content a[href^="/console"]').count()).toBe(0)
+    await panel.getByRole('button', { name: 'Create link to copy' }).click()
+    const link = panel.getByTestId('link-ready').locator('input')
+    await expect(link).toHaveValue(/\/l\/[A-Za-z0-9_-]+$/)
+    await panel.getByTestId('link-ready').evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await shot(page, 'desk', 'decision-send-owner-link-ready', width, false)
+
+    /* The link opens the owner's own steps, under their own name. */
+    const address = await link.inputValue()
+    const holder = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } })
+    const visit = await holder.newPage()
+    await open(visit, new URL(address).pathname)
+    await expect(visit.locator('body')).toContainText('Huda Demo Lagoon')
+    await holder.close()
+    await context.close()
+  }
+})
+
+test("Demo Realty's officer never reaches the desk client's owner link deal", async ({ browser }) => {
+  const { ownerLink } = seedInfo() as ReturnType<typeof seedInfo> & { ownerLink?: { desk?: { dealId: string } } }
+  const desk = ownerLink?.desk
+  test.skip(desk === undefined, 'The seed has no owner link demo at Demo Estates: reset it with IDENTLAYER_SEED_OWNER_LINK_DEMO=1')
+  if (desk === undefined) return
+  const { context, page } = await signedIn(browser, 'officer', 1440)
+  const response = await page.goto(`/console/decisions/${desk.dealId}`)
+  await streamed(page)
+  expect(response?.status()).toBe(404)
+  await expect(page.getByTestId('send-owner-link')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('Huda Demo Lagoon')
+  await context.close()
 })
 
 test('the deputy sees the panel too; a deal whose parties have all sent shows none', async ({ browser }) => {

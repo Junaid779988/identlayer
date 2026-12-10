@@ -1,0 +1,32 @@
+/**
+ * Names the email check takes out whole (core assertNoTippingOff's `names`):
+ * an organisation's name (a brokerage, a developer, a managed service) and a
+ * deal's community and unit (a dealer's goods and an engagement's title are
+ * kept as the community). They are repeated to a reader in emails sent in
+ * the brokerage's name, unread, so they are held to core nameRefusal where
+ * they are saved (hardening pass, 10 December 2026): no address, and no
+ * refused word other than the few that are ordinary in names ("Holding",
+ * "Flag", "Match"). The list is core's, one list for every sector pack: no
+ * pack has a tipping-off list of its own (CLAUDE.md rule 3 applies to all).
+ */
+import { nameRefusal } from '@identlayer/core'
+import { z } from 'zod'
+
+/** Plain words for the form; the screens show their own for `invalid_input`. */
+export const NAME_REFUSALS = {
+  address: 'Use a name without a web or email address',
+  word: 'Use a name without words such as report, hold, freeze or investigation',
+} as const
+
+/** A trimmed name of `min` to `max` characters that nameRefusal accepts. */
+export function savedName(min: number, max: number) {
+  return z
+    .string()
+    .trim()
+    .min(min)
+    .max(max)
+    .superRefine((value, issue) => {
+      const refusal = nameRefusal(value)
+      if (refusal !== null) issue.addIssue({ code: 'custom', message: NAME_REFUSALS[refusal] })
+    })
+}

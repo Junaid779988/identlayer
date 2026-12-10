@@ -10,7 +10,7 @@ import { cookies } from 'next/headers'
 import { getTranslations } from 'next-intl/server'
 import { homePathFor, roleRequiresMfa, SECOND_FACTOR_PATH } from '@/server/access'
 import { toActionResult, type ActionResult } from '@/server/action-result'
-import { endLocalSecondFactorSession, localSecondFactorOn, startLocalSecondFactorSession } from '@/server/auth/local-second-factor'
+import { endLocalSecondFactorSession, localAccountAal, localSecondFactorOn, startLocalSecondFactorSession } from '@/server/auth/local-second-factor'
 import { signUpWithInvitation } from '@/server/auth/sign-up'
 import { getAuthProvider, ORG_COOKIE } from '@/server/auth/supabase-session'
 import { getInvitationDeps } from '@/server/context'
@@ -60,8 +60,19 @@ export async function acceptInvitationAction(token: string): Promise<ActionResul
       person = { userId: caller.userId, email: (await deps.accounts.get(caller.userId))?.email ?? null }
     }
     const accepted = await worded(() => acceptInvitation(deps, { token, ...person }))
-    /* Supabase mode: open the organisation just joined (an id of their own membership only, ORG_COOKIE). */
-    if (dataMode() === 'supabase') (await cookies()).set(ORG_COOKIE, accepted.orgId, { httpOnly: true, sameSite: 'lax', path: '/', secure: secure() })
+    /*
+     * Open the organisation just joined (an id of their own membership only, ORG_COOKIE), in both modes:
+     * a local account read only the organisation it was made for, so it stayed signed in there while
+     * being sent to the new organisation's home (hardening pass).
+     */
+    ;(await cookies()).set(ORG_COOKIE, accepted.orgId, { httpOnly: true, sameSite: 'lax', path: '/', secure: secure() })
+    /*
+     * Test only (IDENTLAYER_TEST_LOCAL_SECOND_FACTOR): a role that needs a second factor (brief section 5)
+     * and a session that has not given one sets it up first. Does nothing with the switch off.
+     */
+    if (dataMode() === 'local' && localSecondFactorOn() && roleRequiresMfa(accepted.role) && (await localAccountAal(person.userId)) !== 'aal2') {
+      return { next: SECOND_FACTOR_PATH }
+    }
     return { next: await nextFor(accepted.orgId, accepted.role) }
   }, log('accept'))
 }
@@ -81,6 +92,8 @@ export async function signUpFromInvitationAction(token: string, values: Record<s
     const joined = await worded(() => acceptInvitationBySignUp(deps, { token, name: text(values['name']), email: text(values['email']) }))
     const jar = await cookies()
     jar.delete(PERSONA_COOKIE)
+    /* The new account's own organisation, not one an earlier session chose. */
+    jar.delete(ORG_COOKIE)
     jar.set(ACCOUNT_COOKIE, joined.userId, { httpOnly: true, sameSite: 'lax', path: '/', secure: secure() })
     /*
      * Test only (IDENTLAYER_TEST_LOCAL_SECOND_FACTOR, src/server/auth/local-second-factor.ts): the person

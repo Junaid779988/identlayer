@@ -10,11 +10,12 @@ export {
   assessmentVisibleToAll,
   ratingForScore,
   reasonsVisibleToAll,
+  riskEvidenceOf,
   RISK_ENGINE_VERSION,
   RISK_RATING_THRESHOLDS,
   RISK_SCORE_CAP,
 } from './risk'
-export type { AppliedFloor, RecordedRedFlag, RiskAssessment, RiskObservation, RiskReason, RiskSubject } from './risk'
+export type { AppliedFloor, RecordedRedFlag, RiskAssessment, RiskEvidence, RiskEvidenceKind, RiskObservation, RiskReason, RiskSubject } from './risk'
 export { requiredReports } from './reports'
 export type { DealFile, ReportContext, RequiredReport, RequiredReports, SanctionsAction } from './reports'
 export { retentionUntil } from './retention'

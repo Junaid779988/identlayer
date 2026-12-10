@@ -109,8 +109,8 @@ export interface SeedResult {
   /** Demo Corporate Services and Demo Audit and Accounting (M13): one engagement each. */
   engagements: EngagementSeedResult
   reuse?: { token: string; url: string; partyId: string; dealId: string; sourcePartyId: string }
-  /** Only with the owner link demo: the deal, its company buyer and the owner who has not sent their steps. */
-  ownerLink?: { dealId: string; companyPartyId: string; ownerPartyId: string }
+  /** Only with the owner link demo: the deal, its company buyer and the owner who has not sent their steps; `desk` is the same at Demo Estates, for the desk. */
+  ownerLink?: { dealId: string; companyPartyId: string; ownerPartyId: string; desk: { dealId: string; companyPartyId: string; ownerPartyId: string } }
 }
 
 /** The hour on a Dubai wall clock the default seed runs at. Our own choice: a working morning, so the greeting and "today" read naturally. */
@@ -655,7 +655,43 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
       residenceCountry: 'AE',
       nationalityCountry: 'AE',
     })
-    ownerLink = { dealId: lagoonDeal, companyPartyId: lagoon.partyId, ownerPartyId: added.owner.id }
+    /*
+     * The same at Demo Estates, whose named officer is the desk's managed officer, so the desk's
+     * client console shows the owner link panel too (surfaces pass, e2e/officer-deal.spec.ts).
+     */
+    tick()
+    const { deal: deskDeal } = await createDeal(estatesAgent(), {
+      type: 'sale',
+      emirate: 'Dubai',
+      community: 'Demo Lagoon Walk',
+      unit: '306',
+      permitOrTitleReference: 'DEMO-TITLE-0306',
+      tenure: 'freehold',
+      priceAed: 2_300_000,
+    })
+    tick()
+    const { party: deskCompany } = await addParty(estatesAgent(), { dealId: deskDeal.id, side: 'buyer', kind: 'company', displayName: 'Demo Lagoon Estates Ltd', residenceCountry: 'AE', nationalityCountry: 'AE' })
+    tick()
+    const deskLink = await issuePartyLink(estatesAgent(), { partyId: deskCompany.id, dealId: deskDeal.id, email: 'demo.lagoon.estates@example.test' })
+    await identityThroughLink(deskLink.token, deskCompany.id)
+    tick()
+    const deskOwner = await addOwner(await viaLink(deskLink.token), {
+      parentPartyId: deskCompany.id,
+      dealId: deskDeal.id,
+      kind: 'individual',
+      displayName: 'Huda Demo Lagoon',
+      role: 'shareholder',
+      ownershipPercent: 100,
+      controlBasis: 'shares',
+      residenceCountry: 'AE',
+      nationalityCountry: 'AE',
+    })
+    ownerLink = {
+      dealId: lagoonDeal,
+      companyPartyId: lagoon.partyId,
+      ownerPartyId: added.owner.id,
+      desk: { dealId: deskDeal.id, companyPartyId: deskCompany.id, ownerPartyId: deskOwner.owner.id },
+    }
   }
 
   /* The operator queue demo (off by default): what a failed sign-up and a failed officer approval leave for the platform team. */

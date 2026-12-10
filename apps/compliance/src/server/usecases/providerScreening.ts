@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { actorId, emit, notFound, notPermitted, packFor, parse, partyFor, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { partyPlaces, requireOfficerHere } from './_console'
 import { PROVIDER_LIST_PREFIX, type WithinWrite } from './runScreening'
+import { holdStorageWrites } from '../gateways/storage'
 
 export const refreshProviderScreeningInput = z.object({
   partyId: z.string().min(1),
@@ -109,8 +110,9 @@ export function providerDocumentPath(orgId: string, partyId: string, sha256: str
  *
  * An officer prepares this; it decides nothing. Each stored copy is an
  * officer-only event on the party (it is made for a report), with the path and
- * hash. The provider's call comes first, then the bytes are stored, then the
- * events are written; a copy stored twice lands on the same path.
+ * hash. The provider's call comes first, outside any write; then, in one
+ * write, the events and only after them the bytes and manifests (held until
+ * then); a copy stored twice lands on the same path.
  */
 export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumentsInput, options: WithinWrite = {}) {
   await requireOfficerHere(ctx)
@@ -135,23 +137,34 @@ export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumen
     throw new UseCaseError('blocked', 'The identity provider holds no documents for this party.')
   }
   const documents = await fetchDocuments.call(ctx.gateways.identity, { providerReference: party.sumsubApplicantId, packDocumentIds })
+  /*
+   * The copies and their manifests are held and put in storage only once
+   * their events are written, inside the same write (hardening pass, as the
+   * desk's held writes in deskConsole.ts): a write that fails leaves no copied
+   * document or manifest in storage with no event. Flushed before `within`,
+   * so through the desk they pass into the desk's own held storage, which
+   * puts them after the desk's line.
+   */
+  const held = holdStorageWrites(ctx.gateways.storage)
+  const storage = held.storage
   const stored: Array<{ path: string; sha256: string; packDocumentIds: string[]; providerImageId: string; idDocType: string | null; idDocSubType: string | null; country: string | null }> = []
   for (const document of documents) {
     const sha256 = sha256Hex(document.bytes)
     const path = providerDocumentPath(ctx.orgId, party.id, sha256, document.contentType)
-    const put = await ctx.gateways.storage.put({ path, bytes: document.bytes, ...(document.contentType !== null ? { contentType: document.contentType } : {}) })
+    const put = await storage.put({ path, bytes: document.bytes, ...(document.contentType !== null ? { contentType: document.contentType } : {}) })
     stored.push({ path: put.path, sha256: put.sha256, packDocumentIds: document.packDocumentIds, providerImageId: document.providerImageId, idDocType: document.idDocType, idDocSubType: document.idDocSubType, country: document.country })
   }
   /*
    * An event keeps only the hash of its payload ("The payload itself is
    * stored elsewhere", core events.ts). For a copy, elsewhere is a manifest
-   * in the same private storage, named by that hash, written before the
-   * event: the officer's screen finds each copy from its event and checks
-   * the manifest against the event's hash (copiedDocumentsFor).
+   * in the same private storage, named by that hash, held here and put in
+   * storage in the event's own write: the officer's screen finds each copy
+   * from its event and checks the manifest against the event's hash
+   * (copiedDocumentsFor).
    */
   const payloads = stored.map((item) => ({ ...item, reportId: report.id, provider: ctx.gateways.identity.provider, copiedAt: ctx.now.toISOString() }))
   for (const payload of payloads) {
-    await ctx.gateways.storage.put({ path: providerCopyManifestPath(ctx.orgId, party.id, hashCanonical(payload)), bytes: new TextEncoder().encode(canonicalJson(payload)), contentType: 'application/json' })
+    await storage.put({ path: providerCopyManifestPath(ctx.orgId, party.id, hashCanonical(payload)), bytes: new TextEncoder().encode(canonicalJson(payload)), contentType: 'application/json' })
   }
   await ctx.system.atomically(async () => {
     for (const payload of payloads) {
@@ -175,6 +188,8 @@ export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumen
         officerOnly: true,
       })
     }
+    /* The files, once their events are in this write. */
+    await held.flush()
     /* The desk's line, when the copy is made through the desk: in this write, after the provider's call. */
     await options.within?.()
   })

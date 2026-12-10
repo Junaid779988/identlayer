@@ -43,7 +43,20 @@ export default async function EngagementsPage() {
       </div>
 
       {view.engagements.length === 0 ? (
-        <EmptyState illustration={<OverlapIllustration sector={workspace.sector} />} message={t('list.empty')} />
+        <EmptyState
+          illustration={<OverlapIllustration sector={workspace.sector} />}
+          message={t('list.empty')}
+          action={
+            workspace.canWrite ? (
+              <Button asChild variant="secondary">
+                <NextLink href="/provider/engagements/new" data-testid="empty-open-engagement">
+                  <Plus aria-hidden size={20} strokeWidth={1.75} />
+                  {t('list.open')}
+                </NextLink>
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <ul className="flex flex-col gap-3" aria-label={t('list.listLabel')} data-testid="engagement-list">
           {view.engagements.map((item) => (

@@ -17,6 +17,28 @@
  * Screening shows once per person, its first run: later runs (the daily job,
  * an officer's) never add an entry.
  *
+ * Compliance is never shown starting a check (surfaces pass, 10 December
+ * 2026, question 199). An identity check or a screening run that an officer
+ * or deputy started (in the org, or a managed officer from a desk) is left
+ * off: "Identity check started" by "Compliance" would tell staff that
+ * compliance is looking into the person, which rule 3 keeps from them. The
+ * page's own status (in progress, passed, did not pass, screened) still
+ * reads the same, so the spine stays in step with what staff already see,
+ * and the outcome of such a check still shows. An outcome is the identity
+ * provider's answer: when compliance fetched it, the entry names the
+ * platform (`PROVIDER_ANSWER_ACTOR`), never compliance, as it does when the
+ * provider's webhook brings it.
+ * Who counts as compliance is the app's to say (`byCompliance`), from the
+ * same rule that names an officer as compliance.
+ * The outcome of a check compliance started (its latest start on that person
+ * was compliance's, or compliance fetched the answer) shows only when it
+ * changes the answer the spine last showed for that person. A re-check that
+ * passes again would otherwise add a second "passed" that staff never asked
+ * for, while the page still reads "passed": that alone tells staff someone
+ * re-checked the person (review of the surfaces pass, 10 December 2026). The
+ * webhook brings such an answer as a system actor, so the start decides, not
+ * the outcome's actor.
+ *
  * A decision is shown only while staff see a finished outcome (cleared or
  * declined), only the latest one, and only when it agrees with that outcome.
  * So when an officer reopens a file (a hold after a decision, which staff
@@ -63,6 +85,46 @@ export interface EngagementStaffSpineEntry {
 
 const STAFF_KINDS: ReadonlySet<string> = new Set(ENGAGEMENT_STAFF_SPINE_KINDS)
 
+/**
+ * The actor shown on an identity check's outcome that compliance fetched: the
+ * provider's answer, brought in by the platform. A `system:` actor, which the
+ * app names as identlayer. The stored event keeps its real actor and hash.
+ */
+export const PROVIDER_ANSWER_ACTOR = 'system:identity-provider'
+
+const OUTCOME_KINDS: ReadonlySet<string> = new Set(['verification.passed', 'verification.failed'])
+
+/** Kinds that record compliance starting a check, left off when compliance did it. */
+const STARTED_BY: ReadonlySet<string> = new Set(['verification.started', 'screening.run'])
+
+/**
+ * Outcomes of checks compliance started that repeat the answer last shown for
+ * that person. Read in time order (a start before an outcome at the same
+ * instant), whatever order the store gave.
+ */
+function repeatedComplianceOutcomes(events: readonly EngagementSpineEvent[], parties: ReadonlySet<string>, byCompliance: (actor: string) => boolean): Set<EngagementSpineEvent> {
+  const rank = (kind: string): number => (kind === 'verification.started' ? 0 : 1)
+  const checks = events
+    .filter((event) => !event.officerOnly && event.subjectType === 'party' && parties.has(event.subjectId) && (event.kind === 'verification.started' || OUTCOME_KINDS.has(event.kind)))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : rank(a.kind) - rank(b.kind)))
+  const startedByCompliance = new Map<string, boolean>()
+  const shown = new Map<string, string>()
+  const hidden = new Set<EngagementSpineEvent>()
+  for (const event of checks) {
+    if (event.kind === 'verification.started') {
+      startedByCompliance.set(event.subjectId, byCompliance(event.actor))
+      continue
+    }
+    const compliancesCheck = startedByCompliance.get(event.subjectId) === true || byCompliance(event.actor)
+    if (compliancesCheck && shown.get(event.subjectId) === event.kind) {
+      hidden.add(event)
+      continue
+    }
+    shown.set(event.subjectId, event.kind)
+  }
+  return hidden
+}
+
 /** A decision's outcome from its stored summary ("Decision recorded: declined"), as the agent's timeline reads it. */
 function decisionOutcome(summary: string): 'cleared' | 'declined' {
   return /declined/i.test(summary) ? 'declined' : 'cleared'
@@ -72,18 +134,23 @@ function decisionOutcome(summary: string): 'cleared' | 'declined' {
  * The staff spine of one engagement, newest first. `engagementId` is the
  * engagement's own record (decisions and "opened" are about it); `partyIds`
  * are the client and the owners recorded beneath it. `outcome` is the
- * outcome staff see now (engagementOutcomeForStaff).
+ * outcome staff see now (engagementOutcomeForStaff). `byCompliance` says
+ * whether a stored actor is compliance (an officer, a deputy, a managed
+ * officer); it is required, so no caller forgets it.
  */
 export function engagementStaffSpine(
   events: readonly EngagementSpineEvent[],
-  subjects: { engagementId: string; partyIds: readonly string[]; outcome: 'with_compliance' | 'cleared' | 'declined' },
+  subjects: { engagementId: string; partyIds: readonly string[]; outcome: 'with_compliance' | 'cleared' | 'declined'; byCompliance: (actor: string) => boolean },
 ): EngagementStaffSpineEntry[] {
   const parties = new Set(subjects.partyIds)
   const entries: EngagementStaffSpineEntry[] = []
   let decision: EngagementStaffSpineEntry | null = null
   const screened = new Map<string, EngagementStaffSpineEntry>()
+  const hiddenOutcomes = repeatedComplianceOutcomes(events, parties, subjects.byCompliance)
   for (const event of events) {
+    if (hiddenOutcomes.has(event)) continue
     if (event.officerOnly || !STAFF_KINDS.has(event.kind)) continue
+    if (STARTED_BY.has(event.kind) && subjects.byCompliance(event.actor)) continue
     const onEngagement = event.subjectType === 'deal' && event.subjectId === subjects.engagementId
     const onParty = event.subjectType === 'party' && parties.has(event.subjectId)
     if (!onEngagement && !onParty) continue
@@ -95,7 +162,7 @@ export function engagementStaffSpine(
       kind,
       outcome: kind === 'decision.recorded' ? decisionOutcome(event.summary) : null,
       at: event.at,
-      actor: event.actor,
+      actor: OUTCOME_KINDS.has(kind) && subjects.byCompliance(event.actor) ? PROVIDER_ANSWER_ACTOR : event.actor,
       hash: event.payloadHash,
     }
     if (kind === 'decision.recorded') {

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { assertNoTippingOff, contrastRatio, EMAIL_LINK_PATHS, EMAIL_TOKEN_SOURCES, EMAIL_TOKENS, emailAccent, emailLogoSize, isAllowedEmailLink, renderEmail, tippingOffWords, TippingOffEmailError } from './email'
+import { assertNoTippingOff, checkBaseUrl, contrastRatio, EMAIL_LINK_PATHS, EMAIL_TOKEN_SOURCES, EMAIL_TOKENS, emailAccent, emailLogoSize, isAllowedEmailLink, nameRefusal, renderEmail, tippingOffWords, TippingOffEmailError } from './email'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const tokens = fs.readFileSync(path.resolve(here, '../../../ui/tokens.css'), 'utf8')
@@ -244,5 +244,122 @@ describe('links in an email', () => {
       expect(isAllowedEmailLink(`https://${host}/app`), host).toBe(false)
     }
     expect(isAllowedEmailLink('https://demo.identlayer.test/app')).toBe(true)
+  })
+})
+
+/* Hardening pass, 10 December 2026. */
+describe('the end of a listed link', () => {
+  const BASE = 'https://demo.identlayer.test'
+  const url = `${BASE}/l/abc`
+  const email = (text: string) => ({ subject: 'Demo Realty: complete your checks', text, links: [url] })
+
+  it('a listed link followed by text that carries the address on is a different address, and refused', () => {
+    for (const after of ['.x', '.example', ',evil', ';x', '!x', "'s", ').x', '..x', '.x/report', '.)x', '$x', '*x']) {
+      expect(() => assertNoTippingOff(email(`Open ${url}${after} today`), ['Demo Realty']), after).toThrow(TippingOffEmailError)
+    }
+    /* In the HTML too, as the button and as words. */
+    const { html } = renderEmail({ from: 'Demo Realty', heading: 'Complete your checks', paragraphs: [`Open ${url}.x`], action: { label: 'Start', url }, footer: 'Sent by Demo Realty', accent: null })
+    expect(() => assertNoTippingOff({ ...email('Fine'), html }, ['Demo Realty'])).toThrow(TippingOffEmailError)
+  })
+
+  it('a bare domain in the words is an address a mail client links, and refused', () => {
+    for (const extra of ['See demo-realty.test for more.', 'Write to reports.example.', 'demo.identlayer.co.uk']) {
+      expect(() => assertNoTippingOff(email(`Open ${url}\n${extra}`), ['Demo Realty']), extra).toThrow(TippingOffEmailError)
+    }
+    for (const extra of ['Sent on 12.12.2026.', 'Demo Realty L.L.C. sent this.', 'Unit 12.5 is ready.']) {
+      expect(() => assertNoTippingOff(email(`Open ${url}\n${extra}`), ['Demo Realty']), extra).not.toThrow()
+    }
+  })
+
+  it('punctuation that ends a sentence or a bracket is not part of the address', () => {
+    for (const after of ['', '.', '. Then', ',', ', then', ')', ').', ';', '!', '\n', '.\n\nNext line']) {
+      expect(() => assertNoTippingOff(email(`Open ${url}${after}`), ['Demo Realty']), JSON.stringify(after)).not.toThrow()
+    }
+    expect(() => assertNoTippingOff(email(`Open (${url}).`), ['Demo Realty'])).not.toThrow()
+  })
+})
+
+describe('checkBaseUrl', () => {
+  it('takes an http or https origin, with or without a trailing slash', () => {
+    for (const [value, origin] of [
+      ['https://demo.identlayer.test', 'https://demo.identlayer.test'],
+      ['https://demo.identlayer.test/', 'https://demo.identlayer.test'],
+      ['http://localhost:3383', 'http://localhost:3383'],
+      ['  https://Demo.Identlayer.Test:8443//  ', 'https://demo.identlayer.test:8443'],
+    ] as const) {
+      expect(checkBaseUrl(value), value).toEqual({ ok: true, origin })
+    }
+  })
+
+  it('refuses anything that is not an origin, with the reason in plain words', () => {
+    const cases: Array<[string, RegExp]> = [
+      ['', /not an address/],
+      ['demo.identlayer.test', /not an address/],
+      ['ftp://demo.identlayer.test', /https:\/\/ or http:\/\//],
+      ['javascript:alert(1)', /https:\/\/ or http:\/\//],
+      ['https://demo:pw@demo.identlayer.test', /user name or password/],
+      ['https://demo.identlayer.test/app', /no path/],
+      ['https://demo.identlayer.test/compliance/', /no path/],
+      ['https://demo.identlayer.test?x=1', /query/],
+      ['https://demo.identlayer.test/?', /query/],
+      ['https://demo.identlayer.test#top', /fragment/],
+      ['https://demo.identlayer.test/#', /fragment/],
+      ['https://reports.identlayer.test', /word no email may carry/],
+      ['https://str.identlayer.test', /word no email may carry/],
+    ]
+    for (const [value, reason] of cases) {
+      const checked = checkBaseUrl(value)
+      expect(checked.ok, value).toBe(false)
+      if (!checked.ok) expect(checked.reason, value).toMatch(reason)
+    }
+  })
+
+  it('every origin it takes makes links an email may carry', () => {
+    for (const value of ['https://demo.identlayer.test/', 'http://localhost:3000', 'https://app.identlayer.test:8443']) {
+      const checked = checkBaseUrl(value)
+      if (!checked.ok) throw new Error(value)
+      for (const path of ['/app', '/console/queue', '/desk/queue', '/developer', '/l/abc', '/invite/abc']) expect(isAllowedEmailLink(`${checked.origin}${path}`), path).toBe(true)
+    }
+  })
+})
+
+describe('names the email check takes out whole', () => {
+  it('allows ordinary names, including the words that are ordinary in names', () => {
+    for (const name of ['Demo Realty', 'Demo Holding Realty', 'Demo Holdings Ltd', 'Demo Holding & Flag Realty', 'Match Point Demo Residences', 'Demo Realty L.L.C.', 'Demo Tower B', '1204', 'Unit 12.5', 'Demo Hills 2', "Demo O'Neill Homes", 'Demo Marina (Phase II)']) {
+      expect(nameRefusal(name), name).toBeNull()
+    }
+  })
+
+  it('refuses a name holding an address', () => {
+    for (const name of ['Demo https://demo.identlayer.test', 'www.demo-realty.test', 'Demo realty.ae', 'demo-realty.co.uk Homes', 'mail demo@demo.test', 'javascript://x']) {
+      expect(nameRefusal(name), name).toBe('address')
+    }
+  })
+
+  it('refuses a name holding a refused word other than the ordinary ones', () => {
+    for (const name of ['Demo Report Realty', 'Demo On Hold Tower', 'Demo Hold Homes', 'Flagged Demo Homes', 'Demo STR Properties', 'Demo goAML Homes', 'Demo Suspicious Realty', 'Demo Sanctions Tower', 'Demo Matched Residences', 'Demo Frozen Heights']) {
+      expect(nameRefusal(name), name).toBe('word')
+    }
+  })
+
+  it('a name that could not be saved is not taken out of an email, so its words and addresses are read', () => {
+    const text = (name: string) => ({ subject: `${name}: your update`, text: `${name} has an update for you.` })
+    expect(() => assertNoTippingOff(text('Demo Holding Realty'), ['Demo Holding Realty'])).not.toThrow()
+    for (const name of ['Demo STR Filing Realty', 'Demo On Hold Tower', 'Demo https://demo.identlayer.test/report', 'Demo www.reports.test']) {
+      expect(() => assertNoTippingOff(text(name), [name]), name).toThrow(TippingOffEmailError)
+    }
+  })
+})
+
+describe('report codes written in the plural (hardening review)', () => {
+  it('reads "STRs", "SARs" and the other codes with an s as the code, in a name and in any email', () => {
+    for (const words of ['Two STRs this week', 'SARs', 'Demo DPMSRs Court', 'HRCAs and HRCs']) {
+      expect(tippingOffWords(words), words).not.toEqual([])
+    }
+    expect(nameRefusal('Demo SARs Court')).toBe('word')
+    expect(nameRefusal('Demo STRs Tower')).toBe('word')
+    expect(() => assertNoTippingOff({ subject: 'Demo Realty', text: 'Demo STRs Tower, unit 5' }, ['Demo STRs Tower'])).toThrow(TippingOffEmailError)
+    /* Ordinary words that hold the letters are untouched. */
+    for (const words of ['Demo Stars Court', 'Demo Strand', 'Demo Sarsaparilla', 'Demo Rears']) expect(tippingOffWords(words), words).toEqual([])
   })
 })

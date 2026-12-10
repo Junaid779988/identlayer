@@ -28,6 +28,7 @@ import {
   type SectorPackId,
 } from '@identlayer/core'
 import { z } from 'zod'
+import { savedName } from './_names'
 import { sourceView, type SourceView } from './_console'
 import { emit, notPermitted, organisation, parse, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { settleInvitedOfficer } from './_undo'
@@ -154,7 +155,7 @@ async function requireStepOpen(ctx: Ctx, user: UserActor, step: OnboardingStep) 
 /* Organisation ------------------------------------------------------------ */
 
 export const saveOrganisationDetailsInput = z.object({
-  name: z.string().trim().min(2).max(160),
+  name: savedName(2, 160),
   tradeLicenceNumber: z.string().trim().min(1).max(60),
   licensingAuthority: z.string().trim().min(2).max(120),
   jurisdictionKind: z.enum(['mainland', 'commercial_free_zone']),

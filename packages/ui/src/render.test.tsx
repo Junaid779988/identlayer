@@ -161,6 +161,24 @@ describe('status and record components', () => {
     expect(out.match(/<a /g)?.length).toBe(3)
     expect(out).not.toContain('Reason 4')
   })
+  it('risk meter links each reason to its record, and says when a link opens the factor instead', () => {
+    const out = html(
+      <ui.RiskMeter
+        level="high"
+        labels={{ low: 'Low', medium: 'Medium', high: 'High' }}
+        summary="Risk: high"
+        reasons={[
+          { id: 'cash', text: 'Paid in cash', href: '/deal#payment-1', evidence: 'payment' },
+          { id: 'channel', text: 'Not met in person', href: '#factor-channel', evidence: 'factor', note: 'No single record' },
+        ]}
+      />,
+    )
+    expect(out).toContain('href="/deal#payment-1"')
+    expect(out).toContain('data-evidence="payment"')
+    expect(out).toContain('href="#factor-channel"')
+    expect(out).toContain('data-evidence="factor"')
+    expect(out.match(/No single record/g)?.length).toBe(1)
+  })
   it('file spine lists newest first with short hashes', () => {
     const out = html(
       <ui.FileSpine

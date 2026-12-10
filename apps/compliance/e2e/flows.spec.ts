@@ -110,6 +110,10 @@ test('an agent starts a deal step by step, with the keyboard, and nothing typed 
     await expect(page.getByTestId('review-property')).toContainText('Demo Wizard Gardens')
     await expect(page.getByTestId('review-payment')).toContainText('Bank transfer, Mortgage')
     await expect(page.getByTestId('review-parties')).toContainText(`Demo Wizard Buyer ${width}`)
+    /* Sentence case (brief 17): never "Change Property". */
+    for (const [section, label] of [['property', 'Change property'], ['payment', 'Change payment'], ['parties', 'Change parties']] as const) {
+      await expect(page.getByTestId(`review-${section}`).getByRole('button')).toHaveText(label)
+    }
     await shot(page, 'workspace', 'new-deal-review', width)
     await page.getByRole('button', { name: 'Create deal' }).click()
     await page.waitForURL((url) => /^\/app\/deals\/[^/]+$/.test(url.pathname) && url.pathname !== '/app/deals/new')

@@ -12,6 +12,7 @@
  */
 import { clientChecks, engagementControls, engagementOutcomeForStaff, engagementService, engagementServices, engagementStaffSpine, type EngagementOutcome, type EngagementStaffSpineKind, type PartyKind } from '@identlayer/core'
 import { z } from 'zod'
+import { savedName } from './_names'
 import { emit, parse, requireUser, requireWriter, seesOfficerOnly, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { sourceView, type SourceView } from './_console'
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
@@ -141,12 +142,15 @@ export interface StaffSpineEntry {
  * The staff spine of one engagement. The events are read as the person, so
  * the store already refuses officer-only events to staff (rule 3, enforced in
  * the data layer); core keeps the staff-safe kinds only, and the decision only
- * as the outcome the page shows. An officer is named as compliance.
+ * as the outcome the page shows. An officer is named as compliance, and a
+ * check compliance started is not shown at all.
  */
 async function staffSpine(ctx: Ctx, engagementId: string, partyIds: readonly string[], outcome: EngagementOutcome): Promise<StaffSpineEntry[]> {
   const events = await ctx.store.events.list(storeCaller(ctx), ctx.orgId)
   const name = await actorNamer(ctx)
-  return engagementStaffSpine(events, { engagementId, partyIds, outcome }).map((entry) => ({ ...entry, actor: name(entry.actor) }))
+  /* Compliance starting a check is left off the staff spine (core engagementStaffSpine, question 199). */
+  const byCompliance = (actor: string): boolean => name(actor).kind === 'compliance'
+  return engagementStaffSpine(events, { engagementId, partyIds, outcome, byCompliance }).map((entry) => ({ ...entry, actor: name(entry.actor) }))
 }
 
 /** One engagement as staff see it. */
@@ -191,7 +195,7 @@ const country = z.string().trim().length(2).toUpperCase().nullable().default(nul
 export const openEngagementInput = z.object({
   /** The covered service: an activity id of the pack's scope rule. Anything else is refused. */
   serviceId: z.string().min(1),
-  title: z.string().trim().min(2).max(160),
+  title: savedName(2, 160),
   reference: z.string().trim().max(60).nullable().default(null),
   client: z.object({
     kind: z.enum(['individual', 'company', 'legal_arrangement']),

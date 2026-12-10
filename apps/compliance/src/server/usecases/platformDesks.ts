@@ -17,13 +17,14 @@
  */
 import { sha256Hex } from '@identlayer/core'
 import { z } from 'zod'
+import { savedName } from './_names'
 import { AccountExistsError } from '../gateways/types'
 import { demoDisplayName } from '../personas'
 import { emit, parse, UseCaseError, type Ctx } from './_ctx'
 import { requirePlatformStaff } from './platformAdmin'
 import { takeBackAccount } from './_undo'
 
-const name = z.string().trim().min(2).max(160)
+const name = savedName(2, 160)
 const person = z.string().trim().min(2).max(120)
 
 export const createOrganisationForPlatformInput = z.object({

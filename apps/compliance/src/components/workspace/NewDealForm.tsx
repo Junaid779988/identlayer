@@ -15,7 +15,7 @@ type Method = 'bank_transfer' | 'mortgage' | 'cheque' | 'cash' | 'virtual_asset'
 /** The wizard's steps, in order. They match NEW_DEAL_STEPS on the server. */
 export const WIZARD_STEPS = ['property', 'payment', 'parties', 'review'] as const
 export type WizardStep = (typeof WIZARD_STEPS)[number]
-export type StepCheck = (step: WizardStep, deal: Partial<NewDealInput>) => Promise<ActionResult<{ ok: boolean; fields: string[] }>>
+export type StepCheck = (step: WizardStep, deal: Partial<NewDealInput>) => Promise<ActionResult<{ ok: boolean; fields: string[]; refused?: string[] }>>
 
 export type NewDealInput = {
   type: 'sale' | 'purchase'
@@ -55,7 +55,8 @@ export type NewDealWords = {
   reviewTitle: string
   reviewDescription: string
   reviewNoParties: string
-  change: string
+  /** The review's button per step, a whole phrase in sentence case: "Change property". */
+  change: Record<Exclude<WizardStep, 'review'>, string>
   stepNames: Record<WizardStep, string>
   progress: string
   position: string
@@ -64,6 +65,8 @@ export type NewDealWords = {
   back: string
   checking: string
   checkField: string
+  /** A community or unit refused for an address or a refused word (server checkNewDealStep `refused`). */
+  nameRefused: string
   partiesTitle: string
   partiesDescription: string
   addParty: string
@@ -160,10 +163,11 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
   }
 
   /** The server names fields as the use-case does. Map them to this form's fields and words. */
-  function serverProblems(fields: string[]): Record<string, string> {
+  function serverProblems(fields: string[], refused: readonly string[] = []): Record<string, string> {
     const found: Record<string, string> = {}
     for (const field of fields) {
-      if (field === 'emirate' || field === 'community' || field === 'unit') found[field] = words.required[field]
+      if ((field === 'community' || field === 'unit') && refused.includes(field)) found[field] = words.nameRefused
+      else if (field === 'emirate' || field === 'community' || field === 'unit') found[field] = words.required[field]
       else if (field === 'priceAed') found['price'] = words.invalidPrice
       else if (field === 'expectedPaymentMethods') found['methods'] = words.checkField
       else if (field === 'permitOrTitleReference') found['reference'] = words.checkField
@@ -217,7 +221,7 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
       }
       if (!checked.data.ok) {
         setPending(false)
-        return show(serverProblems(checked.data.fields))
+        return show(serverProblems(checked.data.fields, checked.data.refused))
       }
       setProblems({})
       if (current !== 'review') {
@@ -240,7 +244,7 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
   }
 
   const labelOf = (options: { value: string; label: string }[], value: string) => options.find((option) => option.value === value)?.label ?? value
-  const review: { step: WizardStep; rows: { label: string; value: string }[] }[] = [
+  const review: { step: Exclude<WizardStep, 'review'>; rows: { label: string; value: string }[] }[] = [
     {
       step: 'property',
       rows: [
@@ -411,7 +415,7 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
               <div className="flex items-center justify-between gap-4">
                 <h3 className="text-label text-ink">{words.stepNames[section.step]}</h3>
                 <Button type="button" variant="quiet" size="md" onClick={() => go(WIZARD_STEPS.indexOf(section.step))}>
-                  {fill(words.change, { step: words.stepNames[section.step] })}
+                  {words.change[section.step]}
                 </Button>
               </div>
               <dl className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">

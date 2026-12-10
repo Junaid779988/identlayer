@@ -315,6 +315,24 @@ describe('gold supplier files', () => {
     expect((await suppliersForOfficer(officer(h))).suppliers.map((item) => item.name)).toContain('Demo Bullion Source Ltd')
   })
 
+  it('gives the supplier file a spine of its own officer-only events, newest first (brief 6.7)', async () => {
+    const h = await seededHarness()
+    const { supplierId } = await openSupplierFile(officer(h), { kind: 'company', displayName: 'Demo Spine Refiner Ltd', country: 'ch' })
+    await recordSupplierOrigin(officer(h), { supplierId, goldForm: 'large_scale_mined', description: 'Demo description.', originCountry: 'ch' })
+    await addCustodyDocument(officer(h), { supplierId, kind: 'shipping_document', reference: 'DEMO-AWB-0002' })
+    const file = await supplierFileForOfficer(officer(h), { supplierId })
+    expect(file.spine.map((entry) => entry.summary)).toEqual(['Chain of custody document added', 'Origin of gold recorded', 'Supplier file opened', 'Supplier added'])
+    for (const entry of file.spine) expect(entry.hash).toMatch(/^[0-9a-f]{64}$/)
+    const events = (await officer(h).store.events.list(officer(h).caller as never, DEALER)) as EventRecord[]
+    const ours = events.filter((event) => event.subjectId === supplierId)
+    expect(ours.length).toBe(4)
+    expect(ours.every((event) => event.officerOnly)).toBe(true)
+    const seeded = await supplierFileForOfficer(officer(h), { supplierId: h.seed.dealer.supplier })
+    const mine = new Set(file.spine.map((entry) => entry.hash))
+    expect(seeded.spine.length).toBeGreaterThan(0)
+    expect(seeded.spine.filter((entry) => mine.has(entry.hash))).toEqual([])
+  })
+
   it('refuses an unknown step, a party with no supplier file, and a customer being scored as a supplier only with supplier facts', async () => {
     const h = await seededHarness()
     const { dealer } = h.seed

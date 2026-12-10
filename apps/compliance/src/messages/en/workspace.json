@@ -168,7 +168,11 @@
     "reviewTitle": "Check and create",
     "reviewDescription": "Check the deal before you create it. You can change any part.",
     "reviewNoParties": "None yet. You can add them on the deal page.",
-    "change": "Change {step}",
+    "change": {
+      "property": "Change property",
+      "payment": "Change payment",
+      "parties": "Change parties"
+    },
     "steps": {
       "property": "Property",
       "payment": "Payment",
@@ -181,7 +185,8 @@
     "next": "Continue",
     "previous": "Back",
     "checking": "Checking",
-    "checkField": "Check this answer."
+    "checkField": "Check this answer.",
+    "nameRefused": "Use the name or number only, without a web address or compliance words."
   },
   "emirates": {
     "dubai": "Dubai",

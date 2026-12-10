@@ -9,10 +9,14 @@
  * It runs on the operator queue's server (e2e/operator.spec.ts):
  *
  *   E2E_PORT=3282 E2E_DATA_NAME=operator-e2e NEXT_DIST_DIR=.next-operator \
- *   E2E_SERVER_COMMAND='IDENTLAYER_SEED_OPERATOR_DEMO=1 IDENTLAYER_SEED_DESK_DEMO=1 node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p 3282' \
+ *   E2E_SERVER_COMMAND='IDENTLAYER_SEED_OPERATOR_DEMO=1 IDENTLAYER_SEED_DESK_DEMO=1 node_modules/.bin/jiti scripts/seed-reset.ts && IDENTLAYER_TEST_LOCAL_SECOND_FACTOR=1 node_modules/.bin/next start -p 3282' \
  *   node_modules/.bin/playwright test --project=targets
  *
- * Not covered here: /auth/second-factor (supabase mode only; e2e/second-factor.spec.ts).
+ * /auth/second-factor is covered with the test-only local second factor
+ * (`IDENTLAYER_TEST_LOCAL_SECOND_FACTOR=1` on `next start`, as e2e/m6.spec.ts):
+ * an account made on /sign-up starts at aal1 and lands there. Without the
+ * switch that test skips itself, saying so. The demo personas stay at aal2,
+ * so every other screen here reads the same with it on.
  */
 import { expect, test, type Page } from '@playwright/test'
 import { signInAs, streamed, type PersonaId } from './helpers'
@@ -160,4 +164,31 @@ test('a small button on a coarse pointer keeps its 32px look and its 44px area',
   await page.touchscreen.tap(box.x + box.width / 2, box.y - 5)
   await page.waitForURL((url) => url.pathname === '/console')
   await context.close()
+})
+
+test('the second factor screen, before and after "Set up", at 390 and 1440', async ({ page }) => {
+  for (const width of [390, 1440] as const) {
+    await page.context().clearCookies()
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sign-up')
+    await streamed(page)
+    const signUp = page.getByTestId('sign-up-form')
+    await signUp.getByLabel('Your name').fill(`Demo Targets Owner ${width}`)
+    await signUp.getByLabel('Work email').fill(`targets-${width}-${Date.now()}@targets.demo`)
+    await signUp.getByLabel('Brokerage name').fill(`Demo Targets Homes ${width}`)
+    await signUp.getByRole('button', { name: 'Create organisation' }).click()
+    await page.waitForURL((url) => url.pathname === '/auth/second-factor' || url.pathname.startsWith('/onboarding'))
+    test.skip(new URL(page.url()).pathname !== '/auth/second-factor', 'the server runs without IDENTLAYER_TEST_LOCAL_SECOND_FACTOR=1; see the top of this file')
+    await streamed(page)
+    await expect(page.getByTestId('second-factor')).toHaveAttribute('data-step', 'enrol')
+    const before = await smallTargets(page)
+    expect(before.count, `second factor at ${width}`).toBeGreaterThanOrEqual(1)
+    expect(before.problems, `second factor at ${width}`).toEqual([])
+    /* After "Set up": the secret, the code field and "Confirm code" above the small sign out. */
+    await page.getByTestId('second-factor-start').click()
+    await expect(page.getByTestId('second-factor-secret')).toBeVisible()
+    const after = await smallTargets(page)
+    expect(after.count, `second factor set up at ${width}`).toBeGreaterThanOrEqual(1)
+    expect(after.problems, `second factor set up at ${width}`).toEqual([])
+  }
 })

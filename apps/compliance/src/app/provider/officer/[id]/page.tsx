@@ -1,9 +1,10 @@
-import { IndexCard, Link, PageHeader, StatusPill } from '@identlayer/ui'
+import { IndexCard, Link, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
 import { ChevronDown, CircleCheck, CircleDashed, CircleHelp, Flag, Lock } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
+import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
 import { actorName, formErrors, RatingTag, RecordSpine, SourceCite, SubjectStatus } from '@/components/console/parts'
 import {
   EngagementSource,
@@ -141,7 +142,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                 <Section id="parties" title={t('officer.partiesTitle')}>
                   <ul className="flex flex-col gap-3" data-testid="officer-parties">
                     {view.parties.map((party) => (
-                      <li key={party.partyId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4">
+                      <li key={party.partyId} id={`party-${encodeURIComponent(party.partyId)}`} className="flex scroll-mt-24 flex-col gap-3 rounded-row border border-line bg-canvas p-4">
                         <div className="flex flex-col gap-1">
                           <p className="text-label break-words text-ink">{party.name}</p>
                           <p className="text-caption font-normal text-ink-2">
@@ -218,7 +219,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                           </p>
                           <EngagementSource t={t} source={item.source} />
                           {item.entries.map((entry) => (
-                            <div key={entry.id} className="flex flex-col gap-1 border-s border-line ps-4">
+                            <div key={entry.id} id={`record-${encodeURIComponent(entry.id)}`} className="flex scroll-mt-24 flex-col gap-1 border-s border-line ps-4">
                               <p className="max-w-reading text-body break-words text-ink">{entry.note}</p>
                               <p className="text-caption font-normal text-ink-2">{t('officer.recordedBy', { name: actorName(c, entry.by), date: formatDateTime(entry.at) })}</p>
                             </div>
@@ -274,27 +275,53 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
 
                 <Section id="risk" title={t('officer.riskTitle')} description={t('officer.riskDescription')}>
                   <div className="flex flex-col gap-4 rounded-index border border-line bg-canvas p-6 md:p-7" data-testid="risk">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <RatingTag t={c} rating={shownRating} />
-                      {view.risk.assessment === null ? null : <span className="text-caption font-normal text-ink-2">{t('officer.riskScore', { score: formatNumber(view.risk.assessment.score) })}</span>}
-                    </div>
-                    {view.risk.assessment === null ? (
-                      <p className="text-body text-ink-2">{t('officer.riskNone')}</p>
+                    {view.risk.assessment === null || shownRating === null ? (
+                      <>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <RatingTag t={c} rating={shownRating} />
+                        </div>
+                        <p className="text-body text-ink-2">{t('officer.riskNone')}</p>
+                      </>
                     ) : (
-                      <div className="flex flex-col gap-2">
-                        <h3 className="text-label text-ink">{t('officer.riskReasons')}</h3>
-                        <ul className="flex flex-col gap-3">
-                          {view.risk.assessment.reasons.map((reason, index) => (
-                            <li key={`${reason.reason}-${index}`} className="flex flex-col gap-1">
-                              <p className="flex flex-wrap items-center gap-2 text-body text-ink">
-                                <span>{reason.reason}</span>
-                                {reason.officerOnly ? <Tag icon={<Lock {...icon16} />}>{t('officer.officerOnlyReason')}</Tag> : null}
-                              </p>
-                              <SourceCite t={c} source={reason.source} />
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                      <>
+                        {/* The risk meter (brief 6.7): officer-only, as the whole page is. Each of the top three reasons links to the record behind it, or to its factor row below, saying so. */}
+                        <div className="flex max-w-reading flex-col gap-3" data-testid="risk-meter" data-level={shownRating}>
+                          <RiskMeter
+                            level={shownRating}
+                            labels={{ low: c('risk.level.low'), medium: c('risk.level.medium'), high: c('risk.level.high') }}
+                            summary={c('risk.summary', { rating: c(`rating.${shownRating}`) })}
+                            reasonsLabel={c('risk.why')}
+                            reasons={meterReasons(
+                              [...view.risk.assessment.reasons].sort((a, b) => b.weight - a.weight),
+                              (factorId) => `#${factorAnchor(factorId)}`,
+                              {
+                                answer: (evidence) => (view.parties.some((party) => party.partyId === evidence.partyId) ? `#party-${encodeURIComponent(evidence.partyId)}` : null),
+                                screening: (evidence) => (view.parties.some((party) => party.partyId === evidence.partyId) ? `#party-${encodeURIComponent(evidence.partyId)}` : null),
+                                ownership: () => '#parties',
+                                record: (evidence) => (view.redFlags.recorded.some((item) => item.entries.some((entry) => entry.id === evidence.entryId)) ? `#record-${encodeURIComponent(evidence.entryId)}` : null),
+                                report: (evidence) => (view.reporting.reports.some((report) => report.id === evidence.reportId) ? `#report-${encodeURIComponent(evidence.reportId)}` : null),
+                                event: (evidence) => (view.events.some((event) => event.hash === evidence.hash) ? `#evidence-${evidence.hash}` : null),
+                              },
+                              c('risk.toFactor'),
+                            )}
+                          />
+                          <span className="text-caption font-normal text-ink-2">{t('officer.riskScore', { score: formatNumber(view.risk.assessment.score) })}</span>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <h3 className="text-label text-ink">{t('officer.riskReasons')}</h3>
+                          <ul className="flex flex-col gap-3" data-testid="risk-factors">
+                            {view.risk.assessment.reasons.map((reason, index) => (
+                              <li key={`${reason.factorId}-${index}`} id={factorAnchor(reason.factorId)} className="flex scroll-mt-24 flex-col gap-1 target:outline-2 target:outline-offset-4 target:outline-cobalt-500" data-factor={reason.factorId}>
+                                <p className="flex flex-wrap items-center gap-2 text-body text-ink">
+                                  <span>{reason.reason}</span>
+                                  {reason.officerOnly ? <Tag icon={<Lock {...icon16} />}>{t('officer.officerOnlyReason')}</Tag> : null}
+                                </p>
+                                <SourceCite t={c} source={reason.source} />
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </>
                     )}
                     {view.canPrepare && client !== null ? (
                       <FormDisclosure label={t('officer.assess')} plain testId="assess-risk">
@@ -418,7 +445,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                     ) : (
                       <ul className="flex flex-col gap-2" data-testid="engagement-reports">
                         {view.reporting.reports.map((report) => (
-                          <li key={report.id}>
+                          <li key={report.id} id={`report-${encodeURIComponent(report.id)}`} className="scroll-mt-24">
                             <Link asChild inline className="text-label">
                               <NextLink href={`/console/reports/${encodeURIComponent(report.id)}`}>
                                 {t('officer.reportStatus', { type: report.type, status: c(`reports.status.${report.status as 'draft'}`) })}

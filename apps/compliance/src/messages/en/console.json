@@ -390,6 +390,7 @@
     "tab": "Risk",
     "summary": "Rating: {rating}",
     "why": "Why this rating",
+    "toFactor": "No single record behind this reason. The link opens the factor.",
     "score": "Score {score} of {cap}. Medium starts at {medium}, high at {high}.",
     "assessed": "Assessed on {date} with pack {pack}, engine {engine}",
     "factors": "{count, plural, one {One factor applies} other {{n} factors apply}}",

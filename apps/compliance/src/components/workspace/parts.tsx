@@ -163,6 +163,8 @@ export function FormDisclosure({
   label,
   description,
   testId,
+  id,
+  inEmptyState = false,
   plain = false,
   className,
   children,
@@ -170,19 +172,27 @@ export function FormDisclosure({
   label: string
   description?: string
   testId?: string
+  /** For an empty state's button to jump to and open (`EmptyStateJump`). */
+  id?: string
+  /**
+   * The one button of an empty state (brief 6.7): the toggle sits centred
+   * under the empty state's sentence and the form opens full width beneath
+   * it, so an empty list shows one "Make a key", not two.
+   */
+  inEmptyState?: boolean
   /** Inside a card already: no second card around the form. */
   plain?: boolean
   className?: string
   children: ReactNode
 }) {
   return (
-    <details className={cx('group', className)} data-testid={testId}>
+    <details id={id} className={cx('group', inEmptyState && 'self-stretch text-center', className)} data-testid={testId}>
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-line bg-canvas px-4 text-label font-medium text-ink hover:border-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
         <Plus aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-2 group-open:hidden" />
         <ChevronDown aria-hidden size={20} strokeWidth={1.75} className="hidden shrink-0 rotate-180 text-ink-2 group-open:block" />
         {label}
       </summary>
-      <div className={cx('mt-4 flex flex-col gap-6', plain ? 'max-w-sm' : 'rounded-index border border-line bg-canvas p-5 md:p-7')}>
+      <div className={cx('mt-4 flex flex-col gap-6', inEmptyState && 'text-start', plain ? 'max-w-sm' : 'rounded-index border border-line bg-canvas p-5 md:p-7')}>
         {description !== undefined ? <p className="max-w-reading text-body text-ink-2">{description}</p> : null}
         {children}
       </div>

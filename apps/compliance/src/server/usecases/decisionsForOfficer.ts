@@ -1,6 +1,7 @@
 import { comparePaymentMethods, partyChecklist, requiredReports, type ChecklistPartKey, type ChecklistPartState, type DealRow, type DecisionRowKind, type EventRecord, type OfficerChoice, type PaymentMethod, type ReportTypeCode, type RiskRating, type UnexpectedMethod } from '@identlayer/core'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
+import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
 import { actorView, dealRef, mayDecide, newestFirst, requireOfficerView, sourceView, type ActorView, type DealRef, type SourceView } from './_console'
 import { dealFile, proceedFacts } from './_facts'
 
@@ -110,7 +111,7 @@ export interface DealForDecision extends DecisionCase {
     /** The progress ring's four parts, from the pack's required checks and what is missing (core partyChecklist). */
     checklist: Record<ChecklistPartKey, ChecklistPartState>
     /** The latest assessment's heaviest reasons, at most three, for the risk meter. Each is shown in full on the party page. */
-    riskReasons: { factorId: string; reason: string }[]
+    riskReasons: { factorId: string; reason: string; evidence: RiskEvidenceView | null }[]
     /**
      * Everyone recorded beneath this party (a company's owners and controllers,
      * and theirs), nearest first. Each gets their own link (brief 7.3, step 3),
@@ -167,6 +168,7 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
   const dealChecks = (await ctx.store.enhancedChecks.list(ctx.orgId, { subjectId: deal.id })).length
 
   const partyDetail: DealForDecision['partyDetail'] = []
+  const findEvidence = riskEvidenceFinder(ctx)
   for (const party of base.parties) {
     const latest = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.partyId }))[0]
     const rating = latest?.rating
@@ -177,10 +179,12 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
       rating: rating === 'low' || rating === 'medium' || rating === 'high' ? rating : null,
       missing: missing.length,
       checklist: partyChecklist(pack.requiredChecks[row?.kind ?? 'individual'], missing),
-      riskReasons: [...(latest?.factors ?? [])]
-        .sort((a, b) => b.weight - a.weight)
-        .slice(0, 3)
-        .map((factor) => ({ factorId: String(factor['factorId'] ?? ''), reason: factor.reason })),
+      riskReasons: await Promise.all(
+        [...(latest?.factors ?? [])]
+          .sort((a, b) => b.weight - a.weight)
+          .slice(0, 3)
+          .map(async (factor) => ({ factorId: String(factor['factorId'] ?? ''), reason: factor.reason, evidence: await findEvidence(factor) })),
+      ),
       enhancedChecks: (await ctx.store.enhancedChecks.list(ctx.orgId, { subjectId: party.partyId })).length + dealChecks,
       owners: await ownersBeneath(ctx, party.partyId),
     })

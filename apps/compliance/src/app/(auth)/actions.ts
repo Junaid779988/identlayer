@@ -10,6 +10,7 @@ import { redirect } from 'next/navigation'
 import { toActionResult, type ActionResult } from '@/server/action-result'
 import { SECOND_FACTOR_PATH } from '@/server/access'
 import { endLocalSecondFactorSession, localSecondFactorOn, startLocalSecondFactorSession } from '@/server/auth/local-second-factor'
+import { ORG_COOKIE } from '@/server/auth/supabase-session'
 import { getSignUpDeps, localAccountExists } from '@/server/context'
 import { dataMode } from '@/server/env'
 import { ACCOUNT_COOKIE, PERSONA_COOKIE } from '@/server/session'
@@ -20,6 +21,8 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 async function startSession(userId: string): Promise<void> {
   const jar = await cookies()
   jar.delete(PERSONA_COOKIE)
+  /* A new session starts in the account's own organisation, not one chosen in an earlier session. */
+  jar.delete(ORG_COOKIE)
   jar.set(ACCOUNT_COOKIE, userId, { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' && process.env.IDENTLAYER_INSECURE_COOKIES !== '1' })
   /* Test only (IDENTLAYER_TEST_LOCAL_SECOND_FACTOR): the session starts at aal1 and the owner sets up or enters the second factor first. */
   await endLocalSecondFactorSession()

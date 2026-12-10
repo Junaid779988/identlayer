@@ -1,12 +1,13 @@
 import { PAYMENT_METHODS, type PaymentMethod } from '@identlayer/core'
 import { z } from 'zod'
+import { savedName } from './_names'
 import { emit, organisation, packFor, parse, requireWriter, UseCaseError, type Ctx } from './_ctx'
 
 export const createDealInput = z.object({
   type: z.enum(['sale', 'purchase']),
   emirate: z.string().trim().min(1).max(80),
-  community: z.string().trim().min(1).max(120),
-  unit: z.string().trim().min(1).max(40),
+  community: savedName(1, 120),
+  unit: savedName(1, 40),
   permitOrTitleReference: z.string().trim().max(80).nullable().default(null),
   tenure: z.enum(['freehold', 'leasehold', 'other', 'unknown']).default('unknown'),
   priceAed: z.number().positive().max(1e12).nullable().default(null),
