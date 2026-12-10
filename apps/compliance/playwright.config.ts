@@ -107,12 +107,18 @@ export default defineConfig({
     { name: 'risk-meter', testMatch: /\/risk-meter\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the supplier file's screening matches, each a risk reason's evidence (sumsub pass), on its own server with scripts/supplier-match-fixtures.ts. See the top of e2e/supplier-matches.spec.ts. */
     { name: 'supplier-matches', testMatch: /\/supplier-matches\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the dealer customer and supplier files' matches, each naming its party and its call and opening the console's match review, and the sales desk refused (matches pass), on its own server with scripts/dealer-match-fixtures.ts. See the top of e2e/dealer-matches.spec.ts. */
+    { name: 'dealer-matches', testMatch: /\/dealer-matches\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: dense mode on the programme lists, the console home's subtitle and three empty states in a browser (lists pass), on its own server with scripts/lists-empty-fixtures.ts. See the top of e2e/dense-lists.spec.ts. */
     { name: 'dense-lists', testMatch: /\/dense-lists\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: console, desk and site parity (parity pass): the greeting and "Reports ready" on both console homes, the provider staff spine, setup without the Stepper, the wizard drawing and the report chapter's guides, on its own server. See the top of e2e/surface-parity.spec.ts. */
     { name: 'surface-parity', testMatch: /\/surface-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: team invitations, the open checkout and unmatched billing events (team pass), on its own server. See the top of e2e/team.spec.ts. */
     { name: 'team', testMatch: /\/team\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: what an agent reads for a Sumsub FINAL rejection and a RED one with a label the app does not hold (webhook pass), on its own server with scripts/rejection-copy-fixtures.ts. See the top of e2e/rejection-copy.spec.ts. */
+    { name: 'rejection-copy', testMatch: /\/rejection-copy\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the inspection history table at 390 on the console and the desk, and accepting an invitation at aal1 with the test-only local second factor (polish pass), on its own server. See the top of e2e/polish.spec.ts. */
+    { name: 'polish', testMatch: /\/polish\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: brief section 1, an overseas buyer finishes on a phone in under 10 minutes, modelled over slow 4G. See the top of e2e/buyer-time.spec.ts. */
     { name: 'buyer-time', testMatch: /\/buyer-time\.spec\.ts$/, use: { ...devices['iPhone 13'], browserName: 'chromium' } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */

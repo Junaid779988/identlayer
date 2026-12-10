@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
 import { Facts, Section, Tag } from '@/components/console/parts'
-import { formatAmount, formatDate, formatDateTime, formatNumber } from '@/i18n/format'
+import { formatAmount, formatDate, formatDateTime, formatNumber, formatShortDate } from '@/i18n/format'
 import type { InspectionCite, InspectionIndex, InspectionPackSummary, ListLabel } from '@/server/usecases'
 
 export type InspectionT = Awaited<ReturnType<typeof getTranslations<'inspection'>>>
@@ -18,6 +18,11 @@ const SMALL_ICON = { 'aria-hidden': true, size: ICON_SIZE.inline, strokeWidth: 1
 
 export function periodText(t: InspectionT, period: { from: string; to: string }): string {
   return t('period.range', { from: formatDate(period.from), to: formatDate(period.to) })
+}
+
+/** The period with short dates ("1 Dec 2026 to 10 Dec 2026"), for the dense table, where the long form wrapped to five lines at 390. */
+export function periodShortText(t: InspectionT, period: { from: string; to: string }): string {
+  return t('period.range', { from: formatShortDate(period.from), to: formatShortDate(period.to) })
 }
 
 export function dealText(c: CommonT, deal: { community: string | null; unit: string | null } | null, none: string): string {

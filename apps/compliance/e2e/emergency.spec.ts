@@ -16,6 +16,7 @@
  * be moved (src/server/usecases/emergencyAccess.test.ts).
  */
 import { expect, test, type Page } from '@playwright/test'
+import { dubaiDate } from '../../../packages/core/src/platform/dubai-date'
 import { readZip } from '../../../packages/core/src/platform/inspection-zip'
 import { holdsDesktopLayout, REPORT_WORDS, signInAs, streamed, type PersonaId } from './helpers'
 
@@ -124,7 +125,8 @@ test('the officer\'s inspection pack holds the reads made under the grant in its
   await form.getByRole('radio', { name: 'Selected deals or parties' }).click()
   await form.getByRole('radio', { name: 'All deals' }).click()
   await form.getByLabel('From', { exact: true }).fill('2026-11-01')
-  await form.getByLabel('To', { exact: true }).fill(new Date().toISOString().slice(0, 10))
+  /* The reads are dated on their Dubai day (core withinPeriod), so the period ends on today's Dubai date: the UTC date ended it a day early from 20:00 UTC. */
+  await form.getByLabel('To', { exact: true }).fill(dubaiDate(new Date()))
   await form.getByRole('button', { name: 'Export inspection pack' }).click()
   await page.waitForURL(/\/console\/inspection\/[^/]+$/)
   await streamed(page)

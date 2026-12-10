@@ -17,6 +17,7 @@
  *  - An agent cannot open any of these addresses, post to the policy upload
  *    route or download a policy document.
  */
+import fs from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { holdsDesktopLayout, signInAs, streamed } from './helpers'
 
@@ -298,7 +299,7 @@ test.describe('screens', () => {
       ['training-course', `/console/training/${state.courseId ?? 'course-none'}`],
     ]
     for (const width of [1440, 390]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: scale })
+      const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: scale })
       const page = await context.newPage()
       await signInAs(page, 'officer')
       for (const [name, route] of routes) {
@@ -308,7 +309,11 @@ test.describe('screens', () => {
         await page.waitForLoadState('networkidle')
         /* The dev server's own badge is not part of the page. */
         await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
-        await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true })
+        const file = `${dir}/${name}-${width}.png`
+        await page.screenshot({ path: file, fullPage: true })
+        /* Each file stays under 1.5 MB (brief 6.12 screens, docs/screens/README.md): a page too tall for that is saved as the window, a key screen (layout polish pass; the risk assessment builder at scale 2 was 1.8 and 2.0 MB). */
+        if (fs.statSync(file).size >= 1.5 * 1024 * 1024) await page.screenshot({ path: file })
+        expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
       }
       await context.close()
     }

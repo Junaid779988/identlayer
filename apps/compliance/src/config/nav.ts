@@ -212,11 +212,27 @@ export const DEALER_NAV = {
         { id: 'queue', href: '/dealer/officer', icon: 'queue', built: true },
         { id: 'officerCustomers', href: '/dealer/officer/customers', icon: 'parties', built: true },
         { id: 'suppliers', href: '/dealer/officer/suppliers', icon: 'files', built: true },
+        /* Matches pass: the console's match list and review page, the only place a match call is recorded. An open match blocks proceed. */
+        { id: 'matchReview', href: '/console/matches', icon: 'matches', built: true, requires: 'console' },
       ],
     }),
     section({ id: 'sectionOrganisation', labelled: true, items: [{ id: 'salesDesk', href: '/dealer', icon: 'workspace', built: true, requires: 'workspace' }] }),
   ],
 } as const
+
+/**
+ * The console's rail for the organisation in hand. A dealer's officer (ae.dpms)
+ * comes into the console from the dealer rail's "Match review", so the way out
+ * of the console is back to the dealer officer pages, behind the same console
+ * gate, and not the brokerage workspace, where a sale would read as a property
+ * deal (review of the matches pass). Every console item is the same for both.
+ */
+export const DEALER_CONSOLE_RETURN = { id: 'dealerOfficer', href: '/dealer/officer', icon: 'queue', built: true, requires: 'console' } as const
+
+export function consoleRail(workspace: 'brokerage' | 'dealer') {
+  if (workspace === 'brokerage') return NAV.console
+  return NAV.console.map((group) => ({ ...group, items: group.items.map((item) => (item.id === 'workspace' ? DEALER_CONSOLE_RETURN : item)) }))
+}
 
 /**
  * The engagement workspace (M13, ae.csp and ae.auditors): one rail for both

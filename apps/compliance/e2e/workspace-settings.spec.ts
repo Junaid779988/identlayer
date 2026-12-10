@@ -221,17 +221,24 @@ test.describe('managed desks', () => {
 
 const SHOTS = process.env['SHOTS'] === '1'
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'workspace-settings')
+const MAX_BYTES = 1.5 * 1024 * 1024
 
 async function shoot(browser: Browser, persona: PersonaId | null, name: string, go: (page: Page) => Promise<void>, prepare?: (page: Page) => Promise<void>) {
   fs.mkdirSync(ROOT, { recursive: true })
   for (const width of [390, 1440] as const) {
-    const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: 1, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
+    const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
     const page = await context.newPage()
     if (persona !== null) await signInAs(page, persona)
     if (prepare) await prepare(page)
     await go(page)
     await streamed(page)
-    await page.screenshot({ path: path.join(ROOT, `${name}-${String(width)}.png`), fullPage: true })
+    const file = path.join(ROOT, `${name}-${String(width)}.png`)
+    await page.screenshot({ path: file, fullPage: true })
+    /* Brief 6.12 and docs/screens/README.md: under 1.5 MB; a full page that would pass it is the window instead (programme.spec.ts). */
+    if (fs.statSync(file).size >= MAX_BYTES) await page.screenshot({ path: file })
+    expect(fs.statSync(file).size, file).toBeLessThan(MAX_BYTES)
+    /* Device scale factor 2 (polish review): the PNG is twice the CSS width. These shots were taken at 1 until then. */
+    expect(fs.readFileSync(file).readUInt32BE(16), file).toBe(width * 2)
     await context.close()
   }
 }

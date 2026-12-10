@@ -1,4 +1,4 @@
-import { ICON_SIZE, DeadlineChip, ProgressRing, RiskMeter, STATUSES, StatusPill, type RiskLevel } from '@identlayer/ui'
+import { ICON_SIZE, DeadlineChip, MATCH_STATES, MatchState, ProgressRing, RiskMeter, STATUSES, StatusPill, type RiskLevel } from '@identlayer/ui'
 import { LevelIcon } from '@/components/shell/LevelIcon'
 import { checklist, riskReasons } from './data'
 import { fill, type Messages } from './messages'
@@ -35,6 +35,14 @@ export function StatusSection({ t }: { t: Messages }) {
           </div>
         </Sub>
       </Grid>
+
+      <Sub title={s.matchState.title} note={s.matchState.note}>
+        <div className="flex flex-wrap gap-3" data-testid="match-states">
+          {MATCH_STATES.map((state) => (
+            <MatchState key={state} state={state} label={s.matchState[state]} />
+          ))}
+        </div>
+      </Sub>
 
       <Sub title={s.meter} note={s.meterNote}>
         <Grid className="gap-y-8">

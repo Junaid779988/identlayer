@@ -76,8 +76,10 @@ export interface SumsubWebhookDeps {
    * the organisation's officer, through the server's store, as the daily job
    * reads them (jobs/run.ts, rescreenJob). A system actor reads no event, so
    * without a reader every delivery would record the same link again.
-   * Undefined, or no officer: the webhook records nothing and the next run
-   * with an officer does it.
+   * Undefined, or no officer: the webhook records nothing now and answers
+   * `deferred_no_officer`; the daily job's owner link reconcile, or an
+   * officer's "Screen again", records the link once there is an officer
+   * (see handleSumsubWebhook).
    */
   ownerLinkReader?: (orgId: string) => Promise<OwnerLinkReader | undefined>
 }
@@ -117,7 +119,29 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
     const ctx = await deps.contextFor(found.orgId)
     if (payload.type === SUMSUB_COMPANY_STRUCTURE_CHANGED) {
       const reader = deps.ownerLinkReader === undefined ? undefined : await deps.ownerLinkReader(found.orgId)
-      if (reader === undefined) return { status: 200, body: { received: true, outcome: 'ignored_no_officer' } }
+      /*
+       * No officer to read the record as (webhook pass, critic finding 1). The change is not
+       * dropped: what this webhook would record is a function of the record and of Sumsub, both
+       * durable, so the record itself is the pending reconcile. Every company link with a check at
+       * Sumsub and no `verification.owner_linked` hash on the record is exactly what
+       * reconcileOwnerLinks looks for, and it runs for every company in the daily re-screening job
+       * as soon as the organisation has an officer (jobs/run.ts, rescreenJob) and on any officer's
+       * "Screen again" (monitoringForOfficer.ts, deskConsole.ts). Nothing new is stored: no row, no
+       * event, so evidence stays append-only and a later run, or a replay of this delivery, records
+       * each link once (payload hash, under the organisation's lock).
+       *
+       * The daily job reads active brokerages only (brokerages(), activeOnly); elsewhere it waits
+       * for an officer's "Screen again". Its event is written as other paths write theirs, not
+       * officer-only, with the reconcile's own summary.
+       *
+       * Not 503 and forget: Sumsub resends a failed delivery five times, 1 minute, 5 minutes,
+       * 1 hour, 5 hours and 18 hours apart, then gives up ("When a webhook delivery fails, we
+       * attempt to resend it five times", https://docs.sumsub.com/docs/webhook-manager, "Timing",
+       * read 10 December 2026). An
+       * organisation without an officer for a day would lose the change the same way, after a day
+       * of failures on Sumsub's dashboard, and the retries could do nothing the daily job does not.
+       */
+      if (reader === undefined) return { status: 200, body: { received: true, outcome: 'deferred_no_officer' } }
       const links = await reconcileOwnerLinks(ctx, { reader, companyId: found.verification.partyId, officerOnly: true, summary: COMPANY_STRUCTURE_LINK_SUMMARY })
       /* Sumsub could not be read: give the key back and ask for a retry. */
       if (links.unreadable > 0) {

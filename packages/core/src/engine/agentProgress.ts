@@ -28,7 +28,9 @@ export interface AgentPartyFacts {
  *
  *  - `needs_link`: no link yet. Waits on the agent.
  *  - `link_expired`: the newest link ran out before the party finished. Waits on the agent.
- *  - `try_again`: the identity check asked the party to try again. Waits on the party.
+ *  - `try_again`: the identity check did not confirm who the party is: the provider asked them to
+ *    try again (RETRY) or gave a final answer (FINAL). The agent is told neither which nor why
+ *    (workspace.json "Identity not confirmed"); the party's link shows them what to do next. Waits on the party.
  *  - `with_party`: a link is open and the party has steps left. Waits on the party.
  *  - `with_compliance`: the party handed in. Waits on compliance, whatever compliance found.
  */

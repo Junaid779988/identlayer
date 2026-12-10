@@ -31,6 +31,7 @@ export function formErrors(t: WorkspaceT): FormErrorWords {
     not_configured: t('formError.not_configured'),
     error: t('formError.error'),
     name_refused: t('formError.name_refused'),
+    goods_refused: t('formError.goods_refused'),
   }
 }
 

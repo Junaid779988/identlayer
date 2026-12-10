@@ -150,6 +150,20 @@ describe('status and record components', () => {
     }
     expect(html(<ui.StatusPill status="progress" label="In progress" />)).toContain('bg-cobalt-50')
   })
+  it('match state names the call with icon plus label, and keeps check-circle for a call that clears', () => {
+    const icons = new Map<string, string>()
+    for (const state of ui.MATCH_STATES) {
+      const out = html(<ui.MatchState state={state} label={`label-${state}`} />)
+      expect(out).toContain(`data-match-state="${state}"`)
+      expect(out).toContain(`data-status="${ui.matchStatus[state]}"`)
+      expect(out).toContain(`label-${state}`)
+      expect(out).toContain('stroke-width="1.75"')
+      icons.set(state, /lucide-([a-z-]+)/.exec(out)?.[1] ?? '')
+    }
+    /* Brief 6.3: check-circle is Cleared's icon. Only "not the same person", which clears the match, carries it. */
+    expect([...icons].filter(([, icon]) => icon.includes('check')).map(([state]) => state)).toEqual(['false_positive'])
+    expect(new Set(icons.values()).size).toBe(ui.MATCH_STATES.length)
+  })
   it('risk meter fills one segment and shows at most three reasons as links', () => {
     const reasons = [1, 2, 3, 4].map((n) => ({ id: `r${n}`, text: `Reason ${n}`, href: `#evidence-${n}` }))
     const out = html(

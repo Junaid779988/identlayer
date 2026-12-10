@@ -174,7 +174,6 @@
     "line": "{name}, {when}"
   },
   "console": {
-    "subtitle": "{name} console. A managed client: its records only.",
     "bannerLabel": "Client in hand",
     "banner": "You are working in {client}",
     "bannerBody": "Everything you do here is recorded as {officer}, in the record of {client}.",

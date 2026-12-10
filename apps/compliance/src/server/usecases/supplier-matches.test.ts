@@ -41,7 +41,7 @@ describe('the supplier file and its screening matches', () => {
     const supplierId = await supplierWithMatch(h)
     await assessDealerRisk(officer(h), { partyId: supplierId, context: 'supplier' })
     const file = await supplierFileForOfficer(officer(h), { supplierId })
-    expect(file.matches).toEqual([{ partyId: supplierId, listEntryReference: REFERENCE, decided: false }])
+    expect(file.matches).toEqual([{ partyId: supplierId, partyName: 'Demo Match Refiner Ltd', listEntryReference: REFERENCE, decision: null }])
 
     const reason = file.risk?.reasons.find((item) => item.evidence?.kind === 'screening')
     expect(reason?.evidence).toMatchObject({ kind: 'screening', partyId: supplierId, listEntryReference: REFERENCE })

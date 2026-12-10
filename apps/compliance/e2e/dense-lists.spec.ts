@@ -16,15 +16,14 @@
  *
  * With LISTS_SHOTS=1 it saves the dense tables and the empty states to
  * docs/screens/programme, docs/screens/inspection and docs/screens/csp-auditors
- * at 390 and 1440, device scale factor 2, each under 1.5 MB.
+ * at 390 and 1440, device scale factor 2, each under 1.5 MB: each a key screen
+ * (the whole window, shell included) with the list alone as `<name>-detail`
+ * (polish pass, e2e/key-screen.ts).
  */
-import fs from 'node:fs'
-import path from 'node:path'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { keyScreenWithDetail } from './key-screen'
 import { signInAs, streamed } from './helpers'
 
-const SCREENS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens')
-const MAX_BYTES = 1.5 * 1024 * 1024
 const SHOTS = process.env['LISTS_SHOTS'] === '1'
 
 async function open(page: Page, address: string): Promise<void> {
@@ -57,20 +56,10 @@ async function signedIn(browser: Browser, persona: Parameters<typeof signInAs>[1
   return { context, page }
 }
 
+/** The page as a key screen with the list in view, and the list alone as `<name>-detail` (polish pass; e2e/key-screen.ts). */
 async function shot(target: Locator, surface: string, name: string, width: number): Promise<void> {
   if (!SHOTS) return
-  const dir = path.join(SCREENS, surface)
-  fs.mkdirSync(dir, { recursive: true })
-  const file = path.join(dir, `${name}-${width}.png`)
-  await target.page().evaluate(() => {
-    for (const element of document.querySelectorAll<HTMLElement>('body *')) {
-      const position = getComputedStyle(element).position
-      if (position === 'sticky' || position === 'fixed') element.style.position = 'static'
-    }
-  })
-  await target.scrollIntoViewIfNeeded()
-  await target.screenshot({ path: file })
-  expect(fs.statSync(file).size, file).toBeLessThan(MAX_BYTES)
+  await keyScreenWithDetail(target, surface, name, width)
 }
 
 async function noSidewaysScroll(page: Page, label: string): Promise<void> {

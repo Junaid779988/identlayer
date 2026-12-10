@@ -12,7 +12,7 @@
  * The accounts gateway is the fake sign-in provider's (createFakeAccounts),
  * as in a supabase-mode end to end run.
  */
-import { approvedRowId, createSlidingWindowRateLimiter, DEMO_LIST_ENTRIES, type Caller, type OrgType, type Store } from '@identlayer/core'
+import { approvedRowId, createSlidingWindowRateLimiter, DEMO_LIST_ENTRIES, dubaiDate, type Caller, type OrgType, type Store } from '@identlayer/core'
 import { createAuthPeople, createPostgresInvitations, createPostgresStore, organisationIdsOfPerson } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -443,10 +443,13 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
        * test clock, so the period that must hold the new deal ends on the
        * database's day, and the export runs at that time (a period may not end
        * after the day of the request). At the test clock alone this failed on
-       * any day after 9 December 2026.
+       * any day after 9 December 2026. The deal is dated on its Dubai day, so
+       * the period ends on that day too: the UTC date ended it a day early from
+       * 20:00 UTC (00:00 in Dubai) and the pack held no deal.
        */
       const stamped = new Date()
-      const pack = await exportInspectionPack(asAt(C.officer, stamped), { from: PERIOD.from, to: stamped.toISOString().slice(0, 10), scope: 'all' })
+      const dubaiDay = dubaiDate(stamped)
+      const pack = await exportInspectionPack(asAt(C.officer, stamped), { from: PERIOD.from, to: dubaiDay, scope: 'all' })
       expect(pack.deals).toBeGreaterThan(0)
       expect(await code(inspectionPackForOfficer(officer, { packId: pack.packId }))).toBe('ok')
       expect(await code(downloadInspectionPack(officer, { packId: pack.packId, format: 'zip' }))).toBe('ok')
@@ -457,7 +460,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       }
       expect(await code(exportInspectionPack(as(C.officer, undefined, 'aal1'), { ...PERIOD, scope: 'all' }))).not.toBe('ok')
       /* The owner exports too (brief 5): the pack and its ZIP on the owner's own store (20261210270000_owner_inspection_pack.sql). */
-      const byOwner = await exportInspectionPack(asAt(C.owner, stamped), { from: PERIOD.from, to: stamped.toISOString().slice(0, 10), scope: 'all' })
+      const byOwner = await exportInspectionPack(asAt(C.owner, stamped), { from: PERIOD.from, to: dubaiDay, scope: 'all' })
       expect(await code(downloadInspectionPack(as(C.owner), { packId: byOwner.packId, format: 'zip' }))).toBe('ok')
       expect(await code(exportInspectionPack(as(C.owner, undefined, 'aal1'), { ...PERIOD, scope: 'all' }))).not.toBe('ok')
 

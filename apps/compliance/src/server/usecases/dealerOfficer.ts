@@ -22,7 +22,7 @@ import {
 import { z } from 'zod'
 import { emit, notFound, parse, requireOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireOfficerView, sourceView, storedSourceView, type ActorView, type DeadlineView, type SourceView } from './_console'
-import { dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type SaleFacts, type SpineEntry } from './_dealer'
+import { dealerMatchRows, dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type DealerMatchRow, type SaleFacts, type SpineEntry } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision } from './_facts'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
 
@@ -62,7 +62,20 @@ async function decisionsOf(ctx: Ctx, subjectType: 'deal' | 'party', subjectId: s
   }))
 }
 
-export type { SpineEntry } from './_dealer'
+export type { DealerMatchRow, SpineEntry } from './_dealer'
+
+/**
+ * Whether the organisation in hand works in the dealer workspace (requireDealerOrg
+ * without the refusal). The console's layout reads it to lead a dealer officer
+ * back to the dealer pages instead of the brokerage workspace (review of the
+ * matches pass). Says nothing a member of the organisation does not already see.
+ */
+export async function inDealerWorkspace(ctx: Ctx): Promise<boolean> {
+  return requireDealerOrg(ctx).then(
+    () => true,
+    () => false,
+  )
+}
 
 /* Queue ------------------------------------------------------------------------ */
 
@@ -302,7 +315,7 @@ export interface DealerCustomerForOfficer {
   owners: { partyId: string; name: string; kind: PartyKind; role: string; percent: number | null; identity: DealerIdentityState }[]
   missing: { text: string; source: SourceView }[]
   toAssess: { text: string; source: SourceView }[]
-  matches: { listEntryReference: string; decided: boolean }[]
+  matches: DealerMatchRow[]
   risk: RiskView | null
   riskOptions: ReturnType<typeof dealerRiskOptions>
   sales: (SaleFacts & { status: 'with_compliance' | 'cleared' | 'declined' })[]
@@ -346,7 +359,7 @@ export async function dealerCustomerForOfficer(ctx: Ctx, input: DealerCustomerFo
     owners,
     missing: cdd.missing.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     toAssess: cdd.toAssess.map((item) => ({ text: item.text, source: sourceView(item.source) })),
-    matches: matches.map((item) => ({ listEntryReference: item.match.listEntryRef, decided: item.decision !== null })),
+    matches: await dealerMatchRows(ctx, matches),
     risk: latest === null ? null : dealerRiskView(latest, await Promise.all(latest.factors.map(riskEvidenceFinder(ctx)))),
     riskOptions: dealerRiskOptions('customer'),
     sales: newestFirst(sales),

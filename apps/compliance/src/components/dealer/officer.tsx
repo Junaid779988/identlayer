@@ -1,10 +1,10 @@
 import { formatDate } from '@/i18n/format'
-import type { DecisionView, RiskView, dealerRiskOptions } from '@/server/usecases'
+import type { DealerMatchRow, DecisionView, RiskView, dealerRiskOptions } from '@/server/usecases'
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
-import { actorName, SourceCite, type ConsoleT } from '@/components/console/parts'
+import { actorName, matchHref, SourceCite, type ConsoleT } from '@/components/console/parts'
 import { factorAnchor, meterReasons, type EvidenceTargets } from '@/components/console/riskEvidence'
-import { ICON_SIZE, ICON_STROKE, RiskMeter } from '@identlayer/ui'
-import { CircleCheck, CircleDot } from 'lucide-react'
+import { MatchState, RiskMeter } from '@identlayer/ui'
+import NextLink from 'next/link'
 import type { FormValues } from '@/components/console/OfficerForm'
 import type { ActionResult } from '@/server/action-result'
 import { officerSaleHref, type DealerT } from './parts'
@@ -12,14 +12,51 @@ import { officerSaleHref, type DealerT } from './parts'
 const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline', 'exit_relationship'] as const
 
 /** The decisions on a record, newest first, each with the officer's name and reason. */
-/** A screening match's state on a dealer file: icon plus label, never the words alone (CLAUDE.md design rules). Officer pages only. */
-export function MatchState({ decided, label }: { decided: boolean; label: string }) {
-  const Icon = decided ? CircleCheck : CircleDot
+/**
+ * A dealer file's possible matches (customer or supplier): each row names the
+ * party that matched (the file's own party or someone recorded beneath it),
+ * the list entry, the call in force or "Waiting for review" (brief 6.2.4), and
+ * links to the console's match review for that party and entry, where the
+ * named officer makes the call. An open match blocks proceed, so the review is
+ * one click away. Rows are keyed by party plus reference: two parties can match
+ * one entry. Only the first row per entry holds `#match-<reference>`, the
+ * anchor a risk reason links to, so no two elements share an id. Officer pages
+ * only; the review page runs the same officer gate (matchForReview starts with
+ * requireOfficerView).
+ */
+export function DealerMatchList({ t, matches, empty, testId }: { t: DealerT; matches: readonly DealerMatchRow[]; empty: string; testId: string }) {
+  if (matches.length === 0) return <p className="text-body text-ink-2">{empty}</p>
   return (
-    <span className="inline-flex items-center gap-1 text-label font-normal text-ink-2">
-      <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={ICON_STROKE} className="shrink-0" />
-      {label}
-    </span>
+    <ul className="flex flex-col gap-2" data-testid={testId}>
+      {matches.map((match, index) => {
+        const first = matches.findIndex((other) => other.listEntryReference === match.listEntryReference) === index
+        const action = match.decision === null ? t('officer.customer.matchReview') : t('officer.customer.matchSeeCall')
+        return (
+          <li
+            key={`${match.partyId}:${match.listEntryReference}`}
+            id={first ? `match-${encodeURIComponent(match.listEntryReference)}` : undefined}
+            data-testid="dealer-match"
+            data-party={match.partyId}
+            className="scroll-mt-24 flex flex-col gap-3 rounded-evidence border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          >
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="text-body text-ink break-words">{t('officer.customer.matchParty', { party: match.partyName })}</span>
+              <span className="min-w-0 break-all font-mono text-label font-normal text-ink-2">{match.listEntryReference}</span>
+            </span>
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <MatchState state={match.decision ?? 'waiting'} label={match.decision === null ? t('officer.customer.matchOpen') : t(`officer.customer.matchCall.${match.decision}`)} />
+              <NextLink
+                href={matchHref(match.partyId, match.listEntryReference)}
+                aria-label={t('officer.customer.matchLinkLabel', { action, party: match.partyName, reference: match.listEntryReference })}
+                className="inline-flex min-h-11 items-center text-label text-cobalt-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
+              >
+                {action}
+              </NextLink>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

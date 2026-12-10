@@ -17,6 +17,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
+import { keyScreenWithDetail } from './key-screen'
 import { streamed } from './helpers'
 
 /* Every page of the site. The sitemap test below fails if the sitemap lists one that is missing here. */
@@ -160,7 +161,8 @@ test.describe('every page', () => {
    * Docs pass: the home page body links the four sector pages, with the names
    * and states of the Sectors list, under the "Where identlayer is today"
    * paragraph. With HOME_SECTORS_SHOTS=1 it saves docs/screens/site-sectors/home-sectors-<width>.png
-   * at 390 and 1440, device scale factor 2, each under 1.5 MB.
+   * (a key screen) and home-sectors-detail-<width>.png (the section) at 390
+   * and 1440, device scale factor 2, each under 1.5 MB.
    */
   test('the home page body links each sector page, with its state', async ({ browser }) => {
     for (const width of [1440, 390]) {
@@ -184,12 +186,8 @@ test.describe('every page', () => {
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
       if (process.env['HOME_SECTORS_SHOTS'] === '1') {
-        const dir = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'site-sectors')
-        fs.mkdirSync(dir, { recursive: true })
-        const file = path.join(dir, `home-sectors-${width}.png`)
-        await list.scrollIntoViewIfNeeded()
-        await page.locator('#now').screenshot({ path: file })
-        expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+        /* A key screen with the section in view, the site header included, and the section alone as `home-sectors-detail` (polish pass; e2e/key-screen.ts). */
+        await keyScreenWithDetail(page.locator('#now'), 'site-sectors', 'home-sectors', width)
       }
       await list.getByRole('link', { name: /^Corporate service providers/ }).click()
       await expect(page).toHaveURL(/\/corporate-service-providers$/)

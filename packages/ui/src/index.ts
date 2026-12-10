@@ -13,6 +13,7 @@ export * from './Link'
 export * from './forms'
 
 export * from './StatusPill'
+export * from './MatchState'
 export * from './RiskMeter'
 export * from './FileSpine'
 export * from './ProgressRing'

@@ -65,6 +65,18 @@ describe('a refused name, as each of the four forms reads it', () => {
       expect(text).toMatch(/organisation name/)
       expect(text).toMatch(/report, hold or freeze/)
     }
-    for (const text of [workspace.formError.name_refused, onboarding.common.errors.name_refused, admin.common.errors.name_refused]) expect(text.includes(String.fromCharCode(0x2014))).toBe(false)
+    for (const text of [workspace.formError.name_refused, workspace.formError.goods_refused, onboarding.common.errors.name_refused, admin.common.errors.name_refused]) expect(text.includes(String.fromCharCode(0x2014))).toBe(false)
+  })
+
+  it('gives each kind of field its own words: a goods description is not called a name (round 14)', () => {
+    const { goods_refused: goods, name_refused: name } = workspace.formError
+    expect(tippingOffWords(goods)).toEqual([])
+    expect(goods).toMatch(/^This description cannot be saved\./)
+    expect(goods).toMatch(/web or email address/)
+    expect(goods).not.toMatch(/\bname\b/i)
+    expect(goods).not.toBe(name)
+    /* Each field type's words differ: names (staff), places on a deal (agents), descriptions of goods (sales staff), organisation names (owners). */
+    const all = [name, goods, workspace.dealNew.nameRefused, onboarding.common.errors.name_refused]
+    expect(new Set(all).size).toBe(all.length)
   })
 })

@@ -33,7 +33,7 @@ import {
 import { z } from 'zod'
 import { emit, notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, requireOfficerHere, requireOfficerView, sourceView, type ActorView, type SourceView } from './_console'
-import { dealerSpine, requireDealerOrg, type SpineEntry } from './_dealer'
+import { dealerMatchRows, dealerSpine, requireDealerOrg, type DealerMatchRow, type SpineEntry } from './_dealer'
 import { dealerRiskOptions, dealerRiskView, type DecisionView, type RiskView } from './dealerOfficer'
 import { riskEvidenceFinder } from './_riskEvidence'
 import { matchesFor, partyGraph } from './_facts'
@@ -234,10 +234,11 @@ export interface SupplierFileView {
    * Possible matches from the latest screening of each list, for the supplier
    * and anyone recorded beneath it, with whether the officer decided each
    * (sumsub pass, as the customer file). Officer only: the use case starts
-   * with requireOfficerView. Each is on the page as `#match-<reference>`, so a
-   * risk reason resting on one match links to it.
+   * with requireOfficerView. The first row per list entry is on the page as
+   * `#match-<reference>`, so a risk reason resting on one match links to it.
+   * Each row names the party that matched and the call in force (matches pass).
    */
-  matches: { partyId: string; listEntryReference: string; decided: boolean }[]
+  matches: DealerMatchRow[]
   risk: RiskView | null
   riskOptions: ReturnType<typeof dealerRiskOptions>
   decisions: DecisionView[]
@@ -280,7 +281,7 @@ export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOff
     })),
     notConfirmed: SUPPLIER_NOT_CONFIRMED.map((item) => ({ id: item.id, openQuestion: item.openQuestion })),
     progress: { settled: state.settled, open: state.open, total: state.checks.length, couldNotComplete: state.couldNotComplete },
-    matches: matches.map((item) => ({ partyId: item.partyId, listEntryReference: item.match.listEntryRef, decided: item.decision !== null })),
+    matches: await dealerMatchRows(ctx, matches),
     risk: latestRisk === undefined ? null : dealerRiskView(latestRisk, await Promise.all(latestRisk.factors.map(riskEvidenceFinder(ctx)))),
     riskOptions: dealerRiskOptions('supplier'),
     decisions: newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: party.id })).map((row) => ({ decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),

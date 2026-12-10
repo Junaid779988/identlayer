@@ -23,6 +23,7 @@ import { memberInviteEmail, sendTemplated } from '../email/templates'
 import type { AccountsGateway } from '../gateways/types'
 import type { InvitableRole, TeamInvitation } from '../system-account'
 import type { SystemPort } from '../system'
+import { WORDS } from './_words'
 import { notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { takeBackAccount } from './_undo'
 
@@ -50,7 +51,7 @@ export async function sendInvitation(ctx: Ctx, input: { email: string; role: Inv
   const user = requireInviter(ctx)
   const subscription = currentSubscription(await ctx.gateways.billingRecords.list(ctx.orgId))
   const limit = seatLimit(subscription)
-  if (limit === 0) throw new UseCaseError('blocked', 'Every seat on the plan is taken', [billingWords.errors.planEnded])
+  if (limit === 0) throw new UseCaseError('blocked', WORDS.invitations.seatsTaken, [billingWords.errors.planEnded])
   const token = newInvitationToken()
   const made = await ctx.system.createInvitation({
     orgId: ctx.orgId,
@@ -64,8 +65,8 @@ export async function sendInvitation(ctx: Ctx, input: { email: string; role: Inv
   if (made.result !== 'created') {
     /* Only the owner appoints admins; a sender demoted at this moment sends nothing (maySendInvitation in core). */
     if (made.result === 'not_inviter') throw notPermitted()
-    if (made.result === 'seats_full') throw new UseCaseError('blocked', 'Every seat on the plan is taken', [billingWords.errors.seatsFull])
-    throw new UseCaseError('conflict', 'This address already has an invitation waiting', ['email'])
+    if (made.result === 'seats_full') throw new UseCaseError('blocked', WORDS.invitations.seatsTaken, [billingWords.errors.seatsFull])
+    throw new UseCaseError('conflict', WORDS.invitations.alreadyInvited, ['email'])
   }
   await emailInvitation(ctx, { email: input.email, role: input.role, token, invitationId: made.invitationId, expiresAt: made.expiresAt, userId: user.userId })
   return { invitationId: made.invitationId, expiresAt: made.expiresAt }
@@ -85,8 +86,8 @@ export async function withdrawInvitation(ctx: Ctx, input: WithdrawInvitationInpu
   const user = requireInviter(ctx)
   const data = parse(withdrawInvitationInput, input)
   const outcome = await ctx.system.withdrawInvitation({ orgId: ctx.orgId, invitationId: data.invitationId, actorUserId: user.userId, at: ctx.now })
-  if (outcome === 'not_found') throw new UseCaseError('not_found', 'Not found')
-  if (outcome === 'not_pending') throw new UseCaseError('conflict', 'This invitation is no longer waiting')
+  if (outcome === 'not_found') throw new UseCaseError('not_found', WORDS.invitations.notFound)
+  if (outcome === 'not_pending') throw new UseCaseError('conflict', WORDS.invitations.noLongerWaiting)
   return { withdrawn: true }
 }
 
@@ -117,11 +118,11 @@ export async function resendInvitation(ctx: Ctx, input: ResendInvitationInput): 
     seatLimit: limit,
     at: ctx.now,
   })
-  if (made.result === 'not_found') throw new UseCaseError('not_found', 'Not found')
-  if (made.result === 'not_pending') throw new UseCaseError('conflict', 'This invitation is no longer waiting')
+  if (made.result === 'not_found') throw new UseCaseError('not_found', WORDS.invitations.notFound)
+  if (made.result === 'not_pending') throw new UseCaseError('conflict', WORDS.invitations.noLongerWaiting)
   if (made.result === 'not_inviter') throw notPermitted()
-  if (made.result === 'wrong_email') throw new UseCaseError('invalid_input', 'This is not the address the invitation was sent to', ['email'])
-  if (made.result !== 'resent') throw new UseCaseError('blocked', 'Every seat on the plan is taken', [billingWords.errors.seatsFull])
+  if (made.result === 'wrong_email') throw new UseCaseError('invalid_input', WORDS.invitations.wrongEmail, ['email'])
+  if (made.result !== 'resent') throw new UseCaseError('blocked', WORDS.invitations.seatsTaken, [billingWords.errors.seatsFull])
   await emailInvitation(ctx, { email: data.email, role: made.role, token, invitationId: made.invitationId, expiresAt: made.expiresAt, userId: user.userId })
   return { invitationId: made.invitationId, expiresAt: made.expiresAt }
 }
@@ -166,9 +167,9 @@ export async function invitationView(deps: Pick<InvitationDeps, 'system' | 'now'
 
 /** A refusal in words the invitation page maps to its own copy. */
 function refused(result: string): UseCaseError {
-  if (result === 'not_found') return new UseCaseError('not_found', 'This invitation was not found')
-  if (result === 'already_member') return new UseCaseError('conflict', 'You are already a member of this organisation', ['already_member'])
-  return new UseCaseError('blocked', 'This invitation cannot be accepted', [result])
+  if (result === 'not_found') return new UseCaseError('not_found', WORDS.invitations.invitationNotFound)
+  if (result === 'already_member') return new UseCaseError('conflict', WORDS.invitations.alreadyMember, ['already_member'])
+  return new UseCaseError('blocked', WORDS.invitations.cannotAccept, [result])
 }
 
 /**
@@ -197,7 +198,7 @@ export type AcceptBySignUpInput = z.input<typeof acceptBySignUpInput>
  */
 export async function acceptInvitationBySignUp(deps: InvitationDeps, input: AcceptBySignUpInput): Promise<{ userId: string; orgId: string; role: InvitableRole }> {
   const data = parse(acceptBySignUpInput, input)
-  if (deps.accounts.mode !== 'local') throw new UseCaseError('not_configured', 'Sign-up is not configured')
+  if (deps.accounts.mode !== 'local') throw new UseCaseError('not_configured', WORDS.invitations.signUpNotConfigured)
   const tokenHash = invitationTokenHash(data.token)
   const found = await deps.system.invitationForToken(tokenHash, deps.now)
   if (found === null) throw refused('not_found')
@@ -205,7 +206,7 @@ export async function acceptInvitationBySignUp(deps: InvitationDeps, input: Acce
   /* A held organisation takes no new member: refused before any account is made. */
   if (!found.available) throw refused('unavailable')
   if ((await deps.accounts.findByEmail(data.email)) !== null) {
-    throw new UseCaseError('conflict', 'An account with this email already exists on this computer. Sign in instead.', ['email'])
+    throw new UseCaseError('conflict', WORDS.invitations.accountExists, ['email'])
   }
   const account = await deps.accounts.create({ orgId: found.orgId, displayName: data.name, email: data.email })
   try {

@@ -8,7 +8,7 @@ import { getPageContext } from '@/server/context'
 import { supplierFileForOfficer, type SupplierFileView } from '@/server/usecases'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { actorName, BackLink, countryName, Facts, RecordSpine, Section, SourceCite } from '@/components/console/parts'
-import { AssessForm, dealerEvidenceTargets, DecisionForm, DecisionList, flagTextFor, MatchState, RiskPanel } from '@/components/dealer/officer'
+import { AssessForm, DealerMatchList, dealerEvidenceTargets, DecisionForm, DecisionList, flagTextFor, RiskPanel } from '@/components/dealer/officer'
 import { dealerFormErrors, load, NotAvailable, supplierHref } from '@/components/dealer/parts'
 import { FormDisclosure } from '@/components/workspace/parts'
 import { assessAction, checkAction, decideAction, documentAction, originAction } from '@/app/dealer/officer/actions'
@@ -201,24 +201,7 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
                 </Section>
 
                 <Section id="screening" title={t('officer.supplier.matchesTitle')}>
-                  {file.matches.length === 0 ? (
-                    <p className="text-body text-ink-2">{t('officer.supplier.matchesEmpty')}</p>
-                  ) : (
-                    <ul className="flex flex-col gap-2" data-testid="supplier-matches">
-                      {file.matches.map((match, index) => (
-                        <li
-                          key={`${match.partyId}:${match.listEntryReference}`}
-                          /* One anchor per list entry: when the supplier and someone beneath it match the same entry, the first row holds it, so no two elements share an id. */
-                          id={file.matches.findIndex((other) => other.listEntryReference === match.listEntryReference) === index ? `match-${encodeURIComponent(match.listEntryReference)}` : undefined}
-                          className="scroll-mt-24 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-evidence border border-line bg-canvas p-4"
-                          data-testid="supplier-match"
-                        >
-                          <span className="min-w-0 break-all font-mono text-label text-ink">{match.listEntryReference}</span>
-                          <MatchState decided={match.decided} label={match.decided ? t('officer.customer.matchDecided') : t('officer.customer.matchOpen')} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <DealerMatchList t={t} matches={file.matches} empty={t('officer.supplier.matchesEmpty')} testId="supplier-matches" />
                 </Section>
 
                 <Section id="risk" title={t('officer.supplier.riskTitle')}>

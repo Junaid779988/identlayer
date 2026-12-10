@@ -149,7 +149,7 @@ async function displayName(ctx: Ctx, userId: string): Promise<string | null> {
 
 async function requireStepOpen(ctx: Ctx, user: UserActor, step: OnboardingStep) {
   const state = await facts(ctx, user)
-  if (!onboardingStepOpen(state.progress, step)) throw new UseCaseError('blocked', 'Finish the earlier steps first', ['Finish the earlier steps first.'])
+  if (!onboardingStepOpen(state.progress, step)) throw new UseCaseError('blocked', WORDS.onboarding.earlierStepsFirst, [WORDS.onboarding.earlierStepsFirstDetail])
   return state
 }
 
@@ -188,7 +188,7 @@ export async function chooseSector(ctx: Ctx, input: ChooseSectorInput) {
   const user = requireOwner(ctx)
   const data = parse(chooseSectorInput, input)
   await requireStepOpen(ctx, user, 'sector')
-  if (data.sectorPackId !== BROKERAGE_SECTOR) throw new UseCaseError('invalid_input', 'This sector is not available yet', ['sectorPackId'])
+  if (data.sectorPackId !== BROKERAGE_SECTOR) throw new UseCaseError('invalid_input', WORDS.onboarding.sectorNotAvailable, ['sectorPackId'])
   /* The sector and its event are one write. */
   await ctx.system.atomically(async () => {
     await ctx.store.organisations.update(ctx.orgId, { sectorPackIds: [BROKERAGE_SECTOR] })
@@ -237,19 +237,19 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
   const data = parse(submitOfficerApprovalInput, input)
   const state = await requireStepOpen(ctx, user, 'officer')
   const { bytes } = data
-  if (bytes.byteLength === 0) throw new UseCaseError('invalid_input', 'This file is empty. Choose the document again.', ['bytes'])
-  if (bytes.byteLength > UPLOAD_MAX_BYTES) throw new UseCaseError('invalid_input', 'This file is larger than 10 MB. Upload a smaller copy.', ['bytes'])
+  if (bytes.byteLength === 0) throw new UseCaseError('invalid_input', WORDS.onboarding.fileEmpty, ['bytes'])
+  if (bytes.byteLength > UPLOAD_MAX_BYTES) throw new UseCaseError('invalid_input', WORDS.onboarding.fileTooLarge, ['bytes'])
   const type = UPLOAD_TYPES[data.contentType]
   if (!type.magic.some((magic) => magic.every((byte, index) => bytes[index] === byte))) {
-    throw new UseCaseError('invalid_input', 'This file is not what its type says. Upload a PDF, a JPEG or a PNG.', ['contentType'])
+    throw new UseCaseError('invalid_input', WORDS.onboarding.fileTypeMismatch, ['contentType'])
   }
-  if (state.approval.status === 'submitted') throw new UseCaseError('conflict', 'An approval is already waiting for its check')
+  if (state.approval.status === 'submitted') throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
 
   /* Refusals that need nothing stored or sent come first. */
-  if (data.officer.kind === 'current' && state.approval.officerUserId === null) throw new UseCaseError('invalid_input', 'Name the compliance officer first', ['officer'])
-  const taken = () => new UseCaseError('conflict', 'Someone with this email already has an account. Use another email.', ['email'])
+  if (data.officer.kind === 'current' && state.approval.officerUserId === null) throw new UseCaseError('invalid_input', WORDS.onboarding.nameOfficerFirst, ['officer'])
+  const taken = () => new UseCaseError('conflict', WORDS.onboarding.emailTaken, ['email'])
   if (data.officer.kind === 'new') {
-    if (ctx.gateways.accounts.mode === 'not_configured') throw new UseCaseError('not_configured', 'Inviting the officer needs sign-up to be configured')
+    if (ctx.gateways.accounts.mode === 'not_configured') throw new UseCaseError('not_configured', WORDS.onboarding.inviteNeedsSignUp)
     if ((await ctx.gateways.accounts.findByEmail(data.officer.email)) !== null) throw taken()
   }
 
@@ -261,7 +261,7 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
   const sha256 = sha256Hex(bytes)
   const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
   const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
-  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', 'The stored file does not match what was sent. Upload it again.')
+  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
 
   const approvalRow = (userId: string) => ({
     userId,
@@ -330,7 +330,7 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
  * answer as when the check itself refuses.
  */
 function waitingConflict(error: unknown): never {
-  if (error instanceof OfficerApprovalWaitingError) throw new UseCaseError('conflict', 'An approval is already waiting for its check')
+  if (error instanceof OfficerApprovalWaitingError) throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
   throw error
 }
 
@@ -355,7 +355,7 @@ export async function choosePlan(ctx: Ctx, input: ChoosePlanInput) {
   const data = parse(choosePlanInput, input)
   await requireStepOpen(ctx, user, 'plan')
   const plan = ctx.gateways.billing.plans().find((item) => item.id === data.planId)
-  if (plan === undefined || plan.nameKey === 'developer') throw new UseCaseError('invalid_input', 'Choose one of the brokerage plans', ['planId'])
+  if (plan === undefined || plan.nameKey === 'developer') throw new UseCaseError('invalid_input', WORDS.onboarding.choosePlan, ['planId'])
   /* Through the server: no signed-in person writes the plan billing will charge for (supabase mode). */
   /* The plan and its event are one write. */
   await ctx.system.atomically(async () => {
@@ -370,7 +370,7 @@ export async function choosePlan(ctx: Ctx, input: ChoosePlanInput) {
 export async function completeOnboarding(ctx: Ctx) {
   const user = requireOwner(ctx)
   const { progress } = await facts(ctx, user)
-  if (progress.next !== 'done') throw new UseCaseError('blocked', 'Some steps are not finished', ['Finish every step first.'])
+  if (progress.next !== 'done') throw new UseCaseError('blocked', WORDS.onboarding.stepsNotFinished, [WORDS.onboarding.finishEveryStep])
   if (progress.completed) return { completed: true as const }
   await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.completed', summary: 'Onboarding completed' })
   return { completed: true as const }
@@ -383,9 +383,9 @@ export async function completeOnboarding(ctx: Ctx) {
  */
 export async function addSampleDeal(ctx: Ctx) {
   const user = requireOwner(ctx)
-  if (ctx.gateways.accounts.mode !== 'local') throw new UseCaseError('not_configured', 'Sample deals are for local mode')
+  if (ctx.gateways.accounts.mode !== 'local') throw new UseCaseError('not_configured', WORDS.onboarding.sampleDealsLocal)
   const { org, events } = await facts(ctx, user)
-  if (org.sectorPackIds.length === 0) throw new UseCaseError('blocked', 'Choose the sector first', ['Choose the sector first.'])
+  if (org.sectorPackIds.length === 0) throw new UseCaseError('blocked', WORDS.onboarding.sectorFirst, [WORDS.onboarding.sectorFirstDetail])
   const existing = events.find((event) => event.kind === 'onboarding.sample_deal_added')
   if (existing) return { dealId: existing.subjectId }
   const { deal } = await createDeal(ctx, {

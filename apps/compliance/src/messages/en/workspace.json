@@ -47,14 +47,14 @@
   "stage": {
     "needs_link": "Link not sent",
     "link_expired": "Link expired",
-    "try_again": "Asked to try again",
+    "try_again": "Identity not confirmed",
     "with_party": "Completing steps",
     "with_compliance": "Handed in"
   },
   "stageHint": {
     "needs_link": "Send a link so they can start.",
     "link_expired": "Their link ran out. Send a new one.",
-    "try_again": "Their identity check asked them to try again. Their link still works.",
+    "try_again": "Their identity check did not confirm who they are. Their link still works and shows them what to do next.",
     "with_party": "They have their link and steps left to do.",
     "with_compliance": "They finished their steps. Compliance takes it from here."
   },
@@ -67,7 +67,7 @@
   "stepState": {
     "done": "Done",
     "open": "To do",
-    "try_again": "Try again",
+    "try_again": "Not confirmed",
     "not_needed": "Not needed"
   },
   "ring": "{done} of {total} steps done",
@@ -334,7 +334,7 @@
     "identity": {
       "done": "Identity confirmed",
       "open": "Identity not checked yet",
-      "try_again": "Asked to try again",
+      "try_again": "Identity not confirmed",
       "not_needed": "Not needed"
     },
     "outstandingTitle": "Still to do",
@@ -520,7 +520,8 @@
     "conflict": "Someone changed this at the same time. Reload the page and try again.",
     "not_configured": "This is not set up yet for your organisation. Contact us.",
     "error": "That did not work. Try again in a moment.",
-    "name_refused": "This name cannot be saved. Use plain words, without a web or email address or compliance words."
+    "name_refused": "This name cannot be saved. Use plain words, without a web or email address or compliance words.",
+    "goods_refused": "This description cannot be saved. Describe the goods in plain words, without a web or email address or compliance words."
   },
   "toast": {
     "close": "Close",

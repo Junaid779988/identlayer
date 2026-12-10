@@ -38,7 +38,7 @@
   "step": {
     "done": "Done",
     "open": "To do",
-    "try_again": "Try again",
+    "try_again": "Not confirmed",
     "not_needed": "Not needed"
   },
   "checks": {

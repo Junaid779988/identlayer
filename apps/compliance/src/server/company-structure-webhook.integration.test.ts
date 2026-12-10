@@ -23,6 +23,7 @@ import { FAKE_SUMSUB_APP_TOKEN, FAKE_SUMSUB_SECRET_KEY, FAKE_SUMSUB_WEBHOOK_SECR
 import type { IdentityGateway } from './gateways/types'
 import { DEMO_ORGS } from './personas'
 import { addParty, createDeal, declareOwner, giveLinkConsent, issuePartyLink, LINK_CONSENT_VERSION, openPartyLink, runIdentityCheck, type Ctx } from './usecases'
+import { reconcileOwnerLinks } from './usecases/_providerOwners'
 import { COMPANY_STRUCTURE_LINK_SUMMARY, handleSumsubWebhook, SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookDeps } from './webhooks/sumsub'
 
 const REALTY = DEMO_ORGS.realty.id
@@ -185,11 +186,17 @@ describe('the Sumsub companyStructureChanged webhook', () => {
     expect(await linkedEvents('officer', flow.company.id)).toHaveLength(1)
   }, 20_000)
 
-  it('records nothing when the organisation has no officer to read the record, and refuses a bad signature', async () => {
+  it('defers when the organisation has no officer to read the record, and the officer\'s run records it once; refuses a bad signature', async () => {
     const flow = await companyWithOwner({ link: true })
     const delivery = signedWebhook(webhookFor(flow.atSumsub, 'companyStructureChanged'))
-    expect(await handleSumsubWebhook(delivery, { ...deps, ownerLinkReader: async () => undefined })).toEqual({ status: 200, body: { received: true, outcome: 'ignored_no_officer' } })
+    expect(await handleSumsubWebhook(delivery, { ...deps, ownerLinkReader: async () => undefined })).toEqual({ status: 200, body: { received: true, outcome: 'deferred_no_officer' } })
     expect(await handleSumsubWebhook(signedWebhook(webhookFor(flow.atSumsub, 'companyStructureChanged'), 'demo-other-secret'), deps)).toMatchObject({ status: 401 })
     expect(await linkedEvents('officer', flow.company.id)).toHaveLength(0)
+    /* Webhook pass: the record is the pending reconcile. The officer's run (as "Screen again" and the daily job) records the link, once. */
+    expect(await reconcileOwnerLinks(h.as('officer'))).toEqual({ recorded: 1, unreadable: 0 })
+    expect(await reconcileOwnerLinks(h.as('officer'))).toEqual({ recorded: 0, unreadable: 0 })
+    /* A replay of the deferred delivery, now with an officer, finds it recorded and writes nothing. */
+    expect(await handleSumsubWebhook(delivery, { ...deps, seenStore: createMemorySeenStore() })).toEqual({ status: 200, body: { received: true, outcome: 'owners_reconciled' } })
+    expect(await linkedEvents('officer', flow.company.id)).toHaveLength(1)
   }, 20_000)
 })

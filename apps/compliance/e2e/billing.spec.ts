@@ -11,11 +11,17 @@
  *   E2E_PORT=3332 E2E_DATA_NAME=stripe-billing-e2e NEXT_DIST_DIR=.next-stripe-billing \
  *   E2E_SERVER_COMMAND='node_modules/.bin/jiti scripts/seed-reset.ts && node_modules/.bin/next start -p 3332' \
  *   node_modules/.bin/playwright test --project=billing
+ *
+ * With E2E_SHOTS=1 the hardening tests save docs/screens/billing-hardening at
+ * 390 by 844 and 1440 by 900, device scale factor 2, each under 1.5 MB; the
+ * pricing plans as a key screen with the plans alone as `pricing-plans-detail`
+ * (polish pass, e2e/key-screen.ts).
  */
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
+import { keyScreenWithDetail } from './key-screen'
 import { signInAs, streamed } from './helpers'
 
 const ORG = 'org-demo-realty'
@@ -143,7 +149,9 @@ const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'scree
 async function shoot(page: Page, name: string, width: number) {
   if (process.env['E2E_SHOTS'] !== '1') return
   fs.mkdirSync(SHOTS, { recursive: true })
-  await page.screenshot({ path: path.join(SHOTS, `${name}-${String(width)}.png`), fullPage: true })
+  const file = path.join(SHOTS, `${name}-${String(width)}.png`)
+  await page.screenshot({ path: file, fullPage: true })
+  expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
 }
 
 test.describe('hardening', () => {
@@ -154,7 +162,7 @@ test.describe('hardening', () => {
     records.length = 0
     await signInAs(page, 'owner')
     for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 900 })
       await openBilling(page)
       await expect(page.getByTestId('open-portal')).toHaveCount(0)
       await expect(page.getByTestId('portal-closed')).toHaveText('The payment portal opens once payments are connected.')
@@ -166,7 +174,7 @@ test.describe('hardening', () => {
 
   test('the sign-up name field follows the kind of organisation chosen', async ({ page }) => {
     for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 900 })
       await page.goto('/sign-up')
       await streamed(page)
       const form = page.getByTestId('sign-up-form')
@@ -186,7 +194,7 @@ test.describe('hardening', () => {
 
   test('the pricing page shows each plan with its amount, "Price not set" while none is set', async ({ page }) => {
     for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 900 })
       await page.goto('/pricing')
       await streamed(page)
       const prices = page.locator('.ed-pr-price')
@@ -196,10 +204,8 @@ test.describe('hardening', () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, `pricing at ${String(width)}px`).toBeLessThanOrEqual(0)
       await page.locator('#pr-plans').scrollIntoViewIfNeeded()
-      if (process.env['E2E_SHOTS'] === '1') {
-        fs.mkdirSync(SHOTS, { recursive: true })
-        await page.locator('.ed-pr-plans').screenshot({ path: path.join(SHOTS, `pricing-plans-${String(width)}.png`) })
-      }
+      /* A key screen with the plans in view, the site header included, and the plans alone as `pricing-plans-detail` (polish pass; e2e/key-screen.ts). */
+      if (process.env['E2E_SHOTS'] === '1') await keyScreenWithDetail(page.locator('.ed-pr-plans'), 'billing-hardening', 'pricing-plans', width)
     }
   })
 })

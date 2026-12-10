@@ -55,7 +55,7 @@ test('the supplier file lists its match, and the risk reason resting on it opens
     const { context, page } = await signedIn(browser, 'dealer-officer', width)
     await open(page, address)
     const matches = page.getByTestId('supplier-matches')
-    await expect(matches.getByTestId('supplier-match')).toHaveCount(1)
+    await expect(matches.getByTestId('dealer-match')).toHaveCount(1)
     await expect(matches).toContainText(listEntryReference)
     await expect(matches).toContainText('Waiting for review')
     if (index === 0) {

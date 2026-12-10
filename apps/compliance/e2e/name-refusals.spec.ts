@@ -32,11 +32,17 @@ const MAX_BYTES = 1.5 * 1024 * 1024
 const WORDS_ONLY = process.env['WORDS_SHOTS'] === '1' && process.env['HARDENING_SHOTS'] !== '1'
 const HARDENING_ONLY = process.env['HARDENING_SHOTS'] === '1' && process.env['WORDS_SHOTS'] !== '1'
 
-async function shot(page: Page, surface: string, name: string, width: number, pass: 'hardening' | 'words' = 'hardening'): Promise<void> {
+async function shot(page: Page, surface: string, name: string, width: number, pass: 'hardening' | 'words' | 'round14' = 'hardening'): Promise<void> {
   if ((pass === 'hardening' && WORDS_ONLY) || (pass === 'words' && HARDENING_ONLY)) return
+  /* Round 14's screen is saved with ROUND14_SHOTS=1 only. */
+  if (pass === 'round14' ? process.env['ROUND14_SHOTS'] !== '1' : process.env['ROUND14_SHOTS'] === '1') {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, `${surface}/${name} at ${width} scrolls sideways`).toBeLessThanOrEqual(0)
+    return
+  }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, `${surface}/${name} at ${width} scrolls sideways`).toBeLessThanOrEqual(0)
-  if (process.env['HARDENING_SHOTS'] !== '1' && process.env['WORDS_SHOTS'] !== '1') return
+  if (process.env['HARDENING_SHOTS'] !== '1' && process.env['WORDS_SHOTS'] !== '1' && process.env['ROUND14_SHOTS'] !== '1') return
   await page.evaluate(() => document.fonts.ready)
   await page.evaluate(() => window.scrollTo(0, 0))
   const file = path.join(SCREENS, surface, `${name}-${width}.png`)
@@ -90,6 +96,8 @@ for (const width of [390, 1440]) {
 
 /** The staff forms' words for a refused name: no refused word (workspace.json formError.name_refused). */
 const STAFF_REFUSED = 'This name cannot be saved. Use plain words, without a web or email address or compliance words.'
+/** The sale form's words for a refused description of goods, which is not a name (workspace.json formError.goods_refused; round 14). */
+const GOODS_REFUSED = 'This description cannot be saved. Describe the goods in plain words, without a web or email address or compliance words.'
 /** The owner's and the platform's: they name the rule, as sign-up does. */
 const OWNER_REFUSED = /The organisation name cannot hold a web or email address, or words such as report, hold or freeze\./
 
@@ -160,10 +168,19 @@ for (const width of [390, 1440]) {
     await form.getByLabel('Amount in AED').fill('1,000')
     await form.getByRole('radio', { name: 'Bank transfer' }).check()
     await form.getByRole('button', { name: 'Record sale' }).click()
-    await expect(form.getByText(STAFF_REFUSED)).toHaveCount(2)
+    await expect(form.getByText(GOODS_REFUSED)).toHaveCount(2)
+    await expect(form.getByText('This name cannot be saved', { exact: false })).toHaveCount(0)
     await expect(page).toHaveURL(/\/dealer\/sales\/new$/)
     await expect(page.locator('#main-content')).not.toContainText(REPORT_WORDS)
-    await shot(page, 'dpms', 'sale-name-refused', width, 'words')
+    /* Retaken in round 14 with the goods words (ROUND14_SHOTS=1). */
+    await shot(page, 'dpms', 'sale-name-refused', width, 'round14')
+    /* Round 14 disguises: a digit for a letter, a word split into longer pieces, a misspelling, Lisu letters and small capitals, the Braille blank. */
+    for (const goods of ['Demo gold REPOR7 bangles', 'Demo gold sus picious bangles', 'Demo gold reprot bangles', 'Demo gold \uA4E2\uA4D4\uA4E3 bangles', 'Demo gold \uA731\u1D1B\u0280 bangles', 'Demo gold S\u2800T\u2800R bangles', /* Adversarial review of round 14: a sign standing alone among split letters, a Lisu tone letter as a dot, a misspelt plural. */ 'Demo gold $ T R bangles', 'Demo gold S\uA4F8T\uA4F8R bangles', 'Demo gold invesitgations bangles']) {
+      await form.getByLabel('What was sold').fill(goods)
+      await form.getByRole('button', { name: 'Record sale' }).click()
+      await expect(form.getByText(GOODS_REFUSED), goods).toHaveCount(2)
+      await expect(page).toHaveURL(/\/dealer\/sales\/new$/)
+    }
     await context.close()
   })
 

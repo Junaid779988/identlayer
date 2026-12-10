@@ -42,6 +42,7 @@ import billingWords from '../../messages/en/billing.json'
 import type { BillingGateway, BillingInvoice, BillingPlan, BillingSubscriptionSnapshot, BillingWebhookEvent } from '../gateways/types'
 import { NotConfiguredError } from '../gateways/types'
 import { emit, notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx } from './_ctx'
+import { WORDS } from './_words'
 
 function requireBillingOwner(ctx: Ctx) {
   const user = requireUser(ctx)
@@ -217,7 +218,7 @@ export async function startCheckout(ctx: Ctx, input: StartCheckoutInput): Promis
   requireBillingOwner(ctx)
   const data = parse(startCheckoutInput, input)
   const plan = brokeragePlans(ctx).find((item) => item.id === data.planId)
-  if (plan === undefined) throw new UseCaseError('invalid_input', 'Choose one of the plans', ['planId'])
+  if (plan === undefined) throw new UseCaseError('invalid_input', WORDS.billing.choosePlan, ['planId'])
   return openCheckoutFor(ctx, plan.id, `${ctx.baseUrl}/app/billing`)
 }
 
@@ -232,17 +233,17 @@ export async function startCheckout(ctx: Ctx, input: StartCheckoutInput): Promis
  */
 export async function openCheckoutFor(ctx: Ctx, planId: string, returnUrl: string): Promise<{ url: string }> {
   const billing = ctx.gateways.billing
-  if (!billing.checkoutReady(planId)) throw new UseCaseError('not_configured', 'Checkout opens once prices are set')
+  if (!billing.checkoutReady(planId)) throw new UseCaseError('not_configured', WORDS.billing.checkoutNotReady)
   let held: BillingCheckoutRecord | null = null
   for (let attempt = 0; attempt < 3 && held === null; attempt += 1) {
     const records = await ctx.gateways.billingRecords.list(ctx.orgId)
     const subscription = currentSubscription(records)
-    if (subscription !== null && isLive(subscription.status)) throw new UseCaseError('blocked', 'A plan is already active', [billingWords.errors.alreadySubscribed])
+    if (subscription !== null && isLive(subscription.status)) throw new UseCaseError('blocked', WORDS.billing.planActive, [billingWords.errors.alreadySubscribed])
     /* An incomplete subscription is a payment still being made: a second checkout would start a second subscription (paymentPending in core). */
-    if (paymentPending(subscription)) throw new UseCaseError('blocked', 'A payment is being completed', [billingWords.errors.paymentPending])
+    if (paymentPending(subscription)) throw new UseCaseError('blocked', WORDS.billing.paymentPending, [billingWords.errors.paymentPending])
     const open = openCheckout(records, ctx.now)
     if (open !== null) {
-      if (open.planId !== planId) throw new UseCaseError('blocked', 'A checkout is already open', [billingWords.errors.checkoutOpen])
+      if (open.planId !== planId) throw new UseCaseError('blocked', WORDS.billing.checkoutOpen, [billingWords.errors.checkoutOpen])
       held = open
       break
     }
@@ -265,7 +266,7 @@ export async function openCheckoutFor(ctx: Ctx, planId: string, returnUrl: strin
     /* Another click wrote this checkout first: read it back and send the same request. */
     if (outcome === 'recorded') held = { ...row, id: '', recordedAt: ctx.now.toISOString() }
   }
-  if (held === null) throw new UseCaseError('conflict', 'Checkout is busy. Try again.')
+  if (held === null) throw new UseCaseError('conflict', WORDS.billing.checkoutBusy)
   try {
     return await billing.startCheckout({
       orgId: ctx.orgId,
@@ -277,7 +278,7 @@ export async function openCheckoutFor(ctx: Ctx, planId: string, returnUrl: strin
       expiresAt: new Date(held.expiresAt),
     })
   } catch (error) {
-    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', 'Checkout opens once prices are set')
+    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', WORDS.billing.checkoutNotReady)
     throw error
   }
 }
@@ -297,16 +298,16 @@ export async function cancelCheckout(ctx: Ctx): Promise<{ cancelled: true }> {
   const user = requireUser(ctx)
   if ((user.orgType !== 'brokerage' && user.orgType !== 'developer') || user.orgId !== ctx.orgId || user.role !== 'owner') throw notPermitted()
   const open = openCheckout(await ctx.gateways.billingRecords.list(ctx.orgId), ctx.now)
-  if (open === null) throw new UseCaseError('not_found', 'No checkout is open')
+  if (open === null) throw new UseCaseError('not_found', WORDS.billing.noCheckout)
   let outcome: 'expired' | 'completed' | 'none_open'
   try {
     outcome = await ctx.gateways.billing.expireCheckout({ orgId: ctx.orgId, checkoutKey: open.sourceId, openedAt: new Date(open.recordedAt) })
   } catch (error) {
-    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', 'Checkout opens once prices are set')
+    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', WORDS.billing.checkoutNotReady)
     throw error
   }
   /* Already paid: the subscription is on its way, and closing the lock now would let a second checkout start a second subscription. */
-  if (outcome === 'completed') throw new UseCaseError('blocked', 'A payment is being completed', [billingWords.errors.paymentPending])
+  if (outcome === 'completed') throw new UseCaseError('blocked', WORDS.billing.paymentPending, [billingWords.errors.paymentPending])
   await recordCheckoutClosed(ctx, { checkoutKey: open.sourceId, reason: 'cancelled' })
   return { cancelled: true }
 }
@@ -329,13 +330,13 @@ export async function recordCheckoutClosed(ctx: Ctx, input: { checkoutKey: strin
 /** Open the Stripe customer portal for the customer on record. `not_configured` while billing is not set up. */
 export async function openBillingPortal(ctx: Ctx): Promise<{ url: string }> {
   requireBillingOwner(ctx)
-  if (ctx.gateways.billing.mode !== 'stripe') throw new UseCaseError('not_configured', 'The billing portal opens once billing is set up')
+  if (ctx.gateways.billing.mode !== 'stripe') throw new UseCaseError('not_configured', WORDS.billing.portalNotReady)
   const { subscription } = await recordsOf(ctx)
-  if (subscription === null) throw new UseCaseError('blocked', 'No payment details yet', [billingWords.errors.noCustomer])
+  if (subscription === null) throw new UseCaseError('blocked', WORDS.billing.noPaymentDetails, [billingWords.errors.noCustomer])
   try {
     return await ctx.gateways.billing.openPortal({ customerId: subscription.customerId, returnUrl: `${ctx.baseUrl}/app/billing` })
   } catch (error) {
-    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', 'The billing portal opens once billing is set up')
+    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', WORDS.billing.portalNotReady)
     throw error
   }
 }

@@ -13,11 +13,14 @@
  *   node_modules/.bin/playwright test --project=surface-parity
  *
  * With PARITY_SHOTS=1 it saves the new screens to docs/screens/<surface> at
- * 390 and 1440, device scale factor 2, each under 1.5 MB.
+ * 390 and 1440, device scale factor 2, each under 1.5 MB. A shot of one
+ * section is a key screen (the whole window, shell included) with the section
+ * alone as `<name>-detail` (polish pass, e2e/key-screen.ts).
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect as baseExpect, test, type Browser, type Page } from '@playwright/test'
+import { keyScreenWithDetail } from './key-screen'
 import { signInAs, streamed } from './helpers'
 
 const expect = baseExpect.configure({ timeout: 20_000 })
@@ -46,9 +49,9 @@ async function shot(page: Page, surface: string, name: string, width: number, ta
   const file = path.join(dir, `${name}-${width}.png`)
   if (target === undefined) await page.screenshot({ path: file, fullPage: width >= 1000 })
   else {
-    /* An element shot scrolls the page; a sticky bar would be drawn over the element. */
-    await page.addStyleTag({ content: 'header, nav, [class*="sticky"] { position: static !important; }' })
-    await page.locator(target).screenshot({ path: file })
+    /* A key screen with the section in view, shell included, and the section alone as `<name>-detail` (polish pass; e2e/key-screen.ts). */
+    await keyScreenWithDetail(page.locator(target), surface, name, width)
+    return
   }
   baseExpect(fs.statSync(file).size, file).toBeLessThan(MAX_BYTES)
 }
@@ -69,7 +72,12 @@ test('the console home and the desk client console home both greet and show "Rep
     await desk.page.waitForURL('**/desk/console')
     await streamed(desk.page)
     await expect(desk.page.locator('#main-content h1')).toHaveText(/^Good (morning|afternoon|evening), Fatima Demo$/)
-    await expect(desk.page.getByText('Demo Estates console. A managed client: its records only.')).toBeVisible()
+    /* Brief 7.1: the subtitle is the console home's "N things need you today", counted from the Today view; the client's name is in the banner above the header. */
+    const todayCount = Number((await desk.page.locator('a[href="/desk/console?view=today#queue"]').innerText()).match(/\d+/)?.[0] ?? NaN)
+    const words = ['Nothing needs you today', 'One thing needs you today', 'Two things need you today', 'Three things need you today', 'Four things need you today', 'Five things need you today', 'Six things need you today', 'Seven things need you today', 'Eight things need you today', 'Nine things need you today']
+    await expect(desk.page.locator('#main-content h1 + p')).toHaveText(words[todayCount] ?? `${todayCount} things need you today`)
+    await expect(desk.page.getByTestId('client-banner')).toContainText('You are working in Demo Estates')
+    await expect(desk.page.getByText('Demo Estates console. A managed client: its records only.')).toHaveCount(0)
     const card = desk.page.getByTestId('summary-reports')
     await expect(card).toContainText('Reports ready')
     /* The figure counts ready reports in the client's queue; drafts are named under it, as on the console home. */

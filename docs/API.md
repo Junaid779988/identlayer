@@ -7,7 +7,7 @@ Version 1 of the identlayer REST API, for CRMs used by real estate brokerages. T
 The API is one client of a brokerage with an agent's reach. Every call runs as the organisation's API client (`system:api`, role `agent`, in `apps/compliance/src/server/api/ctx.ts`) through the same use-cases as the workspace:
 
 - It sees only the deals it started. Deals started by people in the workspace answer `not_found`.
-- It reads deals and parties through `dealFileForAgent`, `partyForAgent` and `dealListForAgent`, so status words are exactly the agent's: a deal is `with_compliance`, `cleared` or `declined`; a party is `needs_link`, `link_expired`, `try_again`, `with_party` or `with_compliance`.
+- It reads deals and parties through `dealFileForAgent`, `partyForAgent` and `dealListForAgent`, so status words are exactly the agent's: a deal is `with_compliance`, `cleared` or `declined`; a party is `needs_link`, `link_expired`, `try_again`, `with_party` or `with_compliance`. `try_again` means the identity check did not confirm who the party is, RETRY and FINAL alike; the reference says so in the screens' words.
 - Its store is the organisation's scoped store with officer material masked (`maskOfficerMaterial`), the decided-status guard and the account-records guard, the same layers an agent gets. Decisions are readable only so that `cleared` and `declined` reach the agent view; their reasons are masked.
 - Answers are whitelisted copies (`toApiDeal`, `toApiParty`, `toApiPayment`, `toApiLink` in `packages/core/src/platform/api-resources.ts`). Nothing is passed through by spreading a record.
 

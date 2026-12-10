@@ -6,8 +6,8 @@ import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type 
 import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { ExportForm, type ExportFormWords } from '@/components/inspection/ExportForm'
 import { EmptyStateJump } from '@/components/shell/EmptyStateJump'
-import { dealText, HoldsSection, PackRows, periodText, RefusalCard, type InspectionT } from '@/components/inspection/parts'
-import { formatDate, formatDateTime, formatNumber } from '@/i18n/format'
+import { dealText, HoldsSection, PackRows, periodShortText, periodText, RefusalCard, type InspectionT } from '@/components/inspection/parts'
+import { formatDate, formatNumber, formatShortDateTime } from '@/i18n/format'
 import { INSPECTION_SOURCES } from '@identlayer/core'
 import { inspectionPageForOfficer, type InspectionPackSummary } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
@@ -19,13 +19,16 @@ function PackTable({ t, ct, base, packs }: { t: InspectionT; ct: ConsoleT; base:
   const none = <span className="text-ink-2">{ct('dense.none')}</span>
   const rows: ConsoleRow[] = packs.map((pack) => {
     const period = pack.period ? periodText(t, pack.period) : t('history.periodUnknown')
+    /* Short dates on one line each (layout polish): the long form ("1 December 2026 to 10 December 2026") wrapped to five lines at 390 and made every row as tall. The open link keeps the long form for screen readers. */
+    const periodShort = pack.period ? periodShortText(t, pack.period) : t('history.periodUnknown')
+    const exported = formatShortDateTime(pack.exportedAt)
     const scopeText = pack.scope === null ? null : pack.scope.kind === 'selected' ? t('scope.selectedCount', { deals: formatNumber(pack.scope.deals), parties: formatNumber(pack.scope.parties) }) : t('scope.all')
     return {
       id: pack.packId,
       cells: {
-        period: { node: <span className="font-medium">{period}</span>, sort: pack.period?.from ?? '' },
-        exported: { node: formatDateTime(pack.exportedAt), sort: pack.exportedAt },
-        by: { node: pack.exportedBy ?? none, sort: pack.exportedBy ?? '' },
+        period: { node: <span className="font-medium whitespace-nowrap">{periodShort}</span>, sort: pack.period?.from ?? '' },
+        exported: { node: <span className="whitespace-nowrap">{exported}</span>, sort: pack.exportedAt },
+        by: { node: pack.exportedBy === null ? none : <span className="whitespace-nowrap">{pack.exportedBy}</span>, sort: pack.exportedBy ?? '' },
         scope: { node: scopeText ?? none, sort: scopeText ?? '' },
         deals: { node: pack.deals !== null ? formatNumber(pack.deals) : none, sort: pack.deals ?? '' },
         reports: { node: pack.reports !== null ? formatNumber(pack.reports) : none, sort: pack.reports ?? '' },

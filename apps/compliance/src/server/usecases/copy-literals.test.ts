@@ -36,6 +36,9 @@ const DIR = import.meta.dirname
  * Literal sentences in UseCaseError calls, per file, as found when this test was written. Only ever lower these.
  * _ctx.ts and recordDecision.ts rose by one and two in the lists review, when the scan learnt to see a sentence
  * behind a const or a ternary: they were there before, unseen (OFFICER_NOT_APPROVED, the rating lines).
+ * Webhook pass (round 15): every number checked against the scan, each equal to its file's real count;
+ * billingAccount.ts (13), invitations.ts (14) and onboarding.ts (18) moved to usecases.json (`billing`,
+ * `invitations`, `onboarding`) and left the table.
  */
 const THROWN_BASELINE: Readonly<Record<string, number>> = {
   '_ctx.ts': 7,
@@ -45,7 +48,6 @@ const THROWN_BASELINE: Readonly<Record<string, number>> = {
   'addOwner.ts': 1,
   'apiDeals.ts': 4,
   'apiWebhooks.ts': 7,
-  'billingAccount.ts': 13,
   'buyerFiles.ts': 15,
   'completePartyLink.ts': 1,
   'createDeal.ts': 1,
@@ -62,12 +64,10 @@ const THROWN_BASELINE: Readonly<Record<string, number>> = {
   'giveLinkConsent.ts': 1,
   'identitySdk.ts': 2,
   'inspection.ts': 3,
-  'invitations.ts': 14,
   'legalHolds.ts': 2,
   'linkFlowView.ts': 1,
   'linkStatus.ts': 2,
   'markReportFiled.ts': 2,
-  'onboarding.ts': 18,
   'operatorQueue.ts': 1,
   'partyDocumentForOfficer.ts': 1,
   'platformAdmin.ts': 4,
@@ -185,12 +185,27 @@ describe('use case copy lives in src/messages/en', () => {
     expect(over).toEqual([])
   })
 
+  /* Webhook pass: an allowance above the real count left room for a new literal sentence to slip in unseen. */
+  it('allows each file exactly the sentences it still has, no more', () => {
+    const slack = Object.entries(THROWN_BASELINE)
+      .filter(([file, allowed]) => (found.thrown[file] ?? 0) < allowed)
+      .map(([file, allowed]) => `${file}: the baseline allows ${allowed}, the file has ${found.thrown[file] ?? 0}. Lower its number (or delete its line at 0).`)
+    expect(slack).toEqual([])
+  })
+
+  it('docs/STATUS.md states the real total and the number of files', () => {
+    const status = fs.readFileSync(path.join(DIR, '..', '..', '..', '..', '..', 'docs', 'STATUS.md'), 'utf8')
+    const total = Object.values(found.thrown).reduce((sum, count) => sum + count, 0)
+    const files = Object.keys(found.thrown).length
+    expect(status).toContain(`${total} older error fallbacks (\`UseCaseError\` messages and details) in ${files} use case files`)
+  })
+
   it('names only files that exist in the baseline', () => {
     for (const file of Object.keys(THROWN_BASELINE)) expect(fs.existsSync(path.join(DIR, file)), file).toBe(true)
   })
 
   it('has none left in the files this pass moved', () => {
-    for (const file of ['apiKeys.ts', 'policies.ts', 'training.ts', 'businessRisk.ts', '_programme.ts', '_names.ts']) expect(found.thrown[file] ?? 0, file).toBe(0)
+    for (const file of ['apiKeys.ts', 'policies.ts', 'training.ts', 'businessRisk.ts', '_programme.ts', '_names.ts', 'billingAccount.ts', 'invitations.ts', 'onboarding.ts']) expect(found.thrown[file] ?? 0, file).toBe(0)
   })
 })
 

@@ -255,7 +255,8 @@ export default async function DeskConsoleHome({
                 ? ct(`home.greetingPlain.${greeting.part}`)
                 : ct(`home.greeting.${greeting.part}`, { name: greeting.name })
             }
-            subtitle={t("console.subtitle", { name: home.client.name })}
+            /* Brief 7.1: "Four things need you today", the console home's shared words and count (the Today view's, as on the console home). The client's name is in the banner above, "You are working in <client>" (brief 6.5: a one-line subtitle). */
+            subtitle={ct("home.subtitle", plural(home.today.length))}
             action={
               /* Brief 5: our managed officer creates deals for the client. Brief 7.1 and 6.5: the header's primary action. */
               <Button asChild data-testid="header-new-deal">

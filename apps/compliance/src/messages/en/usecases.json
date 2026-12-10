@@ -81,5 +81,47 @@
   },
   "workspaceSettings": {
     "lifetime": "Choose one of the lifetimes"
+  },
+  "onboarding": {
+    "earlierStepsFirst": "Finish the earlier steps first",
+    "earlierStepsFirstDetail": "Finish the earlier steps first.",
+    "sectorNotAvailable": "This sector is not available yet",
+    "fileEmpty": "This file is empty. Choose the document again.",
+    "fileTooLarge": "This file is larger than 10 MB. Upload a smaller copy.",
+    "fileTypeMismatch": "This file is not what its type says. Upload a PDF, a JPEG or a PNG.",
+    "approvalWaiting": "An approval is already waiting for its check",
+    "nameOfficerFirst": "Name the compliance officer first",
+    "emailTaken": "Someone with this email already has an account. Use another email.",
+    "inviteNeedsSignUp": "Inviting the officer needs sign-up to be configured",
+    "storedDiffers": "The stored file does not match what was sent. Upload it again.",
+    "choosePlan": "Choose one of the brokerage plans",
+    "stepsNotFinished": "Some steps are not finished",
+    "finishEveryStep": "Finish every step first.",
+    "sampleDealsLocal": "Sample deals are for local mode",
+    "sectorFirst": "Choose the sector first",
+    "sectorFirstDetail": "Choose the sector first."
+  },
+  "invitations": {
+    "seatsTaken": "Every seat on the plan is taken",
+    "alreadyInvited": "This address already has an invitation waiting",
+    "notFound": "Not found",
+    "noLongerWaiting": "This invitation is no longer waiting",
+    "wrongEmail": "This is not the address the invitation was sent to",
+    "invitationNotFound": "This invitation was not found",
+    "alreadyMember": "You are already a member of this organisation",
+    "cannotAccept": "This invitation cannot be accepted",
+    "signUpNotConfigured": "Sign-up is not configured",
+    "accountExists": "An account with this email already exists on this computer. Sign in instead."
+  },
+  "billing": {
+    "choosePlan": "Choose one of the plans",
+    "checkoutNotReady": "Checkout opens once prices are set",
+    "planActive": "A plan is already active",
+    "paymentPending": "A payment is being completed",
+    "checkoutOpen": "A checkout is already open",
+    "checkoutBusy": "Checkout is busy. Try again.",
+    "noCheckout": "No checkout is open",
+    "portalNotReady": "The billing portal opens once billing is set up",
+    "noPaymentDetails": "No payment details yet"
   }
 }

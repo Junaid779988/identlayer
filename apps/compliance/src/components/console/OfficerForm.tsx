@@ -29,6 +29,8 @@ export type FormValues = Record<string, string | string[]>
 export type FormErrorWords = Record<'invalid_input' | 'not_permitted' | 'not_found' | 'blocked' | 'conflict' | 'not_configured' | 'error', string> & {
   /** Shown, in place of invalid_input and under the field, when a name was refused (config/name-refusals; words pass). */
   name_refused?: string
+  /** Shown in the same way when a description of goods was refused by the same check: it is not a name, so it has its own words (round 14). */
+  goods_refused?: string
 }
 
 export type OfficerFormProps = {

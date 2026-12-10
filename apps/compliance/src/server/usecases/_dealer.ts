@@ -14,7 +14,8 @@ import { requiredReports, type DealRow, type EventRecord, type PartyRow, type Se
 import { workspaceOpenFor } from '../../config/availability'
 import { emit, organisation, packFor, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { actorView, type ActorView } from './_console'
-import { dealFile } from './_facts'
+import { dealFile, type OpenMatch } from './_facts'
+import type { MatchCall } from './matchesForOfficer'
 import { draftSpec } from './_reports'
 
 export const DEALER_PACK_ID = 'ae.dpms'
@@ -131,4 +132,27 @@ export async function dealerSpine(ctx: Ctx, subjectIds: ReadonlySet<string>): Pr
     .filter((event) => subjectIds.has(event.subjectId))
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.seq - a.seq))
     .map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash }))
+}
+
+/**
+ * One possible match on a dealer file (customer or supplier), with the party it
+ * is on: the file's own party or anyone recorded beneath it. Two parties can
+ * match the same list entry, so a row is known by partyId plus reference, and
+ * the row links to the console's match review for that party and reference
+ * (matches pass, critic findings 2 and 3). `decision` is the call in force, or
+ * null while it waits (brief 6.2.4: show the reason, not just the result).
+ * Officer pages only: both use cases start with requireOfficerView.
+ */
+export interface DealerMatchRow {
+  partyId: string
+  partyName: string
+  listEntryReference: string
+  decision: MatchCall | null
+}
+
+/** The rows for a file's matches, in matchesFor's order, each with the matched party's display name. */
+export async function dealerMatchRows(ctx: Ctx, matches: readonly OpenMatch[]): Promise<DealerMatchRow[]> {
+  const names = new Map<string, string>()
+  for (const partyId of new Set(matches.map((item) => item.partyId))) names.set(partyId, (await ctx.store.parties.get(ctx.orgId, partyId))?.displayName ?? '')
+  return matches.map((item) => ({ partyId: item.partyId, partyName: names.get(item.partyId) ?? '', listEntryReference: item.match.listEntryRef, decision: item.decision?.decision ?? null }))
 }

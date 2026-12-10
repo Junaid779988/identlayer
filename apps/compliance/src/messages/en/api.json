@@ -196,7 +196,7 @@
     "example": "Example",
     "events": "Events",
     "statusWords": "Status words",
-    "statusWordsBody": "A deal's status is with_compliance, cleared or declined. A party's status is needs_link, link_expired, try_again, with_party or with_compliance. These are the only words the API uses for where things stand.",
+    "statusWordsBody": "A deal's status is with_compliance, cleared or declined. A party's status is needs_link, link_expired, try_again, with_party or with_compliance. try_again means the identity check did not confirm who the party is. Their link still works and shows them what to do next. These are the only words the API uses for where things stand.",
     "operations": {
       "listDeals": { "summary": "List deals", "description": "The deals this brokerage started through the API, newest first." },
       "createDeal": { "summary": "Start a deal", "description": "Starts a deal. It is with compliance until a named officer decides." },
@@ -242,7 +242,7 @@
     "id": "The id to use in addresses",
     "next": "What happens next on the deal",
     "waitingOn": "Who the deal or party is waiting on",
-    "steps": "Each check: done, open, try_again or not_needed",
+    "steps": "Each check: done, open, try_again (identity not confirmed) or not_needed",
     "link": "The party's latest link, or null before one is sent",
     "createdAt": "When it was made",
     "recordedAt": "When it was recorded"
