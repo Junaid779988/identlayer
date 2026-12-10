@@ -100,6 +100,39 @@ describe('deadline reminders', () => {
     expect((await outbox()).length).toBe(count)
   })
 
+  it('a managed desk client with no officer of its own: the named desk officer gets the reminder, pointing at the desk (hardening)', async () => {
+    const ESTATES = DEMO_ORGS.estates.id
+    const managed = { userId: 'user-demo-managed-officer', orgId: DEMO_ORGS.desk.id, role: 'officer' as const, orgType: 'managed_service' as const }
+    const own = (await h.host.store.memberships.list(ESTATES)).filter((row) => row.role === 'officer' || row.role === 'deputy_officer')
+    expect(own).toEqual([])
+    const now = new Date(h.now.getTime() + DAY)
+    const [deal] = await h.host.store.deals.list(ESTATES)
+    if (deal === undefined) throw new Error('Demo Estates has no deal')
+    await h.host.store.reports.insert(managed, ESTATES, {
+      type: 'STR',
+      dealId: deal.id,
+      partyId: null,
+      status: 'draft',
+      triggerRuleId: null,
+      dueAt: new Date(now.getTime() + DAY).toISOString(),
+      holdUntil: null,
+      goamlReference: null,
+      filedBy: null,
+      filedAt: null,
+      payload: {},
+    })
+    const before = (await outbox()).length
+    await runJob('reminders', deps(now))
+    const sent = (await outbox()).slice(before).filter((email) => email.tag === 'officer_deadline_reminder' && email.to.startsWith('user-demo-managed-officer@'))
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.html).toContain('/desk/queue')
+    expect(sent[0]?.html).not.toContain('/console/queue')
+    expect(tippingOffWords(`${sent[0]?.subject}\n${sent[0]?.text}`)).toEqual([])
+    /* Demo Realty's own officers still get theirs at the console, and nobody else at Demo Estates gets one. */
+    const others = (await outbox()).slice(before).filter((email) => email.tag === 'officer_deadline_reminder' && !email.to.startsWith('user-demo-managed-officer@'))
+    for (const email of others) expect(email.html).toContain('/console/queue')
+  })
+
   it('an agent never receives a reminder', async () => {
     await runJob('reminders', deps(new Date(h.now.getTime() + 5 * DAY)))
     expect((await outbox()).filter((email) => email.tag === 'officer_deadline_reminder' && /agent/.test(email.to))).toEqual([])

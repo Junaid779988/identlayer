@@ -199,7 +199,15 @@ export interface SupabaseStorageOptions {
  *    match, a file with no record, or a recorded file that is gone, throw
  *    StorageIntegrityError. A path with neither answers null, as the local
  *    store does.
- *  - signedUrl: only for a recorded file, for min(ttl, 300) seconds.
+ *  - signedUrl: only for a recorded file whose stored bytes match its
+ *    recorded checksum now (the same check as get, made before signing),
+ *    for min(ttl, 300) seconds. What the link then serves is not checked
+ *    again by the app: nothing but the server writes to these buckets (no
+ *    write policy on storage.objects, 20261210201100_private_storage.sql),
+ *    every upload is `upsert: false` so a stored path is never written again, so the
+ *    bytes checked are the bytes served for the life of the link. A file
+ *    changed in the project by someone holding the service role key in those
+ *    five minutes is outside this guarantee (hardening, 10 December 2026).
  *
  * Built lazily: without SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or
  * SUPABASE_DB_URL for the checksums) each call throws NotConfiguredError, as
@@ -277,7 +285,12 @@ export function createSupabaseStorage(options: SupabaseStorageOptions = {}): Sto
     async signedUrl(relative, ttlSeconds) {
       const path = safeStoragePath(relative)
       const bucket = bucketFor(path)
-      if ((await (await ledger()).find(bucket, path)) === null) return null
+      const known = await (await ledger()).find(bucket, path)
+      if (known === null) return null
+      /* Verify before signing: a file that no longer matches its checksum, or is gone, gets no link. */
+      const bytes = await download(bucket, path)
+      if (bytes === null) throw new StorageIntegrityError('missing')
+      if (bytes.byteLength !== known.size || sha256Hex(bytes) !== known.sha256) throw new StorageIntegrityError('mismatch')
       const seconds = Math.max(1, Math.min(Math.floor(Number.isFinite(ttlSeconds) ? ttlSeconds : SIGNED_URL_MAX_TTL_SECONDS), SIGNED_URL_MAX_TTL_SECONDS))
       const { data, error } = await (await storage()).from(bucket).createSignedUrl(path, seconds)
       if (error !== null) {

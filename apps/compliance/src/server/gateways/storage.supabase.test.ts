@@ -214,6 +214,7 @@ describe('Supabase storage: signed links', () => {
     const { project, storage } = await world()
     await storage.put({ path: upload, bytes: bytes('Demo statement') })
     const url = await storage.signedUrl(upload, 3600)
+    expect(project.seen.at(-2)?.path).toBe(`/storage/v1/object/${OFFICER_BUCKET}/${upload}`)
     expect(url).toBe(`${PROJECT}/storage/v1/object/sign/${OFFICER_BUCKET}/${upload}?token=demo-token-${SIGNED_URL_MAX_TTL_SECONDS}`)
     const sign = project.seen.at(-1)
     expect(sign?.path).toBe(`/storage/v1/object/sign/${OFFICER_BUCKET}/${upload}`)
@@ -228,6 +229,20 @@ describe('Supabase storage: signed links', () => {
     project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo planted file'))
     expect(await storage.signedUrl(upload, 60)).toBeNull()
     expect(project.seen).toHaveLength(0)
+  })
+})
+
+describe('Supabase storage: signed links keep the checksum guarantee', () => {
+  it('check the stored bytes before signing: a changed or missing file gets no link', async () => {
+    const { project, storage } = await world()
+    await storage.put({ path: upload, bytes: bytes('Demo statement') })
+    project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo statement, changed'))
+    const before = project.seen.length
+    await expect(storage.signedUrl(upload, 60)).rejects.toThrow(/does not match/)
+    expect(project.seen.slice(before).some((request) => request.path.includes('/object/sign/'))).toBe(false)
+    project.objects.delete(`${OFFICER_BUCKET}/${upload}`)
+    await expect(storage.signedUrl(upload, 60)).rejects.toThrow(/missing/)
+    expect(project.seen.some((request) => request.path.includes('/object/sign/'))).toBe(false)
   })
 })
 

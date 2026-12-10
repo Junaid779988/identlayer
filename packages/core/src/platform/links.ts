@@ -138,6 +138,19 @@ export interface RateLimiter {
   size(): number
 }
 
+/**
+ * A rate limiter whose count lives outside the process, shared by every
+ * server instance (in supabase mode, app.rate_limit_hit in the database:
+ * 20261210254100_shared_rate_limits.sql, packages/db/src/rate-limits.ts;
+ * open question 78). Callers `await` the answer of either kind.
+ */
+export interface SharedRateLimiter {
+  hit(key: string): Promise<RateLimitResult>
+}
+
+/** Either limiter: the per-process one of local mode or a shared one. */
+export type AnyRateLimiter = RateLimiter | SharedRateLimiter
+
 /** Most keys a limiter tracks at once unless told otherwise. */
 export const RATE_LIMIT_DEFAULT_MAX_KEYS = 100_000
 

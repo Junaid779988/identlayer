@@ -9,6 +9,7 @@
     "lists": "List health",
     "emergency": "Emergency",
     "operator": "Operator queue",
+    "developers": "Developer checks",
     "sectionTenants": "Tenants",
     "sectionPlatform": "Platform"
   },
@@ -151,8 +152,8 @@
   },
   "plans": {
     "title": "Plans",
-    "subtitle": "The plans in config. Prices are not set.",
-    "body": "Prices live in one file, src/config/plans.ts. A missing price is shown as not set and checkout stays closed.",
+    "subtitle": "The plans and their prices.",
+    "body": "With payments connected, each amount is read from Stripe for the plan's price. Otherwise, and where Stripe has none, it comes from src/config/plans.ts. A missing price is shown as not set and checkout stays closed.",
     "plan": "Plan",
     "price": "Monthly price",
     "seats": "Seats",
@@ -175,7 +176,18 @@
     "screenings": "Screenings",
     "cost": "Sumsub cost",
     "total": "All brokerages",
-    "empty": "No brokerages yet."
+    "empty": "No brokerages yet.",
+    "history": {
+      "title": "Checks per month",
+      "body": "Identity checks and screenings across every brokerage, the last six months. Counts only: no cost is shown while the unit costs are not set.",
+      "summary": "Column chart of identity checks and screenings per month, {first} to {last}. This month: {verifications} identity checks and {screenings} screenings. The same figures are in the table below.",
+      "none": "No identity checks or screenings in the last six months, so there is nothing to chart.",
+      "table": "Show the months as a table",
+      "caption": "Identity checks and screenings per month",
+      "month": "Month",
+      "verifications": "Identity checks",
+      "screenings": "Screenings"
+    }
   },
   "packs": {
     "title": "Sector packs",
@@ -339,6 +351,30 @@
     "markDoneBody": "Only when you have done it by hand. This adds an entry to the platform's record with your name and the time. It cannot be undone.",
     "marking": "Recording",
     "marked": "Recorded as done"
+  },
+  "developers": {
+    "title": "Developer checks",
+    "subtitle": "{count, plural, =0 {Nothing waiting} one {One developer waiting} other {{n} developers waiting}}",
+    "body": "Anyone can sign up as a developer, under any name. A buyer file holds the buyer's identity, so brokerages cannot share one with a developer that signed itself up until someone at the platform has checked who it is and confirmed it here. Developers the platform team creates need no check.",
+    "empty": "No developer has signed itself up yet.",
+    "waitingTitle": "Waiting for a check",
+    "confirmedTitle": "Confirmed",
+    "waiting": "Waiting",
+    "confirmedState": "Confirmed",
+    "signedUp": "Signed up {date}",
+    "members": "{count, plural, =0 {No members} one {One member} other {{n} members}}",
+    "orgId": "Organisation id",
+    "confirmedBy": "Confirmed {date} by {name}",
+    "someone": "the platform team",
+    "notShared": "Brokerages cannot share buyer files with it yet.",
+    "confirm": "Confirm developer",
+    "confirmDescription": "Only once you have checked who they are. From then on brokerages can share buyer files with them. It cannot be undone.",
+    "confirmSubmit": "Confirm developer",
+    "confirmSubmitting": "Confirming",
+    "confirmDone": "Developer confirmed",
+    "reason": "What you checked",
+    "reasonHint": "For example the licence or register you checked them against. Kept as a fingerprint on the record, not as text.",
+    "reasonRequired": "Write what you checked, in at least 10 characters"
   },
   "create": {
     "title": "Create organisation",

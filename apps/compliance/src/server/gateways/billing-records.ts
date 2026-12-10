@@ -39,7 +39,7 @@ function fromRows(load: () => BillingRecord[], save: (rows: BillingRecord[]) => 
       return [...new Set(load().filter((row) => row.kind === 'subscription').map((row) => row.orgId))]
     },
     async orgOfCustomer(customerId) {
-      return load().find((row) => row.customerId === customerId)?.orgId ?? null
+      return load().find((row) => row.kind !== 'checkout_started' && row.customerId === customerId)?.orgId ?? null
     },
   }
 }
@@ -79,12 +79,25 @@ export function createFileBillingRecords(file: string, now: () => Date = () => n
 const COLUMNS = `id::text, org_id::text, kind, source_id, customer_id, subscription_id, status, plan_id, quantity::text, managed_service::text,
   to_char(period_start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as period_start,
   to_char(period_end at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as period_end,
-  value::text, to_char(observed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as observed_at,
+  value::text, to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expires_at, to_char(observed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as observed_at,
   to_char(recorded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as recorded_at`
 
 const text = (raw: unknown): string | null => (raw === null || raw === undefined ? null : String(raw))
 
 function decode(row: Record<string, unknown>): BillingRecord {
+  if (row['kind'] === 'checkout_started') {
+    return {
+      kind: 'checkout_started',
+      id: String(row['id']),
+      orgId: String(row['org_id']),
+      sourceId: String(row['source_id']),
+      customerId: text(row['customer_id']),
+      planId: String(row['plan_id']),
+      quantity: Number(row['quantity']),
+      expiresAt: String(row['expires_at']),
+      recordedAt: String(row['recorded_at']),
+    }
+  }
   const base = {
     id: String(row['id']),
     orgId: String(row['org_id']),
@@ -122,11 +135,13 @@ export function createPostgresBillingRecords(client: () => SqlClient | Promise<S
   return {
     async append(row) {
       const usage = row.kind === 'usage_reported'
+      const checkout = row.kind === 'checkout_started'
+      const subscription = row.kind === 'subscription'
       try {
         return await run(async (query) => {
           const inserted = await query(
-            `insert into app.billing_records (id, org_id, kind, source_id, customer_id, subscription_id, status, plan_id, quantity, managed_service, period_start, period_end, value, observed_at)
-             values ($1::text::uuid, $2::text::uuid, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::text::integer, $10::text::boolean, $11::text::timestamptz, $12::text::timestamptz, $13::text::integer, $14::text::timestamptz)
+            `insert into app.billing_records (id, org_id, kind, source_id, customer_id, subscription_id, status, plan_id, quantity, managed_service, period_start, period_end, value, observed_at, expires_at)
+             values ($1::text::uuid, $2::text::uuid, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::text::integer, $10::text::boolean, $11::text::timestamptz, $12::text::timestamptz, $13::text::integer, $14::text::timestamptz, $15::text::timestamptz)
              on conflict (source_id) do nothing
              returning id::text`,
             [
@@ -135,15 +150,16 @@ export function createPostgresBillingRecords(client: () => SqlClient | Promise<S
               row.kind,
               row.sourceId,
               row.customerId,
-              row.subscriptionId,
-              usage ? null : row.status,
-              usage ? null : row.planId,
-              usage || row.quantity === null ? null : String(row.quantity),
-              usage ? null : String(row.managedService),
-              row.periodStart,
-              row.periodEnd,
+              checkout ? null : row.subscriptionId,
+              subscription ? row.status : null,
+              checkout || subscription ? row.planId : null,
+              checkout ? String(row.quantity) : subscription && row.quantity !== null ? String(row.quantity) : null,
+              subscription ? String(row.managedService) : null,
+              checkout ? null : row.periodStart,
+              checkout ? null : row.periodEnd,
               usage ? String(row.value) : null,
-              usage ? null : row.observedAt,
+              subscription ? row.observedAt : null,
+              checkout ? row.expiresAt : null,
             ],
           )
           return inserted.length === 0 ? ('duplicate' as const) : ('recorded' as const)
@@ -162,7 +178,7 @@ export function createPostgresBillingRecords(client: () => SqlClient | Promise<S
     },
     orgOfCustomer(customerId) {
       return run(async (query) => {
-        const found = await query(`select org_id::text from app.billing_records where customer_id = $1::text order by seq limit 1`, [customerId])
+        const found = await query(`select org_id::text from app.billing_records where customer_id = $1::text and kind <> 'checkout_started' order by seq limit 1`, [customerId])
         return found[0] === undefined ? null : String(found[0]['org_id'])
       })
     },

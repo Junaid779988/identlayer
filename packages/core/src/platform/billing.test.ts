@@ -7,6 +7,15 @@ import {
   seatCheck,
   seatLimit,
   usageIdentifier,
+  CHECKOUT_OPEN_MS,
+  checkoutKey,
+  closedPeriods,
+  INVITATION_HOLDS_SEAT_DAYS,
+  lateReportTime,
+  METER_EVENT_MAX_AGE_MS,
+  openCheckout,
+  pendingInvitations,
+  type BillingCheckoutRecord,
   type BillingRecord,
   type BillingSubscriptionRecord,
 } from './billing'
@@ -118,5 +127,74 @@ describe('amounts', () => {
     expect(aedFromMinorUnits(12_345, 'aed')).toBe(123.45)
     expect(aedFromMinorUnits(12_345, 'usd')).toBeNull()
     expect(aedFromMinorUnits(null, 'aed')).toBeNull()
+  })
+})
+
+describe('the checkout lock', () => {
+  const checkout = (over: Partial<BillingCheckoutRecord> = {}): BillingCheckoutRecord => ({
+    kind: 'checkout_started',
+    id: 'c1',
+    orgId: 'org',
+    sourceId: 'il-checkout-org-0',
+    customerId: null,
+    planId: 'brokerage',
+    quantity: 2,
+    expiresAt: '2026-12-10T10:30:00.000Z',
+    recordedAt: '2026-12-10T10:00:00.000Z',
+    ...over,
+  })
+
+  it('holds while the latest checkout is open, and lets go when it closes', () => {
+    const records: BillingRecord[] = [sub(), checkout()]
+    expect(openCheckout(records, new Date('2026-12-10T10:29:59.000Z'))?.sourceId).toBe('il-checkout-org-0')
+    expect(openCheckout(records, new Date('2026-12-10T10:30:00.000Z'))).toBeNull()
+    expect(openCheckout([sub()], new Date('2026-12-10T10:00:00.000Z'))).toBeNull()
+  })
+
+  it('numbers keys by the checkouts on record, so two clicks at once compute the same one', () => {
+    expect(checkoutKey('org', [sub()])).toBe('il-checkout-org-0')
+    expect(checkoutKey('org', [sub(), checkout()])).toBe('il-checkout-org-1')
+    expect(CHECKOUT_OPEN_MS).toBe(40 * 60 * 1000)
+  })
+})
+
+describe('pending invitations', () => {
+  const now = new Date('2026-12-20T00:00:00.000Z')
+  it('counts invitations nobody joined from, within the hold', () => {
+    expect(pendingInvitations({ invitations: [{ at: '2026-12-10T00:00:00.000Z' }, { at: '2026-12-11T00:00:00.000Z' }], memberships: [{ createdAt: '2026-12-01T00:00:00.000Z' }], now })).toBe(2)
+  })
+
+  it('lets each person who joins afterwards take the oldest waiting invitation', () => {
+    const invitations = [{ at: '2026-12-10T00:00:00.000Z' }, { at: '2026-12-11T00:00:00.000Z' }, { at: '2026-12-12T00:00:00.000Z' }]
+    expect(pendingInvitations({ invitations, memberships: [{ createdAt: '2026-12-10T12:00:00.000Z' }], now })).toBe(2)
+    expect(pendingInvitations({ invitations, memberships: [{ createdAt: '2026-12-13T00:00:00.000Z' }, { createdAt: '2026-12-14T00:00:00.000Z' }, { createdAt: '2026-12-15T00:00:00.000Z' }, { createdAt: '2026-12-16T00:00:00.000Z' }], now })).toBe(0)
+  })
+
+  it('stops holding a seat after the hold, and counts one email sent twice once', () => {
+    expect(pendingInvitations({ invitations: [{ at: '2026-12-05T23:59:59.000Z' }, { at: '2026-12-06T00:00:01.000Z' }], memberships: [], now })).toBe(1)
+    expect(pendingInvitations({ invitations: [{ at: '2026-12-10T00:00:00.000Z', messageId: 'm1' }, { at: '2026-12-10T00:00:01.000Z', messageId: 'm1' }, { at: '2026-12-10T00:00:02.000Z', messageId: null }], memberships: [], now })).toBe(2)
+    expect(INVITATION_HOLDS_SEAT_DAYS).toBe(14)
+  })
+})
+
+describe('closed periods', () => {
+  it('lists ended periods the subscription was live in, while a meter event may still be dated inside them', () => {
+    const records: BillingRecord[] = [
+      sub({ sourceId: 'e1', periodStart: '2026-10-01T00:00:00.000Z', periodEnd: '2026-11-01T00:00:00.000Z', observedAt: '2026-10-01T00:00:00.000Z' }),
+      sub({ sourceId: 'e2', periodStart: '2026-11-01T00:00:00.000Z', periodEnd: '2026-12-01T00:00:00.000Z', observedAt: '2026-11-01T00:00:00.000Z', planId: 'brokerage' }),
+      sub({ sourceId: 'e3', periodStart: '2026-11-01T00:00:00.000Z', periodEnd: '2026-12-01T00:00:00.000Z', observedAt: '2026-11-15T00:00:00.000Z', planId: 'brokerage_managed' }),
+      sub({ sourceId: 'e4', periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2027-01-01T00:00:00.000Z', observedAt: '2026-12-01T00:00:00.000Z' }),
+      sub({ sourceId: 'e5', subscriptionId: 'sub_2', status: 'incomplete', periodStart: '2026-11-01T00:00:00.000Z', periodEnd: '2026-12-01T00:00:00.000Z' }),
+    ]
+    const now = new Date('2026-12-02T00:00:00.000Z')
+    expect(closedPeriods(records, now)).toEqual([
+      { subscriptionId: 'sub_1', customerId: 'cus_1', planId: 'brokerage', periodStart: '2026-10-01T00:00:00.000Z', periodEnd: '2026-11-01T00:00:00.000Z' },
+      { subscriptionId: 'sub_1', customerId: 'cus_1', planId: 'brokerage_managed', periodStart: '2026-11-01T00:00:00.000Z', periodEnd: '2026-12-01T00:00:00.000Z' },
+    ])
+    /* October's tail is dated 31 October 23:59:59: inside 35 days until 5 December 23:59:59. */
+    expect(closedPeriods(records.slice(0, 1), new Date('2026-12-05T00:00:00.000Z'))).toHaveLength(1)
+    expect(closedPeriods(records.slice(0, 1), new Date('2026-12-06T00:00:01.000Z'))).toHaveLength(0)
+    expect(lateReportTime('2026-12-01T00:00:00.000Z').toISOString()).toBe('2026-11-30T23:59:59.000Z')
+    expect(METER_EVENT_MAX_AGE_MS).toBe(35 * 86_400_000)
   })
 })

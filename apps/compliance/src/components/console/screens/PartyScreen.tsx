@@ -5,6 +5,7 @@ import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { BuyerFilePanel } from '@/components/files/BuyerFilePanel'
 import { RetentionPanel } from '@/components/console/RetentionPanel'
+import { ProviderPanel } from '@/components/console/ProviderPanel'
 import { actorName, countryName, dealTitle, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
 import { partyForOfficer, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
@@ -398,6 +399,8 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                 </ul>
               )}
             </Section>
+
+            <ProviderPanel scope={scope} partyId={party.partyId} />
 
             <RetentionPanel scope={scope} subjectType="party" subjectId={party.partyId} />
 

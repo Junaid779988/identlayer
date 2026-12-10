@@ -105,6 +105,15 @@ export interface ApiStore {
     update(orgId: string, id: string, patch: Partial<Pick<WebhookDeliveryRow, 'state' | 'attempts' | 'nextAttemptAt'>>): Promise<WebhookDeliveryRow>
     /** Organisations with a delivery waiting at or before `now`. */
     orgsWithWork(now: Date): Promise<string[]>
+    /**
+     * Takes the delivery for one attempt, in one step: the row as it stands
+     * now, or null when another dispatch holds an unexpired lease on it, or
+     * (with `due`) when it is no longer waiting at `now`. The lease lasts
+     * until `until` and ends with the next `update` of the row. Two
+     * dispatches at once must never send one delivery twice (hardening,
+     * 10 December 2026).
+     */
+    lease(orgId: string, id: string, options: { now: Date; until: Date; due: boolean }): Promise<WebhookDeliveryRow | null>
   }
   idempotency: {
     get(orgId: string, key: string): Promise<IdempotencyRow | null>
@@ -153,6 +162,8 @@ interface ApiStoreFile {
   idempotency: IdempotencyRow[]
   requests: ApiRequestRow[]
   snapshots: Record<string, WebhookSnapshot>
+  /** Delivery id to the end of its lease. Absent in files written before leases. */
+  leases?: Record<string, string>
 }
 
 const copy = <T>(value: T): T => structuredClone(value)
@@ -248,7 +259,23 @@ export async function createApiStore(options: { path?: string; now?: () => Date;
       get: async (orgId, id) => copy(find(data.deliveries, orgId, id) ?? null),
       list: async (orgId, where) =>
         copy(data.deliveries.filter((row) => row.orgId === orgId && (where?.endpointId === undefined || row.endpointId === where.endpointId)).sort(newestFirst)),
-      update: (orgId, id, changes) => patch<WebhookDeliveryRow>(data.deliveries, orgId, id, changes),
+      async update(orgId, id, changes) {
+        /* Recording an attempt, or any other change, ends the lease. */
+        if (find(data.deliveries, orgId, id) !== undefined && data.leases !== undefined) delete data.leases[id]
+        return patch<WebhookDeliveryRow>(data.deliveries, orgId, id, changes)
+      },
+      async lease(orgId, id, options) {
+        /* Check and take with no await between them, so nothing else runs in the middle. */
+        const row = find(data.deliveries, orgId, id)
+        if (row === undefined) return null
+        const leases = (data.leases ??= {})
+        const held = leases[id]
+        if (held !== undefined && Date.parse(held) > options.now.getTime()) return null
+        if (options.due && !((row.state === 'pending' || row.state === 'retrying') && row.nextAttemptAt !== null && Date.parse(row.nextAttemptAt) <= options.now.getTime())) return null
+        leases[id] = options.until.toISOString()
+        await save()
+        return copy(row)
+      },
       async orgsWithWork(at) {
         const due = data.deliveries.filter((row) => (row.state === 'pending' || row.state === 'retrying') && row.nextAttemptAt !== null && Date.parse(row.nextAttemptAt) <= at.getTime())
         return [...new Set(due.map((row) => row.orgId))]

@@ -8,15 +8,20 @@
  * cannot leave an older state on record. The record is keyed by the event id:
  * a delivery seen twice is recorded once.
  *
- * Answers: 503 while billing or the webhook secret is not configured, and for
- * any failure of our own, so Stripe tries again; 400 for a body whose
- * signature does not verify; 200 for everything handled or deliberately
- * ignored. Nothing from the body is logged. Retry behaviour is from the SDK's
+ * Answers: 503 while billing, the webhook secret or the mode (STRIPE_MODE) is
+ * not configured, and for any failure of our own, so Stripe tries again; 400
+ * for a body whose signature does not verify, and for an event of the other
+ * mode (`Event.livemode`, esm/resources/Events.d.ts: true in live mode, false
+ * in test mode), which is refused and recorded nowhere; 200 for everything
+ * handled or deliberately ignored. An event naming no organisation of ours
+ * (none, one that does not exist, or an id that is not a uuid) is recorded
+ * as `billing.webhook_unmatched` on the platform's own chain and answered
+ * 200: retrying cannot make it match. Nothing from the body is logged. Retry behaviour is from the SDK's
  * notes and open question 128 asks for a check against Stripe's webhook page.
  */
 import type { BillingGateway, BillingRecords } from '../gateways/types'
 import { BillingSignatureError, NotConfiguredError } from '../gateways/types'
-import { recordBillingEvent, type Ctx } from '../usecases'
+import { recordBillingEvent, recordUnmatchedBillingEvent, type Ctx } from '../usecases'
 
 export const STRIPE_WEBHOOK_ACTOR = 'webhook:stripe'
 
@@ -31,14 +36,30 @@ export const STRIPE_SUBSCRIPTION_EVENTS: readonly string[] = [
 ]
 
 export interface StripeWebhookDeps {
-  billing: Pick<BillingGateway, 'mode' | 'readWebhook' | 'subscription'>
+  billing: Pick<BillingGateway, 'mode' | 'readWebhook' | 'subscription' | 'livemode'>
   records: Pick<BillingRecords, 'orgOfCustomer'>
   /** Whether an organisation with this id exists. */
   organisationExists(orgId: string): Promise<boolean>
   /** A system context inside one organisation. */
   contextFor(orgId: string): Promise<Ctx>
+  /** A system context inside the platform's own organisation, or null when there is none. */
+  platformContext(): Promise<Ctx | null>
   /** The clock read when a snapshot comes back from Stripe (its `observedAt`). */
   now(): Date
+}
+
+/** Organisation ids are uuids in supabase mode; the demo store's ids are `org-demo-*`. Anything else is not ours. */
+const ORG_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|org-demo-[a-z0-9-]{1,60})$/i
+
+/** The first candidate that looks like one of our organisation ids, or null. */
+function orgIdFrom(...candidates: ReadonlyArray<string | null>): { orgId: string | null; malformed: boolean } {
+  let malformed = false
+  for (const candidate of candidates) {
+    if (candidate === null) continue
+    if (ORG_ID.test(candidate)) return { orgId: candidate, malformed }
+    malformed = true
+  }
+  return { orgId: null, malformed }
 }
 
 export type StripeWebhookAnswer = { status: 200 | 400 | 503; body: { received: boolean; outcome: string } }
@@ -53,15 +74,28 @@ export async function handleStripeWebhook(input: { rawBody: string; signature: s
     if (error instanceof NotConfiguredError) return { status: 503, body: { received: false, outcome: 'not_configured' } }
     return { status: 400, body: { received: false, outcome: 'rejected' } }
   }
+  if (deps.billing.livemode === null) return { status: 503, body: { received: false, outcome: 'not_configured' } }
+  if (event.livemode !== deps.billing.livemode) {
+    /* The event id and mode only: nothing from the body. */
+    console.warn('[billing] refused a Stripe event of the other mode:', event.livemode ? 'live' : 'test')
+    return { status: 400, body: { received: false, outcome: 'wrong_mode' } }
+  }
   if (!STRIPE_SUBSCRIPTION_EVENTS.includes(event.type)) return { status: 200, body: { received: true, outcome: 'ignored_event_type' } }
   if (event.subscriptionId === null) return { status: 200, body: { received: true, outcome: 'ignored_no_subscription' } }
   try {
     const subscription = await deps.billing.subscription(event.subscriptionId)
     /* Read as soon as Stripe answers: two deliveries may write in the other order than they fetched, and the later fetch is the newer state. */
     const observedAt = deps.now().toISOString()
-    const orgId = event.orgId ?? subscription.orgId ?? (await deps.records.orgOfCustomer(subscription.customerId))
-    /* Not started from our checkout and no customer of ours: nothing to record it against. */
-    if (orgId === null || !(await deps.organisationExists(orgId))) return { status: 200, body: { received: true, outcome: 'ignored_unknown_organisation' } }
+    const named = orgIdFrom(event.orgId, subscription.orgId)
+    const orgId = named.orgId ?? (await deps.records.orgOfCustomer(subscription.customerId))
+    /* Not started from our checkout and no customer of ours, or an id that is not one of ours: recorded for the platform and acknowledged. */
+    if (orgId === null || !(await deps.organisationExists(orgId))) {
+      const reason = orgId === null ? (named.malformed ? 'malformed_organisation_id' : 'no_organisation') : 'unknown_organisation'
+      const platform = await deps.platformContext()
+      if (platform !== null) await recordUnmatchedBillingEvent(platform, { event, reason })
+      else console.warn('[billing] Stripe event with no organisation of ours, and no platform organisation to record it on:', event.id)
+      return { status: 200, body: { received: true, outcome: 'ignored_unknown_organisation' } }
+    }
     const outcome = await recordBillingEvent(await deps.contextFor(orgId), { event, subscription, observedAt })
     return { status: 200, body: { received: true, outcome } }
   } catch {

@@ -1,4 +1,4 @@
-import { packDocumentsForParty, sha256Hex } from '@identlayer/core'
+import { canonicalJson, hashCanonical, packDocumentsForParty, sha256Hex, StaleProviderScreeningError } from '@identlayer/core'
 import { z } from 'zod'
 import { actorId, emit, notFound, notPermitted, packFor, parse, partyFor, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { partyPlaces, requireOfficerHere } from './_console'
@@ -34,30 +34,49 @@ export async function refreshProviderScreening(ctx: Ctx, input: RefreshProviderS
     names: [party.displayName],
   })
   /* The provider's call is above, outside the write. */
-  await ctx.system.atomically(async () => {
-    if (provider.status === 'not_available') {
-      await emit(ctx, {
-        subjectType: 'party',
-        subjectId: party.id,
-        kind: 'screening.provider_not_available',
-        summary: 'Provider screening was not recorded, so screening is incomplete',
-        payload: { reason: provider.reason, prompt: data.reason },
-        officerOnly: true,
-      })
-      return
-    }
-    await ctx.system.recordProviderScreeningRefresh(ctx.orgId, {
-      partyId: party.id,
-      provider: provider.provider,
-      listsCovered: provider.listsCovered,
-      listId: `${PROVIDER_LIST_PREFIX}${provider.provider}`,
-      listVersionHash: provider.resultHash,
-      matches: provider.matches,
-      reason: data.reason,
-      actor: actorId(ctx),
-      at: ctx.now,
+  const observedAt = provider.status === 'completed' ? (provider.observedAt ?? null) : null
+  /* On the record, officer only: this read was older than one already kept, so the newer answer stands and nothing else was written. */
+  const superseded = () =>
+    emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: 'screening.provider_refresh_superseded',
+      summary: 'Provider screening read again, but a newer answer was already on record',
+      payload: { provider: provider.provider, prompt: data.reason, observedAt },
+      officerOnly: true,
     })
-  })
+  try {
+    await ctx.system.atomically(async () => {
+      if (provider.status === 'not_available') {
+        await emit(ctx, {
+          subjectType: 'party',
+          subjectId: party.id,
+          kind: 'screening.provider_not_available',
+          summary: 'Provider screening was not recorded, so screening is incomplete',
+          payload: { reason: provider.reason, prompt: data.reason },
+          officerOnly: true,
+        })
+        return
+      }
+      const outcome = await ctx.system.recordProviderScreeningRefresh(ctx.orgId, {
+        partyId: party.id,
+        provider: provider.provider,
+        listsCovered: provider.listsCovered,
+        listId: `${PROVIDER_LIST_PREFIX}${provider.provider}`,
+        listVersionHash: provider.resultHash,
+        matches: provider.matches,
+        reason: data.reason,
+        observedAt,
+        actor: actorId(ctx),
+        at: ctx.now,
+      })
+      if (outcome === 'superseded') await superseded()
+    })
+  } catch (error) {
+    /* Two refreshes at once: the other wrote a newer answer between our check and our write, and the store refused ours. */
+    if (!(error instanceof StaleProviderScreeningError)) throw error
+    await superseded()
+  }
   return { refreshed: true as const }
 }
 
@@ -69,6 +88,11 @@ export const copyProviderDocumentsInput = z.object({
 export type CopyProviderDocumentsInput = z.input<typeof copyProviderDocumentsInput>
 
 const EXTENSION_BY_TYPE: Readonly<Record<string, string>> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }
+
+/** Where the record of one copy is kept: by organisation, party and the hash of the copy event's payload. */
+export function providerCopyManifestPath(orgId: string, partyId: string, payloadHash: string): string {
+  return `provider-documents/${orgId}/${partyId}/copies/${payloadHash}.json`
+}
 
 /** Where a provider's copy of a party's document is kept: by organisation, party and content hash, as uploads are. */
 export function providerDocumentPath(orgId: string, partyId: string, sha256: string, contentType: string | null): string {
@@ -118,14 +142,25 @@ export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumen
     const put = await ctx.gateways.storage.put({ path, bytes: document.bytes, ...(document.contentType !== null ? { contentType: document.contentType } : {}) })
     stored.push({ path: put.path, sha256: put.sha256, packDocumentIds: document.packDocumentIds, providerImageId: document.providerImageId, idDocType: document.idDocType, idDocSubType: document.idDocSubType, country: document.country })
   }
+  /*
+   * An event keeps only the hash of its payload ("The payload itself is
+   * stored elsewhere", core events.ts). For a copy, elsewhere is a manifest
+   * in the same private storage, named by that hash, written before the
+   * event: the officer's screen finds each copy from its event and checks
+   * the manifest against the event's hash (copiedDocumentsFor).
+   */
+  const payloads = stored.map((item) => ({ ...item, reportId: report.id, provider: ctx.gateways.identity.provider, copiedAt: ctx.now.toISOString() }))
+  for (const payload of payloads) {
+    await ctx.gateways.storage.put({ path: providerCopyManifestPath(ctx.orgId, party.id, hashCanonical(payload)), bytes: new TextEncoder().encode(canonicalJson(payload)), contentType: 'application/json' })
+  }
   await ctx.system.atomically(async () => {
-    for (const item of stored) {
+    for (const payload of payloads) {
       await emit(ctx, {
         subjectType: 'party',
         subjectId: party.id,
         kind: 'document.copied_from_provider',
         summary: 'Document copied from the identity provider for a report',
-        payload: { ...item, reportId: report.id, provider: ctx.gateways.identity.provider },
+        payload,
         officerOnly: true,
       })
     }

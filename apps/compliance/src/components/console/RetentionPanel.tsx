@@ -12,7 +12,7 @@ import { RETENTION_EVENT_KINDS, retentionForOfficer, type RetentionEventKindInpu
  * kept and from which event, the retention events on record, and the legal
  * holds. Officer material, so it renders nothing for anyone the use-case
  * refuses. The named officer places and releases holds where the surface
- * offers the actions (the desk shows the panel read-only for now).
+ * offers the actions: the console and, through the desk use-cases, the desk's client console.
  *
  *   <RetentionPanel scope={scope} subjectType="party" subjectId={party.partyId} />
  */

@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server'
 import type { ConsoleScope } from '@/components/console/scope'
 import { issueBuyerFileAction, shareBuyerFileAction, withdrawShareAction } from '@/components/files/actions'
 import { placeLegalHoldAction, releaseLegalHoldAction } from '@/components/console/retention-actions'
+import { copyProviderDocumentsAction, retryOwnerLinksAction } from '@/components/console/provider-actions'
 import type { Ctx } from '@/server/usecases'
 import { recordDecisionAction } from './(main)/decisions/actions'
 import { exportInspectionPackAction } from './(main)/inspection/actions'
@@ -40,6 +41,8 @@ export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
       withdrawShare: withdrawShareAction,
       placeLegalHold: placeLegalHoldAction,
       releaseLegalHold: releaseLegalHoldAction,
+      copyProviderDocuments: copyProviderDocumentsAction,
+      retryOwnerLinks: retryOwnerLinksAction,
       screenReusedParty: screenReusedPartyAction,
       assessReusedParty: assessReusedPartyAction,
       rescreen: rescreenAction,

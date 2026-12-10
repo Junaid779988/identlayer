@@ -13,14 +13,21 @@
  * in AED shows as "Price not set" (open question 130).
  */
 import {
+  CHECKOUT_OPEN_MS,
+  checkoutKey,
+  closedPeriods,
   countInPeriod,
   currentSubscription,
+  lateReportTime,
+  openCheckout,
+  pendingInvitations,
   isLive,
   monthPeriod,
   overageToReport,
   reportedOverage,
   seatCheck,
   usageIdentifier,
+  type BillingCheckoutRecord,
   type BillingRecord,
   type BillingSubscriptionRecord,
   type BillingUsageRecord,
@@ -28,7 +35,7 @@ import {
 } from '@identlayer/core'
 import { z } from 'zod'
 import billingWords from '../../messages/en/billing.json'
-import type { BillingInvoice, BillingPlan, BillingSubscriptionSnapshot, BillingWebhookEvent } from '../gateways/types'
+import type { BillingGateway, BillingInvoice, BillingPlan, BillingSubscriptionSnapshot, BillingWebhookEvent } from '../gateways/types'
 import { NotConfiguredError } from '../gateways/types'
 import { emit, notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx } from './_ctx'
 
@@ -50,9 +57,67 @@ async function recordsOf(ctx: Ctx): Promise<{ records: BillingRecord[]; subscrip
   return { records, subscription: currentSubscription(records) }
 }
 
-/** People who hold a seat: every membership of the organisation. Pending invitations are not counted (open question 131). */
-async function seatsUsed(ctx: Ctx): Promise<number> {
-  return (await ctx.store.memberships.list(ctx.orgId)).length
+/**
+ * Seats taken: every membership of the organisation, and every invitation
+ * still waiting (sent in the last INVITATION_HOLDS_SEAT_DAYS and not yet
+ * matched by someone joining; pendingInvitations in core, open question 153).
+ * Invitations are read from the `member.invited` events, which a person
+ * signed in reads; the system (webhook, jobs) counts memberships only.
+ */
+export async function seatsUsed(ctx: Ctx): Promise<number> {
+  const memberships = await ctx.store.memberships.list(ctx.orgId)
+  if (ctx.caller.kind !== 'user') return memberships.length
+  const invited = await ctx.store.events.list(ctx.caller, ctx.orgId, { kind: 'member.invited' })
+  /* An invitation's subject is made from its email's message id (invitationSubject in workspaceTeam.ts): the same email twice is one. */
+  const invitations = invited.map((event) => ({ at: event.at, messageId: event.subjectType === 'invitation' ? event.subjectId : null }))
+  return memberships.length + pendingInvitations({ invitations, memberships, now: ctx.now })
+}
+
+/**
+ * Plans with their amounts: Stripe's for each price when billing is
+ * connected, the amounts in src/config/plans.ts only where Stripe holds no
+ * price or cannot be read. A Stripe price not in AED shows as "Price not
+ * set", never as the config's amount (open question 130). Nothing is invented: both may be null ("Price not set").
+ */
+export async function plansWithAmounts(billing: BillingGateway): Promise<Array<BillingPlan & { checkoutReady: boolean }>> {
+  let offers: Awaited<ReturnType<BillingGateway['offers']>> = []
+  try {
+    offers = await billing.offers()
+  } catch (error) {
+    /* Stripe could not be read: the configured amounts stand in. The error name only. */
+    console.error('[billing] plan amounts not read:', error instanceof Error ? error.name : 'unknown')
+  }
+  return billing.plans().map((plan) => {
+    const offer = offers.find((item) => item.planId === plan.id)
+    return {
+      ...plan,
+      /* Stripe's amount wherever Stripe holds a price, even null; the config's only where it holds none or could not be read. */
+      monthlyPriceAed: offer?.fromStripe?.monthly === true ? offer.monthlyPriceAed : (offer?.monthlyPriceAed ?? plan.monthlyPriceAed),
+      overagePerVerificationAed: offer?.fromStripe?.overage === true ? offer.overagePerVerificationAed : (offer?.overagePerVerificationAed ?? plan.overagePerVerificationAed),
+      checkoutReady: offer?.checkoutReady ?? false,
+    }
+  })
+}
+
+/**
+ * plansWithAmounts kept for `ttlMs` (visits at once share one read), for the
+ * public pricing page: anyone can load it, so a visit must not be a Stripe
+ * call each time or visitors could use up the account's request limit. An
+ * amount changed in Stripe shows within `ttlMs`. Our number, not Stripe's.
+ */
+export function cachedPlanAmounts(options: { ttlMs: number; now?: () => number }): (billing: BillingGateway) => Promise<Array<BillingPlan & { checkoutReady: boolean }>> {
+  const now = options.now ?? Date.now
+  let held: { billing: BillingGateway; at: number; plans: Promise<Array<BillingPlan & { checkoutReady: boolean }>> } | null = null
+  return (billing) => {
+    if (held === null || held.billing !== billing || now() - held.at >= options.ttlMs) held = { billing, at: now(), plans: plansWithAmounts(billing) }
+    return held.plans
+  }
+}
+
+/** The brokerage plans with their amounts, for onboarding's plan step. Any member of the organisation. */
+export async function planChoices(ctx: Ctx): Promise<Array<BillingPlan & { checkoutReady: boolean }>> {
+  requireUser(ctx)
+  return (await plansWithAmounts(ctx.gateways.billing)).filter((plan) => plan.nameKey !== 'developer')
 }
 
 export interface BillingPlanView extends BillingPlan {
@@ -94,16 +159,7 @@ export interface BillingOverview {
 export async function billingOverview(ctx: Ctx): Promise<BillingOverview> {
   requireBillingOwner(ctx)
   const org = await organisation(ctx)
-  const offers = await ctx.gateways.billing.offers()
-  const plans = brokeragePlans(ctx).map((plan): BillingPlanView => {
-    const offer = offers.find((item) => item.planId === plan.id)
-    return {
-      ...plan,
-      monthlyPriceAed: offer?.monthlyPriceAed ?? null,
-      overagePerVerificationAed: offer?.overagePerVerificationAed ?? null,
-      checkoutReady: offer?.checkoutReady ?? false,
-    }
-  })
+  const plans: BillingPlanView[] = (await plansWithAmounts(ctx.gateways.billing)).filter((plan) => plan.nameKey !== 'developer')
   const { records, subscription } = await recordsOf(ctx)
   const live = subscription !== null && isLive(subscription.status)
   const currentPlanId = live && subscription.planId !== null ? subscription.planId : org.plan
@@ -139,28 +195,72 @@ export const startCheckoutInput = z.object({ planId: z.string().min(1) })
 export type StartCheckoutInput = z.input<typeof startCheckoutInput>
 
 /**
- * Open Stripe checkout for a plan, for as many seats as the organisation has
- * people. `not_configured` while billing is not connected or the plan has no
- * price id. A live subscription is changed in the portal, not by a second
- * checkout, which would start a second subscription.
+ * Open Stripe checkout for a plan, for as many seats as are taken (members
+ * and waiting invitations). `not_configured` while billing is not connected
+ * or the plan has no price id. A live subscription is changed in the portal,
+ * not by a second checkout, which would start a second subscription.
  */
 export async function startCheckout(ctx: Ctx, input: StartCheckoutInput): Promise<{ url: string }> {
   requireBillingOwner(ctx)
   const data = parse(startCheckoutInput, input)
   const plan = brokeragePlans(ctx).find((item) => item.id === data.planId)
   if (plan === undefined) throw new UseCaseError('invalid_input', 'Choose one of the plans', ['planId'])
-  const { subscription } = await recordsOf(ctx)
-  if (subscription !== null && isLive(subscription.status)) throw new UseCaseError('blocked', 'A plan is already active', [billingWords.errors.alreadySubscribed])
-  try {
-    const result = await ctx.gateways.billing.startCheckout({
+  return openCheckoutFor(ctx, plan.id, `${ctx.baseUrl}/app/billing`)
+}
+
+/**
+ * The checkout lock, for brokerages and developers alike. A checkout is
+ * written down (record and event in one write) before Stripe is asked, keyed
+ * by the idempotency key sent with the request (checkoutKey in core). While
+ * it is open (CHECKOUT_OPEN_MS, 40 minutes, the Stripe session's own life) the same
+ * request is sent again, so Stripe answers with the same session, and a
+ * checkout for another plan is refused. Two clicks at once compute the same
+ * key: one record is written and both send one request.
+ */
+export async function openCheckoutFor(ctx: Ctx, planId: string, returnUrl: string): Promise<{ url: string }> {
+  const billing = ctx.gateways.billing
+  if (!billing.checkoutReady(planId)) throw new UseCaseError('not_configured', 'Checkout opens once prices are set')
+  let held: BillingCheckoutRecord | null = null
+  for (let attempt = 0; attempt < 3 && held === null; attempt += 1) {
+    const records = await ctx.gateways.billingRecords.list(ctx.orgId)
+    const subscription = currentSubscription(records)
+    if (subscription !== null && isLive(subscription.status)) throw new UseCaseError('blocked', 'A plan is already active', [billingWords.errors.alreadySubscribed])
+    const open = openCheckout(records, ctx.now)
+    if (open !== null) {
+      if (open.planId !== planId) throw new UseCaseError('blocked', 'A checkout is already open', [billingWords.errors.checkoutOpen])
+      held = open
+      break
+    }
+    const row = {
+      kind: 'checkout_started' as const,
       orgId: ctx.orgId,
-      planId: plan.id,
-      seats: await seatsUsed(ctx),
+      sourceId: checkoutKey(ctx.orgId, records),
       customerId: subscription?.customerId ?? null,
-      returnUrl: `${ctx.baseUrl}/app/billing`,
+      planId,
+      quantity: Math.max(1, await seatsUsed(ctx)),
+      expiresAt: new Date(ctx.now.getTime() + CHECKOUT_OPEN_MS).toISOString(),
+    }
+    const outcome = await ctx.system.atomically(async () => {
+      const written = await ctx.gateways.billingRecords.append(row)
+      if (written === 'recorded') {
+        await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'billing.checkout_started', summary: 'Checkout started', payload: { planId, seats: row.quantity, expiresAt: row.expiresAt } })
+      }
+      return written
     })
-    await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'billing.checkout_started', summary: 'Checkout started', payload: { planId: plan.id } })
-    return result
+    /* Another click wrote this checkout first: read it back and send the same request. */
+    if (outcome === 'recorded') held = { ...row, id: '', recordedAt: ctx.now.toISOString() }
+  }
+  if (held === null) throw new UseCaseError('conflict', 'Checkout is busy. Try again.')
+  try {
+    return await billing.startCheckout({
+      orgId: ctx.orgId,
+      planId: held.planId,
+      seats: held.quantity,
+      customerId: held.customerId,
+      returnUrl,
+      idempotencyKey: held.sourceId,
+      expiresAt: new Date(held.expiresAt),
+    })
   } catch (error) {
     if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', 'Checkout opens once prices are set')
     throw error
@@ -236,11 +336,33 @@ export async function recordBillingEvent(ctx: Ctx, input: { event: BillingWebhoo
   })
 }
 
+/**
+ * A verified Stripe event that names no organisation of ours: recorded on the
+ * platform's own chain (event id, type and why; nothing from the body), so
+ * the platform team can follow it up, and acknowledged so Stripe stops
+ * retrying. System context of the platform organisation only.
+ */
+export async function recordUnmatchedBillingEvent(ctx: Ctx, input: { event: BillingWebhookEvent; reason: 'no_organisation' | 'unknown_organisation' | 'malformed_organisation_id' }): Promise<void> {
+  requireSystem(ctx)
+  if ((await ctx.system.organisationType(ctx.orgId)) !== 'platform') throw notPermitted()
+  await emit(ctx, {
+    subjectType: 'organisation',
+    subjectId: ctx.orgId,
+    kind: 'billing.webhook_unmatched',
+    summary: `Payment event with no organisation of ours (${input.reason.replace(/_/g, ' ')})`,
+    payload: { eventId: input.event.id, eventType: input.event.type, livemode: input.event.livemode, reason: input.reason },
+  })
+}
+
 /* Usage --------------------------------------------------------------------- */
 
-export type BillingUsageOutcome =
+export type BillingUsageOutcome = (
   | { outcome: 'reported'; value: number }
   | { outcome: 'nothing_to_report' | 'no_live_subscription' | 'included_not_set' | 'not_configured' | 'period_closed' | 'duplicate' }
+) & {
+  /** Overage reported for periods that had ended since the last run (the tail between that run and the period end). */
+  late?: number
+}
 
 /**
  * Stripe keeps an identifier unique "within a rolling period of at least 24
@@ -251,58 +373,103 @@ export type BillingUsageOutcome =
  */
 export const USAGE_RESEND_WINDOW_MS = 23 * 60 * 60 * 1000
 
-/**
- * Report this period's verifications over the plan's included number to
- * Stripe as a meter event. System context of the organisation only.
- *
- * The report is written down first (record and event in one write), then
- * sent. Its identifier is the overage already on record before it, so two
- * runs at once compute the same identifier and only one is written; a report
- * written but not sent (Stripe failed, or the run stopped) is sent again with
- * the same identifier by the next run, inside USAGE_RESEND_WINDOW_MS. Stripe
- * is therefore never told about more overage than is on record here. A report
- * that could not be sent for longer than the window is not sent again: that
- * under-reports, never over-reports (open question 131).
- */
-export async function reportBillingUsage(ctx: Ctx): Promise<BillingUsageOutcome> {
-  requireSystem(ctx)
-  const { records, subscription } = await recordsOf(ctx)
-  if (subscription === null || !isLive(subscription.status) || subscription.periodStart === null || subscription.periodEnd === null) return { outcome: 'no_live_subscription' }
-  const { periodStart, periodEnd } = subscription
+interface PeriodToReport {
+  subscriptionId: string
+  customerId: string
+  planId: string | null
+  periodStart: string
+  periodEnd: string
+}
+
+/** The time a report is dated: now, or one second before the period ends for a report made after it ended. */
+const reportTime = (now: Date, periodEnd: string): Date => (now.toISOString() >= periodEnd ? lateReportTime(periodEnd) : now)
+
+/** Write down, then send, the overage of one period not yet reported. */
+async function reportPeriod(ctx: Ctx, records: readonly BillingRecord[], period: PeriodToReport): Promise<BillingUsageOutcome> {
   const billing = ctx.gateways.billing
-  /* The last report of this period may never have reached Stripe: send it again, with its own identifier and time. */
-  const last = records.filter((record): record is BillingUsageRecord => record.kind === 'usage_reported' && record.subscriptionId === subscription.subscriptionId && record.periodStart === periodStart).at(-1)
-  if (last !== undefined && billing.usageReporting() && ctx.now.getTime() - Date.parse(last.recordedAt) < USAGE_RESEND_WINDOW_MS) {
-    await billing.reportUsage({ customerId: last.customerId, value: last.value, identifier: last.sourceId, at: new Date(last.recordedAt) })
-  }
-  /* A meter event is counted in the period of its timestamp; usage from a period that has ended is not reported into the next (open question 131). */
-  if (ctx.now.toISOString() >= periodEnd) return { outcome: 'period_closed' }
-  const plan = billing.plans().find((item) => item.id === subscription.planId)
-  const alreadyReported = reportedOverage(records, subscription.subscriptionId, periodStart)
-  const verifications = countInPeriod(await ctx.store.verifications.list(ctx.orgId), periodStart, periodEnd)
+  const plan = billing.plans().find((item) => item.id === period.planId)
+  const alreadyReported = reportedOverage(records, period.subscriptionId, period.periodStart)
+  const verifications = countInPeriod(await ctx.store.verifications.list(ctx.orgId), period.periodStart, period.periodEnd)
   const value = overageToReport({ verifications, included: plan?.verificationsIncluded ?? null, alreadyReported })
   if (value === null) return { outcome: 'included_not_set' }
   if (value === 0) return { outcome: 'nothing_to_report' }
   if (!billing.usageReporting()) return { outcome: 'not_configured' }
-  const identifier = usageIdentifier(ctx.orgId, subscription.subscriptionId, periodStart, alreadyReported)
+  const identifier = usageIdentifier(ctx.orgId, period.subscriptionId, period.periodStart, alreadyReported)
+  const { periodStart, periodEnd } = period
+  const late = ctx.now.toISOString() >= periodEnd
   const written = await ctx.system.atomically(async () => {
     const outcome = await ctx.gateways.billingRecords.append({
       kind: 'usage_reported',
       orgId: ctx.orgId,
       sourceId: identifier,
-      customerId: subscription.customerId,
-      subscriptionId: subscription.subscriptionId,
+      customerId: period.customerId,
+      subscriptionId: period.subscriptionId,
       periodStart,
       periodEnd,
       value,
     })
     if (outcome === 'recorded') {
-      await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'billing.usage_reported', summary: `Extra verifications reported: ${String(value)}`, payload: { identifier, value, periodStart, periodEnd } })
+      await emit(ctx, {
+        subjectType: 'organisation',
+        subjectId: ctx.orgId,
+        kind: 'billing.usage_reported',
+        summary: late ? `Extra verifications reported after the period ended: ${String(value)}` : `Extra verifications reported: ${String(value)}`,
+        payload: { identifier, value, periodStart, periodEnd, late },
+      })
     }
     return outcome
   })
   /* Another run wrote this report first; that run sends it. */
   if (written === 'duplicate') return { outcome: 'duplicate' }
-  await billing.reportUsage({ customerId: subscription.customerId, value, identifier, at: ctx.now })
+  await billing.reportUsage({ customerId: period.customerId, value, identifier, at: reportTime(ctx.now, periodEnd) })
   return { outcome: 'reported', value }
+}
+
+/**
+ * Report verifications over the plan's included number to Stripe as meter
+ * events. System context of the organisation only.
+ *
+ * Each report is written down first (record and event in one write), then
+ * sent. Its identifier is the overage already on record before it, so two
+ * runs at once compute the same identifier and only one is written; a report
+ * written but not sent (Stripe failed, or the run stopped) is sent again with
+ * the same identifier and time by the next run, inside
+ * USAGE_RESEND_WINDOW_MS. Stripe is therefore never told about more overage
+ * than is on record here. A report that could not be sent for longer than the
+ * window is not sent again: that under-reports, never over-reports.
+ *
+ * The tail of a period: verifications between the last run and the period's
+ * end would otherwise never be reported, because the next run already sees
+ * the next period. So every period that has ended, while a meter event can
+ * still be dated inside it (35 days, `MeterEventCreateParams.timestamp`), is
+ * reported once more, dated one second before it ended. Whether Stripe puts
+ * such usage on the period's invoice, or on the next one when that invoice
+ * is already final, is not said in the SDK (open question 151).
+ */
+export async function reportBillingUsage(ctx: Ctx): Promise<BillingUsageOutcome> {
+  requireSystem(ctx)
+  const { records, subscription } = await recordsOf(ctx)
+  const billing = ctx.gateways.billing
+  /* The last report of each subscription may never have reached Stripe: send it again, with its own identifier and time. */
+  if (billing.usageReporting()) {
+    const lastBySubscription = new Map<string, BillingUsageRecord>()
+    for (const record of records) if (record.kind === 'usage_reported') lastBySubscription.set(record.subscriptionId, record)
+    for (const last of lastBySubscription.values()) {
+      if (ctx.now.getTime() - Date.parse(last.recordedAt) >= USAGE_RESEND_WINDOW_MS) continue
+      const at = new Date(Math.min(Date.parse(last.recordedAt), lateReportTime(last.periodEnd).getTime()))
+      await billing.reportUsage({ customerId: last.customerId, value: last.value, identifier: last.sourceId, at })
+    }
+  }
+  /* Periods that have ended: their tail. */
+  let late = 0
+  for (const period of closedPeriods(records, ctx.now)) {
+    const result = await reportPeriod(ctx, records, period)
+    if (result.outcome === 'reported') late += result.value
+  }
+  const extra = late > 0 ? { late } : {}
+  if (subscription === null || !isLive(subscription.status) || subscription.periodStart === null || subscription.periodEnd === null) return { outcome: 'no_live_subscription', ...extra }
+  if (ctx.now.toISOString() >= subscription.periodEnd) return { outcome: 'period_closed', ...extra }
+  const fresh = late > 0 ? await ctx.gateways.billingRecords.list(ctx.orgId) : records
+  const current = await reportPeriod(ctx, fresh, { subscriptionId: subscription.subscriptionId, customerId: subscription.customerId, planId: subscription.planId, periodStart: subscription.periodStart, periodEnd: subscription.periodEnd })
+  return { ...current, ...extra }
 }

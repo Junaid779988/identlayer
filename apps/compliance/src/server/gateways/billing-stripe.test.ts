@@ -18,6 +18,7 @@ function config(over: Partial<StripeBillingConfig> = {}): StripeBillingConfig {
     secretKey: 'sk_test_demo',
     webhookSecret: SECRET,
     meterEventName: 'demo_verifications',
+    livemode: false,
     prices: {
       brokerage: { base: 'price_demo_base', overage: 'price_demo_overage' },
       brokerage_managed: { base: 'price_demo_managed', overage: null },
@@ -42,6 +43,10 @@ describe('configuration', () => {
     expect(read?.prices['developer']).toEqual({ base: null, overage: null })
     expect(read?.webhookSecret).toBeNull()
     expect(read?.meterEventName).toBe('demo_meter')
+    expect(read?.livemode).toBeNull()
+    expect(stripeBillingConfig({ ...env, STRIPE_MODE: 'live' } as unknown as NodeJS.ProcessEnv)?.livemode).toBe(true)
+    expect(stripeBillingConfig({ ...env, STRIPE_MODE: ' Test ' } as unknown as NodeJS.ProcessEnv)?.livemode).toBe(false)
+    expect(stripeBillingConfig({ ...env, STRIPE_MODE: 'production' } as unknown as NodeJS.ProcessEnv)?.livemode).toBeNull()
     expect(createProductionBillingGateway(env).mode).toBe('stripe')
   })
 
@@ -69,16 +74,16 @@ describe('the Stripe gateway', () => {
     fake.on(answer('GET', '/v1/prices/price_demo_overage', { id: 'price_demo_overage', object: 'price', unit_amount: 1_500, currency: 'aed' }))
     fake.on(answer('GET', '/v1/prices/price_demo_managed', { id: 'price_demo_managed', object: 'price', unit_amount: 99_900, currency: 'usd' }))
     const offers = await gateway.offers()
-    expect(offers.find((offer) => offer.planId === 'brokerage')).toEqual({ planId: 'brokerage', monthlyPriceAed: 499, overagePerVerificationAed: 15, checkoutReady: true })
-    expect(offers.find((offer) => offer.planId === 'brokerage_managed')).toEqual({ planId: 'brokerage_managed', monthlyPriceAed: null, overagePerVerificationAed: null, checkoutReady: true })
-    expect(offers.find((offer) => offer.planId === 'developer')).toEqual({ planId: 'developer', monthlyPriceAed: null, overagePerVerificationAed: null, checkoutReady: false })
+    expect(offers.find((offer) => offer.planId === 'brokerage')).toEqual({ planId: 'brokerage', monthlyPriceAed: 499, overagePerVerificationAed: 15, checkoutReady: true, fromStripe: { monthly: true, overage: true } })
+    expect(offers.find((offer) => offer.planId === 'brokerage_managed')).toEqual({ planId: 'brokerage_managed', monthlyPriceAed: null, overagePerVerificationAed: null, checkoutReady: true, fromStripe: { monthly: true, overage: false } })
+    expect(offers.find((offer) => offer.planId === 'developer')).toEqual({ planId: 'developer', monthlyPriceAed: null, overagePerVerificationAed: null, checkoutReady: false, fromStripe: { monthly: false, overage: false } })
     expect(fake.requests.some((request) => request.path.includes('developer'))).toBe(false)
   })
 
   it('starts a subscription checkout for the seats, with the overage price and the organisation id', async () => {
     const { fake, gateway } = setup()
     fake.on(answer('POST', '/v1/checkout/sessions', { id: 'cs_demo', object: 'checkout.session', url: 'https://checkout.stripe.test/c/cs_demo' }))
-    const result = await gateway.startCheckout({ orgId: 'org-demo', planId: 'brokerage', seats: 3, customerId: null, returnUrl: 'https://demo.identlayer.test/app/billing' })
+    const result = await gateway.startCheckout({ orgId: 'org-demo', planId: 'brokerage', seats: 3, customerId: null, returnUrl: 'https://demo.identlayer.test/app/billing', idempotencyKey: 'il-checkout-demo-0', expiresAt: new Date('2026-12-10T10:30:00.000Z') })
     expect(result.url).toBe('https://checkout.stripe.test/c/cs_demo')
     const form = fake.requests[0]?.form
     expect(form?.get('mode')).toBe('subscription')
@@ -92,14 +97,15 @@ describe('the Stripe gateway', () => {
     expect(form?.get('success_url')).toBe('https://demo.identlayer.test/app/billing?checkout=done')
     expect(form?.get('cancel_url')).toBe('https://demo.identlayer.test/app/billing')
     expect(form?.has('customer')).toBe(false)
-    /* The SDK adds an idempotency key to a POST it may retry. */
-    expect(fake.requests[0]?.headers['idempotency-key']).toBeTruthy()
+    /* Our idempotency key, not one the SDK makes up, and a session that closes with the lock. */
+    expect(fake.requests[0]?.headers['idempotency-key']).toBe('il-checkout-demo-0')
+    expect(form?.get('expires_at')).toBe(String(Date.parse('2026-12-10T10:30:00.000Z') / 1000))
   })
 
   it('reuses the customer on record and leaves out an overage line the plan does not have', async () => {
     const { fake, gateway } = setup()
     fake.on(answer('POST', '/v1/checkout/sessions', { id: 'cs_demo', object: 'checkout.session', url: 'https://checkout.stripe.test/c/cs_demo' }))
-    await gateway.startCheckout({ orgId: 'org-demo', planId: 'brokerage_managed', seats: 0, customerId: 'cus_demo', returnUrl: 'https://demo.identlayer.test/app/billing' })
+    await gateway.startCheckout({ orgId: 'org-demo', planId: 'brokerage_managed', seats: 0, customerId: 'cus_demo', returnUrl: 'https://demo.identlayer.test/app/billing', idempotencyKey: 'il-checkout-demo-0', expiresAt: new Date('2026-12-10T10:30:00.000Z') })
     const form = fake.requests[0]?.form
     expect(form?.get('customer')).toBe('cus_demo')
     expect(form?.get('line_items[0][quantity]')).toBe('1')
@@ -108,7 +114,7 @@ describe('the Stripe gateway', () => {
 
   it('keeps checkout closed for a plan with no price id, without calling Stripe', async () => {
     const { fake, gateway } = setup()
-    await expect(gateway.startCheckout({ orgId: 'o', planId: 'developer', seats: 1, customerId: null, returnUrl: 'https://demo.identlayer.test' })).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(gateway.startCheckout({ orgId: 'o', planId: 'developer', seats: 1, customerId: null, returnUrl: 'https://demo.identlayer.test', idempotencyKey: 'il-checkout-demo-0', expiresAt: new Date('2026-12-10T10:30:00.000Z') })).rejects.toBeInstanceOf(NotConfiguredError)
     expect(fake.requests).toHaveLength(0)
   })
 

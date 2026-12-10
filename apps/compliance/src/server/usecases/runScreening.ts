@@ -45,6 +45,7 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
           listVersionHash: provider.resultHash,
           result: matches.length > 0 ? 'possible_match' : 'clear',
           matches,
+          providerObservedAt: provider.observedAt ?? null,
         })
         lists += 1
         found += matches.length
@@ -58,6 +59,7 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
           listVersionHash: provider.resultHash,
           result: rest.length > 0 ? 'possible_match' : 'clear',
           matches: rest,
+          providerObservedAt: provider.observedAt ?? null,
         })
         found += rest.length
       }

@@ -13,7 +13,7 @@ import { formatAmount, formatDate, plural } from '@/i18n/format'
 import { homePathFor } from '@/server/access'
 import { getPageContext } from '@/server/context'
 import { getCaller } from '@/server/session'
-import { onboardingForOwner, UseCaseError, type OnboardingView } from '@/server/usecases'
+import { onboardingForOwner, planChoices, UseCaseError, type OnboardingView } from '@/server/usecases'
 import { addSampleDealAction, chooseSectorAction, choosePlanAction, completeOnboardingAction, finishTeamAction, inviteAction, saveOrganisationAction } from '../actions'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
 
@@ -91,7 +91,7 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
                 doneLabel={t('frame.done')}
               />
             </div>
-            <StepBody step={step} view={view} t={t} back={back} />
+            <StepBody step={step} view={view} t={t} back={back} plans={step === 'plan' ? await planChoices(page.ctx) : []} />
             <p className="flex items-center gap-2 text-caption text-ink-2">
               <Info aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
               {t('frame.resume')}
@@ -112,7 +112,7 @@ function Heading({ title, body }: { title: string; body: string }) {
   )
 }
 
-async function StepBody({ step, view, t, back }: { step: OnboardingStep; view: OnboardingView; t: T; back: ReactNode }) {
+async function StepBody({ step, view, t, back, plans }: { step: OnboardingStep; view: OnboardingView; t: T; back: ReactNode; plans: Awaited<ReturnType<typeof planChoices>> }) {
   const errors = errorWords(t)
   switch (step) {
     case 'organisation':
@@ -233,7 +233,7 @@ async function StepBody({ step, view, t, back }: { step: OnboardingStep; view: O
     case 'plan': {
       const c = await getTranslations('common')
       const b = await getTranslations('billing')
-      const plans = (await import('@/config/plans')).PLANS.filter((plan) => plan.nameKey !== 'developer')
+      /* Amounts are Stripe's when billing is connected, the config's otherwise (planChoices). */
       return (
         <section className="flex flex-col gap-8">
           <Heading title={t('plan.title')} body={t('plan.body')} />

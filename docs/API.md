@@ -46,7 +46,7 @@ Any other path under `/api/v1` answers `404 not_found` in the error shape. The s
 
 ## Scheduled jobs
 
-`GET` or `POST /api/v1/jobs/<job>` with `Authorization: Bearer <secret>`, where the secret is `IDENTLAYER_JOBS_SECRET`, or `CRON_SECRET` when that is not set (at least 16 characters). Without a matching secret, and for an unknown job, the answer is `404 not_found`. The schedule is `JOBS` in `packages/core/src/platform/jobs.ts` and `apps/compliance/vercel.json` (times in UTC; Vercel Cron is the default, hosting is the owner's choice, question 138).
+`GET` or `POST /api/v1/jobs/<job>` with `Authorization: Bearer <secret>`, where the secret is either configured one, `IDENTLAYER_JOBS_SECRET` or `CRON_SECRET` (each at least 16 characters; setting one never makes the other refused). Without a matching secret, and for an unknown job, the answer is `404 not_found`. The schedule is `JOBS` in `packages/core/src/platform/jobs.ts` and `apps/compliance/vercel.json` (times in UTC; Vercel Cron is the default, hosting is the owner's choice, question 138).
 
 | Job | UTC | Dubai | What it does |
 |---|---|---|---|

@@ -2,11 +2,13 @@
  * What the job routes run with, per data mode. Server only.
  *
  *  - local: the local store and gateways, the ledger in `jobs.json` in the
- *    data directory, no purge (always off), the demo list only.
+ *    data directory, no purge (always off), the demo list only, accepted
+ *    list snapshots in `lists.json`.
  *  - supabase: the service role's store, the ledger in app.job_runs and
  *    app.job_marks, the purge as app.retention_purge (off until the owner
  *    approves), and each agent's update read through a store bound to the
- *    agent under row-level security.
+ *    agent under row-level security, and accepted list snapshots in
+ *    app.list_snapshots.
  */
 import 'server-only'
 import path from 'node:path'
@@ -19,7 +21,8 @@ import { createSystemPort } from '../system'
 import { getSupabasePersonStore, getSupabaseSqlClient, getSupabaseSystemOptions } from '../auth/database'
 import { runWebhookJob } from '../api/jobs'
 import { asService, createFileJobLedger, createPostgresJobLedger, type JobLedger } from './ledger'
-import { CONFIRMED_LIST_SOURCES, createMemoryListSnapshots, PURGE_OFF, type JobDeps, type ListSnapshotStore, type PurgePort } from './run'
+import { createFileListSnapshots, createPostgresListSnapshots } from './list-snapshots'
+import { CONFIRMED_LIST_SOURCES, PURGE_OFF, type JobDeps, type ListSnapshotStore, type PurgePort } from './run'
 
 /** app.retention_purge and app.retention_purge_enabled (20261210210000_retention_and_jobs.sql), as the service role. */
 export function createPostgresPurge(client: () => SqlClient | Promise<SqlClient>): PurgePort {
@@ -52,7 +55,8 @@ const slot = globalThis as unknown as { __identlayerJobLedger?: JobLedger; __ide
 export async function getJobDeps(): Promise<JobDeps> {
   const store = await getStore()
   const supabase = dataMode() === 'supabase'
-  slot.__identlayerListSnapshots ??= createMemoryListSnapshots()
+  /* The list in use is kept outside the process, so the 80 per cent rule has it on every run and instance (question 139). */
+  slot.__identlayerListSnapshots ??= supabase ? createPostgresListSnapshots(() => getSupabaseSqlClient()) : createFileListSnapshots(path.join(dataDir(), 'lists.json'))
   if (!supabase) slot.__identlayerJobLedger ??= createFileJobLedger(path.join(dataDir(), 'jobs.json'))
   const webhooks = async () => {
     const result = await runWebhookJob()

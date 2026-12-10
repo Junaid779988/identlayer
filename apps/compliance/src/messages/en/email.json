@@ -5,6 +5,14 @@
     "dealLabelCommunity": "{community}",
     "dealLabelAdded": "Deal added {date}"
   },
+  "memberInvite": {
+    "heading": "You are invited to join {organisation}",
+    "action": "Create your account"
+  },
+  "walkthrough": {
+    "from": "identlayer website",
+    "footer": "Sent from the request form on the identlayer website. The details above are as the person typed them."
+  },
   "partyLink": {
     "heading": "Complete your checks",
     "action": "Start your checks"

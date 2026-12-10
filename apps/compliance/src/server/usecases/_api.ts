@@ -33,6 +33,13 @@ export interface ApiDeps {
   /** Local mode only: lets a webhook point at localhost for demos and tests. */
   allowLocalWebhooks: boolean
   send: (request: WebhookRequest) => Promise<WebhookSendResult>
+  /**
+   * The clock a webhook lease is taken by. A dispatch runs with the time it
+   * began, and sending its deliveries one after another can take longer than
+   * the lease, so the lease is measured from the later of that time and this
+   * clock (review, 10 December 2026). The real clock unless a test sets it.
+   */
+  clock?: () => Date
   /** Random bytes for keys and secrets. Tests only. */
   random?: (size: number) => Uint8Array
   /** Ids for webhook events. Tests only. */

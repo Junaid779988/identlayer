@@ -30,6 +30,7 @@ import { PROVIDER_COSTS } from '../../config/costs'
 import { demoDisplayName } from '../personas'
 import type { PlatformOrganisation } from '../system-account'
 import { emit, notFound, notPermitted, parse, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { plansWithAmounts } from './billingAccount'
 import { officerDocumentPrefix } from './onboarding'
 
 export function requirePlatformStaff(ctx: Ctx): UserActor {
@@ -154,11 +155,15 @@ export async function officerApprovalDocumentForPlatform(ctx: Ctx, input: z.inpu
 
 /* Plans and usage --------------------------------------------------------- */
 
-/** The plans from config, with how many organisations are on each. Prices are shown as they are: null means not set. */
+/**
+ * The plans, with the amounts Stripe holds for their prices when billing is
+ * connected (config only where Stripe gives none), and how many organisations
+ * are on each. Null means not set.
+ */
 export async function plansForPlatform(ctx: Ctx) {
   requirePlatformStaff(ctx)
   const orgs = await ctx.system.platformOrganisations()
-  return ctx.gateways.billing.plans().map((plan) => ({ plan, organisations: orgs.filter((org) => org.plan === plan.id).length }))
+  return (await plansWithAmounts(ctx.gateways.billing)).map((plan) => ({ plan, organisations: orgs.filter((org) => org.plan === plan.id).length, fromStripe: ctx.gateways.billing.mode === 'stripe' }))
 }
 
 /**

@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendEvent, redactForRole, verifyChain, type EventRecord } from './events'
 import { callerSeesOfficerOnly, roleMayDecide, type Caller } from './roles'
+import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, type HoldWriter, type LocalStatusHolds, type StatusHoldRow } from './status-holds'
 import { approvedRowId, OFFICER_APPROVAL_EVENT, waitingOfficerUploads } from './account'
 import {
   assertEmergencyGrantShape,
@@ -27,9 +28,11 @@ import {
   DecisionRefusedError,
   OfficerApprovalCheckedError,
   OfficerApprovalWaitingError,
+  providerScreeningIsStale,
   ReportAccessError,
   ReportFiledError,
   RowNotFoundError,
+  StaleProviderScreeningError,
   type AccessLogRow,
   type AppendOnlyCollection,
   type DecisionRow,
@@ -40,6 +43,10 @@ import {
   type OrganisationRow,
   type ReportRow,
   type ReportFilingRow,
+  type ScreeningRow,
+  type DealRow,
+  type PartyRow,
+  type ReadableCollection,
   type Store,
   type StoreWhere,
 } from './store'
@@ -88,7 +95,8 @@ const ORG_SCOPED = [
   'legalHolds',
   'emergencyAccess',
 ] as const
-const ALL_COLLECTIONS = ['organisations', 'events', ...ORG_SCOPED] as const
+/* statusHolds is not a Store collection: it is read through ./status-holds.ts only (officer-only, as public.status_holds). */
+const ALL_COLLECTIONS = ['organisations', 'events', 'statusHolds', ...ORG_SCOPED] as const
 
 /** Runs `fn` so that its writes commit together or not at all. */
 export type LocalAtomically = <T>(fn: () => Promise<T>) => Promise<T>
@@ -235,6 +243,126 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     return copy(row) as unknown as T
   }
 
+  /* Holds kept off the status (./status-holds.ts, app.keep_hold_off_status in the database) */
+
+  const HOLD_KIND: Readonly<Record<string, 'deal' | 'party'>> = { deals: 'deal', parties: 'party' }
+
+  function holdOf(kind: 'deal' | 'party', id: string): AnyRow | undefined {
+    return rows('statusHolds').find((row) => row['subjectType'] === kind && row['subjectId'] === id)
+  }
+
+  function placeHold(kind: 'deal' | 'party', orgId: string, id: string): void {
+    if (holdOf(kind, id) !== undefined) return
+    rows('statusHolds').push({ id: newId(), orgId, subjectType: kind, subjectId: id, createdAt: now().toISOString() })
+  }
+
+  function endHold(kind: 'deal' | 'party', id: string): void {
+    const list = rows('statusHolds')
+    const index = list.findIndex((row) => row['subjectType'] === kind && row['subjectId'] === id)
+    if (index !== -1) list.splice(index, 1)
+  }
+
+  /** The row as the server and those who read decisions see it (app.status_as_seen). */
+  function seen(name: string, row: AnyRow): AnyRow {
+    const kind = HOLD_KIND[name]
+    if (kind === undefined || holdOf(kind, String(row['id'])) === undefined) return row
+    return { ...row, status: 'on_hold' }
+  }
+
+  /** A file written before holds were kept apart: its `on_hold` statuses become holds, as the migration moved them. */
+  function moveStoredHolds(): void {
+    for (const [name, kind] of Object.entries(HOLD_KIND)) {
+      for (const row of rows(name)) {
+        if (row['status'] !== 'on_hold') continue
+        placeHold(kind, String(row['orgId']), String(row['id']))
+        row['status'] = 'with_compliance'
+      }
+    }
+  }
+
+  function heldReadable<T>(name: 'deals' | 'parties', view: 'seen' | 'stored'): ReadableCollection<T> {
+    const shown = (row: AnyRow): AnyRow => (view === 'seen' ? seen(name, row) : row)
+    return {
+      async get(orgId, id) {
+        const row = find(name, orgId, id)
+        return row === undefined ? null : (copy(shown(row)) as unknown as T)
+      },
+      async list(orgId, where) {
+        return rows(name)
+          .filter((row) => row['orgId'] === orgId)
+          .map(shown)
+          .filter((row) => matches(row, where as Record<string, unknown> | undefined))
+          .map((row) => copy(row) as unknown as T)
+      },
+    }
+  }
+
+  /**
+   * A deal or party collection under the hold rules for `writer`. The check
+   * and the write happen with no await between them, so the hold and the row
+   * change together.
+   */
+  function heldMutable<T>(name: 'deals' | 'parties', writer: HoldWriter): MutableCollection<T> {
+    const kind = HOLD_KIND[name] as 'deal' | 'party'
+    const view = writer === 'other' ? 'stored' : 'seen'
+    const shown = (row: AnyRow): T => copy(view === 'seen' ? seen(name, row) : row) as unknown as T
+    return {
+      ...heldReadable<T>(name, view),
+      async insert(orgId, input) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const holds = (input as { status?: unknown }).status === 'on_hold'
+        if (holds && writer === 'other') throw new HoldRefusedError()
+        const row = insertNow(name, orgId, input, holds ? { status: 'with_compliance' } : {})
+        if (holds) placeHold(kind, orgId, String(row['id']))
+        await save()
+        return shown(row)
+      },
+      async update(orgId, id, patch) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const row = find(name, orgId, id)
+        if (row === undefined) throw new RowNotFoundError(name)
+        const status = (patch as { status?: unknown }).status
+        const changes: AnyRow = { ...(copy(patch) as AnyRow) }
+        delete changes['id']
+        delete changes['orgId']
+        delete changes['createdAt']
+        if (status === 'on_hold') {
+          if (writer === 'other') throw new HoldRefusedError()
+          changes['status'] = HELD_OUTCOMES.includes(String(row['status'])) ? 'with_compliance' : row['status']
+        } else if (status === 'exited' && writer === 'other' && row['status'] !== 'exited') {
+          throw new HoldRefusedError()
+        }
+        /* A field passed as undefined means "leave it alone", as it does in the database client. */
+        for (const [key, value] of Object.entries(changes)) {
+          if (value !== undefined) row[key] = value
+        }
+        if (status === 'on_hold') placeHold(kind, orgId, id)
+        else if (status !== undefined && writer !== 'other') endHold(kind, id)
+        await save()
+        return shown(row)
+      },
+      async remove(orgId, id) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        /*
+         * Review, 10 December 2026. Nobody signed in deletes a deal or party
+         * in the database (no delete policy), so someone who may not decide
+         * is refused whether or not a hold exists: refusing only a held one
+         * would tell an agent it is held. And a held record always has its
+         * decision against it, which app.reject_delete_with_evidence refuses
+         * to delete for everyone, the server included, so the hold can never
+         * be dropped with the row.
+         */
+        if (writer === 'other') throw new HoldRefusedError()
+        const list = rows(name)
+        const index = list.findIndex((row) => row['id'] === id && row['orgId'] === orgId)
+        if (index === -1) throw new RowNotFoundError(name)
+        if (holdOf(kind, id) !== undefined) throw new Error(`This ${kind} is held by compliance and cannot be removed`)
+        list.splice(index, 1)
+        await save()
+      },
+    }
+  }
+
   function readable<T>(name: string) {
     return {
       async get(orgId: string, id: string): Promise<T | null> {
@@ -362,6 +490,9 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     return record
   }
 
+  /* A file written before holds were kept apart is brought up to date once, here, after the helpers above exist. */
+  moveStoredHolds()
+
   /* The store */
 
   const store: Store = {
@@ -417,14 +548,30 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         return addRow<OfficerApprovalRow>('officerApprovals', orgId, row)
       },
     },
-    parties: mutable('parties'),
+    parties: heldMutable<PartyRow>('parties', 'server'),
     partyLinks: mutable('partyLinks'),
-    deals: mutable('deals'),
+    deals: heldMutable<DealRow>('deals', 'server'),
     dealParties: mutable('dealParties'),
     payments: mutable('payments'),
     links: mutable('links'),
     verifications: mutable('verifications'),
-    screenings: mutable('screenings'),
+    /*
+     * A provider's answer older than one already kept for the same party and
+     * list is refused (StaleProviderScreeningError), as the database's
+     * screenings_provider_order trigger does. Checked and written with no
+     * await between them.
+     */
+    screenings: {
+      ...mutable<ScreeningRow>('screenings'),
+      async insert(orgId, row) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const kept = listRows<ScreeningRow>('screenings', orgId, { partyId: row.partyId, listId: row.listId } as StoreWhere<ScreeningRow>)
+        if (providerScreeningIsStale(kept, row.providerObservedAt)) throw new StaleProviderScreeningError()
+        const added = insertNow('screenings', orgId, row, {})
+        await save()
+        return copy(added) as unknown as ScreeningRow
+      },
+    },
     matchDecisions: appendOnly('matchDecisions'),
     sourceOfFunds: mutable('sourceOfFunds'),
     riskAssessments: appendOnly('riskAssessments'),
@@ -614,5 +761,15 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     }
   }
   TRANSACTIONS.set(store, atomically)
+  const statusHolds: LocalStatusHolds = {
+    stored: { parties: heldReadable<PartyRow>('parties', 'stored'), deals: heldReadable<DealRow>('deals', 'stored') },
+    writes: (writer) => ({ parties: heldMutable<PartyRow>('parties', writer), deals: heldMutable<DealRow>('deals', writer) }),
+    async list(orgId) {
+      return rows('statusHolds')
+        .filter((row) => row['orgId'] === orgId)
+        .map((row) => copy(row) as unknown as StatusHoldRow)
+    },
+  }
+  registerLocalStatusHolds(store, statusHolds)
   return store
 }

@@ -6,19 +6,19 @@
  * `not_configured` (docs/API.md).
  */
 import 'server-only'
-import { API_RATE_LIMIT_PER_MINUTE, createApiStore, createSlidingWindowRateLimiter, type ApiStore, type RateLimiter } from '@identlayer/core'
+import { API_RATE_LIMIT_PER_MINUTE, createApiStore, createSlidingWindowRateLimiter, type AnyRateLimiter, type ApiStore, type RateLimiter } from '@identlayer/core'
 import path from 'node:path'
 import type { CtxBase } from '../ctx-factory'
 import { getStore } from '../data'
 import { baseUrl, dataDir, dataMode } from '../env'
 import { getGateways } from '../gateways'
 import { getSupabaseSqlClient } from '../auth/database'
-import { createPostgresApiStore } from '@identlayer/db'
+import { createPostgresApiStore, createPostgresRateLimiter, withLocalFallback } from '@identlayer/db'
 import { createSystemPort } from '../system'
 import type { ApiDeps, WebhookRequest, WebhookSendResult } from '../usecases'
 import { buildApiCtx } from './ctx'
 
-const slot = globalThis as unknown as { __identlayerApiStore?: Promise<ApiStore>; __identlayerSupabaseApiStore?: ApiStore; __identlayerApiLimiter?: RateLimiter }
+const slot = globalThis as unknown as { __identlayerApiStore?: Promise<ApiStore>; __identlayerSupabaseApiStore?: ApiStore; __identlayerApiLimiter?: RateLimiter; __identlayerSharedApiLimiter?: AnyRateLimiter }
 
 /**
  * `supabase` mode: the API's own tables (supabase/migrations/20261210201000_api_records.sql)
@@ -39,10 +39,21 @@ function apiStore(): Promise<ApiStore> {
   return slot.__identlayerApiStore
 }
 
-/** 120 requests a minute per key, per process. Our number, not a rule. A shared counter is a seam, as for links. */
-export function apiRateLimiter(): RateLimiter {
+/**
+ * 120 requests a minute per key. Our number, not a rule. In supabase mode
+ * counted in the database, shared by every server instance
+ * (app.rate_limit_hit, open question 78), falling back to this process's own
+ * count if the database cannot be reached; in local mode per process.
+ */
+export function apiRateLimiter(): AnyRateLimiter {
   slot.__identlayerApiLimiter ??= createSlidingWindowRateLimiter({ limit: API_RATE_LIMIT_PER_MINUTE, windowMs: 60_000, now: Date.now })
-  return slot.__identlayerApiLimiter
+  if (dataMode() !== 'supabase') return slot.__identlayerApiLimiter
+  slot.__identlayerSharedApiLimiter ??= withLocalFallback(
+    createPostgresRateLimiter(() => getSupabaseSqlClient(), { scope: 'api_key', limit: API_RATE_LIMIT_PER_MINUTE, windowMs: 60_000 }),
+    slot.__identlayerApiLimiter,
+    'api',
+  )
+  return slot.__identlayerSharedApiLimiter
 }
 
 /** POST a signed delivery. Redirects are not followed and the answer's body is never read. */

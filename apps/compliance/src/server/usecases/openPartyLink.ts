@@ -1,4 +1,4 @@
-import { checkLink, hashLinkToken, LINK_TOKEN_MAX_LENGTH, type RateLimiter } from '@identlayer/core'
+import { checkLink, hashLinkToken, LINK_TOKEN_MAX_LENGTH, type AnyRateLimiter } from '@identlayer/core'
 import { z } from 'zod'
 import type { SystemPort } from '../system'
 import type { LinkActor } from './_ctx'
@@ -15,14 +15,14 @@ export type OpenPartyLinkInput = z.input<typeof openPartyLinkInput>
 export interface PublicCtx {
   system: SystemPort
   now: Date
-  /** Use createSlidingWindowRateLimiter from @identlayer/core. */
-  rateLimiter: RateLimiter
+  /** createSlidingWindowRateLimiter from @identlayer/core in local mode; the shared counter in supabase mode (question 78). */
+  rateLimiter: AnyRateLimiter
   /**
    * A second, wider limit counted for everyone together. The client address
    * comes from a header, and where no proxy sets that header a caller can
    * write anything into it. This limit holds whatever they write.
    */
-  globalRateLimiter?: RateLimiter
+  globalRateLimiter?: AnyRateLimiter
 }
 
 export type OpenedLink =
@@ -40,8 +40,8 @@ export async function openPartyLink(ctx: PublicCtx, input: OpenPartyLinkInput): 
   /* The client is counted under its own key even when the token is malformed. */
   const rawKey = (input as { clientKey?: unknown } | null)?.clientKey
   const clientKey = typeof rawKey === 'string' && rawKey.length > 0 ? rawKey.slice(0, 200) : 'unknown'
-  const own = ctx.rateLimiter.hit(clientKey).allowed
-  const everyone = ctx.globalRateLimiter === undefined || ctx.globalRateLimiter.hit('everyone').allowed
+  const own = (await ctx.rateLimiter.hit(clientKey)).allowed
+  const everyone = ctx.globalRateLimiter === undefined || (await ctx.globalRateLimiter.hit('everyone')).allowed
   if (!own || !everyone) return { ok: false, reason: 'rate_limited' }
   if (!parsed.success) return { ok: false, reason: 'unavailable' }
   const data = parsed.data

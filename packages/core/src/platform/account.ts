@@ -282,6 +282,21 @@ export function monthPeriod(at: Date): { from: string; to: string } {
 }
 
 /**
+ * The calendar months (UTC) ending with the one `at` falls in, oldest first:
+ * the periods of the admin usage chart. `count` is clamped to 1 to 24.
+ */
+export function recentMonthPeriods(at: Date, count: number): Array<{ from: string; to: string; month: string }> {
+  const months = Math.min(24, Math.max(1, Math.floor(count)))
+  const periods: Array<{ from: string; to: string; month: string }> = []
+  for (let back = months - 1; back >= 0; back -= 1) {
+    const from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - back, 1))
+    const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1))
+    periods.push({ from: from.toISOString(), to: to.toISOString(), month: from.toISOString().slice(0, 7) })
+  }
+  return periods
+}
+
+/**
  * Cost of a count at a unit cost. Null when the unit cost is not set: a
  * figure is never made up from a missing price.
  */

@@ -176,6 +176,15 @@ export interface ScreeningRow extends StoreRow {
   listVersionHash: string
   result: string
   matches: CandidateMatch[]
+  /**
+   * For a provider's answer only: when it was read from the provider (ISO
+   * 8601 UTC), the version two reads of the same list are ordered by. The
+   * store refuses a row older than the newest one already kept for the same
+   * party and list (StaleProviderScreeningError), so two refreshes at the
+   * same moment never leave the older answer last. Null or absent on our own
+   * screening and on rows written before it was kept.
+   */
+  providerObservedAt?: string | null
 }
 
 export interface MatchDecisionRow extends StoreRow {
@@ -495,6 +504,26 @@ export class ReportFiledError extends Error {
  * and writes with no await between them, the database keeps it with the
  * unique key officer_approval_one_waiting.
  */
+/**
+ * Thrown when a provider's screening answer is older than one already kept
+ * for the same party and list (ScreeningRow.providerObservedAt). The newer
+ * answer stands; nothing is written.
+ */
+export class StaleProviderScreeningError extends Error {
+  constructor() {
+    super('A newer answer from the provider is already on record')
+    this.name = 'StaleProviderScreeningError'
+  }
+}
+
+/** True when `candidate` was read before the newest `providerObservedAt` among `kept` (rows of one party and list). */
+export function providerScreeningIsStale(kept: ReadonlyArray<Pick<ScreeningRow, 'providerObservedAt'>>, candidate: string | null | undefined): boolean {
+  if (candidate === null || candidate === undefined) return false
+  const at = Date.parse(candidate)
+  if (Number.isNaN(at)) throw new Error('providerObservedAt must be an ISO 8601 time')
+  return kept.some((row) => typeof row.providerObservedAt === 'string' && Date.parse(row.providerObservedAt) > at)
+}
+
 export class OfficerApprovalWaitingError extends Error {
   constructor() {
     super('An officer approval is already waiting for its check')

@@ -39,6 +39,7 @@ import { submitSourceOfFunds, type SubmitSourceOfFundsInput } from './submitSour
 import { recordTrainingCompletion, saveCourse, type RecordTrainingCompletionInput, type SaveCourseInput } from './training'
 import { verifySourceOfFunds, type VerifySourceOfFundsInput } from './verifySourceOfFunds'
 import { partyDocumentForOfficer, type PartyDocumentForOfficerInput } from './partyDocumentForOfficer'
+import { placeLegalHold, releaseLegalHold, type PlaceLegalHoldInput, type ReleaseLegalHoldInput } from './legalHolds'
 
 /** A managed officer or deputy: the only people at the desk who work on a client's file. */
 function requireDeskOfficer(ctx: Ctx): UserActor {
@@ -100,6 +101,8 @@ export const DESK_ACTIONS = {
   policy_approved: 'Policy approved through the desk',
   course_saved: 'Training course saved through the desk',
   training_recorded: 'Training recorded through the desk',
+  legal_hold_placed: 'Legal hold placed through the desk',
+  legal_hold_released: 'Legal hold released through the desk',
 } as const
 export type DeskAction = keyof typeof DESK_ACTIONS
 
@@ -111,7 +114,7 @@ export type DeskAction = keyof typeof DESK_ACTIONS
  * desk's activity that a report exists or is being considered (open question
  * 101 asks the owner whether assisting officers should see the rest).
  */
-export const DESK_REPORT_ACTIONS: ReadonlySet<DeskAction> = new Set<DeskAction>(['report_raised', 'report_marked_ready', 'report_filed'])
+export const DESK_REPORT_ACTIONS: ReadonlySet<DeskAction> = new Set<DeskAction>(['report_raised', 'report_marked_ready', 'report_filed', 'legal_hold_placed', 'legal_hold_released'])
 
 async function logDeskAction(ctx: Ctx, user: UserActor, clientOrgId: string, action: DeskAction, subject: { type: string; id: string } | null) {
   await emit(deskCtx(ctx, user), {
@@ -311,6 +314,27 @@ export async function deskAssessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput)
 /** "Verify source of funds" on a party in the client console. A recorded judgement: verifySourceOfFunds asks for the named officer. */
 export async function deskVerifySourceOfFunds(ctx: Ctx, input: VerifySourceOfFundsInput) {
   return throughDesk(ctx, 'funds_verified', () => verifySourceOfFunds(ctx, input), () => ({ type: 'source_of_funds', id: idOf(input.sourceOfFundsId) }))
+}
+
+/**
+ * "Place a legal hold" on a deal or party in the client console, with the
+ * console's gates: only the client's named officer or approved deputy
+ * (requireDeskClient refuses an officer who only assists), then
+ * placeLegalHold's own requireNamedOfficer, one live hold per record and its
+ * officer-only event in the client's record. The desk's line is officer-only
+ * and, like report work, shown only to the client's named officer circle
+ * (DESK_REPORT_ACTIONS): a hold can reveal an investigation. Its reason
+ * stays in the client's record only.
+ */
+export async function deskPlaceLegalHold(ctx: Ctx, input: PlaceLegalHoldInput) {
+  const result = await throughDesk(ctx, 'legal_hold_placed', () => placeLegalHold(ctx, input), (done) => ({ type: done.hold.subjectType, id: done.hold.subjectId }))
+  return { holdId: result.hold.id }
+}
+
+/** "Release the legal hold" in the client console. Same gates as placing one. */
+export async function deskReleaseLegalHold(ctx: Ctx, input: ReleaseLegalHoldInput) {
+  const result = await throughDesk(ctx, 'legal_hold_released', () => releaseLegalHold(ctx, input), (done) => ({ type: done.hold.subjectType, id: done.hold.subjectId }))
+  return { holdId: result.hold.id }
 }
 
 /** "Record enhanced check" on a party in the client console. */

@@ -14,6 +14,12 @@ type Base = {
   required?: string
   optionalLabel?: string
   defaultValue?: string
+  /**
+   * Words that follow another field's value, such as a name field whose
+   * label reads "Brokerage name" or "Developer name" after a radio choice.
+   * Keyed by that field's value; anything not given keeps the field's own.
+   */
+  follows?: { field: string; by: Record<string, { label?: string; hint?: string; required?: string }> }
 }
 export type AccountFieldSpec =
   | (Base & { kind: 'text'; type?: 'text' | 'email' | 'password'; mono?: boolean; maxLength?: number; autoComplete?: string; inputMode?: 'numeric' })
@@ -82,7 +88,10 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
     event.preventDefault()
     if (pending) return
     const problems: Record<string, string> = {}
-    for (const field of fields) if (field.required !== undefined && (values[field.name] ?? '').trim() === '') problems[field.name] = field.required
+    for (const field of fields) {
+      const required = wordsFor(field, values).required
+      if (required !== undefined && (values[field.name] ?? '').trim() === '') problems[field.name] = required
+    }
     setMissing(problems)
     setFailure(null)
     if (Object.keys(problems).length > 0) return
@@ -109,7 +118,8 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
   return (
     <form id={formId} onSubmit={onSubmit} noValidate className={className ?? 'flex max-w-reading flex-col gap-6'} data-testid={testId}>
       {fields.map((field) => {
-        const shared = { label: field.label, hint: field.hint, error: missing[field.name], required: field.required !== undefined, optionalLabel: field.optionalLabel }
+        const words = wordsFor(field, values)
+        const shared = { label: words.label, hint: words.hint, error: missing[field.name] === undefined ? undefined : (words.required ?? missing[field.name]), required: words.required !== undefined, optionalLabel: field.optionalLabel }
         const value = values[field.name] ?? ''
         switch (field.kind) {
           case 'text':
@@ -156,6 +166,12 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
       </div>
     </form>
   )
+}
+
+/** A field's label, hint and required message, following another field's value when it says so. */
+function wordsFor(field: AccountFieldSpec, values: AccountValues): { label: string; hint: string | undefined; required: string | undefined } {
+  const chosen = field.follows === undefined ? undefined : field.follows.by[values[field.follows.field] ?? '']
+  return { label: chosen?.label ?? field.label, hint: chosen?.hint ?? field.hint, required: field.required === undefined ? undefined : (chosen?.required ?? field.required) }
 }
 
 /** An address on this site from an action's answer, or null. Never another site. */

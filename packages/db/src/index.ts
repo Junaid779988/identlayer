@@ -4,3 +4,5 @@ export { createPostgresStore, DatabaseRuleError, StoreValueError, type DbIdentit
 export { atomically, isUuid, sqlState, withAmbientTransactions, type SqlClient, type SqlParam, type SqlTx } from './sql'
 export { membershipsForUser, type UserMembership } from './memberships'
 export { createAuthPeople, organisationIdsOfPerson, type AuthPeople, type AuthPerson } from './people'
+export { createPostgresRateLimiter, withLocalFallback, type PostgresRateLimiterOptions } from './rate-limits'
+export { lockOrganisationRow } from './row-locks'

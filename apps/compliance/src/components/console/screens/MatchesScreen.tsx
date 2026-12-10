@@ -1,15 +1,52 @@
-import { EmptyState, Link, OverlapIllustration, PageHeader, RowCard, StatusPill } from '@identlayer/ui'
+import { EmptyState, Link, OverlapIllustration, RowCard, StatusPill } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
-import { actorName, DeadlineBadge, dealTitle, listName, matchHref, Section, type ConsoleT } from '@/components/console/parts'
+import { actorName, DeadlineBadge, dealTitle, listName, matchHref, Section, type CommonT, type ConsoleT } from '@/components/console/parts'
 import { formatDate, plural } from '@/i18n/format'
 import type { ConsoleScope } from '@/components/console/scope'
 import { matchesForOfficer, type MatchSummary } from '@/server/usecases'
+import { ConsoleTable, DenseHeader, DenseModeProvider, DenseSwitch, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, deadlineSort, saveConsoleView, tableWords } from '@/components/console/dense'
 
 const CALL_STATUS = { false_positive: 'cleared', partial: 'hold', confirmed: 'declined' } as const
 
 function who(t: ConsoleT, match: MatchSummary): string {
   return match.customer === null ? match.partyName : t('matches.ownerOf', { party: match.partyName, customer: match.customer.name })
+}
+
+/** One match as a dense table row: the same facts as its row card. */
+function matchRow(t: ConsoleT, c: CommonT, base: string, match: MatchSummary, decided: boolean): ConsoleRow {
+  const name = who(t, match)
+  const list = listName(t, match.list)
+  const deal = dealTitle(t, c, match.deal)
+  const strength = match.band === 'strong' ? t('dense.matches.strong') : t('dense.matches.possible')
+  return {
+    id: `${match.partyId}:${match.listEntryReference}`,
+    cells: {
+      who: { node: <span className="font-medium">{name}</span>, sort: name },
+      list: { node: list, sort: list },
+      entry: { node: match.entryName, sort: match.entryName },
+      strength: { node: strength, sort: match.band === 'strong' ? 0 : 1 },
+      deal: { node: deal, sort: deal },
+      deadline: { node: <DeadlineBadge t={t} deadline={match.deadline} align="start" />, sort: deadlineSort(match.deadline) },
+      call: match.decision
+        ? { node: <StatusPill size="sm" status={CALL_STATUS[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />, sort: match.decision.decision }
+        : { node: <span className="text-ink-2">{t('dense.none')}</span>, sort: '' },
+      decided: match.decision
+        ? { node: t('matches.decidedBy', { name: actorName(t, match.decision.decidedBy), date: formatDate(match.decision.decidedAt) }), sort: match.decision.decidedAt }
+        : { node: <span className="text-ink-2">{t('dense.none')}</span>, sort: '' },
+      open: {
+        node: (
+          <Link asChild className="text-label">
+            <NextLink href={matchHref(match.partyId, match.listEntryReference, base)}>
+              {decided ? t('action.open') : t('action.review')}
+              <span className="sr-only">{t('action.about', { what: name })}</span>
+            </NextLink>
+          </Link>
+        ),
+      },
+    },
+  }
 }
 
 /** The possible matches list: waiting for the named officer's call, and decided. */
@@ -18,11 +55,16 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
   const t = await getTranslations('console')
   const c = await getTranslations('common')
 
+  const column = (id: string, sortable = true): ConsoleColumn => ({ id, header: t(`dense.matches.${id}` as 'dense.matches.who'), sortable })
+  const waitingColumns = [column('who'), column('list'), column('entry'), column('strength'), column('deal'), column('deadline'), column('open', false)]
+  const decidedColumns = [column('who'), column('list'), column('entry'), column('call'), column('decided'), column('open', false)]
+
   return (
+    <DenseModeProvider initialView={await consoleViewFor(scope)} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
-        <PageHeader title={t('matches.title')} subtitle={t('matches.subtitle', plural(waiting.length))} />
+        <DenseHeader title={t('matches.title')} subtitle={t('matches.subtitle', plural(waiting.length))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
       </div>
       {waiting.length === 0 && decided.length === 0 ? (
         <EmptyState illustration={<OverlapIllustration />} message={t('matches.empty')} />
@@ -32,6 +74,9 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
             {waiting.length === 0 ? (
               <p className="text-body text-ink-2">{t('matches.noneWaiting')}</p>
             ) : (
+              <DenseSwitch
+                table={<ConsoleTable testId="matches-waiting-table" words={tableWords(t, t('dense.matches.captionWaiting'))} columns={waitingColumns} rows={waiting.map((match) => matchRow(t, c, scope.base, match, false))} />}
+                cards={
               <ul className="flex flex-col gap-3" data-testid="matches-waiting">
                 {waiting.map((match) => (
                   <li key={`${match.partyId}:${match.listEntryReference}`}>
@@ -54,10 +99,15 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                   </li>
                 ))}
               </ul>
+                }
+              />
             )}
           </Section>
           {decided.length > 0 ? (
             <Section id="decided" title={t('matches.decided')}>
+              <DenseSwitch
+                table={<ConsoleTable testId="matches-decided-table" words={tableWords(t, t('dense.matches.captionDecided'))} columns={decidedColumns} rows={decided.map((match) => matchRow(t, c, scope.base, match, true))} />}
+                cards={
               <ul className="flex flex-col gap-3" data-testid="matches-decided">
                 {decided.map((match) => (
                   <li key={`${match.partyId}:${match.listEntryReference}`}>
@@ -82,10 +132,13 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                   </li>
                 ))}
               </ul>
+                }
+              />
             </Section>
           ) : null}
         </>
       )}
     </div>
+    </DenseModeProvider>
   )
 }

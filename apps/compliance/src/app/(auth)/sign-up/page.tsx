@@ -16,6 +16,8 @@ export default async function SignUpPage() {
   const local = dataMode() === 'local'
   /* Supabase mode with a sign-in service: Supabase Auth, or the fake provider on this computer (docs/SUPABASE.md). */
   const service = dataMode() === 'supabase' && signInServiceConfigured()
+  /* The organisation name field follows the kind chosen below it. */
+  const developerWords = { field: 'kind', by: { developer: { label: t('signUp.organisationDeveloper'), hint: t('signUp.organisationDeveloperHint'), required: t('signUp.required.organisationDeveloper') } } }
   if (service) {
     return (
       <div className="flex flex-col gap-12">
@@ -42,7 +44,7 @@ export default async function SignUpPage() {
             { kind: 'text', name: 'name', label: t('signUp.name'), hint: t('signUp.nameHint'), required: t('signUp.required.name'), maxLength: 120, autoComplete: 'name' },
             { kind: 'text', type: 'email', name: 'email', label: t('signUp.email'), hint: t('signUp.emailHint'), required: t('signUp.required.email'), maxLength: 254, autoComplete: 'email' },
             { kind: 'text', type: 'password', name: 'password', label: t('signUp.service.password'), hint: t('signUp.service.passwordHint'), required: t('signUp.service.required.password'), maxLength: 256, autoComplete: 'new-password' },
-            { kind: 'text', name: 'organisation', label: t('signUp.organisation'), hint: t('signUp.organisationHint'), required: t('signUp.required.organisation'), maxLength: 160, autoComplete: 'organization' },
+            { kind: 'text', name: 'organisation', label: t('signUp.organisation'), hint: t('signUp.organisationHint'), required: t('signUp.required.organisation'), maxLength: 160, autoComplete: 'organization', follows: developerWords },
             { kind: 'radio', name: 'kind', label: t('signUp.kind'), defaultValue: 'brokerage', options: [{ value: 'brokerage', label: t('signUp.kindBrokerage'), hint: t('signUp.kindBrokerageHint') }, { value: 'developer', label: t('signUp.kindDeveloper'), hint: t('signUp.kindDeveloperHint') }] },
           ]}
         />
@@ -83,7 +85,7 @@ export default async function SignUpPage() {
             fields={[
               { kind: 'text', name: 'name', label: t('signUp.name'), hint: t('signUp.nameHint'), required: t('signUp.required.name'), maxLength: 120, autoComplete: 'name' },
               { kind: 'text', type: 'email', name: 'email', label: t('signUp.email'), hint: t('signUp.emailHint'), required: t('signUp.required.email'), maxLength: 254, autoComplete: 'email' },
-              { kind: 'text', name: 'organisation', label: t('signUp.organisation'), hint: t('signUp.organisationHint'), required: t('signUp.required.organisation'), maxLength: 160, autoComplete: 'organization' },
+              { kind: 'text', name: 'organisation', label: t('signUp.organisation'), hint: t('signUp.organisationHint'), required: t('signUp.required.organisation'), maxLength: 160, autoComplete: 'organization', follows: developerWords },
               { kind: 'radio', name: 'kind', label: t('signUp.kind'), defaultValue: 'brokerage', options: [{ value: 'brokerage', label: t('signUp.kindBrokerage'), hint: t('signUp.kindBrokerageHint') }, { value: 'developer', label: t('signUp.kindDeveloper'), hint: t('signUp.kindDeveloperHint') }] },
             ]}
           />

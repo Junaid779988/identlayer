@@ -27,16 +27,24 @@
  *  7. An issued file of another organisation can be read, and its access
  *     logged, only when a share row names the caller's organisation. The
  *     access log row always carries the caller as viewer.
+ *  8. Over the local store, an officer's hold on a deal or party is kept off
+ *     the status (./status-holds.ts): only those who read the organisation's
+ *     decisions read `on_hold`, only someone who may decide places or ends a
+ *     hold, as app.keep_hold_off_status and app.status_as_seen do in the
+ *     database. Over any other store the database applies the rule itself.
  *
  * Decisions and reports keep their own stricter rules in the Store underneath.
  */
-import { roleMayDecide, type Caller } from './roles'
+import { roleMayDecide, type Caller, type Role } from './roles'
+import { HoldRefusedError, localStatusHolds, type HoldWriter } from './status-holds'
 import type {
   AccessLogRow,
   AppendOnlyCollection,
   IssuedFileRow,
+  DealRow,
   MatchDecisionRow,
   MutableCollection,
+  PartyRow,
   NewStoreRow,
   ReadableCollection,
   Store,
@@ -79,6 +87,73 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     if (level === 'none' || caller.role === 'viewer') throw new OrgAccessError()
     if (rule === 'admin' && !(level === 'member' && (caller.role === 'owner' || caller.role === 'admin'))) throw new OrgAccessError()
     if (rule === 'officer' && !roleMayDecide(caller.role)) throw new OrgAccessError()
+  }
+
+  /** The roles of a brokerage that read its decisions, and so its holds (app.can_read_org). */
+  const READS_HOLDS: readonly Role[] = ['owner', 'admin', 'officer', 'deputy_officer', 'viewer']
+
+  /* An organisation not on record counts as the caller claims for their own, as the local store's confirmed() does. */
+  async function brokerage(orgId: string): Promise<boolean> {
+    const org = await store.organisations.get(orgId)
+    if (org === null) return orgId === caller.orgId ? caller.orgType === 'brokerage' : true
+    return org.type === 'brokerage'
+  }
+
+  /** app.can_read_org: a reader of the brokerage's decisions, or an officer of the managed service assigned to it. */
+  async function readsHolds(orgId: string): Promise<boolean> {
+    const level = await access(orgId)
+    if (level === 'none' || !(await brokerage(orgId))) return false
+    if (level === 'member') return READS_HOLDS.includes(caller.role)
+    return roleMayDecide(caller.role)
+  }
+
+  /** app.can_decide: an officer or deputy of the brokerage, or the managed officer named for it. */
+  async function decidesFor(orgId: string): Promise<boolean> {
+    const level = await access(orgId)
+    if (level === 'none' || !roleMayDecide(caller.role) || !(await brokerage(orgId))) return false
+    if (level === 'member') return true
+    const assigned = await store.managedAssignments.list(caller.orgId, { clientOrgId: orgId, userId: caller.userId })
+    return assigned.some((row) => row.namedAsOfficer === true)
+  }
+
+  const holds = localStatusHolds(store)
+
+  /**
+   * Deals and parties over the local store, under the hold rules (8 above).
+   * Over any other store, the plain scoped collection.
+   */
+  function heldStatus<T extends PartyRow | DealRow>(
+    inner: MutableCollection<T>,
+    stored: ReadableCollection<T> | undefined,
+    writes: ((writer: HoldWriter) => MutableCollection<T>) | undefined,
+  ): MutableCollection<T> {
+    if (stored === undefined || writes === undefined) return mutable(inner)
+    const view = async (orgId: string): Promise<ReadableCollection<T>> => ((await readsHolds(orgId)) ? inner : stored)
+    const writer = async (orgId: string): Promise<HoldWriter> => ((await decidesFor(orgId)) ? 'decider' : 'other')
+    /* A row written by someone who reads holds but may not decide (an admin, a viewer) comes back as they read it. */
+    const asRead = async (orgId: string, row: T, by: HoldWriter): Promise<T> =>
+      by === 'other' && (await readsHolds(orgId)) ? ((await inner.get(orgId, row.id)) ?? row) : row
+    const refused = (error: unknown): never => {
+      throw error instanceof HoldRefusedError ? new OrgAccessError() : error
+    }
+    return {
+      get: async (orgId, id) => ((await mayRead(orgId)) ? (await view(orgId)).get(orgId, id) : null),
+      list: async (orgId, where) => ((await mayRead(orgId)) ? (await view(orgId)).list(orgId, where) : []),
+      async insert(orgId, row) {
+        await assertWrite(orgId, 'any')
+        const by = await writer(orgId)
+        return asRead(orgId, await writes(by).insert(orgId, row).catch(refused), by)
+      },
+      async update(orgId, id, patch) {
+        await assertWrite(orgId, 'any')
+        const by = await writer(orgId)
+        return asRead(orgId, await writes(by).update(orgId, id, patch).catch(refused), by)
+      },
+      async remove(orgId, id) {
+        await assertWrite(orgId, 'any')
+        return writes(await writer(orgId)).remove(orgId, id).catch(refused)
+      },
+    }
   }
 
   function readable<T>(inner: ReadableCollection<T>): ReadableCollection<T> {
@@ -189,9 +264,9 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     memberships: mutable(store.memberships, 'admin'),
     managedAssignments: mutable(store.managedAssignments, 'admin'),
     officerApprovals: appendOnly(store.officerApprovals, 'admin'),
-    parties: mutable(store.parties),
+    parties: heldStatus(store.parties, holds?.stored.parties, holds ? (by) => holds.writes(by).parties : undefined),
     partyLinks: mutable(store.partyLinks),
-    deals: mutable(store.deals),
+    deals: heldStatus(store.deals, holds?.stored.deals, holds ? (by) => holds.writes(by).deals : undefined),
     dealParties: mutable(store.dealParties),
     payments: mutable(store.payments),
     links: mutable(store.links),

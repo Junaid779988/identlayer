@@ -42,7 +42,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       await bare.memberships.insert(ORG, { userId: OWNER.userId, role: 'owner', mfaRequired: true })
       const records = createPostgresBillingRecords(() => opened.client)
       const fake = createFakeStripe()
-      const gateways = { ...createMemoryGateways(), billing: createStripeBillingGateway({ secretKey: 'sk_test_demo', webhookSecret: SECRET, meterEventName: null, prices: { brokerage: { base: 'price_demo_base', overage: null } } }, fake.client), billingRecords: records }
+      const gateways = { ...createMemoryGateways(), billing: createStripeBillingGateway({ secretKey: 'sk_test_demo', webhookSecret: SECRET, meterEventName: null, livemode: false, prices: { brokerage: { base: 'price_demo_base', overage: null } } }, fake.client), billingRecords: records }
       const system = createSystemPort(bare, { atomically: (fn) => atomically(opened.client, fn) })
       const now = new Date()
       const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
@@ -53,6 +53,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         records,
         contextFor: async (orgId: string) => buildSystemCtx({ store: bare, gateways, baseUrl: TEST_BASE_URL, now: new Date(), system }, orgId, STRIPE_WEBHOOK_ACTOR),
         organisationExists: async (orgId: string) => (await system.organisationType(orgId)) !== null,
+        platformContext: async () => null,
         now: () => new Date('2026-12-10T08:00:00.123Z'),
       }
       const delivery = (id: string) => {
@@ -90,6 +91,27 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       ])
       /* No subscription on record yet: the usage job has no organisation to visit. */
       expect(await records.orgIds()).toEqual([])
+    }, 120_000)
+
+    it('keeps the checkout lock: one record per key, a first checkout with no customer, read back as written', async () => {
+      const { opened, records } = await setUp()
+      const expiresAt = '2026-12-10T08:30:00.000Z'
+      const lock = { kind: 'checkout_started' as const, orgId: ORG, sourceId: `il-checkout-${ORG}-0`, customerId: null, planId: 'brokerage', quantity: 3, expiresAt }
+      const outcomes = await Promise.all([records.append(lock), records.append(lock), records.append({ ...lock, planId: 'brokerage_managed' })])
+      expect(outcomes.sort()).toEqual(['duplicate', 'duplicate', 'recorded'])
+      expect(await records.append({ ...lock, sourceId: `il-checkout-${ORG}-1`, customerId: 'cus_demo' })).toBe('recorded')
+      const read = await records.list(ORG)
+      expect(read).toHaveLength(2)
+      expect(read[0]).toMatchObject({ kind: 'checkout_started', sourceId: `il-checkout-${ORG}-0`, customerId: null, quantity: 3, expiresAt })
+      expect(read[1]).toMatchObject({ kind: 'checkout_started', customerId: 'cus_demo' })
+      /* A checkout is not a subscription: the usage job has nobody to visit, and its customer names no organisation. */
+      expect(await records.orgIds()).toEqual([])
+      expect(await records.orgOfCustomer('cus_demo')).toBeNull()
+      /* The shape is the database's too: no checkout without a time it closes, no subscription record without a customer. */
+      const insert = (columns: string, values: string) => opened.superuser(`insert into app.billing_records (id, org_id, kind, source_id, ${columns}) values (gen_random_uuid(), '${ORG}', ${values})`)
+      await expect(insert('plan_id, quantity', `'checkout_started', 'x-1', 'brokerage', 1`)).rejects.toThrow()
+      await expect(insert('plan_id, quantity, expires_at', `'checkout_started', 'x-2', 'brokerage', 0, now()`)).rejects.toThrow()
+      await expect(insert('subscription_id, status, observed_at', `'subscription', 'x-3', 'sub_x', 'active', now()`)).rejects.toThrow()
     }, 120_000)
 
     it('takes the record back when its event cannot be written', async () => {

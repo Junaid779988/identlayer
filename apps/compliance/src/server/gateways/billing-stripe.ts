@@ -19,7 +19,10 @@
  *  - The subscription as Stripe holds it now (`subscriptions.retrieve`). A
  *    webhook is only a prompt to call this, so deliveries out of order cannot
  *    leave an older state on record.
- *  - Webhooks verified with `webhooks.constructEvent` over the raw body.
+ *  - Webhooks verified with `webhooks.constructEvent` over the raw body, and
+ *    their `livemode` compared with STRIPE_MODE by the webhook handler.
+ *  - Checkout carries an idempotency key and closes after 40 minutes (Stripe's 30 minute minimum plus a margin, core CHECKOUT_OPEN_MS); the
+ *    lock on a second checkout is ours (billingAccount.ts, startCheckout).
  *  - Overage as billing meter events (`billing.meterEvents.create`). The SDK
  *    for this API version has no usage records on subscription items; meter
  *    events are its usage API.
@@ -52,6 +55,11 @@ export interface StripeBillingConfig {
   webhookSecret: string | null
   /** Null: overage is not reported. */
   meterEventName: string | null
+  /**
+   * The mode webhook events must be in (`Event.livemode`, esm/resources/Events.d.ts: "true" for live mode,
+   * "false" for test mode), from STRIPE_MODE (`live` or `test`). Null: not stated, webhooks are refused.
+   */
+  livemode: boolean | null
   prices: Record<string, StripePlanPrices>
 }
 
@@ -66,7 +74,8 @@ export function stripeBillingConfig(env: NodeJS.ProcessEnv): StripeBillingConfig
   if (secretKey === null) return null
   const prices: Record<string, StripePlanPrices> = {}
   for (const plan of PLANS) prices[plan.id] = { base: value(env, plan.stripePriceEnv), overage: value(env, plan.stripeOveragePriceEnv) }
-  return { secretKey, webhookSecret: value(env, 'STRIPE_WEBHOOK_SECRET'), meterEventName: value(env, 'STRIPE_METER_EVENT_NAME'), prices }
+  const mode = value(env, 'STRIPE_MODE')?.toLowerCase() ?? null
+  return { secretKey, webhookSecret: value(env, 'STRIPE_WEBHOOK_SECRET'), meterEventName: value(env, 'STRIPE_METER_EVENT_NAME'), livemode: mode === 'live' ? true : mode === 'test' ? false : null, prices }
 }
 
 const iso = (seconds: number | null | undefined): string | null => (typeof seconds === 'number' ? new Date(seconds * 1000).toISOString() : null)
@@ -112,12 +121,14 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
   return {
     mode: 'stripe',
     plans: () => [...PLANS],
+    checkoutReady: (planId) => pricesOf(planId).base !== null,
+    livemode: config.livemode,
 
     async offers(): Promise<PlanOffer[]> {
       return Promise.all(
         PLANS.map(async (plan) => {
           const prices = pricesOf(plan.id)
-          return { planId: plan.id, monthlyPriceAed: await amount(prices.base), overagePerVerificationAed: await amount(prices.overage), checkoutReady: prices.base !== null }
+          return { planId: plan.id, monthlyPriceAed: await amount(prices.base), overagePerVerificationAed: await amount(prices.overage), checkoutReady: prices.base !== null, fromStripe: { monthly: prices.base !== null, overage: prices.overage !== null } }
         }),
       )
     },
@@ -132,6 +143,13 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
        * `client_reference_id` ("can be used to reconcile the session with your internal systems"),
        * `subscription_data.metadata`, `success_url`, `cancel_url`.
        */
+      /*
+       * `expires_at`: "anywhere from 30 minutes to 24 hours after Checkout Session creation" (same file). The
+       * idempotency key goes in the request options (`RequestOptions.idempotencyKey`, esm/lib.d.ts, which points to
+       * https://stripe.com/docs/api/idempotent_requests). That a repeat with the same key and parameters is answered
+       * with the first session, and for how long a key is kept, is that page's, not reachable from here (open
+       * question 150). The SDK sends the same key on its own retries (esm/RequestSender.js).
+       */
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
         line_items: [{ price: prices.base, quantity: Math.max(1, input.seats) }, ...(prices.overage !== null ? [{ price: prices.overage }] : [])],
@@ -141,7 +159,8 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
         subscription_data: { metadata: { orgId: input.orgId, planId: input.planId } },
         success_url: `${input.returnUrl}?checkout=done`,
         cancel_url: input.returnUrl,
-      })
+        expires_at: Math.floor(input.expiresAt.getTime() / 1000),
+      }, { idempotencyKey: input.idempotencyKey })
       /* `Checkout.Session.url: string | null`. */
       if (session.url === null) throw new Error('Checkout gave no address')
       return { url: session.url }

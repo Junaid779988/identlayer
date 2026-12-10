@@ -7,6 +7,8 @@
  *
  *   POST /resources/applicants?levelName=                  create-applicant (applicant profile as in get-applicant-data)
  *   POST /resources/sdkIntegrations/levels/-/websdkLink     generate-websdk-external-link: { url }
+ *   GET  /resources/applicants/{id}/one                     get-applicant-data (a company's info.companyInfo.beneficiaries)
+ *   POST /resources/accessTokens/sdk                        generate-access-token: { token, userId }
  *   GET  /resources/applicants/{id}/status                  get-applicant-review-status
  *   POST /resources/applicants/{id}/fixedInfo/companyInfo/beneficiaries
  *                                                           link-beneficiary-to-company-kyb-20
@@ -62,6 +64,14 @@ export interface FakeSumsub {
    * (labels from https://docs.sumsub.com/docs/rejection-labels).
    */
   review(applicantId: string, answer: 'GREEN' | 'RED', rejectType?: 'RETRY' | 'FINAL', rejectLabels?: string[]): void
+  /**
+   * Answer the next `times` requests whose method and path match with
+   * `status` and an error body shaped as the docs' error example, before any
+   * other handling: to test retries and failures.
+   */
+  failNext(method: string, path: RegExp, status: number, times?: number): void
+  /** Hold every answer back by this many milliseconds (0 to stop): to test two requests that overlap. */
+  delayNext(method: string, path: RegExp, ms: number, times?: number): void
   close(): Promise<void>
 }
 
@@ -77,6 +87,8 @@ export async function startFakeSumsub(options: { now?: () => number } = {}): Pro
   const now = options.now ?? Date.now
   const applicants = new Map<string, FakeApplicant>()
   const requests: FakeSumsubRequest[] = []
+  const failures: Array<{ method: string; path: RegExp; status: number; left: number }> = []
+  const delays: Array<{ method: string; path: RegExp; ms: number; left: number }> = []
 
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -96,6 +108,21 @@ export async function startFakeSumsub(options: { now?: () => number } = {}): Pro
       if (req.headers['x-app-token'] !== FAKE_SUMSUB_APP_TOKEN || req.headers['x-app-access-sig'] !== expected) return json(401, SIGNATURE_MISMATCH)
       /* "within 1 minute of server time" */
       if (Math.abs(Number(ts) - Math.floor(now() / 1000)) > 60) return json(401, SIGNATURE_MISMATCH)
+
+      const failure = failures.find((item) => item.left > 0 && item.method === method && item.path.test(url))
+      if (failure !== undefined) {
+        failure.left -= 1
+        return json(failure.status, { description: 'Demo failure', code: failure.status, correlationId: 'req-demo-failure', errorCode: 0 })
+      }
+      const delay = delays.find((item) => item.left > 0 && item.method === method && item.path.test(url))
+      if (delay !== undefined) {
+        delay.left -= 1
+        const original = res.end.bind(res) as (...args: unknown[]) => unknown
+        res.end = ((...args: unknown[]) => {
+          setTimeout(() => original(...args), delay.ms)
+          return res
+        }) as typeof res.end
+      }
 
       const [pathname, queryText] = url.split('?')
       const query = new URLSearchParams(queryText ?? '')
@@ -122,6 +149,24 @@ export async function startFakeSumsub(options: { now?: () => number } = {}): Pro
       }
       if (method === 'POST' && pathname === '/resources/sdkIntegrations/levels/-/websdkLink') {
         return json(200, { url: `https://in.sumsub.com/websdk/p/demo${hexId(String(parsed['userId'] ?? '')).slice(0, 12)}` })
+      }
+      if (method === 'POST' && pathname === '/resources/accessTokens/sdk') {
+        if (typeof parsed['userId'] !== 'string' || typeof parsed['levelName'] !== 'string') return json(400, { description: 'userId and levelName are required', code: 400, correlationId: 'req-demo' })
+        return json(200, { token: `_act-sbx-demo-${hexId(String(parsed['userId'])).slice(0, 16)}`, userId: parsed['userId'] })
+      }
+      if ((match = /^\/resources\/applicants\/([0-9a-z]+)\/one$/.exec(pathname ?? '')) && method === 'GET') {
+        const applicant = applicants.get(match[1] ?? '')
+        if (!applicant) return json(404, NOT_FOUND)
+        return json(200, {
+          id: applicant.id,
+          createdAt: '2026-12-10 08:00:00',
+          clientId: 'demo_client',
+          inspectionId: applicant.id,
+          externalUserId: applicant.externalUserId,
+          type: applicant.type ?? 'individual',
+          info: applicant.type === 'company' ? { companyInfo: { companyName: 'Demo Holdings Ltd', beneficiaries: applicant.beneficiaries } } : {},
+          review: { reviewStatus: applicant.reviewStatus },
+        })
       }
       if ((match = /^\/resources\/applicants\/([0-9a-z]+)\/status$/.exec(pathname ?? '')) && method === 'GET') {
         const applicant = applicants.get(match[1] ?? '')
@@ -199,6 +244,12 @@ export async function startFakeSumsub(options: { now?: () => number } = {}): Pro
       if (!applicant) throw new Error('No such fake applicant')
       applicant.reviewStatus = 'completed'
       applicant.reviewResult = answer === 'GREEN' ? { reviewAnswer: 'GREEN' } : { reviewAnswer: 'RED', rejectLabels, reviewRejectType: rejectType }
+    },
+    failNext(method, path, status, times = 1) {
+      failures.push({ method, path, status, left: times })
+    },
+    delayNext(method, path, ms, times = 1) {
+      delays.push({ method, path, ms, left: times })
     },
     close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
   }

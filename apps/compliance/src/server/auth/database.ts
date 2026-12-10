@@ -4,7 +4,7 @@
  * logged; without it every caller gets NotConfiguredError and fails closed.
  */
 import 'server-only'
-import { atomically, createPostgresStore, organisationIdsOfPerson, type SqlClient } from '@identlayer/db'
+import { atomically, createPostgresStore, lockOrganisationRow, organisationIdsOfPerson, type SqlClient } from '@identlayer/db'
 import type { SystemPortOptions } from '../system'
 import { createPostgresClient } from '@identlayer/db/driver'
 import type { Store } from '@identlayer/core'
@@ -43,10 +43,12 @@ export function getSupabasePersonStore(person: BoundPerson, env: Env = process.e
  * organisations of a person in one query, as the service role, in place of
  * reading every organisation and its members.
  */
-export function getSupabaseSystemOptions(env: Env = process.env): Required<Pick<SystemPortOptions, 'organisationsOfPerson' | 'atomically'>> {
+export function getSupabaseSystemOptions(env: Env = process.env): Required<Pick<SystemPortOptions, 'organisationsOfPerson' | 'atomically' | 'lockOrganisation'>> {
   return {
     organisationsOfPerson: (userId) => organisationIdsOfPerson(getSupabaseSqlClient(env), userId),
     /* The bound stores and the service role's store share this client, so every write during fn joins one transaction. */
     atomically: (fn) => atomically(getSupabaseSqlClient(env), fn),
+    /* Joins the open atomically, so the lock lasts until it commits. */
+    lockOrganisation: (orgId) => lockOrganisationRow(getSupabaseSqlClient(env), orgId),
   }
 }

@@ -84,7 +84,7 @@ export interface ListSource {
 
 export const CONFIRMED_LIST_SOURCES: readonly ListSource[] = []
 
-/** Where accepted snapshots are kept. Persisting them outside memory is open (question 139). */
+/** Where accepted snapshots are kept: app.list_snapshots in supabase mode, `lists.json` locally (./list-snapshots.ts, question 139). The memory store is for tests. */
 export interface ListSnapshotStore {
   latest(listId: string): Promise<ListSnapshot | null>
   save(snapshot: ListSnapshot): Promise<void>
@@ -218,10 +218,27 @@ async function brokerages(deps: JobDeps, options: { activeOnly: boolean }) {
 }
 
 /** The organisation's officers and deputies, as callers the store will confirm. */
+/**
+ * Who gets a brokerage's deadline reminders: its own officers and deputies,
+ * and the desk officer a managed service desk names as its officer (one per
+ * client across all desks, platformDesks.ts), who is a member of the desk and
+ * not of the brokerage. A desk officer who only assists gets none, as they
+ * may not decide (requireNamedOfficer; question 101). Hardening, 10 December
+ * 2026: a desk client with no officer of its own got no reminders at all.
+ */
 async function officersOf(deps: JobDeps, orgId: string): Promise<Caller[]> {
-  return (await deps.store.memberships.list(orgId))
+  const own: Caller[] = (await deps.store.memberships.list(orgId))
     .filter((row) => row.role === 'officer' || row.role === 'deputy_officer')
     .map((row) => ({ userId: row.userId, orgId, role: row.role, orgType: 'brokerage' as const }))
+  for (const desk of await deps.store.organisations.list({ type: 'managed_service' })) {
+    const named = (await deps.store.managedAssignments.list(desk.id, { clientOrgId: orgId })).filter((row) => row.namedAsOfficer)
+    for (const assignment of named) {
+      if (own.some((caller) => caller.userId === assignment.userId)) continue
+      const membership = (await deps.store.memberships.list(desk.id, { userId: assignment.userId })).find((row) => row.role === 'officer' || row.role === 'deputy_officer')
+      if (membership) own.push({ userId: assignment.userId, orgId: desk.id, role: membership.role, orgType: 'managed_service' })
+    }
+  }
+  return own
 }
 
 /**
@@ -315,11 +332,16 @@ async function remindersJob(deps: JobDeps): Promise<JobCounts> {
         noRecipient += 1
         continue
       }
+      const desk = new Set(officers.filter((officer) => officer.orgType === 'managed_service').map((officer) => officer.userId))
       const done = await stopIfTippingOff(async () => {
-        const email = officerReminderEmail({ organisation: org.name, accent: public_?.accentColour ?? null, baseUrl: deps.baseUrl, stage: reminder.stage, dueOn: reminder.dueOn })
+        const email = (queuePath: '/console/queue' | '/desk/queue') =>
+          officerReminderEmail({ organisation: org.name, accent: public_?.accentColour ?? null, baseUrl: deps.baseUrl, stage: reminder.stage, dueOn: reminder.dueOn, queuePath })
+        /* Every email is built (and checked) before any is sent. */
+        const built = { console: email('/console/queue'), desk: desk.size > 0 ? email('/desk/queue') : null }
         for (const { userId, to } of recipients) {
+          const message = desk.has(userId) && built.desk !== null ? built.desk : built.console
           /* Keyed by the person, not their place in the list, so a retry never reuses a key for someone else. */
-          await sendTemplated(deps.gateways.email, { to, email, sentAt: deps.now.toISOString(), idempotencyKey: `${reminder.key}:${userId}` })
+          await sendTemplated(deps.gateways.email, { to, email: message, sentAt: deps.now.toISOString(), idempotencyKey: `${reminder.key}:${userId}` })
           sent += 1
         }
       })

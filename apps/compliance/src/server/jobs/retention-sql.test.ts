@@ -37,9 +37,22 @@ describe('app.retention_rule', () => {
 })
 
 describe('the job secret', () => {
-  it('is IDENTLAYER_JOBS_SECRET, or CRON_SECRET when that is unset', () => {
-    expect(jobSecret({ IDENTLAYER_JOBS_SECRET: 'a'.repeat(20), CRON_SECRET: 'b'.repeat(20) } as unknown as NodeJS.ProcessEnv)).toBe('a'.repeat(20))
-    expect(jobSecret({ CRON_SECRET: 'b'.repeat(20) } as unknown as NodeJS.ProcessEnv)).toBe('b'.repeat(20))
-    expect(jobSecret({} as NodeJS.ProcessEnv)).toBeUndefined()
+  it('is every configured secret: IDENTLAYER_JOBS_SECRET and CRON_SECRET', () => {
+    expect(jobSecret({ IDENTLAYER_JOBS_SECRET: 'a'.repeat(20), CRON_SECRET: 'b'.repeat(20) } as unknown as NodeJS.ProcessEnv)).toEqual(['a'.repeat(20), 'b'.repeat(20)])
+    expect(jobSecret({ CRON_SECRET: 'b'.repeat(20) } as unknown as NodeJS.ProcessEnv)).toEqual(['b'.repeat(20)])
+    expect(jobSecret({} as NodeJS.ProcessEnv)).toEqual([])
+  })
+
+  it('never refuses the scheduler CRON_SECRET because IDENTLAYER_JOBS_SECRET is also set (hardening)', async () => {
+    const { jobAuthorised } = await import('../api/jobs')
+    const env = { IDENTLAYER_JOBS_SECRET: 'demo-own-secret-twenty-c', CRON_SECRET: 'demo-cron-secret-twenty' } as unknown as NodeJS.ProcessEnv
+    expect(jobAuthorised('Bearer demo-cron-secret-twenty', jobSecret(env))).toBe(true)
+    expect(jobAuthorised('Bearer demo-own-secret-twenty-c', jobSecret(env))).toBe(true)
+    expect(jobAuthorised('Bearer demo-other-secret-twenty', jobSecret(env))).toBe(false)
+    /* A short secret never opens the route, even beside a good one. */
+    const short = { IDENTLAYER_JOBS_SECRET: 'short', CRON_SECRET: 'demo-cron-secret-twenty' } as unknown as NodeJS.ProcessEnv
+    expect(jobAuthorised('Bearer short', jobSecret(short))).toBe(false)
+    expect(jobAuthorised('Bearer demo-cron-secret-twenty', jobSecret(short))).toBe(true)
+    expect(jobAuthorised('Bearer demo-cron-secret-twenty', jobSecret({} as NodeJS.ProcessEnv))).toBe(false)
   })
 })

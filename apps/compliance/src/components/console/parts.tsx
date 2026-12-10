@@ -247,7 +247,7 @@ export function queueHref(item: QueueItem, base = '/console'): string {
   }
 }
 
-function queueWhat(t: ConsoleT, item: QueueItem): string {
+export function queueWhat(t: ConsoleT, item: QueueItem): string {
   const party = item.partyName ?? t('item.unknownParty')
   switch (item.kind) {
     case 'match_review':
@@ -261,7 +261,7 @@ function queueWhat(t: ConsoleT, item: QueueItem): string {
   }
 }
 
-function queueDetail(t: ConsoleT, item: QueueItem): string | null {
+export function queueDetail(t: ConsoleT, item: QueueItem): string | null {
   if (item.kind === 'report' && item.gaps > 0) return t('item.report_gaps', plural(item.gaps))
   if (item.kind === 'decision_needed') return t('item.decision_blockers', plural(item.blockers))
   if (item.kind === 'match_review') return t('item.match_entry', { reference: item.listEntryReference })

@@ -5,6 +5,12 @@ import { linkProviderOwners } from './_providerOwners'
 export const startVerificationInput = z.object({
   partyId: z.string().min(1),
   lang: z.enum(['en']).default('en'),
+  /**
+   * The party's own link, where the provider's hosted check sends the person
+   * back (`redirect.successUrl`). Set by the link page's action from the
+   * token it was opened with, never by the person (startCheck, open question 146).
+   */
+  returnUrl: z.string().max(1024).optional(),
 })
 export type StartVerificationInput = z.input<typeof startVerificationInput>
 
@@ -17,12 +23,15 @@ export async function startVerification(ctx: Ctx, input: StartVerificationInput)
   if (ctx.caller.kind === 'user') requireWriter(ctx)
   const data = parse(startVerificationInput, input)
   const party = await partyFor(ctx, data.partyId)
+  /* Only an address on our own link pages is ever sent to the provider. */
+  const returnUrl = data.returnUrl !== undefined && data.returnUrl.startsWith(`${ctx.baseUrl}/l/`) ? data.returnUrl : null
   const started = await ctx.gateways.identity.startCheck({
     partyId: party.id,
     partyKind: party.kind,
     riskTier: party.riskRating === 'high' ? 'enhanced' : 'standard',
     lang: data.lang,
     existingReference: party.sumsubApplicantId,
+    returnUrl,
   })
   /*
    * The check row and the provider's reference are the server's to write (SystemPort.recordVerificationStart).

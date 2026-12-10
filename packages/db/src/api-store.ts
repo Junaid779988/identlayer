@@ -346,7 +346,26 @@ export function createPostgresApiStore(client: SqlClient, options: PostgresApiSt
           { state: { col: 'state', cast: 'text' }, attempts: { col: 'attempts', cast: 'jsonb' }, nextAttemptAt: { col: 'next_attempt_at', cast: 'timestamptz' } },
           params,
         )
+        /* Recording an attempt, or any other change, ends the lease (20261210254000_webhook_delivery_lease.sql). */
+        sets.push('lease_until = null')
         return update('webhook_deliveries', DELIVERY_SELECT, orgId, id, sets, params, deliveryRow)
+      },
+      async lease(orgId, id, options) {
+        if (!isUuid(orgId) || !isUuid(id)) return null
+        /*
+         * One conditional update: under read committed a second dispatch
+         * waits for the row lock, then reads the new lease_until and matches
+         * nothing.
+         */
+        const rows = await query(
+          `update api_records.webhook_deliveries set lease_until = $3::text::timestamptz
+           where id = $1::text::uuid and org_id = $2::text::uuid
+             and (lease_until is null or lease_until <= $4::text::timestamptz)
+             and (not $5::text::boolean or (state in ('pending', 'retrying') and next_attempt_at is not null and next_attempt_at <= $4::text::timestamptz))
+           returning ${DELIVERY_SELECT}`,
+          [id, orgId, options.until.toISOString(), options.now.toISOString(), String(options.due)],
+        )
+        return one(rows, deliveryRow)
       },
       async orgsWithWork(now) {
         const rows = await query(

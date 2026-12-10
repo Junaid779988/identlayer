@@ -42,6 +42,7 @@ import {
   API_CLIENT_USER_ID,
   roleMayDecide,
   RowNotFoundError,
+  StaleProviderScreeningError,
   type AppendOnlyCollection,
   type Caller,
   type ChainCheck,
@@ -56,6 +57,7 @@ import {
   type RedactedEvent,
   type ReportFilingRow,
   type ReportRow,
+  type ScreeningRow,
   type Store,
 } from '@identlayer/core'
 import { isUuid, sqlState, type SqlClient, type SqlParam, type SqlTx } from './sql'
@@ -551,7 +553,18 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     payments: mutable('payments'),
     links: mutable('links'),
     verifications: mutable('verifications'),
-    screenings: mutable('screenings'),
+    screenings: {
+      ...mutable<ScreeningRow>('screenings'),
+      /* A provider's answer older than one already kept for the party and list (screenings_provider_order, ILS01). */
+      async insert(orgId, row) {
+        try {
+          return await insertRow<ScreeningRow>(identity, 'screenings', orgId, row, {}, author('screenings'))
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && error.code === 'ILS01') throw new StaleProviderScreeningError()
+          throw error
+        }
+      },
+    },
     matchDecisions: appendOnly('matchDecisions'),
     sourceOfFunds: mutable('sourceOfFunds'),
     riskAssessments: appendOnly('riskAssessments'),

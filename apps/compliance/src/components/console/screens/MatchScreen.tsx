@@ -7,6 +7,7 @@ import { formatDate, formatDateTime, formatNumber } from '@/i18n/format'
 import { matchForReview, UseCaseError, type MatchReview } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
+import { ProviderMatchSection } from '@/components/console/ProviderPanel'
 import { recordId } from '@/components/shell/record'
 
 const countryOrNone = (value: string | null | undefined, none: string): string => (value ? countryName(value) : none)
@@ -102,6 +103,8 @@ export async function MatchScreen({ scope, params }: { scope: ConsoleScope; para
           </ul>
           <p className="max-w-reading text-caption font-normal text-ink-2">{t('review.scoreNote')}</p>
         </Section>
+
+        <ProviderMatchSection scope={scope} partyId={match.partyId} listEntryReference={match.listEntryReference} />
 
         {match.canDecide ? (
           <OfficerForm

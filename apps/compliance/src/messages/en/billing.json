@@ -41,7 +41,8 @@
     "title": "Payment details",
     "body": "Cards, billing address and receipts are managed in the payment portal.",
     "open": "Open the payment portal",
-    "opening": "Opening the payment portal"
+    "opening": "Opening the payment portal",
+    "notConnected": "The payment portal opens once payments are connected."
   },
   "invoices": {
     "title": "Invoices",
@@ -64,6 +65,7 @@
     "not_configured": "This opens once prices are set and payments are connected. Nothing was charged.",
     "error": "Nothing happened. Try again.",
     "alreadySubscribed": "Your plan is already active. Change it in the payment portal.",
+    "checkoutOpen": "A checkout for another plan was opened in the last 40 minutes. Finish it, or choose again once it has closed.",
     "noCustomer": "The payment portal opens once you have chosen a plan at checkout.",
     "seatsFull": "Every seat on your plan is taken. The owner can add seats in the payment portal.",
     "planEnded": "Your plan has ended, so nobody new can join. The owner can start a plan again in billing."

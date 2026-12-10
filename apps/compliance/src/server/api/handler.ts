@@ -29,7 +29,7 @@ import {
   type ApiErrorCode,
   type ApiKeyRow,
   type ApiScope,
-  type RateLimiter,
+  type AnyRateLimiter,
   type RateLimitResult,
 } from '@identlayer/core'
 import { randomUUID } from 'node:crypto'
@@ -54,7 +54,7 @@ export interface ApiOperation {
 export interface ApiEnvironment {
   base(): Promise<CtxBase>
   deps(): Promise<ApiDeps>
-  limiter(): RateLimiter
+  limiter(): AnyRateLimiter
   newRequestId?: () => string
 }
 
@@ -166,7 +166,7 @@ export async function handleApiRequest(request: Request, operation: ApiOperation
   }
   key = check.key
 
-  rate = env.limiter().hit(key.id)
+  rate = await env.limiter().hit(key.id)
   if (!rate.allowed) return refuse('rate_limited', [], undefined, { 'retry-after': String(Math.max(1, Math.ceil((rate.resetAt - clock) / 1000))) })
 
   if (!keyAllows(key.scopes, operation.scope)) return refuse('insufficient_scope', [`scope: this operation needs ${operation.scope}`])

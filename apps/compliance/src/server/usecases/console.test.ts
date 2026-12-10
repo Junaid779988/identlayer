@@ -250,6 +250,10 @@ describe('deal decisions', () => {
     expect((await h.host.store.deals.get(REALTY, dealId))?.status).toBe('on_hold')
     expect((await dealStatusForAgent(h.as('agent'), { dealId })).status).toBe('with_compliance')
     const agent = h.as('agent')
+    /* Hardening, 10 December 2026: the agent's own store never reads on_hold in local mode either (core status-holds.ts). */
+    expect((await agent.store.deals.get(REALTY, dealId))?.status).not.toBe('on_hold')
+    expect(await agent.store.deals.list(REALTY, { status: 'on_hold' })).toEqual([])
+    expect((await officer.store.deals.get(REALTY, dealId))?.status).toBe('on_hold')
     const seen = await agent.store.events.list(agent.caller as never, REALTY, { subjectId: dealId })
     expect(seen.some((event) => /hold/i.test(`${event.kind} ${event.summary}`))).toBe(false)
 

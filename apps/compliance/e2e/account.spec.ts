@@ -130,7 +130,10 @@ test('billing shows no invented price and checkout stays closed', async ({ page 
   await expect(page.getByTestId('plans').locator('[data-price="set"]')).toHaveCount(0)
   expect(await page.locator('#main-content').innerText()).not.toMatch(/AED\s*\d/)
   await expect(page.getByTestId('invoices')).toContainText('No invoices yet')
-  await page.getByTestId('open-portal').click()
+  /* Billing is not connected: no portal button, a sentence instead (billing hardening pass). */
+  await expect(page.getByTestId('open-portal')).toHaveCount(0)
+  await expect(page.getByTestId('portal-closed')).toHaveText('The payment portal opens once payments are connected.')
+  await page.getByTestId('checkout-brokerage').click()
   await expect(page.getByTestId('form-error').first()).toContainText('Nothing was charged')
 })
 
@@ -226,7 +229,7 @@ test('read only is confirmed, recorded, and stops changes until reinstated', asy
   await signInAsAccount(page, OWNER)
   await page.goto('/app/billing', { waitUntil: 'networkidle' })
   await streamed(page)
-  await page.getByTestId('open-portal').click()
+  await page.getByTestId('checkout-brokerage').click()
   await expect(page.getByTestId('form-error').first()).toContainText('read only for now')
   await expect(page.getByTestId('form-error').first()).not.toContainText('Nothing was charged')
   /* Reading still works. */

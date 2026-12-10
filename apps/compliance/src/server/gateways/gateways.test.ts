@@ -114,8 +114,10 @@ describe('billing', () => {
     }
   })
 
-  it('keeps checkout closed until prices are set', async () => {
-    await expect(createBillingGateway().startCheckout({ orgId: 'o', planId: 'brokerage', seats: 1, customerId: null, returnUrl: 'https://demo.identlayer.test' })).rejects.toBeInstanceOf(NotConfiguredError)
+  it('keeps checkout closed until prices are set, and takes no webhook mode', async () => {
+    expect(createBillingGateway().checkoutReady('brokerage')).toBe(false)
+    expect(createBillingGateway().livemode).toBeNull()
+    await expect(createBillingGateway().startCheckout({ orgId: 'o', planId: 'brokerage', seats: 1, customerId: null, returnUrl: 'https://demo.identlayer.test', idempotencyKey: 'il-checkout-demo-0', expiresAt: new Date('2026-12-10T10:30:00.000Z') })).rejects.toBeInstanceOf(NotConfiguredError)
   })
 })
 

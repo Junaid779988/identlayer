@@ -90,6 +90,14 @@ export function linkLifetimeFor(settings: unknown, asked: number | undefined): n
 export const DEAL_VIEWS = ['cards', 'table'] as const
 export type DealView = (typeof DEAL_VIEWS)[number]
 export const VIEW_PREFERENCE_COOKIE = 'il_deals_view'
+/**
+ * The console's lists (queue, matches, parties, decisions, reports), on the
+ * console and the desk's client console: row cards or the dense table. Same
+ * format as the deals cookie, read with dealViewFor and written with
+ * withDealView, kept apart so an agent's deals choice never sets an officer's
+ * console and the other way round.
+ */
+export const CONSOLE_VIEW_COOKIE = 'il_console_view'
 export const VIEW_PREFERENCE_MAX_PEOPLE = 8
 
 const PERSON_ID = /^[A-Za-z0-9_-]{1,80}$/

@@ -16,7 +16,9 @@ import {
   declareOwner,
   declareSourceOfFunds,
   giveLinkConsent,
+  identitySdkToken,
   linkFlowView,
+  linkReturnUrl,
   runIdentityCheck,
   submitLinkFlow,
   type Ctx,
@@ -35,8 +37,22 @@ export async function giveConsentAction(token: string, input: GiveLinkConsentInp
   return runLinkAction(token, {}, withView((ctx) => giveLinkConsent(ctx, input)))
 }
 
+/**
+ * The provider's hosted check sends the person back to this same link when
+ * they finish (`redirect.successUrl`), built here from the token the action
+ * was called with. Whatever the browser sent as `returnUrl` is replaced.
+ */
 export async function runIdentityCheckAction(token: string, input: RunIdentityCheckInput) {
-  return runLinkAction(token, {}, withView((ctx) => runIdentityCheck(ctx, input)))
+  return runLinkAction(token, {}, withView((ctx) => runIdentityCheck(ctx, { ...input, returnUrl: linkReturnUrl(ctx, token) })))
+}
+
+/**
+ * An access token for the provider's embedded check, and a fresh one when the
+ * SDK's runs out (its "token update callback"). The embedded SDK itself is
+ * a seam (src/components/link/websdk.ts, open question 148).
+ */
+export async function identitySdkTokenAction(token: string) {
+  return runLinkAction(token, {}, (ctx) => identitySdkToken(ctx))
 }
 
 export async function checkIdentityResultAction(token: string) {

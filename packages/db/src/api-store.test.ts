@@ -93,6 +93,26 @@ function rules(open: () => Promise<{ store: ApiStore; clock: { now: Date } }>) {
     expect(await store.deliveries.get(OTHER_ORG, delivery.id)).toBeNull()
   })
 
+  it('deliveries: one lease at a time, taken once by two at once, ended by the next update', async () => {
+    const { store } = await open()
+    const on = await store.endpoints.insert(endpoint())
+    const delivery = await store.deliveries.insert({ orgId: ORG, endpointId: on.id, eventId: randomUUID(), eventType: 'deal.created', body: '{}', state: 'pending', attempts: [], nextAttemptAt: later(0) })
+    const now = new Date(later(1))
+    const until = new Date(later(2))
+    const both = await Promise.all([store.deliveries.lease(ORG, delivery.id, { now, until, due: true }), store.deliveries.lease(ORG, delivery.id, { now, until, due: true })])
+    expect(both.filter((row) => row !== null)).toHaveLength(1)
+    expect(both.find((row) => row !== null)).toMatchObject({ id: delivery.id, attempts: [] })
+    /* Held: refused for the job and for a manual send alike; expired, it can be taken again. */
+    expect(await store.deliveries.lease(ORG, delivery.id, { now, until, due: false })).toBeNull()
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(3)), until: new Date(later(4)), due: true })).not.toBeNull()
+    /* Recording the attempt ends the lease; a delivery no longer due is not taken by the job, but can be sent by hand. */
+    await store.deliveries.update(ORG, delivery.id, { state: 'delivered', attempts: [attempt(204, later(3))], nextAttemptAt: null })
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(3)), until: new Date(later(4)), due: true })).toBeNull()
+    expect((await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(3)), until: new Date(later(4)), due: false }))?.state).toBe('delivered')
+    expect(await store.deliveries.lease(OTHER_ORG, delivery.id, { now: new Date(later(9)), until: new Date(later(10)), due: false })).toBeNull()
+    expect(await store.deliveries.lease(ORG, 'not-a-uuid', { now, until, due: false })).toBeNull()
+  })
+
   it('idempotency: the answer is kept byte for byte, replaced for the same key, gone after a day', async () => {
     const { store, clock } = await open()
     const body = { deal: { id: 'deal_demo', b: 1, a: 2 } }

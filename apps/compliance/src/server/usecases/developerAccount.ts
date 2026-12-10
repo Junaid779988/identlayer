@@ -21,7 +21,7 @@ import { z } from 'zod'
 import billingWords from '../../messages/en/billing.json'
 import { AccountExistsError, NotConfiguredError, type BillingInvoice } from '../gateways/types'
 import { demoDisplayName } from '../personas'
-import { requireSeatForInvite } from './billingAccount'
+import { openCheckoutFor, plansWithAmounts, requireSeatForInvite, seatsUsed } from './billingAccount'
 import { emit, notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { takeBackAccount } from './_undo'
 
@@ -125,10 +125,10 @@ export async function developerBilling(ctx: Ctx): Promise<DeveloperBillingView> 
   requireDeveloperOwner(ctx)
   const plan = developerPlan(ctx)
   if (plan === null) throw new UseCaseError('not_configured', 'No developer plan')
-  const offer = (await ctx.gateways.billing.offers()).find((item) => item.planId === plan.id)
+  const offer = (await plansWithAmounts(ctx.gateways.billing)).find((item) => item.id === plan.id)
   const subscription = currentSubscription(await ctx.gateways.billingRecords.list(ctx.orgId))
-  const seatsUsed = (await ctx.store.memberships.list(ctx.orgId)).length
-  const seats = subscription === null ? null : seatCheck(subscription, seatsUsed)
+  const taken = await seatsUsed(ctx)
+  const seats = subscription === null ? null : seatCheck(subscription, taken)
   const gateway = ctx.gateways.billing.mode
   return {
     planId: plan.id,
@@ -137,9 +137,10 @@ export async function developerBilling(ctx: Ctx): Promise<DeveloperBillingView> 
     subscription:
       subscription === null
         ? null
-        : { status: subscription.status, live: isLive(subscription.status), seatsTaken: seatsUsed, seatsBought: seats?.limit ?? null, periodEnd: subscription.periodEnd },
+        : { status: subscription.status, live: isLive(subscription.status), seatsTaken: taken, seatsBought: seats?.limit ?? null, periodEnd: subscription.periodEnd },
     invoices: await ctx.gateways.billing.invoices(subscription?.customerId ?? null),
     gateway,
+    /* The portal needs billing connected and a Stripe customer on record; otherwise its button is not shown. */
     portalOpen: gateway === 'stripe' && subscription !== null,
   }
 }
@@ -150,22 +151,7 @@ export async function startDeveloperCheckout(ctx: Ctx): Promise<{ url: string }>
   const plan = developerPlan(ctx)
   if (plan === null) throw new UseCaseError('not_configured', 'No developer plan')
   await organisation(ctx)
-  const subscription = currentSubscription(await ctx.gateways.billingRecords.list(ctx.orgId))
-  if (subscription !== null && isLive(subscription.status)) throw new UseCaseError('blocked', 'A plan is already active', [billingWords.errors.alreadySubscribed])
-  try {
-    const result = await ctx.gateways.billing.startCheckout({
-      orgId: ctx.orgId,
-      planId: plan.id,
-      seats: (await ctx.store.memberships.list(ctx.orgId)).length,
-      customerId: subscription?.customerId ?? null,
-      returnUrl: `${ctx.baseUrl}/developer/settings`,
-    })
-    await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'billing.checkout_started', summary: 'Checkout started', payload: { planId: plan.id } })
-    return result
-  } catch (error) {
-    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', 'Checkout opens once prices are set')
-    throw error
-  }
+  return openCheckoutFor(ctx, plan.id, `${ctx.baseUrl}/developer/settings`)
 }
 
 export async function openDeveloperBillingPortal(ctx: Ctx): Promise<{ url: string }> {

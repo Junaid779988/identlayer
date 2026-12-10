@@ -58,6 +58,7 @@ async function world(options: { limit?: number } = {}): Promise<World> {
   const answer = { status: 204 }
   const deps: ApiDeps = {
     store,
+    clock: () => h.now,
     mode: 'test',
     allowLocalWebhooks: true,
     send: async (request) => {
@@ -440,6 +441,76 @@ describe('webhooks', () => {
     const deliveries = (await w.store.deliveries.list(ORG)).filter((row) => row.eventType === 'deal.created')
     expect(deliveries).toHaveLength(1)
     expect(new Set(w.sent.map((request) => request.headers['identlayer-event-id'])).size).toBe(1)
+  }, 30_000)
+
+  it('send one due delivery once when two dispatches try it at once (lease)', async () => {
+    const w = await world()
+    const created = await createWebhookEndpoint(w.h.as('owner'), { url: 'http://localhost:4999/lease', events: ['deal.created'] }, w.deps)
+    const at = w.h.now.toISOString()
+    const queued = await w.store.deliveries.insert({ orgId: ORG, endpointId: created.endpoint.id, eventId: 'evt_demo_lease', eventType: 'deal.created', body: '{"demo":true}', createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
+    /* Both dispatches read the list, with the delivery due, before either takes it. */
+    const deliveries = w.store.deliveries
+    const { list } = deliveries
+    let waiting: Array<() => void> = []
+    deliveries.list = async (orgId, where) => {
+      const rows = await list.call(deliveries, orgId, where)
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve)
+        if (waiting.length === 2) {
+          for (const go of waiting) go()
+          waiting = []
+        }
+      })
+      return rows
+    }
+    const { deliverDueWebhooks, redeliverWebhook } = await import('../usecases')
+    const tried = await Promise.all([deliverDueWebhooks(ORG, w.deps, w.h.now), deliverDueWebhooks(ORG, w.deps, w.h.now)])
+    deliveries.list = list
+    expect(tried.sort()).toEqual([0, 1])
+    expect(w.sent.filter((request) => request.headers['identlayer-delivery-id'] === queued.id)).toHaveLength(1)
+    const after = await w.store.deliveries.get(ORG, queued.id)
+    expect(after?.attempts).toHaveLength(1)
+    expect(after?.state).toBe('delivered')
+    /* A lease held by a dispatch still sending: a manual redelivery waits, the job skips it; once it ends, both may go. */
+    const held = await w.store.deliveries.lease(ORG, queued.id, { now: w.h.now, until: new Date(w.h.now.getTime() + 60_000), due: false })
+    expect(held?.id).toBe(queued.id)
+    await expect(redeliverWebhook(w.h.as('owner'), { deliveryId: queued.id }, w.deps)).rejects.toMatchObject({ code: 'conflict' })
+    expect(await w.store.deliveries.lease(ORG, queued.id, { now: w.h.now, until: new Date(w.h.now.getTime() + 60_000), due: false })).toBeNull()
+    const later = new Date(w.h.now.getTime() + 61_000)
+    expect((await w.store.deliveries.lease(ORG, queued.id, { now: later, until: new Date(later.getTime() + 60_000), due: false }))?.attempts).toHaveLength(1)
+  }, 30_000)
+
+  it('keep the lease for its full length when a dispatch takes a delivery long after the dispatch began (review)', async () => {
+    const w = await world()
+    const created = await createWebhookEndpoint(w.h.as('owner'), { url: 'http://localhost:4999/slow', events: ['deal.created'] }, w.deps)
+    const start = w.h.now
+    const at = start.toISOString()
+    for (const eventId of ['evt_demo_slow_1', 'evt_demo_slow_2']) {
+      await w.store.deliveries.insert({ orgId: ORG, endpointId: created.endpoint.id, eventId, eventType: 'deal.created', body: '{"demo":true}', createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
+    }
+    /* The real clock: the first send takes 40 seconds (a slow receiver), so the dispatch reaches the second delivery after its own start time plus the lease. */
+    let clock = start
+    const sentIds: string[] = []
+    const { deliverDueWebhooks } = await import('../usecases')
+    const later: Promise<number>[] = []
+    const deps: ApiDeps = {
+      ...w.deps,
+      clock: () => clock,
+      send: async (request) => {
+        sentIds.push(request.headers['identlayer-event-id'] ?? '')
+        if (sentIds.length === 1) clock = new Date(start.getTime() + 40_000)
+        /* While the first dispatch sends the second delivery, the scheduler starts another dispatch. */
+        if (sentIds.length === 2) {
+          const other = deliverDueWebhooks(ORG, deps, new Date(start.getTime() + 41_000))
+          later.push(other)
+          await other
+        }
+        return { status: 204, durationMs: 1 }
+      },
+    }
+    await deliverDueWebhooks(ORG, deps, start)
+    await Promise.all(later)
+    expect(sentIds.sort()).toEqual(['evt_demo_slow_1', 'evt_demo_slow_2'])
   }, 30_000)
 
   it('send only the events an endpoint asked for, and a party finishing their steps', async () => {

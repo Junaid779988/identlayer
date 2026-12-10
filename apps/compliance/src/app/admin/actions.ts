@@ -2,7 +2,7 @@
 
 import { runAction } from '@/server/action'
 import type { FormValues } from '@/components/console/OfficerForm'
-import { addDeskOfficer, assignDeskOfficer, createOrganisationForPlatform, markOperatorTaskDone, requestEmergencyAccess, reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
+import { addDeskOfficer, assignDeskOfficer, confirmDeveloper, createOrganisationForPlatform, markOperatorTaskDone, requestEmergencyAccess, reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
 
 const options = { surface: 'admin' as const, revalidate: ['/admin'] }
 
@@ -34,6 +34,11 @@ export async function markOperatorTaskDoneAction(taskId: string) {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+
+/** "Confirm developer": a developer that signed itself up may be offered buyer files from now on. The platform person is taken from the session. */
+export async function confirmDeveloperAction(orgId: string, values: FormValues) {
+  return runAction({ surface: 'admin', revalidate: ['/admin/developers'] }, (ctx) => confirmDeveloper(ctx, { orgId, reason: text(values['reason']) }))
+}
 
 /** "Create organisation": a developer or managed service organisation with its first owner. The platform person is taken from the session. */
 export async function createOrganisationAction(values: FormValues) {

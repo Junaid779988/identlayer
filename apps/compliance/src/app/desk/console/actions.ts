@@ -12,11 +12,13 @@ import {
   deskIssueBuyerFile,
   deskMarkReportFiled,
   deskMarkReportReady,
+  deskPlaceLegalHold,
   deskRecordDecision,
   deskRecordEnhancedCheck,
   deskRecordMatchDecision,
   deskRecordSourceOfWealth,
   deskRecordTrainingCompletion,
+  deskReleaseLegalHold,
   deskRescreenParties,
   deskRunScreening,
   deskSaveBusinessRiskDraft,
@@ -115,6 +117,26 @@ export async function deskMarkReportFiledAction(reportId: string, values: FormVa
 }
 
 /* Parties ------------------------------------------------------------------ */
+
+/* Legal holds --------------------------------------------------------------- */
+
+const holdPaths = (subjectType: 'deal' | 'party', subjectId: string) => [subjectType === 'deal' ? `/desk/console/decisions/${encodeURIComponent(subjectId)}` : `/desk/console/parties/${encodeURIComponent(subjectId)}`]
+
+/** "Place a legal hold" on a record in the client console. Bound to the record; the use-case lets only the client's named officer act. */
+export async function deskPlaceLegalHoldAction(subjectType: 'deal' | 'party', subjectId: string, values: FormValues) {
+  return inClient(holdPaths(subjectType, subjectId), async (ctx) => {
+    await deskPlaceLegalHold(ctx, { subjectType, subjectId, reason: text(values['reason']) })
+    return { placed: true as const }
+  })
+}
+
+/** "Release the legal hold" in the client console. */
+export async function deskReleaseLegalHoldAction(subjectType: 'deal' | 'party', subjectId: string, holdId: string, values: FormValues) {
+  return inClient(holdPaths(subjectType, subjectId), async (ctx) => {
+    await deskReleaseLegalHold(ctx, { holdId, reason: text(values['reason']) })
+    return { released: true as const }
+  })
+}
 
 /** "Verify source of funds" in the client console. */
 export async function deskVerifySourceOfFundsAction(sourceOfFundsId: string, values: FormValues) {

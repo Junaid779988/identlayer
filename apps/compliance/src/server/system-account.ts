@@ -141,6 +141,27 @@ export interface AccountSystemPort {
    */
   atomically<T>(fn: () => Promise<T>): Promise<T>
   /**
+   * Holds the organisation's row until the open `atomically` ends, so a
+   * read-then-write of its settings or branding cannot lose a save made at
+   * the same moment. Supabase mode: `select ... for update` in the one
+   * database transaction (lockOrganisationRow in packages/db). Local mode:
+   * nothing to do, the local store's transaction already makes writers wait.
+   * Call it inside `atomically`, before the read (hardening, 10 December 2026).
+   */
+  lockOrganisation(orgId: string): Promise<void>
+  /** Developer organisations that signed themselves up, waiting or confirmed, for /admin/developers. Names and counts only. */
+  developersForConfirmation(): Promise<DeveloperForConfirmation[]>
+  /**
+   * The platform team confirms a developer that signed itself up, so
+   * brokerages may share buyer files with it: `organisation.developer_confirmed`
+   * on the developer's chain (actor: the platform person) and
+   * `platform.developer_confirmed` on the platform's, in one transaction,
+   * with a hash of the written reason. `conflict` when it is already
+   * confirmed (also for two at the same moment: the database keeps one),
+   * `not_found` for anything that is not a self-made developer.
+   */
+  confirmDeveloper(input: { orgId: string; staffUserId: string; reason: string; at: Date }): Promise<'confirmed' | 'conflict' | 'not_found'>
+  /**
    * Managed service desks for the platform team (platformDesks.ts): each desk
    * with its officers (by id and role) and their assignments to client
    * brokerages, and the brokerages a desk could take on. Names and roles
@@ -200,6 +221,46 @@ export const DESK_ASSIGNMENT_EVENT = { made: 'desk.assignment_made', changed: 'd
 
 /** The actor of an organisation made by its own sign-up (createOrganisation's default). */
 export const SIGN_UP_ACTOR = 'system:sign_up'
+
+/** The event the platform team's confirmation of a self-made developer is written as, on the developer's chain (20261210254300_developer_confirmation.sql). */
+export const DEVELOPER_CONFIRMED_EVENT = 'organisation.developer_confirmed'
+
+/** A developer organisation the platform team may need to confirm (open question 144). */
+export interface DeveloperForConfirmation {
+  orgId: string
+  name: string
+  /** When it signed itself up. */
+  signedUpAt: string
+  members: number
+  /** Null while it waits; then when and by whom (a platform person's id). */
+  confirmed: { at: string; by: string } | null
+}
+
+/**
+ * Whether a developer organisation may be offered a buyer file: one the
+ * platform team made (`platform_made`), one that signed itself up and is not
+ * yet confirmed (`awaiting`), or one the platform team confirmed. A
+ * confirmation counts only when its actor is an owner or admin of a platform
+ * organisation now, as the database checks (app.developer_confirmed).
+ */
+export async function developerStanding(store: Store, org: Pick<OrganisationRow, 'id' | 'type'>): Promise<{ state: 'platform_made' | 'awaiting' | 'confirmed' | 'unreadable'; signedUpAt: string | null; confirmed: { at: string; by: string } | null }> {
+  const members = await store.memberships.list(org.id)
+  const reader = members.find((row) => row.role === 'owner') ?? members[0]
+  if (reader === undefined) return { state: 'unreadable', signedUpAt: null, confirmed: null }
+  const caller: Caller = { userId: reader.userId, orgId: org.id, role: reader.role, orgType: org.type }
+  const created = (await store.events.list(caller, org.id, { subjectType: 'organisation', kind: 'organisation.created' })).find((item) => item.actor === SIGN_UP_ACTOR)
+  if (created === undefined) return { state: 'platform_made', signedUpAt: null, confirmed: null }
+  const staff = new Set<string>()
+  for (const platform of await store.organisations.list({ type: 'platform' })) {
+    for (const row of await store.memberships.list(platform.id)) if (row.role === 'owner' || row.role === 'admin') staff.add(row.userId)
+  }
+  const confirmation = (await store.events.list(caller, org.id, { kind: DEVELOPER_CONFIRMED_EVENT })).find((item) => staff.has(item.actor))
+  return {
+    state: confirmation === undefined ? 'awaiting' : 'confirmed',
+    signedUpAt: created.at,
+    confirmed: confirmation === undefined ? null : { at: confirmation.at, by: confirmation.actor },
+  }
+}
 
 /** What an operator has to do by hand after a failed step. */
 export type OperatorTaskKind = 'remove_account' | 'remove_membership'
@@ -290,7 +351,11 @@ function slugFor(name: string): string {
 
 export function createAccountSystem(
   store: Store,
-  options: { organisationsOfPerson?: (userId: string) => Promise<string[]>; atomically?: <T>(fn: () => Promise<T>) => Promise<T> } = {},
+  options: {
+    organisationsOfPerson?: (userId: string) => Promise<string[]>
+    atomically?: <T>(fn: () => Promise<T>) => Promise<T>
+    lockOrganisation?: (orgId: string) => Promise<void>
+  } = {},
 ): AccountSystemPort {
   async function platformOrgs() {
     return store.organisations.list({ type: 'platform' })
@@ -409,6 +474,45 @@ export function createAccountSystem(
   return {
     async atomically(fn) {
       return transaction(fn)
+    },
+
+    async lockOrganisation(orgId) {
+      if (options.lockOrganisation !== undefined) await options.lockOrganisation(orgId)
+    },
+
+    async developersForConfirmation() {
+      const found: DeveloperForConfirmation[] = []
+      for (const org of await store.organisations.list({ type: 'developer' })) {
+        const standing = await developerStanding(store, org)
+        if (standing.state !== 'awaiting' && standing.state !== 'confirmed') continue
+        found.push({ orgId: org.id, name: org.name, signedUpAt: standing.signedUpAt ?? org.createdAt, members: (await store.memberships.list(org.id)).length, confirmed: standing.confirmed })
+      }
+      /* Waiting first, oldest first; then confirmed, newest first. */
+      return found.sort((a, b) =>
+        (a.confirmed === null) !== (b.confirmed === null) ? (a.confirmed === null ? -1 : 1) : a.confirmed === null ? a.signedUpAt.localeCompare(b.signedUpAt) : (b.confirmed?.at ?? '').localeCompare(a.confirmed?.at ?? ''),
+      )
+    },
+
+    async confirmDeveloper({ orgId, staffUserId, reason, at }) {
+      const [platform] = await platformOrgs()
+      if (platform === undefined) return 'not_found'
+      try {
+        return await transaction(async () => {
+          const org = await store.organisations.get(orgId)
+          if (org === null || org.type !== 'developer') return 'not_found' as const
+          const standing = await developerStanding(store, org)
+          if (standing.state === 'confirmed') return 'conflict' as const
+          if (standing.state !== 'awaiting') return 'not_found' as const
+          const payload = { orgId, reasonHash: hashCanonical(reason) }
+          await event(orgId, { subjectType: 'organisation', subjectId: orgId, kind: DEVELOPER_CONFIRMED_EVENT, actor: staffUserId, summary: 'Developer confirmed by the platform team', payload, at })
+          await event(platform.id, { subjectType: 'organisation', subjectId: orgId, kind: 'platform.developer_confirmed', actor: staffUserId, summary: 'Developer confirmed', payload, at })
+          return 'confirmed' as const
+        })
+      } catch (error) {
+        /* The second of two at the same moment: the database keeps one (events_developer_confirmed_once). */
+        if ((error as { code?: string } | null)?.code === '23505' || /events_developer_confirmed_once/.test(error instanceof Error ? error.message : '')) return 'conflict'
+        throw error
+      }
     },
 
     async managedDesks() {

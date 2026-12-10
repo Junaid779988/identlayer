@@ -36,6 +36,14 @@ export interface SumsubWebhookDeps {
   /** True in production, where test and sandbox webhooks must not change records. */
   refuseTestEvents: boolean
   /**
+   * The switch for an acceptance run against the Sumsub sandbox on a
+   * production build (sumsubSandboxOnly). When on, the deployment takes
+   * sandbox webhooks (`sandboxMode: true`) and ignores every other one, so it
+   * can never mix sandbox answers with live ones. Dashboard test webhooks
+   * (`testMode: true`) stay refused in production either way.
+   */
+  sandboxOnly?: boolean
+  /**
    * Accept HMAC_SHA1_HEX digests. Off unless SUMSUB_WEBHOOK_ALLOW_LEGACY_SHA1
    * is `true`: the docs call SHA-1 "legacy, deprecated", and say a webhook
    * made before SHA-256 became the default may still sign with it "on the
@@ -58,7 +66,11 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
 
   const { payload, dedupeKey } = outcome
   try {
-    if (deps.refuseTestEvents && (payload.testMode === true || payload.sandboxMode === true)) {
+    if (deps.sandboxOnly === true) {
+      /* A sandbox acceptance deployment: only sandbox answers move its records. */
+      if (payload.sandboxMode !== true) return { status: 200, body: { received: true, outcome: 'ignored_live_event' } }
+      if (deps.refuseTestEvents && payload.testMode === true) return { status: 200, body: { received: true, outcome: 'ignored_test_event' } }
+    } else if (deps.refuseTestEvents && (payload.testMode === true || payload.sandboxMode === true)) {
       return { status: 200, body: { received: true, outcome: 'ignored_test_event' } }
     }
     if (payload.applicantId === undefined) return { status: 200, body: { received: true, outcome: 'ignored_no_applicant' } }
@@ -78,4 +90,23 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
     await deps.seenStore.forget?.(dedupeKey)
     return { status: 503, body: { received: false, outcome: 'failed' } }
   }
+}
+
+/**
+ * The explicit switch for running the M3 acceptance against the Sumsub
+ * sandbox on a production build (docs/SUMSUB_SANDBOX.md). A production build
+ * in supabase mode refuses sandbox webhooks (`refuseTestEvents`), so the
+ * sandbox's answers would never reach the records. Setting
+ * `SUMSUB_WEBHOOK_SANDBOX_ONLY=true` turns that round for the whole
+ * deployment: it takes sandbox webhooks and ignores live ones. It is safe
+ * because it is all or nothing: a deployment either acts on sandbox
+ * webhooks or on live ones, never both, and a live deployment with the
+ * switch left on stops acting on webhooks rather than acting on test data
+ * (its parties can still fetch their result, which always comes from the
+ * API the app token reaches; "a Sandbox token works with Sandbox data only",
+ * https://docs.sumsub.com/reference/authentication, read 10 December 2026).
+ * Any value other than `true` is off.
+ */
+export function sumsubSandboxOnly(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env['SUMSUB_WEBHOOK_SANDBOX_ONLY'] === 'true'
 }

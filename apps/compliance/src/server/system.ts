@@ -15,6 +15,7 @@ import {
   fileNumberFor,
   hashCanonical,
   latestVerification,
+  providerScreeningIsStale,
   type CandidateMatch,
   type Caller,
   type IssuedFileRow,
@@ -27,7 +28,7 @@ import {
   type Store,
   type VerificationRow,
 } from '@identlayer/core'
-import { createAccountSystem, refuseUnlessActive, SIGN_UP_ACTOR, type AccountSystemPort } from './system-account'
+import { createAccountSystem, developerStanding, refuseUnlessActive, type AccountSystemPort } from './system-account'
 
 export interface ReportDraftSpec {
   type: ReportRowType
@@ -52,6 +53,8 @@ export interface ProviderScreeningRefresh {
   matches: CandidateMatch[]
   /** Why the provider was asked again: a review result or ongoing monitoring. */
   reason: 'review' | 'ongoing_aml'
+  /** When the answer was read from the provider, its version (ScreeningRow.providerObservedAt). Null when the provider gives none. */
+  observedAt: string | null
   /** `system:<name>` or a person's id, for the events. */
   actor: string
   at: Date
@@ -124,7 +127,7 @@ export interface SystemPort extends AccountSystemPort {
    * agent included, learns nothing from it. Refused for a party that is not
    * in the organisation.
    */
-  recordScreening(orgId: string, row: Pick<ScreeningRow, 'partyId' | 'listId' | 'listVersionHash' | 'result' | 'matches'>): Promise<void>
+  recordScreening(orgId: string, row: Pick<ScreeningRow, 'partyId' | 'listId' | 'listVersionHash' | 'result' | 'matches' | 'providerObservedAt'>): Promise<void>
   /**
    * Store the provider's screening again after the provider said something
    * changed (a review result, or ongoing monitoring), for a party the
@@ -134,10 +137,14 @@ export interface SystemPort extends AccountSystemPort {
    * events: `screening.provider_refreshed` always, `screening.possible_match`
    * for a first screening with candidates, and `screening.monitoring_alert`
    * when a later one brings a new candidate or a changed entry. It decides
-   * nothing and returns nothing, so the webhook that prompted it learns
-   * nothing either.
+   * nothing, and the webhook that prompted it answers the same either way.
+   *
+   * Answers `superseded`, writing no row and no alert, when a newer answer
+   * from the provider is already kept for the party (two refreshes at the
+   * same moment): the newer answer stands. The store refuses the older one
+   * too (StaleProviderScreeningError), for the race this check cannot see.
    */
-  recordProviderScreeningRefresh(orgId: string, input: ProviderScreeningRefresh): Promise<void>
+  recordProviderScreeningRefresh(orgId: string, input: ProviderScreeningRefresh): Promise<'recorded' | 'superseded'>
   /**
    * Store the start of an identity check, and the provider's reference on the
    * party, for a party the use-case has already looked up for the person
@@ -172,6 +179,8 @@ export interface SystemPortOptions {
   organisationsOfPerson?: (userId: string) => Promise<string[]>
   /** One database transaction around several writes (supabase mode: atomically on the shared client, ../auth/database.ts). */
   atomically?: <T>(fn: () => Promise<T>) => Promise<T>
+  /** Holds an organisation's row until the open transaction ends (supabase mode: lockOrganisationRow, ../auth/database.ts). */
+  lockOrganisation?: (orgId: string) => Promise<void>
 }
 
 export function createSystemPort(store: Store, options: SystemPortOptions = {}): SystemPort {
@@ -210,7 +219,16 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
     async recordScreening(orgId, row) {
       await refuseUnlessActive(await account.emergencyState(orgId))
       if ((await store.parties.get(orgId, row.partyId)) === null) throw new Error('No such party in this organisation')
-      await store.screenings.insert(orgId, { partyId: row.partyId, listId: row.listId, listVersionHash: row.listVersionHash, result: row.result, matches: row.matches })
+      /* A provider's answer older than one already kept (a monitoring refresh got there first): the newer one stands. */
+      if (row.providerObservedAt && providerScreeningIsStale(await store.screenings.list(orgId, { partyId: row.partyId, listId: row.listId }), row.providerObservedAt)) return
+      await store.screenings.insert(orgId, {
+        partyId: row.partyId,
+        listId: row.listId,
+        listVersionHash: row.listVersionHash,
+        result: row.result,
+        matches: row.matches,
+        ...(row.providerObservedAt ? { providerObservedAt: row.providerObservedAt } : {}),
+      })
     },
 
     async recordProviderScreeningRefresh(orgId, input) {
@@ -228,11 +246,14 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
           officerOnly: true,
         })
       /* The rows and their events are one write. */
-      await account.atomically(async () => {
+      return account.atomically(async () => {
         const earlier = (await store.screenings.list(orgId, { partyId: input.partyId }))
           .filter((row) => row.listId === input.listId)
           .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+        /* A newer answer from the provider is already kept: it stands, and this one is not written (the store refuses it as well). */
+        if (providerScreeningIsStale(earlier, input.observedAt)) return 'superseded' as const
         const previous = earlier[earlier.length - 1] ?? null
+        const observed = input.observedAt !== null ? { providerObservedAt: input.observedAt } : {}
         const decisions = (await store.matchDecisions.list(orgId, { partyId: input.partyId })).map((row) => ({
           partyId: row.partyId,
           listEntryRef: row.listEntryReference,
@@ -244,7 +265,7 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
         }))
         const compared = compareRescreen(previous?.matches ?? [], input.matches, decisions)
         for (const listId of input.listsCovered) {
-          await store.screenings.insert(orgId, { partyId: input.partyId, listId, listVersionHash: input.listVersionHash, result: 'clear', matches: [] })
+          await store.screenings.insert(orgId, { partyId: input.partyId, listId, listVersionHash: input.listVersionHash, result: 'clear', matches: [], ...observed })
         }
         await store.screenings.insert(orgId, {
           partyId: input.partyId,
@@ -252,6 +273,7 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
           listVersionHash: input.listVersionHash,
           result: input.matches.length > 0 ? 'possible_match' : 'clear',
           matches: input.matches,
+          ...observed,
         })
         await event('screening.provider_refreshed', input.reason === 'ongoing_aml' ? 'Provider screening read again after ongoing monitoring' : 'Provider screening read after the identity review', {
           provider: input.provider,
@@ -272,6 +294,7 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
             { provider: input.provider, newMatches: compared.newMatches.length, changedMatches: compared.changedMatches.length, listEntryRefs: refs },
           )
         }
+        return 'recorded' as const
       })
     },
 
@@ -442,11 +465,9 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
        */
       const listed: Array<{ id: string; name: string }> = []
       for (const org of await store.organisations.list({ type: 'developer' })) {
-        const members = await store.memberships.list(org.id)
-        const reader = members.find((row) => row.role === 'owner') ?? members[0]
-        if (reader === undefined) continue
-        const created = await store.events.list({ userId: reader.userId, orgId: org.id, role: reader.role, orgType: org.type }, org.id, { subjectType: 'organisation', kind: 'organisation.created' })
-        if (created.some((item) => item.actor === SIGN_UP_ACTOR)) continue
+        /* A self-made developer is listed once the platform team has confirmed it (/admin/developers; the database checks the same). */
+        const standing = await developerStanding(store, org)
+        if (standing.state !== 'platform_made' && standing.state !== 'confirmed') continue
         listed.push({ id: org.id, name: org.name })
       }
       return listed.sort((a, b) => a.name.localeCompare(b.name))

@@ -11,6 +11,8 @@ export { SIMULATED_IDENTITY_OUTCOMES, type SimulatedIdentityOutcome } from '../g
 export const runIdentityCheckInput = z.object({
   /** Local demo only: how the simulated check should end. Refused when a real provider is connected. */
   simulatedOutcome: z.enum(SIMULATED_IDENTITY_OUTCOMES).optional(),
+  /** The holder's own link, for the provider to send them back to. Set by the link page's action from its token. */
+  returnUrl: z.string().max(1024).optional(),
 })
 export type RunIdentityCheckInput = z.input<typeof runIdentityCheckInput>
 
@@ -38,7 +40,7 @@ export async function runIdentityCheck(ctx: Ctx, input: RunIdentityCheckInput = 
     if (!identity.simulated || identity.simulateIdentity === undefined) throw new UseCaseError('invalid_input', 'A real identity check cannot be given an outcome', ['simulatedOutcome'])
     identity.simulateIdentity({ partyId, outcome: data.simulatedOutcome })
   }
-  const started = await startVerification(ctx, { partyId })
+  const started = await startVerification(ctx, { partyId, ...(data.returnUrl !== undefined ? { returnUrl: data.returnUrl } : {}) })
   if (identity.simulated) await applyVerificationResult(ctx, { verificationId: started.verificationId })
   const state = linkIdentityState(await ctx.store.verifications.list(ctx.orgId, { partyId }))
   return { state, hostedUrl: started.hostedUrl, simulated: identity.simulated }

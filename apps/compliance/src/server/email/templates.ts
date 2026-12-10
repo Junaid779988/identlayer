@@ -78,6 +78,50 @@ export function partyLinkHtml(input: { organisation: string; accent: string | nu
   return html
 }
 
+/* Team invitations ------------------------------------------------------- */
+
+/**
+ * The team invitation: the plain text part is workspace.email.invite.text,
+ * unchanged; the HTML part is the same words on the brand template with the
+ * brokerage's accent. The reader is told the organisation and the role only.
+ */
+export function memberInviteEmail(input: { organisation: string; accent: string | null; subject: string; text: string; url: string }): TemplatedEmail {
+  const paragraphs = input.text.split('\n\n').filter((line) => line.trim() !== '' && !line.includes(input.url))
+  const { html } = renderEmail({
+    from: input.organisation,
+    heading: fill(words.memberInvite.heading, { organisation: input.organisation }),
+    paragraphs,
+    action: { label: words.memberInvite.action, url: input.url },
+    footer: fill(words.common.footer, { organisation: input.organisation }),
+    accent: input.accent,
+  })
+  const email: TemplatedEmail = { tag: 'member_invite', subject: input.subject, text: input.text, html, names: [input.organisation] }
+  assertNoTippingOff(email, email.names)
+  return email
+}
+
+/* Walkthrough requests ---------------------------------------------------- */
+
+/**
+ * The HTML part of a walkthrough request, to our own inbox: the lines the
+ * person typed, escaped, on the brand template. Not swept for tipping-off
+ * words: it goes to the platform team, never to a party, and the words are
+ * the requester's own (a topic such as "reporting" must still arrive).
+ */
+export function walkthroughRequestHtml(input: { subject: string; text: string }): string {
+  const lines = input.text.split('\n')
+  const [first = '', ...rest] = lines
+  const { html } = renderEmail({
+    from: words.walkthrough.from,
+    heading: input.subject,
+    paragraphs: first.trim() === '' ? [] : [first],
+    items: rest.filter((line) => line.trim() !== ''),
+    footer: words.walkthrough.footer,
+    accent: null,
+  })
+  return html
+}
+
 /* Agents ------------------------------------------------------------------ */
 
 /** The only three things an agent is told about a deal (AgentDealStatus in ../usecases/dealStatusForAgent.ts). */
@@ -114,12 +158,13 @@ export function agentUpdateEmail(input: { organisation: string; accent: string |
 export type ReminderStageName = 'due_soon' | 'due_today' | 'overdue'
 
 /** Says when, never what: the reader signs in to see the item (an email can be forwarded). */
-export function officerReminderEmail(input: { organisation: string; accent: string | null; baseUrl: string; stage: ReminderStageName; dueOn: string }): TemplatedEmail {
+/** `queuePath`: where the officer works the queue: the console for the brokerage's own officers, the desk for its named desk officer. */
+export function officerReminderEmail(input: { organisation: string; accent: string | null; baseUrl: string; stage: ReminderStageName; dueOn: string; queuePath?: '/console/queue' | '/desk/queue' }): TemplatedEmail {
   return build('officer_deadline_reminder', fill(words.officerReminder.subject[input.stage], { organisation: input.organisation }), {
     from: input.organisation,
     heading: words.officerReminder.heading[input.stage],
     paragraphs: [fill(words.officerReminder.body, { date: formatDate(input.dueOn) }), words.officerReminder.privacy],
-    action: { label: words.officerReminder.action, url: `${input.baseUrl}/console/queue` },
+    action: { label: words.officerReminder.action, url: `${input.baseUrl}${input.queuePath ?? '/console/queue'}` },
     footer: fill(words.officerReminder.footer, { organisation: input.organisation }),
     accent: input.accent,
   }, [input.organisation])

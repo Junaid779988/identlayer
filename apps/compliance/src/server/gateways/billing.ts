@@ -18,6 +18,8 @@ export function createBillingGateway(): BillingGateway {
   return {
     mode: 'not_configured',
     plans: () => [...PLANS],
+    checkoutReady: () => false,
+    livemode: null,
     async offers() {
       return PLANS.map((plan) => ({ planId: plan.id, monthlyPriceAed: plan.monthlyPriceAed, overagePerVerificationAed: plan.overagePerVerificationAed, checkoutReady: false }))
     },

@@ -103,6 +103,13 @@
 .ed-pr-key {
   display: none;
 }
+/* The plan's monthly amount, under its name (Stripe's when connected, never invented). */
+.ed-pr-price {
+  margin-block-start: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
 
 /* ================================================================ about: the mark at three sizes */
 

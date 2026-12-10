@@ -53,7 +53,7 @@ export default defineConfig({
     /* Not part of `e2e`: the inspection pack export (M7), on its own server. See the top of e2e/inspection.spec.ts. */
     { name: 'inspection', testMatch: /inspection\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the managed service desk (M9), on its own server. See the top of e2e/desk.spec.ts. */
-    { name: 'desk', testMatch: /desk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'desk', testMatch: /\/desk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the compliance programme (M8), on its own server. See the top of e2e/programme.spec.ts. */
     { name: 'programme', testMatch: /programme\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the public API and webhooks (M14), on its own server. See the top of e2e/api.spec.ts. */
@@ -82,8 +82,16 @@ export default defineConfig({
     { name: 'm6', testMatch: /\/m6\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: retention and legal holds on a console record (jobs pass), on its own server. See the top of e2e/retention.spec.ts. */
     { name: 'retention', testMatch: /retention\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the identity provider screens (sumsub screens pass), on its own server. See the top of e2e/sumsub-screens.spec.ts. */
+    { name: 'sumsub-screens', testMatch: /sumsub-screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: dense mode on the console lists, the report copy view and the admin usage chart (console pass), on its own server. See the top of e2e/console-dense.spec.ts. */
+    { name: 'console-dense', testMatch: /console-dense\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the developer checks screen (hardening pass), on its own server. See the top of e2e/hardening.spec.ts. */
+    { name: 'hardening', testMatch: /hardening\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: legal holds through the desk (hardening pass), on the desk demo seed. See the top of e2e/hardening-desk.spec.ts. */
+    { name: 'hardening-desk', testMatch: /hardening-desk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
-    { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'screens', testMatch: /\/screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */
     { name: 'gallery', testMatch: /gallery\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
   ],

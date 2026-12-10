@@ -40,6 +40,8 @@ function paths(): string[] {
     `/desk/console/matches/${parties['palmCourtBuyer']}/DEMO-LIST-0001`, '/desk/clients/org-demo-estates',
     /* Added with emergency access for platform staff: the record page a grant opens (an unknown grant here, a 404 for everyone). */
     '/admin/emergency/not-a-grant',
+    /* Added by the hardening pass: the platform's developer checks. */
+    '/admin/developers',
   ]
 }
 
@@ -158,6 +160,8 @@ test.describe('sessions', () => {
   })
 
   test('each persona is turned away from every surface that is not theirs, deep links included', async ({ page }) => {
+    /* Five personas over every path: it took 25 of the default 30 seconds alone before /admin/developers was added (hardening pass). */
+    test.setTimeout(90_000)
     const allowed: Record<string, RegExp> = {
       agent: /^\/app(?!\/billing)/,
       viewer: /^\/app(?!\/billing)/,

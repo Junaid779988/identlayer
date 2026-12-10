@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { walkthroughRequestHtml } from '../email/templates'
 import type { EmailGateway } from '../gateways/types'
 import { parse, UseCaseError } from './_ctx'
 
@@ -19,10 +20,14 @@ export interface RequestWalkthroughDeps {
   now: Date
 }
 
-/** Hand one plain-text walkthrough request to the email gateway. Refuses with not_configured when there is nowhere to send it. */
+/**
+ * Hand one walkthrough request to the email gateway: the plain text as
+ * written, and the same lines on the brand template as the HTML part.
+ * Refuses with not_configured when there is nowhere to send it.
+ */
 export async function requestWalkthrough(deps: RequestWalkthroughDeps, input: RequestWalkthroughInput): Promise<{ sent: true }> {
   const data = parse(requestWalkthroughInput, input)
   if (deps.to === null) throw new UseCaseError('not_configured', 'Walkthrough requests are not configured')
-  await deps.email.send({ to: deps.to, subject: data.subject, text: data.text, tag: 'walkthrough_request', sentAt: deps.now.toISOString() })
+  await deps.email.send({ to: deps.to, subject: data.subject, text: data.text, html: walkthroughRequestHtml(data), tag: 'walkthrough_request', sentAt: deps.now.toISOString() })
   return { sent: true }
 }

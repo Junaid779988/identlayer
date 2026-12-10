@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_WORKSPACE_SETTINGS,
   LINK_LIFETIME_MAX_HOURS,
+  CONSOLE_VIEW_COOKIE,
   dealViewFor,
   linkLifetimeFor,
   notificationAllowed,
   resolveWorkspaceSettings,
+  VIEW_PREFERENCE_COOKIE,
   withDealView,
   VIEW_PREFERENCE_MAX_PEOPLE,
 } from './workspace-settings'
@@ -57,5 +59,12 @@ describe('the deals view per person', () => {
     expect(cookie.split('.')).toHaveLength(VIEW_PREFERENCE_MAX_PEOPLE)
     expect(dealViewFor(cookie, 'user-0')).toBe('cards')
     expect(withDealView(cookie, 'not valid', 'table')).toBe(cookie)
+  })
+})
+
+describe('the console view per person', () => {
+  it('has its own cookie, apart from the deals view', () => {
+    expect(CONSOLE_VIEW_COOKIE).not.toBe(VIEW_PREFERENCE_COOKIE)
+    expect(CONSOLE_VIEW_COOKIE).toMatch(/^[a-z_]+$/)
   })
 })

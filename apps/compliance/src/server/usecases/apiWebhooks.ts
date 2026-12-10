@@ -213,22 +213,42 @@ async function attempt(deps: ApiDeps, endpoint: WebhookEndpointRow, delivery: We
     : { at: now.toISOString(), responseStatus: null, error: result.error, durationMs: result.durationMs, manual }
 }
 
-async function runAttempt(deps: ApiDeps, orgId: string, delivery: WebhookDeliveryRow, now: Date, manual: boolean): Promise<WebhookDeliveryRow> {
-  const endpoint = await deps.store.endpoints.get(orgId, delivery.endpointId)
-  if (endpoint === null || endpoint.disabledAt !== null) return deps.store.deliveries.update(orgId, delivery.id, { state: 'failed', nextAttemptAt: null })
-  const made = await attempt(deps, endpoint, delivery, now, manual)
-  const attempts = [...delivery.attempts, made]
+/**
+ * How long a dispatch holds a delivery while it sends it: the send's own
+ * timeout and a margin for signing and recording. Our own choice, not a rule.
+ */
+export const WEBHOOK_LEASE_MS = WEBHOOK_TIMEOUT_MS * 6
+
+/**
+ * Takes the delivery for this attempt, then sends it and records the attempt
+ * on the row as it stood when taken. Null when another dispatch holds it or
+ * (scheduled path) it is no longer due: two dispatches at once never send one
+ * delivery twice (hardening, 10 December 2026).
+ */
+async function runAttempt(deps: ApiDeps, orgId: string, delivery: WebhookDeliveryRow, now: Date, manual: boolean): Promise<WebhookDeliveryRow | null> {
+  /*
+   * `now` is when the dispatch began. Its earlier sends may have taken longer
+   * than a lease, so the lease starts at the later of that and the clock now:
+   * a lease measured from `now` could already be over when taken, and a second
+   * dispatch would send the delivery again (review, 10 December 2026).
+   */
+  const leaseAt = new Date(Math.max(now.getTime(), (deps.clock?.() ?? new Date()).getTime()))
+  const taken = await deps.store.deliveries.lease(orgId, delivery.id, { now: leaseAt, until: new Date(leaseAt.getTime() + WEBHOOK_LEASE_MS), due: !manual })
+  if (taken === null) return null
+  const endpoint = await deps.store.endpoints.get(orgId, taken.endpointId)
+  if (endpoint === null || endpoint.disabledAt !== null) return deps.store.deliveries.update(orgId, taken.id, { state: 'failed', nextAttemptAt: null })
+  const made = await attempt(deps, endpoint, taken, now, manual)
+  const attempts = [...taken.attempts, made]
   const next = afterAttempt(attempts, now)
-  return deps.store.deliveries.update(orgId, delivery.id, { attempts, state: next.state, nextAttemptAt: next.nextAttemptAt })
+  return deps.store.deliveries.update(orgId, taken.id, { attempts, state: next.state, nextAttemptAt: next.nextAttemptAt })
 }
 
-/** Try every delivery of the organisation that is due now. Returns how many were tried. */
+/** Try every delivery of the organisation that is due now. Returns how many were tried by this dispatch. */
 export async function deliverDueWebhooks(orgId: string, deps: ApiDeps, now: Date): Promise<number> {
   let tried = 0
   for (const delivery of await deps.store.deliveries.list(orgId)) {
     if (!deliveryIsDue(delivery, now)) continue
-    await runAttempt(deps, orgId, delivery, now, false)
-    tried += 1
+    if ((await runAttempt(deps, orgId, delivery, now, false)) !== null) tried += 1
   }
   return tried
 }
@@ -273,6 +293,7 @@ export async function redeliverWebhook(ctx: Ctx, input: RedeliverWebhookInput, d
   if (endpoint === null) throw notFound()
   if (endpoint.disabledAt !== null) throw new UseCaseError('blocked', 'The endpoint is turned off', ['Turn on a new endpoint to receive events again.'])
   const updated = await runAttempt(deps, ctx.orgId, delivery, ctx.now, true)
+  if (updated === null) throw new UseCaseError('conflict', 'This delivery is being sent now', ['Try again in a minute.'])
   return { delivery: deliveryView(updated, endpoint.url) }
 }
 

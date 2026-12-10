@@ -7,6 +7,7 @@ import {
   emergencyAllows,
   emergencyStateFrom,
   monthPeriod,
+  recentMonthPeriods,
   officerApprovalState,
   officerMayDecide,
   onboardingProgress,
@@ -170,6 +171,15 @@ describe('usage and cost', () => {
     expect(period).toEqual({ from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' })
     const rows = [{ createdAt: '2026-11-30T23:59:59.000Z' }, { createdAt: '2026-12-01T00:00:00.000Z' }, { createdAt: '2026-12-31T23:00:00.000Z' }, { createdAt: '2027-01-01T00:00:00.000Z' }]
     expect(countInPeriod(rows, period.from, period.to)).toBe(2)
+  })
+
+  it('lists the recent months oldest first, across a year end, ending with the current one', () => {
+    const periods = recentMonthPeriods(new Date('2027-02-10T06:00:00.000Z'), 4)
+    expect(periods.map((period) => period.month)).toEqual(['2026-11', '2026-12', '2027-01', '2027-02'])
+    expect(periods[1]).toEqual({ from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', month: '2026-12' })
+    expect(periods.at(-1)).toEqual({ ...monthPeriod(new Date('2027-02-10T06:00:00.000Z')), month: '2027-02' })
+    expect(recentMonthPeriods(new Date('2026-12-09T06:00:00.000Z'), 0)).toHaveLength(1)
+    expect(recentMonthPeriods(new Date('2026-12-09T06:00:00.000Z'), 99)).toHaveLength(24)
   })
 
   it('never makes up a cost from a missing unit cost', () => {

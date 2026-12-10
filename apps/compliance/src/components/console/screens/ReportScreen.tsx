@@ -8,8 +8,10 @@ import { reportForOfficer, UseCaseError, type ReportView } from '@/server/usecas
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
 import { recordId } from '@/components/shell/record'
+import { CopyField } from '@/components/console/CopyField'
 
 const STATUS = { draft: 'progress', ready: 'hold', filed: 'cleared' } as const
+const PARTY_KINDS = ['individual', 'company', 'legal_arrangement'] as const
 const METHODS = ['cash', 'bank_transfer', 'cheque', 'managers_cheque', 'card', 'virtual_asset', 'other'] as const
 
 export async function ReportScreen({ scope, params }: { scope: ConsoleScope; params: { id: string } }) {
@@ -30,6 +32,55 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
     }
     const method = (value: string): string => ((METHODS as readonly string[]).includes(value) ? t(`report.method.${value as (typeof METHODS)[number]}`) : t('report.method.other'))
     const today = scope.ctx.now.toISOString().slice(0, 10)
+    const country = (code: string | null): string | null => (code ? `${countryName(code)} (${code})` : null)
+    const copyWords = { button: t('copy.button'), buttonLabel: t('copy.buttonLabel', { field: '{field}' }), copied: t('copy.copied'), failed: t('copy.failed') }
+    type CopyRow = { label: string; value: string | null; mono?: boolean }
+    const copyGroups: { id: string; title: string; fields: CopyRow[] }[] = [
+      {
+        id: 'report',
+        title: t('copy.group.report'),
+        fields: [{ label: t('copy.field.reportType'), value: view.typeName }, ...(view.grounds ? [{ label: t('copy.field.grounds'), value: view.grounds }] : [])],
+      },
+      ...(view.record.deal
+        ? [
+            {
+              id: 'deal',
+              title: t('copy.group.deal'),
+              fields: [
+                { label: t('copy.field.community'), value: view.record.deal.community },
+                { label: t('copy.field.unit'), value: view.record.deal.unit },
+                { label: t('copy.field.emirate'), value: view.record.deal.emirate },
+                { label: t('copy.field.reference'), value: view.record.deal.reference, mono: true },
+                { label: t('copy.field.dealType'), value: t(`decision.dealType.${view.record.deal.type}`) },
+                { label: t('copy.field.tenure'), value: view.record.deal.tenure === 'freehold' ? t('report.tenure.freehold') : t('report.tenure.other') },
+                { label: t('copy.field.price'), value: view.record.deal.priceAed === null ? null : money(view.record.deal.priceAed), mono: true },
+              ],
+            },
+          ]
+        : []),
+      ...view.record.parties.map((party, index) => ({
+        id: `party-${party.partyId}`,
+        title: t('copy.group.party', { n: String(index + 1) }),
+        fields: [
+          { label: t('copy.field.name'), value: party.name },
+          { label: t('copy.field.kind'), value: (PARTY_KINDS as readonly string[]).includes(party.kind) ? t(`partyKind.${party.kind as (typeof PARTY_KINDS)[number]}`) : null },
+          { label: t('copy.field.side'), value: party.side ? c(`side.${party.side}`) : null },
+          { label: t('copy.field.residence'), value: country(party.residenceCountry) },
+          { label: t('copy.field.nationality'), value: country(party.nationalityCountry) },
+        ],
+      })),
+      ...view.record.payments.map((payment, index) => ({
+        id: `payment-${payment.id}`,
+        title: t('copy.group.payment', { n: String(index + 1) }),
+        fields: [
+          { label: t('copy.field.method'), value: method(payment.method) },
+          { label: t('copy.field.amount'), value: money(payment.amountAed), mono: true },
+          { label: t('copy.field.paidOn'), value: payment.paidOn ? formatDate(payment.paidOn) : null },
+          { label: t('copy.field.payer'), value: payment.payer },
+          { label: t('copy.field.thirdParty'), value: payment.thirdPartyPayer ? t('copy.yes') : t('copy.no') },
+        ],
+      })),
+    ]
 
     return (
       <div className="flex flex-col gap-12">
@@ -182,6 +233,34 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
                 </div>
               ) : null}
             </Section>
+
+            {view.status !== 'filed' ? (
+              /*
+               * Field-by-field copy view (brief 14). Only the facts we hold on
+               * the record, under our own names: no goAML field is named or
+               * guessed, because neither a schema nor the forms' field lists
+               * are confirmed (open questions 9 and 10).
+               */
+              <Section id="copy" title={t('copy.title')} description={t('copy.body')}>
+                <div className="flex flex-col gap-6" data-testid="copy-view">
+                  {copyGroups.map((group) => (
+                    <div key={group.id} className="flex flex-col gap-1 rounded-row border border-line bg-canvas px-4 py-1" data-copy-group={group.id}>
+                      <h3 className="pt-3 text-label text-ink">{group.title}</h3>
+                      {group.fields.map((field) =>
+                        field.value === null ? (
+                          <div key={field.label} className="flex flex-col gap-1 border-b border-line py-3 last:border-b-0">
+                            <p className="text-caption text-ink-2">{field.label}</p>
+                            <p className="text-body text-ink-2">{t('copy.notOnRecord')}</p>
+                          </div>
+                        ) : (
+                          <CopyField key={field.label} label={field.label} value={field.value} mono={field.mono === true} words={copyWords} />
+                        ),
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            ) : null}
 
             <Section id="filing" title={t('report.filing')} description={t('report.filingBody')}>
               {view.platform ? (

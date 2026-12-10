@@ -57,9 +57,32 @@ export interface BillingUsageRecord extends BillingRecordBase {
   value: number
 }
 
-export type BillingRecord = BillingSubscriptionRecord | BillingUsageRecord
+/**
+ * A checkout we opened, written before the provider is asked for it. It is
+ * the lock on checkout: while one is open (until `expiresAt`) no other
+ * checkout starts for the organisation, and the same one is offered again.
+ * Its source id is the idempotency key sent with the request, so two clicks
+ * at once write it once and the provider answers both with one session.
+ */
+export interface BillingCheckoutRecord {
+  kind: 'checkout_started'
+  id: string
+  orgId: string
+  /** The idempotency key sent to the provider. Unique across all records. */
+  sourceId: string
+  /** The customer on record when checkout started; null for a first checkout (the provider makes one). */
+  customerId: string | null
+  planId: string
+  /** Seats asked for. Sent again unchanged, so a repeat is the same request. */
+  quantity: number
+  /** ISO 8601 UTC time the provider's checkout session closes. */
+  expiresAt: string
+  recordedAt: string
+}
 
-export type NewBillingRecord = Omit<BillingSubscriptionRecord, 'id' | 'recordedAt'> | Omit<BillingUsageRecord, 'id' | 'recordedAt'>
+export type BillingRecord = BillingSubscriptionRecord | BillingUsageRecord | BillingCheckoutRecord
+
+export type NewBillingRecord = Omit<BillingSubscriptionRecord, 'id' | 'recordedAt'> | Omit<BillingUsageRecord, 'id' | 'recordedAt'> | Omit<BillingCheckoutRecord, 'id' | 'recordedAt'>
 
 /**
  * The subscription in force for an organisation: the latest snapshot of each
@@ -150,4 +173,129 @@ const TWO_DECIMAL = new Set(['aed'])
 export function aedFromMinorUnits(amount: number | null, currency: string | null): number | null {
   if (amount === null || currency === null || !TWO_DECIMAL.has(currency.toLowerCase())) return null
   return amount / 100
+}
+
+/* Checkout lock ------------------------------------------------------------ */
+
+/**
+ * How long a checkout stays open. Stripe allows a Checkout Session to close
+ * "anywhere from 30 minutes to 24 hours after Checkout Session creation"
+ * (`Checkout.SessionCreateParams.expires_at`, stripe 23.3.0
+ * esm/resources/Checkout/Sessions.d.ts). Creation is when Stripe gets the
+ * request, after we read the clock, and a request resent with the same key
+ * (the first may never have arrived) is created later still, so exactly 30
+ * minutes would be refused. We ask for 30 plus CHECKOUT_RESEND_MARGIN_MS (our
+ * number): a resend within that margin still clears Stripe's minimum. The
+ * lock lasts exactly as long as the session.
+ */
+export const CHECKOUT_RESEND_MARGIN_MS = 10 * 60 * 1000
+export const CHECKOUT_OPEN_MS = 30 * 60 * 1000 + CHECKOUT_RESEND_MARGIN_MS
+
+/** The checkout still open at `now`, the latest one, or null. */
+export function openCheckout(records: readonly BillingRecord[], now: Date): BillingCheckoutRecord | null {
+  const latest = records.filter((record): record is BillingCheckoutRecord => record.kind === 'checkout_started').at(-1)
+  if (latest === undefined) return null
+  return Date.parse(latest.expiresAt) > now.getTime() ? latest : null
+}
+
+/**
+ * The idempotency key of the next checkout: the organisation and how many
+ * checkouts it has on record. Two clicks at once compute the same key, so
+ * only one record is written and the provider replays one answer to both.
+ * No personal data.
+ */
+export function checkoutKey(orgId: string, records: readonly BillingRecord[]): string {
+  return `il-checkout-${orgId}-${String(records.filter((record) => record.kind === 'checkout_started').length)}`
+}
+
+/* Seats: pending invitations ------------------------------------------------ */
+
+/**
+ * How long an invitation holds a seat when nobody joins from it. Our choice;
+ * open question 153.
+ */
+export const INVITATION_HOLDS_SEAT_DAYS = 14
+
+/**
+ * Invitations still waiting: sent within the last INVITATION_HOLDS_SEAT_DAYS
+ * and not yet matched by someone joining after them. Each membership made
+ * after an invitation takes the oldest invitation still waiting before it.
+ * The same email sent twice (one provider message id) is one invitation.
+ */
+export function pendingInvitations(input: {
+  invitations: ReadonlyArray<{ at: string; messageId?: string | null }>
+  memberships: ReadonlyArray<{ createdAt: string }>
+  now: Date
+  holdDays?: number
+}): number {
+  const holdMs = (input.holdDays ?? INVITATION_HOLDS_SEAT_DAYS) * 86_400_000
+  const seen = new Set<string>()
+  const sent = [...input.invitations]
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    .filter((invitation) => {
+      if (invitation.messageId === undefined || invitation.messageId === null) return true
+      if (seen.has(invitation.messageId)) return false
+      seen.add(invitation.messageId)
+      return true
+    })
+  const waiting: string[] = []
+  const joins = [...input.memberships].map((row) => row.createdAt).sort()
+  let next = 0
+  for (const invitation of sent) {
+    /* Memberships made before this invitation took earlier ones, or none. */
+    while (next < joins.length && (joins[next] ?? '') < invitation.at) {
+      if (waiting.length > 0) waiting.shift()
+      next += 1
+    }
+    waiting.push(invitation.at)
+  }
+  for (; next < joins.length; next += 1) if (waiting.length > 0) waiting.shift()
+  return waiting.filter((at) => input.now.getTime() - Date.parse(at) < holdMs).length
+}
+
+/* Overage: the tail of a period that has ended ------------------------------ */
+
+/**
+ * How far back a meter event may be dated: "within the past 35 calendar
+ * days" (`Billing.MeterEventCreateParams.timestamp`, stripe 23.3.0
+ * esm/resources/Billing/MeterEvents.d.ts).
+ */
+export const METER_EVENT_MAX_AGE_MS = 35 * 86_400_000
+
+export interface BillingPeriod {
+  subscriptionId: string
+  customerId: string
+  planId: string | null
+  periodStart: string
+  periodEnd: string
+}
+
+/** The time a late report for a period is dated: one second before it ends, so it counts in that period. */
+export function lateReportTime(periodEnd: string): Date {
+  return new Date(Date.parse(periodEnd) - 1000)
+}
+
+/**
+ * Periods that have ended and whose tail can still be reported: the
+ * subscription was live in them (some snapshot of that period is live), they
+ * ended at or before `now`, and a meter event dated inside them is still
+ * within the provider's limit. The plan and customer are the latest live
+ * snapshot's for that period. Oldest first.
+ */
+export function closedPeriods(records: readonly BillingRecord[], now: Date): BillingPeriod[] {
+  const periods = new Map<string, { period: BillingPeriod; observedAt: string }>()
+  for (const record of records) {
+    if (record.kind !== 'subscription' || !isLive(record.status) || record.periodStart === null || record.periodEnd === null) continue
+    const key = `${record.subscriptionId} ${record.periodStart}`
+    const held = periods.get(key)
+    if (held !== undefined && held.observedAt > record.observedAt) continue
+    periods.set(key, {
+      observedAt: record.observedAt,
+      period: { subscriptionId: record.subscriptionId, customerId: record.customerId, planId: record.planId, periodStart: record.periodStart, periodEnd: record.periodEnd },
+    })
+  }
+  return [...periods.values()]
+    .map((entry) => entry.period)
+    .filter((period) => Date.parse(period.periodEnd) <= now.getTime() && now.getTime() - lateReportTime(period.periodEnd).getTime() < METER_EVENT_MAX_AGE_MS)
+    .sort((a, b) => (a.periodEnd < b.periodEnd ? -1 : a.periodEnd > b.periodEnd ? 1 : 0))
 }

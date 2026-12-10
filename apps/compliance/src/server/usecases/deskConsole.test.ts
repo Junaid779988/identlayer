@@ -602,3 +602,48 @@ describe('the desk demo seed', () => {
     expect(await plain.host.store.sourceOfFunds.list(ESTATES)).toEqual([])
   })
 })
+
+describe('legal holds through the desk (hardening)', () => {
+  it('the named desk officer places and releases a hold, with the console gates and officer-only lines on both records', async () => {
+    const { deskPlaceLegalHold, deskReleaseLegalHold, deskClientService, retentionForOfficer } = await import('./index')
+    const ctx = h.as('managed-officer', ESTATES)
+    const [deal] = await h.host.store.deals.list(ESTATES)
+    if (deal === undefined) throw new Error('Demo Estates has no deal')
+    const reason = 'Demo hold while a regulator query is open'
+    const placed = await deskPlaceLegalHold(ctx, { subjectType: 'deal', subjectId: deal.id, reason })
+    expect((await retentionForOfficer(ctx, { subjectType: 'deal', subjectId: deal.id })).holds.filter((hold) => hold.releasedAt === null).map((hold) => hold.id)).toEqual([placed.holdId])
+    /* One live hold per record, as on the console. */
+    expect(await code(deskPlaceLegalHold(ctx, { subjectType: 'deal', subjectId: deal.id, reason }))).toBe('conflict')
+    const client = (await eventsOf(h, ESTATES)).filter((event) => event.kind.startsWith('legal_hold.'))
+    expect(client.map((event) => [event.kind, event.officerOnly, event.actor])).toEqual([['legal_hold.placed', true, FATIMA]])
+    const desk = (await eventsOf(h, DESK)).filter((event) => event.kind.startsWith('desk.legal_hold_'))
+    expect(desk.map((event) => [event.kind, event.officerOnly, event.subjectId])).toEqual([['desk.legal_hold_placed', true, ESTATES]])
+    /* The desk's record never holds the reason. */
+    expect(JSON.stringify(desk)).not.toContain('regulator')
+    await deskReleaseLegalHold(ctx, { holdId: placed.holdId, reason: 'Demo query closed' })
+    expect(await code(deskReleaseLegalHold(ctx, { holdId: placed.holdId, reason: 'Demo again' }))).toBe('conflict')
+    expect((await eventsOf(h, DESK)).filter((event) => event.kind === 'desk.legal_hold_released')).toHaveLength(1)
+    /* The named officer sees the lines; one who only assists would not: they are kept with the report lines. */
+    const named = (await deskClientService(h.as('managed-officer'), { orgId: ESTATES })).activity.map((row) => row.action)
+    expect(named).toContain('legal_hold_placed')
+    const { DESK_REPORT_ACTIONS } = await import('./deskConsole')
+    expect(DESK_REPORT_ACTIONS.has('legal_hold_placed') && DESK_REPORT_ACTIONS.has('legal_hold_released')).toBe(true)
+  })
+
+  it('refuses an officer who only assists, the desk owner and a client not open, and writes nothing on either record', async () => {
+    const { deskPlaceLegalHold, deskReleaseLegalHold, placeLegalHold } = await import('./index')
+    const [deal] = await h.host.store.deals.list(REALTY)
+    if (deal === undefined) throw new Error('Demo Realty has no deal')
+    const realtyBefore = (await eventsOf(h, REALTY)).length
+    const deskBefore = (await eventsOf(h, DESK)).length
+    expect(await code(deskPlaceLegalHold(h.as('managed-officer', REALTY), { subjectType: 'deal', subjectId: deal.id, reason: 'Demo' }))).toBe('not_permitted')
+    expect(await code(deskPlaceLegalHold(h.asUser('user-demo-desk-owner', ESTATES), { subjectType: 'deal', subjectId: deal.id, reason: 'Demo' }))).toBe('not_permitted')
+    expect(await code(deskPlaceLegalHold(h.as('managed-officer'), { subjectType: 'deal', subjectId: deal.id, reason: 'Demo' }))).toBe('not_found')
+    const { hold } = await placeLegalHold(h.as('officer'), { subjectType: 'deal', subjectId: deal.id, reason: 'Demo hold by the brokerage officer' })
+    expect(await code(deskReleaseLegalHold(h.as('managed-officer', REALTY), { holdId: hold.id, reason: 'Demo' }))).toBe('not_permitted')
+    /* A hold of another client is not found from Demo Estates. */
+    expect(await code(deskReleaseLegalHold(h.as('managed-officer', ESTATES), { holdId: hold.id, reason: 'Demo' }))).toBe('not_found')
+    expect((await eventsOf(h, REALTY)).length).toBe(realtyBefore + 1)
+    expect((await eventsOf(h, DESK)).length).toBe(deskBefore)
+  })
+})

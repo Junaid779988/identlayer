@@ -21,11 +21,17 @@
  *   https://docs.sumsub.com/reference/get-information-about-document-images
  *   https://docs.sumsub.com/reference/get-document-images
  *   https://docs.sumsub.com/reference/add-verification-documents (document types)
+ * And for the sumsub screens pass, 10 December 2026:
+ *   https://docs.sumsub.com/reference/generate-websdk-external-link (redirect)
+ *   https://docs.sumsub.com/reference/generate-access-token
+ *   https://docs.sumsub.com/docs/get-started-with-web-sdk
+ *   https://docs.sumsub.com/reference/get-applicant-data (beneficiaries)
  */
 import {
   amlHitsToCandidates,
   createSumsubClient,
   hashSumsubResult,
+  readCompanyBeneficiaries,
   resolveLevelName,
   screeningRejectLabels,
   selectDocumentImages,
@@ -45,6 +51,19 @@ export const SUMSUB_PROVIDER = 'sumsub'
  * Sumsub rule: long enough to finish on a phone, short enough to go stale.
  */
 export const WEBSDK_LINK_TTL_SECONDS = 1800
+
+/**
+ * How long an access token for the embedded WebSDK lives, in seconds. The
+ * docs' default is 600 ("Default value is 10 mins",
+ * https://docs.sumsub.com/reference/generate-access-token); we ask for it
+ * explicitly. The SDK asks for a new one through its expiration handler
+ * ("token update callback, must return Promise",
+ * https://docs.sumsub.com/docs/get-started-with-web-sdk).
+ */
+export const WEBSDK_ACCESS_TOKEN_TTL_SECONDS = 600
+
+/** "Maximum length is 1024 characters" for `redirect.successUrl` (generate-websdk-external-link). */
+export const WEBSDK_REDIRECT_URL_MAX = 1024
 
 const PARTY_KINDS: readonly PartyKind[] = ['individual', 'company', 'legal_arrangement']
 const RISK_TIERS: readonly RiskTier[] = ['standard', 'enhanced']
@@ -87,6 +106,7 @@ export interface SumsubGatewayOptions {
 
 export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}): IdentityGateway {
   const env = options.env ?? process.env
+  const clock = options.now ?? (() => Date.now())
   let client = options.client
   const sumsub = (): SumsubClient => {
     if (client !== undefined) return client
@@ -113,11 +133,27 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
         })
         reference = applicant.id
       }
+      /*
+       * Generate external WebSDK link:
+       * POST /resources/sdkIntegrations/levels/-/websdkLink
+       * (https://docs.sumsub.com/reference/generate-websdk-external-link, read
+       * 10 December 2026). `redirect` "Specifies redirect behavior after an
+       * applicant completes verification" and its `successUrl` ("Redirect URL
+       * after successful verification", at most 1024 characters) is
+       * required within it. We send the party's own link, so the person
+       * returns to it. No `rejectUrl`: "If omitted, applicants are not
+       * redirected on rejection", and the link page shows them where they
+       * stand when they come back. A return address over the limit is left
+       * out rather than cut.
+       */
+      const returnUrl = input.returnUrl ?? null
+      const redirect = returnUrl !== null && returnUrl.length > 0 && returnUrl.length <= WEBSDK_REDIRECT_URL_MAX ? { redirect: { successUrl: returnUrl } } : {}
       const link = await sumsub().generateWebSdkLink({
         levelName,
         ttlInSecs: WEBSDK_LINK_TTL_SECONDS,
         userId: input.partyId,
         lang: input.lang,
+        ...redirect,
       })
       return { provider: SUMSUB_PROVIDER, providerReference: reference, level: levelName, hostedUrl: link.url, label: null }
     },
@@ -177,6 +213,15 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
         }
         throw error
       }
+      /*
+       * The AML case has no version or "updated at" of its own (only
+       * `createdAt`, and per hit `monitoringUpdatedAt` and
+       * `review.modifiedAt`, to the second; https://docs.sumsub.com/reference/get-aml-case-data,
+       * read 10 December 2026), and a hit that is gone takes its times with
+       * it. So the answer is versioned by when it reached us, read right
+       * after the response (open question 147).
+       */
+      const observedAt = new Date(clock()).toISOString()
       const resultHash = hashSumsubResult(amlCase)
       const matches = amlHitsToCandidates({
         amlCase,
@@ -192,7 +237,7 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
        * hits are filed under the provider's own list for the officer.
        */
       const listsCovered = matches.length === 0 ? sumsubListsCoveredFromEnv(env) : []
-      return { status: 'completed', provider: SUMSUB_PROVIDER, listsCovered, matches, resultHash, label: null }
+      return { status: 'completed', provider: SUMSUB_PROVIDER, listsCovered, matches, resultHash, label: null, observedAt }
     },
     async linkOwner(input) {
       /*
@@ -204,6 +249,33 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
       const role = sumsubBeneficiaryRole(input)
       const linked = await sumsub().linkBeneficiary(input.companyReference, { applicantId: input.ownerReference, ...role })
       return { beneficiaryId: linked.id ?? null }
+    },
+    async linkedOwners(companyReference) {
+      /*
+       * Get applicant data: GET /resources/applicants/{applicantId}/one
+       * (https://docs.sumsub.com/reference/get-applicant-data); the company's
+       * beneficiaries are `info.companyInfo.beneficiaries`, each with its
+       * `applicantId` (readCompanyBeneficiaries in core).
+       */
+      const company = await sumsub().getApplicantData(companyReference)
+      return readCompanyBeneficiaries(company)
+        .map((beneficiary) => beneficiary.applicantId)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    },
+    async sdkAccessToken(input) {
+      /*
+       * Generate access token: POST /resources/accessTokens/sdk
+       * (https://docs.sumsub.com/reference/generate-access-token, read
+       * 10 December 2026): "When integrating the WebSDK or MobileSDK, where
+       * access token authentication is required". `userId` "correlates to
+       * the externalUserId of the applicant", which is our party id
+       * (createApplicant above). The backend makes the token "to be passed to
+       * the WebSDK during initialization"
+       * (https://docs.sumsub.com/docs/get-started-with-web-sdk).
+       */
+      const levelName = resolveLevelName(sumsubLevelsFromEnv(env), input.partyKind, input.riskTier)
+      const token = await sumsub().generateAccessToken({ userId: input.partyId, levelName, ttlInSecs: WEBSDK_ACCESS_TOKEN_TTL_SECONDS })
+      return { token: token.token, ttlInSecs: WEBSDK_ACCESS_TOKEN_TTL_SECONDS }
     },
     async fetchDocuments(input) {
       const wanted = input.packDocumentIds.flatMap((packDocumentId) => (SUMSUB_DOCUMENTS_FOR_PACK_DOCUMENT[packDocumentId] ?? []).map((kind) => ({ packDocumentId, kind })))

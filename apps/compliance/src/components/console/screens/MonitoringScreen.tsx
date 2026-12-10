@@ -7,6 +7,7 @@ import { dealTitle, formErrors, listName, matchHref, Section, SourceCite, Tag } 
 import { formatDateTime, plural } from '@/i18n/format'
 import { monitoringForOfficer } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
+import { ProviderAlertsSection } from '@/components/console/ProviderPanel'
 
 export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
   const view = await monitoringForOfficer(scope.ctx)
@@ -90,6 +91,8 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
           />
         ) : null}
       </Section>
+
+      <ProviderAlertsSection scope={scope} />
 
       <Section id="results" title={t('monitoring.results')} description={t('monitoring.resultsBody')}>
         {view.rows.length === 0 ? (

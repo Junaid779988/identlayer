@@ -181,7 +181,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <div className="flex flex-col gap-4 md:col-span-5">
             <h2 className="text-card text-ink">{t('portal.title')}</h2>
             <p className="text-body text-ink-2">{t('portal.body')}</p>
-            <ActionButton action={openPortalAction} label={t('portal.open')} working={t('portal.opening')} errors={errors} variant="secondary" icon={<CreditCard aria-hidden size={20} strokeWidth={1.75} />} testId="open-portal" />
+            {/* Shown only with payments connected and a Stripe customer on record: anywhere else it could only fail. */}
+            {view.portalOpen ? (
+              <ActionButton action={openPortalAction} label={t('portal.open')} working={t('portal.opening')} errors={errors} variant="secondary" icon={<CreditCard aria-hidden size={20} strokeWidth={1.75} />} testId="open-portal" />
+            ) : (
+              <p className="text-body text-ink-2" data-testid="portal-closed">
+                {view.gateway === 'stripe' ? t('errors.noCustomer') : t('portal.notConnected')}
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-4 md:col-span-7" data-testid="invoices">
             <h2 className="text-card text-ink">{t('invoices.title')}</h2>

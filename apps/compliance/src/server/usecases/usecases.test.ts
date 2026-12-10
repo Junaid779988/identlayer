@@ -140,6 +140,9 @@ describe('party links', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({ to: 'demo.buyer@example.test', tag: 'party_link' })
     expect(sent[0]?.text).toContain(link.url)
+    /* One email per link, keyed by the link id only (no address). */
+    expect(sent[0]?.idempotencyKey).toBe(`party-link:${link.linkId}`)
+    expect(sent[0]?.idempotencyKey).not.toContain('demo.buyer')
   })
 
   it('lets a link holder act for their own party only', async () => {

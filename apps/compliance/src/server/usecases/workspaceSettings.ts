@@ -117,6 +117,8 @@ export async function updateLinkDefaults(ctx: Ctx, input: UpdateLinkDefaultsInpu
   const data = parse(updateLinkDefaultsInput, input)
   /* The setting and its event are one write, read inside it so an email preference saved at the same moment is kept. */
   await ctx.system.atomically(async () => {
+    /* Supabase mode: the row is held until this write commits, so a second save waits and reads this one (hardening). */
+    await ctx.system.lockOrganisation(ctx.orgId)
     const current = resolveWorkspaceSettings((await organisation(ctx)).settings)
     if (current.linkLifetimeHours === data.linkLifetimeHours) return
     await ctx.store.organisations.update(ctx.orgId, { settings: { ...current, linkLifetimeHours: data.linkLifetimeHours } })
@@ -154,6 +156,7 @@ export async function updateNotificationPreferences(ctx: Ctx, input: UpdateNotif
   if (given.some((kind) => !allowed.includes(kind))) throw new UseCaseError('invalid_input', 'That preference is not for this organisation', given.filter((kind) => !allowed.includes(kind)))
   /* Read inside the write, so a link lifetime saved at the same moment is kept. */
   return ctx.system.atomically(async () => {
+    await ctx.system.lockOrganisation(ctx.orgId)
     const current = resolveWorkspaceSettings((await organisation(ctx)).settings)
     const notifications: NotificationPreferences = { ...DEFAULT_NOTIFICATIONS, ...current.notifications }
     for (const kind of given) notifications[kind] = data[kind] as boolean
@@ -200,10 +203,11 @@ export async function uploadBrandingLogo(ctx: Ctx, input: UploadBrandingLogoInpu
   if (!check.ok) return { ok: false, reason: check.reason }
   const sha256 = sha256Hex(data.bytes)
   const path = logoPathFor(ctx.orgId, sha256, LOGO_EXTENSION[check.type])
-  /* The stored file is addressed by its hash, so a rolled-back try leaves nothing that names it. The row is read inside the write, so a colour saved at the same moment is kept. */
+  /* The stored file is addressed by its hash and put first, outside the transaction, so the row is not held during the upload and a rolled-back try leaves nothing that names it. The row is locked and read inside the write, so a colour saved at the same moment is kept. */
+  await ctx.gateways.storage.put({ path, bytes: data.bytes, contentType: check.type })
   await ctx.system.atomically(async () => {
+    await ctx.system.lockOrganisation(ctx.orgId)
     const org = await organisation(ctx)
-    await ctx.gateways.storage.put({ path, bytes: data.bytes, contentType: check.type })
     await ctx.store.organisations.update(ctx.orgId, { branding: { ...org.branding, logoPath: path } })
     await emit(ctx, {
       subjectType: 'organisation',
@@ -221,6 +225,7 @@ export async function removeBrandingLogo(ctx: Ctx): Promise<{ removed: boolean }
   const user = managerOf(ctx)
   if (user.orgType !== 'brokerage') throw notPermitted()
   return ctx.system.atomically(async () => {
+    await ctx.system.lockOrganisation(ctx.orgId)
     const org = await organisation(ctx)
     if ((org.branding.logoPath ?? null) === null) return { removed: false }
     await ctx.store.organisations.update(ctx.orgId, { branding: { ...org.branding, logoPath: null } })

@@ -160,6 +160,7 @@ export const NAV = {
         { id: 'plans', href: '/admin/plans', icon: 'plans', built: true },
         { id: 'usage', href: '/admin/usage', icon: 'usage', built: true },
         { id: 'desks', href: '/admin/desks', icon: 'clients', built: true },
+        { id: 'developers', href: '/admin/developers', icon: 'approvals', built: true },
       ],
     }),
     section({

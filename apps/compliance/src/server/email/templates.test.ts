@@ -11,7 +11,7 @@ import words from '../../messages/en/email.json'
 import system from '../../messages/en/system.json'
 import workspace from '../../messages/en/workspace.json'
 import { createOutboxEmailGateway, createResendEmailGateway } from '../gateways/email'
-import { agentUpdateEmail, dealLabel, developerFileSharedEmail, officerReminderEmail, partyLinkHtml, sendTemplated, type TemplatedEmail } from './templates'
+import { agentUpdateEmail, dealLabel, developerFileSharedEmail, memberInviteEmail, officerReminderEmail, partyLinkHtml, sendTemplated, walkthroughRequestHtml, type TemplatedEmail } from './templates'
 
 function leaves(value: unknown, prefix = ''): [string, string][] {
   if (typeof value === 'string') return [[prefix, value]]
@@ -91,6 +91,21 @@ describe('layout', () => {
     expect(agentUpdateEmail({ organisation: 'Demo Realty', accent: '#0a6b5e', baseUrl: BASE, lines: [{ deal: 'D', status: 'cleared', linkExpired: false }] }).html).toContain('#0a6b5e')
     expect(partyLinkHtml({ organisation: 'Demo Realty', accent: '#0a6b5e', text: 'Demo text.\n\nhttps://demo.identlayer.test/l/x', url: 'https://demo.identlayer.test/l/x' })).toContain('background:#0a6b5e')
     expect(developerFileSharedEmail({ brokerage: 'Demo Realty', developer: 'Demo Developments', baseUrl: BASE }).html).toContain('#2e48d6')
+  })
+
+  it('the team invitation keeps its plain text and gains the brand HTML with the brokerage accent; a walkthrough request too', () => {
+    const text = workspace.email.invite.text.replace(/\{organisation\}/g, 'Demo Holding Realty').replace('{role}', 'Agent').replace('{url}', `${BASE}/sign-up`)
+    const email = memberInviteEmail({ organisation: 'Demo Holding Realty', accent: '#0a6b5e', subject: 'Join Demo Holding Realty on identlayer', text, url: `${BASE}/sign-up` })
+    expect(email.text).toBe(text)
+    expect(email.tag).toBe('member_invite')
+    expect(email.html).toMatch(/^<!DOCTYPE html>/)
+    expect(email.html).toContain('background:#0a6b5e')
+    expect(email.html).toContain(`href="${BASE}/sign-up"`)
+    expect(tippingOffWords(email.html.replace(/<[^>]*>/g, ' ').replace(/Demo Holding Realty/g, ''))).toEqual([])
+    expect(() => memberInviteEmail({ organisation: 'Demo Realty', accent: null, subject: 'Join', text: 'A report is waiting', url: BASE })).toThrow(TippingOffEmailError)
+    const walkthrough = walkthroughRequestHtml({ subject: 'Walkthrough for Demo Estates', text: 'Intro\nName: Demo Person' })
+    expect(walkthrough).toContain('#15203a')
+    expect(walkthrough).toContain('<li style="margin:0 0 8px 0;">Name: Demo Person</li>')
   })
 
   it('a deal is named by community and unit, or by the day it was added, never by a person', () => {

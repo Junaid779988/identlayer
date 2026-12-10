@@ -138,6 +138,8 @@ export const TABLES = {
     listVersionHash: text('list_version_hash'),
     result: text('result'),
     matches: json('matches'),
+    /* 20261210241100_provider_screening_order.sql: a provider's answer older than one kept is refused (ILS01). */
+    providerObservedAt: ts('provider_observed_at'),
   }),
   matchDecisions: org('match_decisions', {
     partyId: uuid('party_id'),

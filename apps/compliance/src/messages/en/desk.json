@@ -156,6 +156,8 @@
     "policy_approved": "Approved a policy",
     "course_saved": "Saved a training course",
     "training_recorded": "Recorded training",
+    "legal_hold_placed": "Placed a legal hold",
+    "legal_hold_released": "Released a legal hold",
     "line": "{name}, {when}"
   },
   "console": {

@@ -145,7 +145,7 @@
   },
   "plan": {
     "title": "Your plan",
-    "body": "Choose how you want to work. Prices are not set yet, so nothing is charged. Billing opens once prices are set.",
+    "body": "Choose how you want to work. Nothing is charged at this step: you pay at checkout in billing, once prices are set.",
     "label": "Plan",
     "seats": "Seats included: {seats}",
     "verifications": "Verifications included: {count}",

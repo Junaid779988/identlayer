@@ -14,6 +14,7 @@
  * Prints the SUPABASE_DB_URL to start the app with.
  */
 import fs from 'node:fs'
+import path from 'node:path'
 import { approvedRowId } from '@identlayer/core'
 import { createPostgresStore } from '@identlayer/db'
 import { createPostgresClient } from '@identlayer/db/driver'
@@ -89,6 +90,8 @@ async function main(): Promise<void> {
       })),
       sessions: {},
     }
+    /* A fresh checkout has no data directory for the run yet. */
+    fs.mkdirSync(path.dirname(fakeFile), { recursive: true })
     fs.writeFileSync(fakeFile, JSON.stringify(state, null, 2), 'utf8')
   }
   console.log(url)

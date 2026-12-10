@@ -19,6 +19,12 @@ export interface StartCheckInput {
   lang: 'en'
   /** The provider's applicant id from an earlier start, so a second start does not create a second applicant. */
   existingReference?: string | null
+  /**
+   * Where the provider sends the person back when they finish its hosted
+   * check: the party's own link. Sent to Sumsub as `redirect.successUrl`
+   * (open question 146). Absent: no redirect is asked for.
+   */
+  returnUrl?: string | null
 }
 
 export interface StartedCheck {
@@ -69,6 +75,13 @@ export type ProviderScreening =
       matches: CandidateMatch[]
       resultHash: string
       label: string | null
+      /**
+       * When the answer was read from the provider (ISO 8601 UTC), the version
+       * two reads are ordered by (ScreeningRow.providerObservedAt). The store
+       * refuses an answer older than one already kept. Absent where the
+       * provider's answer cannot change between reads (the simulator).
+       */
+      observedAt?: string
     }
   | { status: 'not_available'; provider: string; reason: string }
 
@@ -120,6 +133,19 @@ export interface IdentityGateway {
    * out. Absent where the provider holds no documents (the simulator).
    */
   fetchDocuments?(input: { providerReference: string; packDocumentIds: string[] }): Promise<ProviderDocument[]>
+  /**
+   * The provider's applicant ids already linked to a company as its
+   * beneficiaries, read from the provider. Used before linking an owner, so
+   * a retry does not link one twice. Absent where there is no such link.
+   */
+  linkedOwners?(companyReference: string): Promise<string[]>
+  /**
+   * An access token for the provider's embedded check (the Sumsub WebSDK),
+   * bound to this party, for the person's browser to start the SDK with and
+   * to renew it when it runs out. Absent where there is no embedded check
+   * (the simulator).
+   */
+  sdkAccessToken?(input: { partyId: string; partyKind: PartyKind; riskTier: RiskTier }): Promise<{ token: string; ttlInSecs: number }>
 }
 
 /** The three ways the simulated identity check can end. Shown to the person as demo choices. */
@@ -207,6 +233,12 @@ export interface PlanOffer {
   overagePerVerificationAed: number | null
   /** True only when billing is connected and the plan's base price id is set. */
   checkoutReady: boolean
+  /**
+   * Which amounts Stripe holds a price for (a price id is set). Where it does,
+   * its amount stands even when null (not in AED, or no unit amount): the
+   * config's amount would state a price Stripe does not charge. Absent: none.
+   */
+  fromStripe?: { monthly: boolean; overage: boolean }
 }
 
 export interface BillingInvoice {
@@ -260,8 +292,21 @@ export interface BillingGateway {
   plans(): BillingPlan[]
   /** Each plan's amounts from Stripe and whether checkout is open for it. */
   offers(): Promise<PlanOffer[]>
-  /** Start a checkout for a plan. Throws NotConfiguredError until Stripe and the plan's price id are set. */
-  startCheckout(input: { orgId: string; planId: string; seats: number; customerId: string | null; returnUrl: string }): Promise<{ url: string }>
+  /** True when checkout can open for this plan: billing is connected and the plan's base price id is set. No network. */
+  checkoutReady(planId: string): boolean
+  /**
+   * Which Stripe mode this deployment takes webhook events from: true live,
+   * false test, null not stated (STRIPE_MODE unset): webhooks are refused
+   * until it is. Events of the other mode are refused.
+   */
+  livemode: boolean | null
+  /**
+   * Start a checkout for a plan. Throws NotConfiguredError until Stripe and
+   * the plan's price id are set. `idempotencyKey` is sent with the request,
+   * so the same key and input give the same session; the session closes at
+   * `expiresAt`.
+   */
+  startCheckout(input: { orgId: string; planId: string; seats: number; customerId: string | null; returnUrl: string; idempotencyKey: string; expiresAt: Date }): Promise<{ url: string }>
   /** Open the provider's billing portal for a customer. Throws NotConfiguredError until Stripe is set. */
   openPortal(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>
   /** Invoices issued to the customer, newest first. Empty without a customer or while billing is not configured. */

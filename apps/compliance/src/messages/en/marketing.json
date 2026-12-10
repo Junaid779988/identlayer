@@ -803,6 +803,7 @@
       "n2": "Counted from the most recent of several events, such as the end of the relationship. {cr134}, Article 25(2)."
     },
     "line": "Prices are not set yet. Ask us about them on a walkthrough.",
+    "lineSet": "Prices are a month, in AED. Ask us about anything else on a walkthrough.",
     "how": "On the call we ask how many deals you close in a month and how many people will sign in, and reply in writing.",
     "button": "Book a walkthrough",
     "plans": {
@@ -810,6 +811,9 @@
       "name": "Plan",
       "for": "Who it is for",
       "decides": "Who decides on a buyer",
+      "price": "Price",
+      "perMonth": "AED {amount} a month",
+      "notSet": "Price not set",
       "brokerage": {
         "for": "A brokerage with its own compliance officer.",
         "decides": "Your compliance officer"

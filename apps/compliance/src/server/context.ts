@@ -11,7 +11,8 @@
  * layout, and it must not run.
  */
 import 'server-only'
-import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
+import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows, type AnyRateLimiter, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
+import { createPostgresRateLimiter, withLocalFallback } from '@identlayer/db'
 import { headers } from 'next/headers'
 import type { SessionUser, SurfaceId } from './access'
 import { READ_ONLY_REFUSAL } from './account-store'
@@ -22,7 +23,8 @@ import { baseUrl, dataMode } from './env'
 import { getGateways, getOutbox, type StoredEmail } from './gateways'
 import { requireRole } from './session'
 import { createSystemPort, type SystemPort } from './system'
-import { SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookDeps } from './webhooks/sumsub'
+import { createPostgresSeenStore } from './webhooks/seen-store'
+import { SUMSUB_WEBHOOK_ACTOR, sumsubSandboxOnly, type SumsubWebhookDeps } from './webhooks/sumsub'
 import { localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput } from './usecases'
 
 async function base(): Promise<CtxBase> {
@@ -107,17 +109,28 @@ export async function getPageContext(surface: SurfaceId, options: { orgId?: stri
   }
 }
 
-/** Public links: 20 tries a minute per address. Per process, a first line of defence (see core links.ts). */
-const limiterSlot = globalThis as unknown as { __identlayerLinkLimiter?: RateLimiter; __identlayerGlobalLinkLimiter?: RateLimiter }
-function linkLimiter(): RateLimiter {
-  limiterSlot.__identlayerLinkLimiter ??= createSlidingWindowRateLimiter({ limit: 20, windowMs: 60_000, now: Date.now })
-  return limiterSlot.__identlayerLinkLimiter
+/**
+ * A limiter for one public door: in supabase mode counted in the database and
+ * shared by every server instance (app.rate_limit_hit, open question 78),
+ * with this process's own count if the database cannot be reached; in local
+ * mode per process only (one process, demo data).
+ */
+const limiterSlot = globalThis as unknown as { __identlayerLimiters?: Map<string, { local: RateLimiter; shared?: AnyRateLimiter }> }
+function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check', limit: number): AnyRateLimiter {
+  const all = (limiterSlot.__identlayerLimiters ??= new Map())
+  let entry = all.get(scope)
+  if (entry === undefined) {
+    entry = { local: createSlidingWindowRateLimiter({ limit, windowMs: 60_000, now: Date.now }) }
+    all.set(scope, entry)
+  }
+  if (dataMode() !== 'supabase') return entry.local
+  entry.shared ??= withLocalFallback(createPostgresRateLimiter(async () => (await import('./auth/database')).getSupabaseSqlClient(), { scope, limit, windowMs: 60_000 }), entry.local, scope)
+  return entry.shared
 }
+/** Public links: 20 tries a minute per address. */
+const linkLimiter = (): AnyRateLimiter => doorLimiter('link_address', 20)
 /** And 600 a minute for everyone together, which holds even when the address header is made up. Our numbers, not a rule. */
-function globalLinkLimiter(): RateLimiter {
-  limiterSlot.__identlayerGlobalLinkLimiter ??= createSlidingWindowRateLimiter({ limit: 600, windowMs: 60_000, now: Date.now })
-  return limiterSlot.__identlayerGlobalLinkLimiter
-}
+const globalLinkLimiter = (): AnyRateLimiter => doorLimiter('link_everyone', 600)
 
 export type LinkContext = { ok: true; ctx: Ctx; expiresAt: string } | { ok: false; reason: 'unavailable' | 'rate_limited' }
 
@@ -143,11 +156,7 @@ export async function getSystemContext(orgId: string, name: string): Promise<Ctx
 }
 
 /** Public file checks: 30 a minute per address. Our number, not a rule. */
-const fileCheckSlot = globalThis as unknown as { __identlayerFileCheckLimiter?: RateLimiter }
-function fileCheckLimiter(): RateLimiter {
-  fileCheckSlot.__identlayerFileCheckLimiter ??= createSlidingWindowRateLimiter({ limit: 30, windowMs: 60_000, now: Date.now })
-  return fileCheckSlot.__identlayerFileCheckLimiter
-}
+const fileCheckLimiter = (): AnyRateLimiter => doorLimiter('file_check', 30)
 
 /**
  * For the public page /f/[fileNumber]: whether a buyer file with this number
@@ -157,7 +166,7 @@ function fileCheckLimiter(): RateLimiter {
 export async function checkFilePublicly(input: PublicFileCheckInput): Promise<PublicFileCheck | { state: 'rate_limited' }> {
   const requestHeaders = await headers()
   const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
-  if (!fileCheckLimiter().hit(forwarded && forwarded.length > 0 ? forwarded : 'unknown').allowed) return { state: 'rate_limited' }
+  if (!(await fileCheckLimiter().hit(forwarded && forwarded.length > 0 ? forwarded : 'unknown')).allowed) return { state: 'rate_limited' }
   const shared = await base()
   return publicFileCheck({ system: shared.system ?? createSystemPort(shared.store), storage: shared.gateways.storage }, input)
 }
@@ -180,17 +189,24 @@ export async function listOutbox(): Promise<StoredEmail[] | null> {
   return [...(await outbox.list())].reverse()
 }
 
-/** What the Sumsub webhook route needs. In local mode the seen-store lives in memory: one process, demo data. */
+/**
+ * What the Sumsub webhook route needs. The seen-store is the database table
+ * `app.webhook_deliveries_seen` in supabase mode (./webhooks/seen-store.ts),
+ * so a duplicate is dropped across instances and restarts; in local mode it
+ * lives in memory: one process, demo data.
+ */
 const seenSlot = globalThis as unknown as { __identlayerWebhookSeen?: WebhookSeenStore }
 export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env): Promise<SumsubWebhookDeps> {
   const shared = await base()
-  seenSlot.__identlayerWebhookSeen ??= createMemorySeenStore()
+  seenSlot.__identlayerWebhookSeen ??=
+    dataMode() === 'supabase' ? createPostgresSeenStore(async () => (await import('./auth/database')).getSupabaseSqlClient(env), 'sumsub') : createMemorySeenStore()
   return {
     secretKey: env['SUMSUB_WEBHOOK_SECRET'],
     seenStore: seenSlot.__identlayerWebhookSeen,
     system: shared.system ?? createSystemPort(shared.store),
     contextFor: (orgId) => getSystemContext(orgId, SUMSUB_WEBHOOK_ACTOR),
     refuseTestEvents: env['NODE_ENV'] === 'production' && dataMode() !== 'local',
+    sandboxOnly: sumsubSandboxOnly(env),
     allowLegacySha1: env['SUMSUB_WEBHOOK_ALLOW_LEGACY_SHA1'] === 'true',
   }
 }

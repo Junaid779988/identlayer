@@ -135,3 +135,71 @@ test('billing with a live plan fits a 390px phone and a 1440px screen without si
     if (process.env['E2E_SHOTS_DIR']) await page.screenshot({ path: path.join(process.env['E2E_SHOTS_DIR'], `billing-${String(width)}.png`), fullPage: true })
   }
 })
+
+/* Billing hardening pass (10 December 2026). */
+
+const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'billing-hardening')
+
+async function shoot(page: Page, name: string, width: number) {
+  if (process.env['E2E_SHOTS'] !== '1') return
+  fs.mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: path.join(SHOTS, `${name}-${String(width)}.png`), fullPage: true })
+}
+
+test.describe('hardening', () => {
+  test.use({ deviceScaleFactor: 2 })
+
+  test('with payments not connected there is no portal button, a sentence instead', async ({ page }) => {
+    fs.rmSync(FILE, { force: true })
+    records.length = 0
+    await signInAs(page, 'owner')
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await openBilling(page)
+      await expect(page.getByTestId('open-portal')).toHaveCount(0)
+      await expect(page.getByTestId('portal-closed')).toHaveText('The payment portal opens once payments are connected.')
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow, `billing at ${String(width)}px`).toBeLessThanOrEqual(0)
+      await shoot(page, 'billing-portal-closed', width)
+    }
+  })
+
+  test('the sign-up name field follows the kind of organisation chosen', async ({ page }) => {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/sign-up')
+      await streamed(page)
+      const form = page.getByTestId('sign-up-form')
+      await expect(form.getByLabel('Brokerage name')).toBeVisible()
+      await form.getByRole('radio', { name: /A property developer/ }).click()
+      await expect(form.getByLabel('Developer name')).toBeVisible()
+      await expect(form.getByLabel('Brokerage name')).toHaveCount(0)
+      await expect(form).toContainText('The name buyers and brokerages know you by')
+      await form.getByRole('button', { name: 'Create organisation' }).click()
+      await expect(form).toContainText('Enter the developer name.')
+      await shoot(page, 'sign-up-developer', width)
+      await form.getByRole('radio', { name: /A real estate brokerage/ }).click()
+      await expect(form.getByLabel('Brokerage name')).toBeVisible()
+      await expect(form).toContainText('Enter the brokerage name.')
+    }
+  })
+
+  test('the pricing page shows each plan with its amount, "Price not set" while none is set', async ({ page }) => {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/pricing')
+      await streamed(page)
+      const prices = page.locator('.ed-pr-price')
+      await expect(prices).toHaveCount(3)
+      await expect(prices.first()).toHaveText(/Price not set/)
+      expect(await page.locator('.ed-pr-plans').innerText()).not.toMatch(/AED\s*\d/)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow, `pricing at ${String(width)}px`).toBeLessThanOrEqual(0)
+      await page.locator('#pr-plans').scrollIntoViewIfNeeded()
+      if (process.env['E2E_SHOTS'] === '1') {
+        fs.mkdirSync(SHOTS, { recursive: true })
+        await page.locator('.ed-pr-plans').screenshot({ path: path.join(SHOTS, `pricing-plans-${String(width)}.png`) })
+      }
+    }
+  })
+})

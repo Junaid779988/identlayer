@@ -68,6 +68,8 @@ export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
       /* The same words with the brokerage's accent (../email/templates.ts). */
       html: partyLinkHtml({ organisation: values.organisation, accent: org?.accentColour ?? null, text, url }),
       sentAt: ctx.now.toISOString(),
+      /* One email per link, however often the send is retried (Resend's Idempotency-Key, ../gateways/email.ts). The link id only, no personal data. */
+      idempotencyKey: `party-link:${link.id}`,
     })
   }
   return { linkId: link.id, token: issued.token, url, expiresAt: link.expiresAt }

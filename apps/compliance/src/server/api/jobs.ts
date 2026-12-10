@@ -11,12 +11,24 @@ import { dispatchWebhookEvents } from '../usecases'
 import { buildApiCtx } from './ctx'
 import { apiCtxBase, getApiDeps } from './deps'
 
-/** True when the request carries the job secret. With no secret set, the job route is closed. */
-export function jobAuthorised(header: string | null, secret: string | undefined): boolean {
-  if (secret === undefined || secret.length < 16 || header === null) return false
+/**
+ * True when the request carries one of the configured job secrets (see
+ * jobSecret in src/server/jobs/http.ts). Each is compared in constant time,
+ * and every one is compared, so the answer's timing does not say which
+ * matched. A secret under 16 characters never matches. With none set, the
+ * job routes are closed.
+ */
+export function jobAuthorised(header: string | null, secret: string | readonly string[] | undefined): boolean {
+  if (header === null || secret === undefined) return false
+  const secrets = typeof secret === 'string' ? [secret] : secret
   const given = Buffer.from(header.replace(/^Bearer\s+/i, ''), 'utf8')
-  const expected = Buffer.from(secret, 'utf8')
-  return given.length === expected.length && timingSafeEqual(given, expected)
+  let ok = false
+  for (const candidate of secrets) {
+    if (candidate.length < 16) continue
+    const expected = Buffer.from(candidate, 'utf8')
+    if (given.length === expected.length && timingSafeEqual(given, expected)) ok = true
+  }
+  return ok
 }
 
 export async function runWebhookJob(): Promise<{ organisations: number; events: number; tried: number }> {

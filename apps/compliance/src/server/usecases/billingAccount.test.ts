@@ -16,7 +16,8 @@ import { createStripeBillingGateway, type StripeBillingConfig } from '../gateway
 import { answer, createFakeStripe, fakeSubscription, type FakeStripe } from '../gateways/testing/stripe-fake'
 import { createMemoryBillingRecords } from '../gateways/billing-records'
 import { handleStripeWebhook, STRIPE_WEBHOOK_ACTOR, type StripeWebhookDeps } from '../webhooks/stripe'
-import { billingOverview, inviteMember, openBillingPortal, reportBillingUsage, startCheckout, UseCaseError } from '.'
+import { billingOverview, cachedPlanAmounts, invitationKey, inviteMember, openBillingPortal, planChoices, plansWithAmounts, reportBillingUsage, startCheckout, teamForOrg, UseCaseError } from '.'
+import { createBillingGateway } from '../gateways/billing'
 
 const SECRET = 'whsec_demo_usecase_secret'
 const ORG = DEMO_ORGS.realty.id
@@ -25,6 +26,7 @@ const CONFIG: StripeBillingConfig = {
   secretKey: 'sk_test_demo',
   webhookSecret: SECRET,
   meterEventName: 'demo_verifications',
+  livemode: false,
   prices: {
     brokerage: { base: 'price_demo_base', overage: 'price_demo_overage' },
     brokerage_managed: { base: 'price_demo_managed', overage: null },
@@ -61,6 +63,7 @@ function deps(): StripeWebhookDeps {
     records: h.gateways.billingRecords,
     contextFor: async (orgId) => h.asSystem(orgId, STRIPE_WEBHOOK_ACTOR),
     organisationExists: async (orgId) => (await h.system.organisationType(orgId)) !== null,
+    platformContext: async () => h.asSystem(DEMO_ORGS.platform.id, STRIPE_WEBHOOK_ACTOR),
     now: () => h.now,
   }
 }
@@ -402,20 +405,249 @@ describe('overage', () => {
     expect((await billingOverview(await ownerWithPrices())).usage.overageReported).toBe(count)
   })
 
-  it('reports nothing without a live subscription, after its period, or without a meter', async () => {
+  it('reports nothing without a live subscription or without a meter', async () => {
     connect(0)
     expect((await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))).outcome).toBe('no_live_subscription')
     subscriptionIs()
     await handleStripeWebhook(completed(), deps())
-    h.now = periodEnd
-    expect((await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))).outcome).toBe('period_closed')
-    h.now = periodStart
     h.gateways.billing = { ...h.gateways.billing, usageReporting: () => false }
     expect((await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))).outcome).toBe('not_configured')
+    h.now = periodEnd
+    expect(await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))).toEqual({ outcome: 'period_closed' })
+    expect(meterEvents()).toHaveLength(0)
+  })
+
+  it('reports the tail of a period after it ends, dated inside it, once, and not into the next period', async () => {
+    connect(0)
+    subscriptionIs()
+    await handleStripeWebhook(completed(), deps())
+    fake.on(answer('POST', '/v1/billing/meter_events', { object: 'billing.meter_event', event_name: 'demo_verifications', identifier: 'x', payload: {}, created: 0, timestamp: 0, livemode: false }))
+    /* The daily run during the period reports what there is so far. */
+    const before = await verifications()
+    expect(await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))).toEqual({ outcome: 'reported', value: before })
+    /* Two more checks come in before the period ends, after the last daily run. */
+    const parties = (await h.host.store.parties.list(ORG)).slice(0, 2)
+    expect(parties).toHaveLength(2)
+    for (const [index, party] of parties.entries()) {
+      const row = await h.host.store.verifications.insert(ORG, { partyId: party.id, provider: 'simulator', providerReference: `DEMO-TAIL-${String(index)}`, level: null, status: 'pending', reviewAnswer: null, resultHash: null })
+      expect(row.createdAt < periodEnd.toISOString()).toBe(true)
+    }
+    /* The first run after the period ends: Stripe has not yet told us of the next period. */
+    h.now = new Date(periodEnd.getTime() + 3 * 3_600_000)
+    expect(await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))).toEqual({ outcome: 'period_closed', late: 2 })
+    const tail = meterEvents().at(-1)
+    expect(tail?.form.get('payload[value]')).toBe('2')
+    expect(tail?.form.get('timestamp')).toBe(String(periodEnd.getTime() / 1000 - 1))
+    const lateEvent = (await billingEvents()).at(-1)
+    expect(lateEvent).toMatchObject({ kind: 'billing.usage_reported', summary: 'Extra verifications reported after the period ended: 2' })
+    /* The renewal arrives; the next run reports nothing more for the old period. */
+    const nextStart = periodEnd
+    const nextEnd = new Date(Date.UTC(periodEnd.getUTCFullYear(), periodEnd.getUTCMonth() + 1, 1))
+    fake.on(answer('GET', '/v1/subscriptions/sub_demo', fakeSubscription({ id: 'sub_demo', customer: 'cus_demo', status: 'active', priceId: 'price_demo_base', quantity: 10, periodStart: nextStart, periodEnd: nextEnd, orgId: ORG })))
+    await handleStripeWebhook(updated(), deps())
+    h.now = new Date(periodEnd.getTime() + 27 * 3_600_000)
+    const sentBefore = meterEvents().length
+    const next = await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))
+    expect(next.late).toBeUndefined()
+    /* Only the resend of the last report (same identifier) and nothing for the old period's checks in the new one. */
+    const fresh = meterEvents().slice(sentBefore)
+    expect(fresh.every((request) => request.form.get('identifier') === tail?.form.get('identifier') || Number(request.form.get('timestamp')) >= nextStart.getTime() / 1000)).toBe(true)
+  })
+
+  it('does not report a tail once Stripe would no longer take an event dated inside the period', async () => {
+    connect(0)
+    subscriptionIs()
+    await handleStripeWebhook(completed(), deps())
+    fake.on(answer('POST', '/v1/billing/meter_events', { object: 'billing.meter_event', event_name: 'demo_verifications', identifier: 'x', payload: {}, created: 0, timestamp: 0, livemode: false }))
+    h.now = new Date(periodEnd.getTime() + 35 * 86_400_000)
+    expect(await reportBillingUsage(h.asSystem(ORG, 'job:billing_usage'))).toEqual({ outcome: 'period_closed' })
     expect(meterEvents()).toHaveLength(0)
   })
 
   it('is for the system only', async () => {
     expect((await failure(reportBillingUsage(h.as('owner')))).code).toBe('not_permitted')
   })
+})
+
+describe('billing hardening', () => {
+  const session = (id: string) => answer('POST', '/v1/checkout/sessions', { id, object: 'checkout.session', url: `https://checkout.stripe.test/c/${id}` })
+  const checkoutRequests = () => fake.requests.filter((request) => request.path === '/v1/checkout/sessions')
+
+  it('two clicks at once write one checkout, send one idempotency key and the same request', async () => {
+    fake.on(session('cs_demo_once'))
+    const [first, second] = await Promise.all([startCheckout(h.as('owner'), { planId: 'brokerage' }), startCheckout(h.as('owner'), { planId: 'brokerage' })])
+    expect(first).toEqual(second)
+    const records = (await h.gateways.billingRecords.list(ORG)).filter((record) => record.kind === 'checkout_started')
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ sourceId: `il-checkout-${ORG}-0`, planId: 'brokerage', customerId: null, expiresAt: new Date(h.now.getTime() + 40 * 60_000).toISOString() })
+    const sent = checkoutRequests()
+    expect(sent).toHaveLength(2)
+    expect(new Set(sent.map((request) => request.headers['idempotency-key']))).toEqual(new Set([`il-checkout-${ORG}-0`]))
+    /* Stripe replays a request only when it is the same: every field matches. */
+    expect(sent[0]?.form.toString()).toBe(sent[1]?.form.toString())
+    expect((await billingEvents()).map((event) => event.kind)).toEqual(['billing.checkout_started'])
+  })
+
+  it('refuses a checkout for another plan while one is open, and opens a new one once it has closed', async () => {
+    fake.on(session('cs_demo_lock'))
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    expect(await failure(startCheckout(h.as('owner'), { planId: 'brokerage_managed' }))).toEqual({ code: 'blocked', details: [billingWords.errors.checkoutOpen] })
+    expect(checkoutRequests()).toHaveLength(1)
+    h.now = new Date(h.now.getTime() + 40 * 60_000)
+    await startCheckout(h.as('owner'), { planId: 'brokerage_managed' })
+    expect(checkoutRequests().map((request) => request.headers['idempotency-key'])).toEqual([`il-checkout-${ORG}-0`, `il-checkout-${ORG}-1`])
+  })
+
+  it('asks for a session that closes more than 30 minutes after Stripe gets the request, a resend a few minutes later included', async () => {
+    /* Stripe refuses an expires_at under 30 minutes after creation (Checkout.SessionCreateParams.expires_at); the request reaches it after we read the clock. */
+    fake.on(session('cs_demo_margin'))
+    const minimum = (at: Date) => Math.floor(at.getTime() / 1000) + 30 * 60
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    expect(Number(checkoutRequests()[0]?.form.get('expires_at'))).toBeGreaterThan(minimum(h.now) + 60)
+    /* The first request may never have reached Stripe: the resend, with the same key and parameters, must still clear the minimum. */
+    h.now = new Date(h.now.getTime() + 3 * 60_000)
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    expect(Number(checkoutRequests()[1]?.form.get('expires_at'))).toBeGreaterThan(minimum(h.now))
+    expect(checkoutRequests()[1]?.form.toString()).toBe(checkoutRequests()[0]?.form.toString())
+  })
+
+  it('writes no lock and calls nothing while the plan has no price id', async () => {
+    h.gateways.billing = createStripeBillingGateway({ ...CONFIG, prices: { ...CONFIG.prices, brokerage: { base: null, overage: null } } }, fake.client)
+    expect((await failure(startCheckout(h.as('owner'), { planId: 'brokerage' }))).code).toBe('not_configured')
+    expect(await h.gateways.billingRecords.list(ORG)).toEqual([])
+    expect(fake.requests).toHaveLength(0)
+  })
+
+  it('refuses an event of the other mode, and every event while the mode is not stated', async () => {
+    subscriptionIs()
+    const live = (() => {
+      const rawBody = JSON.stringify({ id: 'evt_demo_live', object: 'event', type: 'customer.subscription.updated', livemode: true, created: Math.floor(Date.now() / 1000), data: { object: { id: 'sub_demo', object: 'subscription', customer: 'cus_demo' } } })
+      return { rawBody, signature: Stripe.webhooks.generateTestHeaderString({ payload: rawBody, secret: SECRET }) }
+    })()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(await handleStripeWebhook(live, deps())).toEqual({ status: 400, body: { received: false, outcome: 'wrong_mode' } })
+    expect(await h.gateways.billingRecords.list(ORG)).toEqual([])
+    h.gateways.billing = createStripeBillingGateway({ ...CONFIG, livemode: null }, fake.client)
+    expect(await handleStripeWebhook(updated(), deps())).toEqual({ status: 503, body: { received: false, outcome: 'not_configured' } })
+    h.gateways.billing = createStripeBillingGateway({ ...CONFIG, livemode: true }, fake.client)
+    expect((await handleStripeWebhook(live, deps())).body.outcome).toBe('recorded')
+    expect((await handleStripeWebhook(updated(), deps())).body.outcome).toBe('wrong_mode')
+  })
+
+  it('records an organisation id that is not ours on the platform chain and acknowledges it, instead of failing for ever', async () => {
+    fake.on(answer('GET', '/v1/subscriptions/sub_stray', fakeSubscription({ id: 'sub_stray', customer: 'cus_stray', status: 'active', priceId: 'price_demo_base', quantity: 1, periodStart, periodEnd, orgId: 'not-a-uuid; drop table' })))
+    const stray = delivery('customer.subscription.updated', { id: 'sub_stray', object: 'subscription', customer: 'cus_stray' }, 'evt_demo_stray')
+    expect(await handleStripeWebhook(stray, deps())).toEqual({ status: 200, body: { received: true, outcome: 'ignored_unknown_organisation' } })
+    const platform = DEMO_ORGS.platform.id
+    const events = (await h.host.store.events.list({ userId: 'user-demo-platform-admin', orgId: platform, role: 'admin', orgType: 'platform' }, platform)).filter((event) => event.kind === 'billing.webhook_unmatched')
+    expect(events).toEqual([expect.objectContaining({ actor: `system:${STRIPE_WEBHOOK_ACTOR}`, summary: 'Payment event with no organisation of ours (malformed organisation id)' })])
+    /* A well-formed id of no organisation is recorded too, with its own reason. */
+    fake.on(answer('GET', '/v1/subscriptions/sub_gone', fakeSubscription({ id: 'sub_gone', customer: 'cus_gone', status: 'active', priceId: 'price_demo_base', quantity: 1, periodStart, periodEnd, orgId: '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f' })))
+    await handleStripeWebhook(delivery('customer.subscription.updated', { id: 'sub_gone', object: 'subscription', customer: 'cus_gone' }, 'evt_demo_gone'), deps())
+    const after = (await h.host.store.events.list({ userId: 'user-demo-platform-admin', orgId: platform, role: 'admin', orgType: 'platform' }, platform)).filter((event) => event.kind === 'billing.webhook_unmatched')
+    expect(after.map((event) => event.summary)).toEqual(['Payment event with no organisation of ours (malformed organisation id)', 'Payment event with no organisation of ours (unknown organisation)'])
+    expect(await h.gateways.billingRecords.list(ORG)).toEqual([])
+  })
+
+  it('counts waiting invitations as seats, and one email sent twice as one', async () => {
+    const used = await members()
+    subscriptionIs({ quantity: used + 2 })
+    await handleStripeWebhook(completed(), deps())
+    expect(await failure(inviteMember(h.as('owner'), { email: 'demo.one@demo.identlayer.test', role: 'agent' }))).toEqual({ code: 'ok', details: [] })
+    /* The same invitation again the same day: one email (idempotency key), one seat. */
+    expect(await failure(inviteMember(h.as('owner'), { email: 'Demo.One@demo.identlayer.test', role: 'agent' }))).toEqual({ code: 'ok', details: [] })
+    const sent = (await h.gateways.email.list()).filter((email) => email.tag === 'member_invite')
+    expect(sent).toHaveLength(1)
+    expect((await billingOverview(await ownerPriced())).subscription?.seats).toEqual({ limit: used + 2, used: used + 1, available: true })
+    expect((await teamForOrg(h.as('owner'))).invitations).toHaveLength(1)
+    expect(await failure(inviteMember(h.as('owner'), { email: 'demo.two@demo.identlayer.test', role: 'viewer' }))).toEqual({ code: 'ok', details: [] })
+    /* Every seat is now taken by members and waiting invitations. */
+    expect(await failure(inviteMember(h.as('owner'), { email: 'demo.three@demo.identlayer.test', role: 'viewer' }))).toEqual({ code: 'blocked', details: [billingWords.errors.seatsFull] })
+    /* After the hold an unanswered invitation frees its seat. */
+    h.now = new Date(h.now.getTime() + 15 * 86_400_000)
+    expect((await failure(inviteMember(h.as('owner'), { email: 'demo.three@demo.identlayer.test', role: 'viewer' }))).code).toBe('ok')
+  })
+
+  it('buys a seat at checkout for each waiting invitation', async () => {
+    await inviteMember(h.as('owner'), { email: 'demo.waiting@demo.identlayer.test', role: 'agent' })
+    fake.on(session('cs_demo_seats'))
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    expect(checkoutRequests()[0]?.form.get('line_items[0][quantity]')).toBe(String((await members()) + 1))
+  })
+
+  it('sends the team invitation with an idempotency key that names no address, and an HTML part on the brand template', async () => {
+    await inviteMember(h.as('owner'), { email: 'demo.html@demo.identlayer.test', role: 'agent' })
+    const email = (await h.gateways.email.list()).find((item) => item.tag === 'member_invite')
+    expect(email?.idempotencyKey).toBe(invitationKey(ORG, 'demo.html@demo.identlayer.test', 'agent', h.now))
+    expect(email?.idempotencyKey).not.toContain('demo.html')
+    expect(email?.html).toMatch(/^<!DOCTYPE html>/)
+    expect(email?.html).toContain('#15203a')
+    expect(email?.html).toContain('Create your account')
+    expect(email?.text).toContain('with the role')
+    expect(invitationKey(ORG, 'demo.html@demo.identlayer.test', 'agent', new Date(h.now.getTime() + 86_400_000))).not.toBe(email?.idempotencyKey)
+  })
+
+  it('shows plan amounts from Stripe, the config only where Stripe has none or cannot be read', async () => {
+    fake.on(answer('GET', '/v1/prices/price_demo_base', { id: 'price_demo_base', object: 'price', unit_amount: 49_900, currency: 'aed' }))
+    fake.on(answer('GET', '/v1/prices/price_demo_overage', { id: 'price_demo_overage', object: 'price', unit_amount: 1_500, currency: 'aed' }))
+    fake.on(answer('GET', '/v1/prices/price_demo_managed', { id: 'price_demo_managed', object: 'price', unit_amount: 99_900, currency: 'aed' }))
+    const configured = { ...h.gateways.billing, plans: () => PLANS.map((plan) => ({ ...plan, monthlyPriceAed: plan.id === 'developer' ? 123 : 1 })) }
+    expect((await plansWithAmounts(configured)).map((plan) => [plan.id, plan.monthlyPriceAed])).toEqual([
+      ['brokerage', 499],
+      ['brokerage_managed', 999],
+      ['developer', 123],
+    ])
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const broken = { ...configured, offers: async () => Promise.reject(new Error('demo outage')) }
+    expect((await plansWithAmounts(broken)).map((plan) => [plan.id, plan.monthlyPriceAed, plan.checkoutReady])).toEqual([
+      ['brokerage', 1, false],
+      ['brokerage_managed', 1, false],
+      ['developer', 123, false],
+    ])
+    /* Not connected: the config, which sets no price today. */
+    expect((await plansWithAmounts(createBillingGateway())).every((plan) => plan.monthlyPriceAed === null)).toBe(true)
+    expect((await planChoices(h.as('owner'))).map((plan) => [plan.id, plan.monthlyPriceAed])).toEqual([
+      ['brokerage', 499],
+      ['brokerage_managed', 999],
+    ])
+  })
+
+  it('never shows the config amount for a plan whose Stripe price it cannot show in AED', async () => {
+    /* Stripe holds a price, but in another currency: showing the config's AED amount would state a price Stripe does not charge. */
+    fake.on(answer('GET', '/v1/prices/price_demo_base', { id: 'price_demo_base', object: 'price', unit_amount: 9_900, currency: 'usd' }))
+    fake.on(answer('GET', '/v1/prices/price_demo_overage', { id: 'price_demo_overage', object: 'price', unit_amount: null, currency: 'aed' }))
+    fake.on(answer('GET', '/v1/prices/price_demo_managed', { id: 'price_demo_managed', object: 'price', unit_amount: 99_900, currency: 'aed' }))
+    const configured = { ...h.gateways.billing, plans: () => PLANS.map((plan) => ({ ...plan, monthlyPriceAed: 7, overagePerVerificationAed: 3 })) }
+    expect((await plansWithAmounts(configured)).map((plan) => [plan.id, plan.monthlyPriceAed, plan.overagePerVerificationAed])).toEqual([
+      ['brokerage', null, null],
+      ['brokerage_managed', 999, 3],
+      ['developer', 7, 3],
+    ])
+  })
+
+  it('reads Stripe at most once per few minutes for the public pricing page, however many visits', async () => {
+    /* /pricing is open to anyone: a visit must not be a Stripe call, or visitors could use up the account's request limit. */
+    let calls = 0
+    const counted = { ...h.gateways.billing, offers: async () => { calls += 1; return [{ planId: 'brokerage', monthlyPriceAed: 499, overagePerVerificationAed: null, checkoutReady: true }] } }
+    let clock = h.now.getTime()
+    const cached = cachedPlanAmounts({ ttlMs: 5 * 60_000, now: () => clock })
+    const visits = await Promise.all([cached(counted), cached(counted), cached(counted)])
+    await cached(counted)
+    expect(calls).toBe(1)
+    expect(visits.every((plans) => plans.find((plan) => plan.id === 'brokerage')?.monthlyPriceAed === 499)).toBe(true)
+    clock += 5 * 60_000
+    await cached(counted)
+    expect(calls).toBe(2)
+  })
+
+  it('keeps the portal button for a connected account with a customer only', async () => {
+    h.gateways.billing = createBillingGateway()
+    expect((await billingOverview(h.as('owner'))).portalOpen).toBe(false)
+  })
+
+  async function ownerPriced() {
+    for (const price of ['price_demo_base', 'price_demo_overage', 'price_demo_managed']) fake.on(answer('GET', `/v1/prices/${price}`, { id: price, object: 'price', unit_amount: 100, currency: 'aed' }))
+    fake.on(answer('GET', '/v1/invoices', { object: 'list', data: [], has_more: false }))
+    return h.as('owner')
+  }
 })
