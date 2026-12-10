@@ -21,7 +21,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { seedInfo, type PersonaId } from './helpers'
+import { seedInfo, type PersonaId, streamed } from './helpers'
 
 const PHASE = process.env['GALLERY'] ?? ''
 const ROOT = path.resolve(process.env['GALLERY_DIR'] ?? path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens'))
@@ -44,13 +44,18 @@ test.skip(PHASE !== 'empty' && PHASE !== 'filled', 'Set GALLERY=empty or GALLERY
 
 async function openDeskClient(page: Page, client: string, then: string): Promise<void> {
   await page.goto('/desk')
+  await streamed(page)
   await page.locator(`[data-testid="clients"] li[data-client="${client}"]`).getByTestId('open-console').getByRole('button').click()
   await page.waitForURL('**/desk/console')
-  if (then !== '/desk/console') await page.goto(then)
+  if (then !== '/desk/console') {
+    await page.goto(then)
+    await streamed(page)
+  }
 }
 
 async function firstHref(page: Page, from: string, prefix: string): Promise<string> {
   await page.goto(from)
+  await streamed(page)
   await page.waitForLoadState('networkidle')
   const href = await page.locator(`#main-content a[href^="${prefix}"]`).first().getAttribute('href')
   return href ?? from
@@ -60,6 +65,7 @@ async function signIn(browser: Browser, persona: PersonaId, width: number): Prom
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: SCALE, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
   const page = await context.newPage()
   await page.goto('/sign-in')
+  await streamed(page)
   await page.locator(`button[data-persona="${persona}"]`).click()
   await page.waitForURL((url) => url.pathname !== '/sign-in', { timeout: 60_000 })
   return page
@@ -68,8 +74,13 @@ async function signIn(browser: Browser, persona: PersonaId, width: number): Prom
 async function take(page: Page, shot: Shot, width: number): Promise<void> {
   const dir = path.join(ROOT, shot.dir)
   fs.mkdirSync(dir, { recursive: true })
-  if (typeof shot.go === 'string') await page.goto(shot.go)
-  else await shot.go(page)
+  if (typeof shot.go === 'string') {
+    await page.goto(shot.go)
+    await streamed(page)
+  } else {
+    await shot.go(page)
+    await streamed(page)
+  }
   await expect(page.locator('#main-content h1').filter({ visible: true }).first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   /* Nothing moving, no caret, and the page's own top. */

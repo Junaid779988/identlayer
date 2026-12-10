@@ -27,6 +27,24 @@ export async function raiseReportAction(values: FormValues) {
   })
 }
 
+/**
+ * "Raise a report" on a decision or party page. The subject is the page's
+ * own record, bound in by the screen; flagSuspicion looks it up in the
+ * brokerage's own records and refuses anyone but the named officer.
+ */
+export async function raiseReportAboutAction(subjectType: 'deal' | 'party', subjectId: string, values: FormValues) {
+  const record = subjectType === 'deal' ? `/console/decisions/${encodeURIComponent(subjectId)}` : `/console/parties/${encodeURIComponent(subjectId)}`
+  return runAction({ surface: 'console', revalidate: [...PATHS, record] }, async (ctx) => {
+    const created = await flagSuspicion(ctx, {
+      reportType: text(values['reportType']) as never,
+      dealId: subjectType === 'deal' ? text(subjectId) || null : null,
+      partyId: subjectType === 'party' ? text(subjectId) || null : null,
+      reason: text(values['reason']),
+    })
+    return { reportId: created.report.id }
+  })
+}
+
 /** "Mark ready to file". */
 export async function markReportReadyAction(reportId: string, _values: FormValues) {
   return runAction({ surface: 'console', revalidate: PATHS }, async (ctx) => {

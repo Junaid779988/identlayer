@@ -723,7 +723,7 @@ describe('review: one organisation reading another', () => {
     const asDev = scopeStoreToCaller(store, devOfficer)
     expect(await asDev.files.get(ORG_A, file.id)).toBeNull()
     await expect(asDev.accessLog.append(ORG_A, { fileId: file.id, viewerUserId: 'x', viewerOrgId: 'x', at: '2026-12-08T10:00:00.000Z' })).rejects.toBeInstanceOf(OrgAccessError)
-    await store.shares.append(ORG_A, { fileId: file.id, toOrgId: DEV, consentEventId: null, sharedBy: agentA.userId })
+    const share = await store.shares.append(ORG_A, { fileId: file.id, toOrgId: DEV, consentEventId: null, sharedBy: agentA.userId })
     expect((await asDev.files.get(ORG_A, file.id))?.id).toBe(file.id)
     expect(await asDev.files.get(ORG_A, other.id)).toBeNull()
     expect(await asDev.files.list(ORG_A)).toEqual([])
@@ -731,6 +731,12 @@ describe('review: one organisation reading another', () => {
     const log = await asDev.accessLog.append(ORG_A, { fileId: file.id, viewerUserId: 'x', viewerOrgId: 'x', at: '2026-12-08T10:00:00.000Z' })
     expect(log).toMatchObject({ viewerUserId: devOfficer.userId, viewerOrgId: DEV })
     expect(await scopeStoreToCaller(store, agentB).files.get(ORG_A, file.id)).toBeNull()
+
+    /* A withdrawn share opens nothing, as in the database (20261209150200_withdrawn_shares.sql): withdrawBuyerFileShare appends this event. */
+    await store.events.append(ORG_A, { subjectType: 'share', subjectId: share.id, kind: 'file.share_withdrawn', actor: officerA.userId, summary: 'Sharing of a buyer file withdrawn', payloadHash: '0'.repeat(64), officerOnly: false })
+    expect(await asDev.files.get(ORG_A, file.id)).toBeNull()
+    await expect(asDev.accessLog.append(ORG_A, { fileId: file.id, viewerUserId: 'x', viewerOrgId: 'x', at: '2026-12-08T10:00:00.000Z' })).rejects.toBeInstanceOf(OrgAccessError)
+    expect((await scopeStoreToCaller(store, officerA).files.get(ORG_A, file.id))?.id).toBe(file.id)
   })
 })
 

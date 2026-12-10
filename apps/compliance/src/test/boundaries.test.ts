@@ -121,7 +121,8 @@ describe('pages under a surface', () => {
    * notFound(): a real 404, the same for both, so a record outside a person's
    * reach looks exactly like one that does not exist.
    */
-  const recordPages = pages.map(rel).filter((name) => /\/\[[^\].]+\]\//.test(name))
+  /* A catch-all beneath a record page (provider/officer/[id]/[...rest]) is a surface's 404 for deeper addresses, not a record page. */
+  const recordPages = pages.map(rel).filter((name) => /\/\[[^\].]+\]\//.test(name) && !/\/\[\.\.\.[^\]]+\]\/page\.tsx$/.test(name))
   /* The surfaces that used to answer with a "not found" card of their own and status 200. Each must stay covered. */
   const FORMER_SOFT_404 = [
     'app/app/deals/[id]/page.tsx',

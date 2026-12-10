@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
 import { partyForOfficer, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
+import { RaiseReportSection } from '@/components/console/RaiseReport'
 import { recordId } from '@/components/shell/record'
 
 const IDENTITY_STATUS = { passed: 'cleared', failed: 'declined', pending: 'progress', not_started: 'progress' } as const
@@ -82,6 +83,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
     const deal = view.deals.find((item) => item.status === 'open' || item.status === 'on_hold') ?? view.deals[0] ?? null
     const wealthOpen = enhanced.measures.some((measure) => measure.checkId === 'source_of_wealth' && !measure.done)
     const wealthRecorded = view.funds.some((row) => row.kind === 'wealth')
+    const raise = await RaiseReportSection({ scope, subjectType: 'party', subjectId: party.partyId })
 
     return (
       <div className="flex flex-col gap-12">
@@ -165,6 +167,20 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                               {t('funds.documents', plural(row.documents))}.
                               {row.verifiedAt && row.verifiedBy ? ` ${t('funds.verifiedBy', { name: actorName(t, row.verifiedBy), date: formatDate(row.verifiedAt) })}` : ''}
                             </p>
+                            {row.files.length > 0 ? (
+                              <ul className="flex flex-col gap-2" data-testid={`documents-${row.kind}`}>
+                                {row.files.map((file, index) => (
+                                  <li key={file.sha256} className="flex flex-col gap-1">
+                                    <Link asChild className="self-start text-label">
+                                      <a href={`${scope.base}/parties/${encodeURIComponent(party.partyId)}/documents/${file.sha256}`} download data-testid="open-document">
+                                        {t('funds.openDocument', { n: formatNumber(index + 1) })}
+                                      </a>
+                                    </Link>
+                                    <span className="text-caption font-normal text-ink-2">{t('funds.openDocumentAbout', { type: t(`funds.fileType.${file.type}`) })}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
                           </div>
                           {row.verifiedAt === null && view.canDecide ? (
                             <OfficerForm
@@ -383,6 +399,8 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
             </Section>
 
             <BuyerFilePanel scope={scope} partyId={party.partyId} />
+
+            {raise}
           </div>
 
           <aside className="flex min-w-0 flex-col gap-4 lg:col-span-4" aria-labelledby="spine-title">

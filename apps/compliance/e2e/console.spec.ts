@@ -25,7 +25,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { signInAs, type PersonaId } from './helpers'
+import { signInAs, type PersonaId, streamed } from './helpers'
 
 interface Seed {
   deals: Record<'marinaGate' | 'creekVista' | 'palmCourt' | 'harbourRow' | 'cleared' | 'declined' | 'highRisk' | 'estates', string>
@@ -68,6 +68,22 @@ function rowCount(collection: string): number {
   return count
 }
 
+/** A Demo Realty party whose source of funds names an uploaded document, read from this run's store. */
+function uploadedDocument(): { partyId: string; sha256: string } {
+  const data = JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'local.json'), 'utf8')) as { collections: { sourceOfFunds?: { orgId: string; partyId: string; documentPaths: string[] }[] } }
+  for (const row of data.collections.sourceOfFunds ?? []) {
+    const match = row.orgId === 'org-demo-realty' ? /\/([0-9a-f]{64})\.pdf$/.exec(row.documentPaths[0] ?? '') : null
+    if (match?.[1] !== undefined) return { partyId: row.partyId, sha256: match[1] }
+  }
+  throw new Error('The seed has no uploaded document at Demo Realty')
+}
+
+/** How many events of one kind this run's store holds. */
+function eventCount(kind: string): number {
+  const data = JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'local.json'), 'utf8')) as { collections: { events?: { kind: string }[] } }
+  return (data.collections.events ?? []).filter((event) => event.kind === kind).length
+}
+
 test.setTimeout(180_000)
 /* The dev server compiles as it goes, so the first look at a screen can be slow. */
 const expect = baseExpect.configure({ timeout: 20_000 })
@@ -92,6 +108,7 @@ test.describe('the console for a named officer', () => {
 
     /* The full queue holds every item, in deadline order: "without delay" and dated items first, "not confirmed" after. */
     await page.goto('/console/queue')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Queue')
     const rows = page.getByTestId('queue').locator('> li')
     await expect(rows).toHaveCount(waiting)
@@ -116,6 +133,7 @@ test.describe('the console for a named officer', () => {
     const { parties } = seed()
     await signInAs(page, 'officer')
     await page.goto('/console/queue?kind=match_review')
+    await streamed(page)
     const palm = page.getByTestId('queue').locator('> li', { hasText: 'Palm Court' })
     await expect(palm).toHaveCount(1)
     /* A match that has had no call carries the deadline state the pack gives, here none until the call is made. */
@@ -144,12 +162,14 @@ test.describe('the console for a named officer', () => {
 
     /* The call created a report for the officer, with the pack's five business days. */
     await page.goto('/console/queue?kind=report')
+    await streamed(page)
     const report = page.getByTestId('queue').locator('> li', { hasText: 'Palm Court' }).first()
     await expect(report).toBeVisible()
     await expect(report.locator('[data-deadline="due"]')).toContainText('5 business days')
 
     /* The call is an event on the audit log. */
     await page.goto('/console/audit')
+    await streamed(page)
     await expect(page.getByTestId('audit-events')).toContainText(/match/i)
   })
 
@@ -158,6 +178,7 @@ test.describe('the console for a named officer', () => {
     /* Harbour Row is a freehold deal of the second agent with no report on it. */
     await signInAs(page, 'agent-2')
     await page.goto(`/app/deals/${deals.harbourRow}`)
+    await streamed(page)
     /* The payment form opens from its button on the deal file. */
     await page.locator('summary').filter({ hasText: 'Record a payment', visible: true }).click()
     const form = page.getByTestId('record-payment').filter({ visible: true })
@@ -171,6 +192,7 @@ test.describe('the console for a named officer', () => {
     await page.context().clearCookies()
     await signInAs(page, 'officer')
     await page.goto('/console/reports')
+    await streamed(page)
     const draft = page.getByTestId('report-drafts').locator('> li[data-report-type="REAR"]', { hasText: 'Harbour Row' })
     await expect(draft).toHaveCount(1)
     await expect(draft.locator('[data-deadline="not-confirmed"]')).toContainText('Deadline not confirmed')
@@ -180,12 +202,14 @@ test.describe('the console for a named officer', () => {
     await expect(page.getByTestId('report-payments')).toContainText('60,000')
     /* And the home queue carries it. */
     await page.goto('/console/queue?kind=report')
+    await streamed(page)
     await expect(page.getByTestId('queue').locator('> li', { hasText: 'Harbour Row' })).toHaveCount(1)
   })
 
   test('cash of AED 60,000 on a freehold deal gives a REAR draft, and nothing is filed until the officer records it', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/reports')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Reports')
     const draft = page.getByTestId('report-drafts').locator('> li[data-report-type="REAR"]', { hasText: 'Creek Vista' })
     await expect(draft).toHaveCount(1)
@@ -218,6 +242,7 @@ test.describe('the console for a named officer', () => {
     const { deals, parties } = seed()
     await signInAs(page, 'officer')
     await page.goto(`/console/decisions/${deals.highRisk}`)
+    await streamed(page)
     await expect(page.getByTestId('recommendation')).toContainText('Not ready to proceed')
     await expect(page.getByTestId('blockers').locator('[data-blocker="high_rating_needs_enhanced_checks"]')).toBeVisible()
     const proceed = page.getByTestId('decision-form').getByRole('radio', { name: /proceed/i })
@@ -225,6 +250,7 @@ test.describe('the console for a named officer', () => {
 
     /* The party: every factor with its weight and source, the meter, and the checklist a high rating needs. */
     await page.goto(`/console/parties/${parties.highRiskBuyer}`)
+    await streamed(page)
     await expect(page.getByTestId('rating-high').first()).toBeVisible()
     const factors = page.getByTestId('risk-factors').locator('> li')
     expect(await factors.count()).toBeGreaterThan(1)
@@ -255,6 +281,7 @@ test.describe('the console for a named officer', () => {
 
     /* Now proceeding is open, and the decision is recorded with its reason. */
     await page.goto(`/console/decisions/${deals.highRisk}`)
+    await streamed(page)
     await expect(page.getByTestId('no-blockers')).toBeVisible()
     const open = page.getByTestId('decision-form').getByRole('radio', { name: 'Proceed after enhanced checks' })
     await expect(open).toBeEnabled()
@@ -268,22 +295,87 @@ test.describe('the console for a named officer', () => {
   test('monitoring and the audit log show their state', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/monitoring')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Monitoring')
     await expect(page.getByTestId('count-behind')).toBeVisible()
 
     await page.goto('/console/audit')
+    await streamed(page)
     await expect(page.getByTestId('chain-status')).toHaveAttribute('data-chain', 'ok')
     await expect(page.getByTestId('chain-status')).toContainText('Record intact')
     await page.goto('/console/audit?subject=report')
+    await streamed(page)
     const events = page.getByTestId('audit-events').locator('> li')
     await expect(events.first()).toBeVisible()
     await expect(page.getByTestId('audit-events')).toContainText(/report/i)
+  })
+
+  test('raises a report from the decision page and the party page, and opens a document the party uploaded', async ({ page }) => {
+    const { deals } = seed()
+    await signInAs(page, 'officer')
+    const before = reportIds().length
+
+    /* From the decision page: the report is about this deal, so the form asks only for the report and the grounds. */
+    await page.goto(`/console/decisions/${deals.marinaGate}`)
+    await streamed(page)
+    const onDeal = page.getByTestId('raise-report-form')
+    await expect(onDeal.getByRole('combobox')).toHaveCount(0)
+    await page.locator('#raise').getByRole('button', { name: 'Create draft' }).click()
+    await expect(onDeal).toContainText('Choose a report')
+    await onDeal.getByRole('radio').first().click()
+    await onDeal.getByLabel('Your grounds').fill('Demo grounds from the decision page.')
+    await page.locator('#raise').getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByText('Draft created', { exact: true }).first()).toBeVisible()
+    await expect.poll(() => reportIds().length).toBe(before + 1)
+
+    /* From the party page of a party who uploaded a document. */
+    const doc = uploadedDocument()
+    await page.goto(`/console/parties/${doc.partyId}`)
+    await streamed(page)
+    const onParty = page.getByTestId('raise-report-form')
+    await onParty.getByRole('radio').last().click()
+    await onParty.getByLabel('Your grounds').fill('Demo grounds from the party page.')
+    await page.locator('#raise').getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByText('Draft created', { exact: true }).first()).toBeVisible()
+    await expect.poll(() => reportIds().length).toBe(before + 2)
+
+    /* The document: a download named by its hash, and each read written to the party's record first. */
+    await page.goto(`/console/parties/${doc.partyId}`)
+    await streamed(page)
+    const reads = eventCount('document.read')
+    const link = page.getByTestId('open-document').first()
+    await expect(link).toHaveAttribute('href', `/console/parties/${doc.partyId}/documents/${doc.sha256}`)
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()])
+    expect(download.suggestedFilename()).toBe(`${doc.sha256.slice(0, 16)}.pdf`)
+    const bytes = fs.readFileSync((await download.path()) ?? '')
+    expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+    await expect.poll(() => eventCount('document.read')).toBe(reads + 1)
+    /* A HEAD sends no bytes, so it is no read: 405, and nothing is written. */
+    const head = await page.request.head(`/console/parties/${doc.partyId}/documents/${doc.sha256}`, { maxRedirects: 0 })
+    expect(head.status()).toBe(405)
+    expect(eventCount('document.read')).toBe(reads + 1)
+
+    /* Outside compliance, an empty 404, and nothing is written. */
+    for (const persona of ['agent', 'viewer', 'developer-owner', 'managed-officer'] as const) {
+      await signInAs(page, persona)
+      const response = await page.request.get(`/console/parties/${doc.partyId}/documents/${doc.sha256}`, { maxRedirects: 0 })
+      expect(response.status(), persona).toBe(404)
+      expect((await response.body()).length, persona).toBe(0)
+    }
+    expect(eventCount('document.read')).toBe(reads + 1)
+    /* The owner reads the console, so may open the document, and has no "Raise a report". */
+    await signInAs(page, 'owner')
+    await page.goto(`/console/parties/${doc.partyId}`)
+    await streamed(page)
+    await expect(page.getByTestId('open-document').first()).toBeVisible()
+    await expect(page.getByTestId('raise-report-form')).toHaveCount(0)
   })
 
   test('the owner reads the console and cannot decide', async ({ page }) => {
     const { deals } = seed()
     await signInAs(page, 'owner')
     await page.goto(`/console/decisions/${deals.marinaGate}`)
+    await streamed(page)
     await expect(heading(page)).toBeVisible()
     await expect(page.getByTestId('decision-form')).toHaveCount(0)
     await expect(page.getByText('You can read this. Decisions are recorded by the named compliance officer or their deputy.')).toBeVisible()
@@ -297,12 +389,14 @@ test.describe('the console for a named officer', () => {
       await page.setViewportSize({ width, height: 900 })
       for (const route of routes) {
         await page.goto(route)
+        await streamed(page)
         await expect(heading(page), route).toBeVisible()
         await noSidewaysScroll(page)
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/console/queue')
+    await streamed(page)
     await expect(heading(page)).toBeVisible()
     /* Tab until a queue link has focus, then check the ring shows. */
     let reached = false
@@ -340,6 +434,7 @@ test.describe('no tipping off', () => {
     const { deals } = seed()
     await signInAs(page, 'officer')
     await page.goto(`/console/decisions/${deals.marinaGate}`)
+    await streamed(page)
     const form = page.getByTestId('decision-form')
     await form.getByRole('radio', { name: 'Decline' }).click()
     await form.getByLabel('Reason').fill('Demo reason: replay check.')
@@ -408,6 +503,7 @@ test.describe('no tipping off', () => {
       expect(await answer(ids[0] ?? '')).toEqual(await answer('demo-99999'))
       /* In the browser, too: the calm page, no rail, no record. */
       await page.goto(`/console/reports/${ids[0]}`)
+      await streamed(page)
       await expect(page.getByTestId('not-for-you')).toBeVisible()
       await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
     })

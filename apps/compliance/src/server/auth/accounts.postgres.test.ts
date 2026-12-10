@@ -230,6 +230,21 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(kinds).not.toContain('second_factor.reset_approved')
     }, 180_000)
 
+    it('refuses a reset when the lookup of the person\'s organisations answers nothing, rather than reading that as "only here"', async () => {
+      const { bare, backend, gateways, system, orgId, owner, opened } = await setUp()
+      expect(await system.requestSecondFactorReset({ orgId, userId: AGENT, at: TEST_CLOCK })).toBe('recorded')
+      const membership = (await bare.memberships.list(orgId)).find((row) => row.userId === AGENT)
+      if (membership === undefined) throw new Error('no membership')
+      /* A lookup that cannot see the person (an id it does not read, a broken query) must not open the reset. */
+      const blind = createSystemPort(bare, { organisationsOfPerson: async () => [] })
+      const ctx = buildUserCtx({ store: storeBoundToPerson(opened.client, { userId: OWNER, aal: 'aal2' }), gateways, baseUrl: TEST_BASE_URL, now: TEST_CLOCK, system: blind }, owner)
+      expect((await secondFactorResetsForOwner(ctx)).requests[0]).toMatchObject({ mayApprove: false, approvableHere: false })
+      expect(await code(approveSecondFactorReset(ctx, { membershipId: membership.id }, { aal: 'aal2' }))).toBe('not_permitted')
+      expect(backend.read().users.find((user) => user.id === AGENT)?.totp).toBeNull()
+      const kinds = (await bare.events.list({ userId: OWNER, orgId, role: 'owner', orgType: 'brokerage' }, orgId, { subjectType: 'membership', subjectId: membership.id })).map((event) => event.kind)
+      expect(kinds).not.toContain('second_factor.reset_approved')
+    }, 180_000)
+
     it('sends no invitation when an owner who has not passed the second factor names a new officer', async () => {
       const { bare, backend, orgId, owner, as } = await setUp()
       const people = backend.read().users.length

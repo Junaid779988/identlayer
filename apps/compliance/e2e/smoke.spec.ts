@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PERSONA_HOMES, REPORT_WORDS, seedInfo, signInAs, type PersonaId } from './helpers'
+import { PERSONA_HOMES, REPORT_WORDS, seedInfo, signInAs, type PersonaId, streamed } from './helpers'
 
 test.describe('signing in', () => {
   for (const persona of Object.keys(PERSONA_HOMES) as PersonaId[]) {
@@ -13,6 +13,7 @@ test.describe('signing in', () => {
   test('a signed-out visitor is sent to sign in', async ({ page }) => {
     for (const path of ['/console', '/app', '/developer', '/desk', '/admin', '/app/billing', '/dealer', '/dealer/officer', '/provider', '/provider/officer']) {
       await page.goto(path)
+      await streamed(page)
       await expect(page, path).toHaveURL(/\/sign-in$/)
     }
   })
@@ -22,6 +23,7 @@ test.describe('signing in', () => {
     await page.getByRole('button', { name: 'Sign out' }).first().click()
     await expect(page).toHaveURL(/\/sign-in$/)
     await page.goto('/console')
+    await streamed(page)
     await expect(page).toHaveURL(/\/sign-in$/)
   })
 })
@@ -30,6 +32,7 @@ test.describe('role gates', () => {
   test('an agent who visits the console is turned away calmly', async ({ page }) => {
     await signInAs(page, 'agent')
     const response = await page.goto('/console')
+    await streamed(page)
     expect(response?.status()).toBe(200)
     await expect(page.getByTestId('not-for-you')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This area is for compliance officers')
@@ -51,6 +54,7 @@ test.describe('role gates', () => {
       ['/app/billing', 'This area is for the brokerage owner'],
     ] as const) {
       await page.goto(path)
+      await streamed(page)
       await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(heading)
     }
   })
@@ -59,6 +63,7 @@ test.describe('role gates', () => {
     for (const persona of ['dealer-sales', 'dealer-officer', 'csp-staff', 'csp-officer', 'auditors-staff', 'auditors-officer'] as const) {
       await signInAs(page, persona)
       await page.goto('/desk')
+      await streamed(page)
       await expect(page.getByTestId('not-for-you'), persona).toBeVisible()
       await page.getByRole('link', { name: 'Go to my home' }).click()
       await page.waitForURL((url) => url.pathname === PERSONA_HOMES[persona])
@@ -70,6 +75,7 @@ test.describe('role gates', () => {
   test('a developer cannot open a brokerage workspace', async ({ page }) => {
     await signInAs(page, 'developer-owner')
     await page.goto('/app')
+    await streamed(page)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This area is for brokerage teams')
   })
 })
@@ -137,11 +143,13 @@ test.describe('what each surface shows', () => {
     await expect(page.locator('#main-content h1')).toBeVisible()
     await expect(page.getByTestId('planned-page')).toHaveCount(0)
     const missing = await page.goto('/console/no-such-page')
+    await streamed(page)
     expect(missing?.status()).toBe(404)
     await expect(page.getByTestId('not-found')).toBeVisible()
     /* A record page with an id that does not exist answers 404 too, before any loading state is sent. */
     for (const path of ['/console/parties/nope', '/console/decisions/nope', '/console/reports/nope', '/console/matches/nope/nope', '/console/inspection/nope', '/console/policies/nope', '/console/risk/versions/99', '/console/training/nope']) {
       const response = await page.goto(path)
+      await streamed(page)
       expect(response?.status(), path).toBe(404)
       await expect(page.getByTestId('not-found'), path).toBeVisible()
     }
@@ -152,6 +160,7 @@ test.describe('what each surface shows', () => {
     /* The 404 keeps each surface's rail, so the page around it differs by person; what is in the page's main area must not. */
     const missing = async (path: string) => {
       const response = await page.goto(path)
+      await streamed(page)
       expect(response?.status(), path).toBe(404)
       await expect(page.getByTestId('not-found'), path).toBeVisible()
       return page.locator('#main-content').innerText()
@@ -190,6 +199,7 @@ test.describe('what each surface shows', () => {
     const BAD = '%25'
     const missing = async (path: string) => {
       const response = await page.goto(path)
+      await streamed(page)
       expect(response?.status(), path).toBe(404)
       await expect(page.getByTestId('not-found'), path).toBeVisible()
       return page.locator('#main-content').innerText()
@@ -228,6 +238,7 @@ test.describe('what each surface shows', () => {
     for (const [persona, path] of cases) {
       await signInAs(page, persona)
       const response = await page.goto(path)
+      await streamed(page)
       expect(response?.status(), path).toBe(404)
       await expect(page.getByTestId('not-found'), path).toBeVisible()
       /* Inside the surface: the rail is there, and the one action is the person's own home. */
@@ -239,19 +250,37 @@ test.describe('what each surface shows', () => {
   })
 
   test('an unknown address inside a surface is framed; outside every surface it is the calm site 404', async ({ page }) => {
-    /* Outside every surface: the marketing site's own 404, calm, signed in or not. */
+    /* Outside every surface: the marketing site's own 404, calm, signed in or not. Signed out it leads to the site's home page; signed in, to the person's own home. */
     for (const signedIn of [false, true]) {
       if (signedIn) await signInAs(page, 'dealer-sales')
-      const response = await page.goto('/no-such-page')
-      expect(response?.status()).toBe(404)
-      await expect(page.getByTestId('not-found')).toBeVisible()
-      await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+      for (const path of ['/no-such-page', '/no/such/page']) {
+        const response = await page.goto(path)
+        await streamed(page)
+        expect(response?.status(), path).toBe(404)
+        await expect(page.getByTestId('not-found'), path).toBeVisible()
+        await expect(page.getByRole('navigation', { name: 'Main' }), path).toHaveCount(0)
+        if (signedIn) {
+          await expect(page.getByTestId('not-found-home'), path).toHaveText('Go to my home')
+          await expect(page.getByTestId('not-found-home'), path).toHaveAttribute('href', PERSONA_HOMES['dealer-sales'])
+        } else {
+          await expect(page.getByTestId('not-found-home'), path).toHaveCount(0)
+          await expect(page.locator('#main').getByRole('link', { name: 'Go to the home page' }), path).toHaveAttribute('href', '/')
+        }
+      }
     }
+    await page.getByTestId('not-found-home').click()
+    await expect(page).toHaveURL(/\/dealer$/)
+    /* The rest of the site stays static: a marketing page sent to a signed-in person holds no "Go to my home". */
+    await page.goto('/about')
+    await streamed(page)
+    await expect(page.getByTestId('not-found-home')).toHaveCount(0)
     /* Inside a surface, for the person it is for: the rail stays and the way out is their own home. */
     const cases: [PersonaId, string][] = [
       ['dealer-sales', '/dealer/no-such-page'],
       ['dealer-officer', '/dealer/officer/no-such-page'],
       ['csp-staff', '/provider/no-such-page'],
+      ['csp-officer', '/provider/officer/a/b'],
+      ['auditors-officer', '/provider/officer/DEMO-nope/no/such/page'],
       ['agent', '/app/no/such/page'],
       ['officer', '/console/no-such-page'],
       ['developer-owner', '/developer/no-such-page'],
@@ -261,20 +290,29 @@ test.describe('what each surface shows', () => {
     for (const [persona, path] of cases) {
       await signInAs(page, persona)
       const response = await page.goto(path)
+      await streamed(page)
       expect(response?.status(), path).toBe(404)
       await expect(page.getByRole('navigation', { name: 'Main' }), path).toBeVisible()
       await expect(page.getByTestId('not-found-home'), path).toHaveAttribute('href', PERSONA_HOMES[persona])
     }
     await page.getByTestId('not-found-home').click()
     await expect(page).toHaveURL(/\/admin$/)
+    /* A deeper address under the officer's workspace is the officer layout's own: staff get its calm "This area is for" page, not the staff workspace's 404. */
+    await signInAs(page, 'csp-staff')
+    await page.goto('/provider/officer/a/b')
+    await streamed(page)
+    await expect(page.getByTestId('not-for-you')).toBeVisible()
+    await expect(page.getByTestId('not-found')).toHaveCount(0)
     /* Someone the surface is not for still gets the calm "This area is for" page, not a 404 that would say more. */
     await signInAs(page, 'agent')
     await page.goto('/console/no-such-page')
+    await streamed(page)
     await expect(page.getByTestId('not-for-you')).toBeVisible()
     await expect(page.getByTestId('not-found')).toHaveCount(0)
     /* And a signed-out visitor is sent to sign in, as on every other address of a surface. */
     await page.context().clearCookies()
     await page.goto('/console/no-such-page')
+    await streamed(page)
     await expect(page).toHaveURL(/\/sign-in$/)
   })
 
@@ -282,6 +320,7 @@ test.describe('what each surface shows', () => {
     const BROKEN = '%E0%A4%A'
     for (const path of [`/${BROKEN}`, `/app/deals/${BROKEN}`, `/console/parties/${BROKEN}`, '/%']) {
       const response = await page.goto(path)
+      await streamed(page)
       expect(response?.status(), path).toBe(400)
       await expect(page.getByTestId('bad-address'), path).toBeVisible()
       await expect(page.getByRole('heading', { level: 1 }), path).toHaveText('We cannot read that address')
@@ -330,6 +369,7 @@ test.describe('what each surface shows', () => {
     const { deals } = seedInfo()
     await signInAs(page, 'agent')
     const response = await page.goto(`/app/deals/${deals['creekVista']}`)
+    await streamed(page)
     expect(response?.status()).toBe(200)
     await expect(page.getByTestId('deal-page')).toBeVisible()
     await expect(page.getByTestId('record-loading')).toHaveCount(0)
@@ -347,21 +387,25 @@ test.describe('what each surface shows', () => {
 test.describe('public pages', () => {
   test('the site is English, left to right, with no second language', async ({ page }) => {
     await page.goto('/')
+    await streamed(page)
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
     /* The home page since the site rebuild (docs/site/v2/DIRECTION.md): one sale, unit 1804. e2e/site.spec.ts covers the site in full. */
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Who paid for unit 1804?')
     /* Only real estate is open; the other three sectors are listed as coming next. */
     await page.goto('/coming-next')
+    await streamed(page)
     for (const name of ['Dealers in precious metals and stones', 'Corporate service providers', 'Auditors and accountants']) await expect(page.locator('main')).toContainText(name)
     /* No invented price. */
     await page.goto('/pricing')
+    await streamed(page)
     await expect(page.locator('main')).toContainText('Prices are not set yet.')
     /* The plans name no amount (AED 55,000 appears on the page only as the cited cash threshold, in a footnote). */
     const plans = page.locator('main li.ed-pr-plan')
     await expect(plans).not.toHaveCount(0)
     for (const plan of await plans.all()) expect(await plan.innerText()).not.toMatch(/AED|\d/)
     const arabic = await page.goto('/ar')
+    await streamed(page)
     expect(arabic?.status()).toBe(404)
   })
 
@@ -369,6 +413,7 @@ test.describe('public pages', () => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     const response = await page.goto('/design')
+    await streamed(page)
     expect(response?.status()).toBe(200)
     await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
     /* Both densities of the empty state are on show. */
@@ -381,18 +426,22 @@ test.describe('public pages', () => {
   test('a buyer link opens for its token and for nothing else', async ({ page }) => {
     const { openLink } = seedInfo()
     await page.goto(`/l/${openLink.token}`)
+    await streamed(page)
     await expect(page.getByTestId('link-open')).toContainText('Hello Demo Buyer Lin')
     await expect(page.getByTestId('link-open')).toContainText('Demo Realty asks you to complete a few steps')
     expect(await page.locator('body').innerText()).not.toMatch(REPORT_WORDS)
     await page.goto(`/l/${openLink.token}x`)
+    await streamed(page)
     await expect(page.getByTestId('link-unavailable')).toContainText('This link is not available')
   })
 
   test('status and the local outbox render', async ({ page }) => {
     await page.goto('/status')
+    await streamed(page)
     await expect(page.getByTestId('status-rows')).toContainText('Every event chain verifies')
     await expect(page.getByTestId('status-rows')).toContainText('Simulated check')
     await page.goto('/dev/outbox')
+    await streamed(page)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Email outbox')
   })
 

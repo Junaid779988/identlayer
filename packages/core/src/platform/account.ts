@@ -149,6 +149,22 @@ export function officerApprovalState(rows: readonly OfficerApprovalRow[], return
   }
 }
 
+/**
+ * Who holds each approval now, one per kind (the officer, then the deputy),
+ * for the team page. Rows are append-only: an upload and the platform's
+ * acceptance of it are two rows about one person, and a later upload replaces
+ * both. So each kind is read as officerApprovalState reads the officer: the
+ * latest row decides. `approvedAt` is null while the latest upload waits for
+ * the check or was returned.
+ */
+export function currentOfficerApprovals(rows: readonly OfficerApprovalRow[]): Array<Pick<OfficerApprovalRow, 'userId' | 'kind' | 'outsourced' | 'approvedAt'>> {
+  const kinds: Array<OfficerApprovalRow['kind']> = ['officer', 'deputy']
+  return kinds.flatMap((kind) => {
+    const state = officerApprovalState(rows.filter((row) => row.kind === kind).map((row) => ({ ...row, kind: 'officer' as const })))
+    return state.officerUserId === null ? [] : [{ userId: state.officerUserId, kind, outsourced: state.outsourced, approvedAt: state.approvedAt }]
+  })
+}
+
 /** Decisions, reports and filings are recorded only once the officer's approval is on record and checked. */
 export function officerMayDecide(state: Pick<OfficerApprovalState, 'status'>): boolean {
   return state.status === 'approved'

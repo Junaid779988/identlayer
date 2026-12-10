@@ -13,14 +13,18 @@
  *  - source of wealth is hidden, because it is asked for only when the rating
  *    is high; source of funds stays;
  *  - a decision shows which way it went, never why, and never which kind of
- *    refusal or which kind of proceed.
+ *    refusal or which kind of proceed;
+ *  - emergency access grants, and the access log rows of reads under them,
+ *    read as absent: a grant's reason and what was read under it can name a
+ *    report (./emergency-access.ts).
  *
  * Moved here from apps/compliance (src/server/org-store.ts) unchanged, so the
  * rule sits with the other store rules and is tested in core.
  */
 import { OrgAccessError } from './scoped-store'
 import { hideInspectionPacks } from './inspection'
-import type { DecisionRow, ReadableCollection, ScreeningRow, Store } from './store'
+import { isEmergencyRead } from './emergency-access'
+import type { AccessLogRow, AppendOnlyCollection, DecisionRow, ReadableCollection, ScreeningRow, Store } from './store'
 
 function refuse(): never {
   throw new OrgAccessError()
@@ -42,7 +46,7 @@ export function maskOfficerMaterial(store: Store): Store {
     return { get: async () => null, list: async () => [] }
   }
   /* Inspection packs hold report material: hidden whole, with their access log rows (./inspection.ts). */
-  return hideInspectionPacks({
+  const masked = hideInspectionPacks({
     ...store,
     screenings: {
       ...store.screenings,
@@ -75,5 +79,18 @@ export function maskOfficerMaterial(store: Store): Store {
       list: async (org, where) => (await store.decisions.list(org, where)).map(maskDecision),
       append: store.decisions.append,
     },
+    emergencyAccess: { ...hidden(), append: async () => refuse() },
   })
+  const accessLog: AppendOnlyCollection<AccessLogRow> = {
+    get: async (org, id) => {
+      const row = await masked.accessLog.get(org, id)
+      return row === null || isEmergencyRead(row) ? null : row
+    },
+    list: async (org, where) => (await masked.accessLog.list(org, where)).filter((row) => !isEmergencyRead(row)),
+    append: async (org, row) => {
+      if (isEmergencyRead(row)) refuse()
+      return masked.accessLog.append(org, row)
+    },
+  }
+  return { ...masked, accessLog }
 }

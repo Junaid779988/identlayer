@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { holdsDesktopLayout, signInAs } from './helpers'
+import { holdsDesktopLayout, signInAs, streamed } from './helpers'
 
 /* The flag-off server. E2E_REUSE_OFF_URL lets a reviewer run the flag-off test against its own server on its own port. */
 const OFF = process.env['E2E_REUSE_OFF_URL'] ?? 'http://localhost:3116'
@@ -76,6 +76,7 @@ test('screenshots of the reuse step', async ({ browser }) => {
     }
   }
   await page.goto(`/l/${seed().reuse.token}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('reuse-offer')).toHaveAttribute('data-ready', 'true')
   await shot('l-token')
   await page.getByRole('button', { name: 'Use my verified identity' }).click()
@@ -97,6 +98,7 @@ test('screenshots of the reuse step', async ({ browser }) => {
 test('the reuse step fits a phone and is reachable by keyboard', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/l/${seed().reuse.token}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   const offer = page.getByTestId('reuse-offer')
   await expect(offer).toHaveAttribute('data-ready', 'true')
   await fits(page, 390)
@@ -116,6 +118,7 @@ test('the reuse step fits a phone and is reachable by keyboard', async ({ page }
 test('a buyer verified at Demo Realty reuses that identity at Demo Estates after consent naming it', async ({ page }) => {
   const { token } = seed().reuse
   await page.goto(`/l/${token}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   const offer = page.getByTestId('reuse-offer')
   await expect(offer).toHaveAttribute('data-ready', 'true')
   await expect(offer).toContainText('Use the identity you already verified')
@@ -188,17 +191,20 @@ test('Demo Estates’ officer sees the identity marked as reused with its date, 
   await expect(page.getByTestId('decision-history')).toContainText(OFFICER)
 
   await page.goto('/desk/console/reused', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.locator(`[data-testid="reused-item"][data-party="${BUYER}"]`).getByTestId('reused-outstanding')).toContainText('Nothing outstanding')
 
   /* At 390 the page still fits. */
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload({ waitUntil: 'networkidle' })
+  await streamed(page)
   await fits(page, 390)
 })
 
 test('Demo Realty sees nothing of what Demo Estates received, and people outside compliance cannot open the page', async ({ page }) => {
   await signInAs(page, 'officer')
   await page.goto('/console/reused', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('reused-identities')).toHaveAttribute('data-flag', 'on')
   await expect(page.getByTestId('reused-list')).toHaveCount(0)
   await expect(page.getByText('Parties who reuse an identity they verified with another brokerage will appear here.')).toBeVisible()
@@ -207,6 +213,7 @@ test('Demo Realty sees nothing of what Demo Estates received, and people outside
   await page.context().clearCookies({ name: 'il_persona' })
   await signInAs(page, 'owner')
   await page.goto('/console/reused', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('reused-identities')).toBeVisible()
 
   /* Outside compliance: neither the document nor the router payload (flight data) carries the page or the buyer. */
@@ -227,6 +234,7 @@ test('Demo Realty sees nothing of what Demo Estates received, and people outside
 test('with the flag off, the step does not appear', async ({ page }) => {
   const { token } = seed().reuse
   await page.goto(`${OFF}/l/${token}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('link-flow')).toHaveAttribute('data-ready', 'true')
   await expect(page.getByTestId('reuse-offer')).toHaveCount(0)
   await expect(page.getByTestId('reuse-shared')).toHaveCount(0)
@@ -234,5 +242,6 @@ test('with the flag off, the step does not appear', async ({ page }) => {
 
   await signInAs(page, 'officer')
   await page.goto(`${OFF}/console/reused`, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('reuse-flag-off')).toBeVisible()
 })

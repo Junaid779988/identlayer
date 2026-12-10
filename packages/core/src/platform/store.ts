@@ -30,6 +30,7 @@ import type { ChainCheck, EventInput, EventRecord, RedactedEvent } from './event
 import type { Manifest } from './manifest'
 import type { ReportTypeCode } from '../sectors/types'
 import type { Caller, OrgType, Role } from './roles'
+import type { EmergencyAccessRow } from './emergency-access'
 import type { CandidateMatch, MatchDecisionKind } from './screening'
 
 /* Row basics */
@@ -278,8 +279,20 @@ export interface ShareRow extends StoreRow {
   sharedBy: string
 }
 
+/**
+ * Who opened what. A row is about an issued file (`fileId`), or it is a read
+ * under emergency access (`emergencyAccessId`, with what was read in
+ * `subjectType` and, for one row, `subjectId`). Rows of the second kind are
+ * officer-only (./emergency-access.ts).
+ */
 export interface AccessLogRow extends StoreRow {
-  fileId: string
+  fileId: string | null
+  /** Set only for a read under emergency access. */
+  emergencyAccessId?: string | null
+  /** What was read under emergency access, for example `report` or `event_list`. */
+  subjectType?: string | null
+  /** The row read under emergency access, when it was one row. */
+  subjectId?: string | null
   viewerUserId: string
   viewerOrgId: string
   at: string
@@ -410,6 +423,15 @@ export interface Store {
   accessLog: AppendOnlyCollection<AccessLogRow>
   retentionEvents: MutableCollection<RetentionEventRow>
   legalHolds: MutableCollection<LegalHoldRow>
+  /**
+   * Emergency access grants for platform staff (./emergency-access.ts).
+   * `append` throws EmergencyAccessRefusedError unless the person is owner or
+   * admin of a platform organisation, the reason is real and the grant ends
+   * within EMERGENCY_ACCESS_MAX_HOURS of the store's own time, which it
+   * stamps as `grantedAt`. It also appends the officer-only
+   * `emergency_access.granted` event to the organisation's chain.
+   */
+  emergencyAccess: AppendOnlyCollection<EmergencyAccessRow>
 }
 
 /** Names of the collections that never allow update or remove. */
@@ -423,6 +445,7 @@ export const APPEND_ONLY_COLLECTIONS = [
   'files',
   'shares',
   'accessLog',
+  'emergencyAccess',
 ] as const satisfies ReadonlyArray<keyof Store>
 
 /* Errors */

@@ -26,8 +26,10 @@ export type PersonaId = keyof typeof PERSONA_HOMES
 
 export async function signInAs(page: Page, persona: PersonaId): Promise<void> {
   await page.goto('/sign-in')
+  await streamed(page)
   await page.locator(`button[data-persona="${persona}"]`).click()
   await page.waitForURL((url) => url.pathname === PERSONA_HOMES[persona])
+  await streamed(page)
   await expect(page.locator('#main-content h1')).toBeVisible()
 }
 

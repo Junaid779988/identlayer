@@ -32,6 +32,8 @@ import {
   appendEvent,
   callerSeesOfficerOnly,
   DecisionRefusedError,
+  EmergencyAccessRefusedError,
+  mayHoldEmergencyAccess,
   ReportAccessError,
   ReportFiledError,
   roleMayDecide,
@@ -39,7 +41,9 @@ import {
   type AppendOnlyCollection,
   type Caller,
   type ChainCheck,
+  type AccessLogRow,
   type DecisionRow,
+  type EmergencyAccessRow,
   type EventRecord,
   type MutableCollection,
   type OrganisationRow,
@@ -98,6 +102,11 @@ function translate(error: unknown, table: string): Error {
   }
   if (code !== null && (code.startsWith('IL') || code === '42501' || code.startsWith('23'))) return new DatabaseRuleError(code, message)
   return error instanceof Error ? error : new Error(message)
+}
+
+/** Columns the database sets on insert, whatever is sent. Left out when a signed-in person writes the row. */
+const STAMPED_BY_DATABASE: Partial<Record<TableName, readonly string[]>> = {
+  matchDecisions: ['decidedAt'],
 }
 
 export function createPostgresStore(client: SqlClient, options: PostgresStoreOptions = {}): Store {
@@ -238,6 +247,8 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     for (const [field, value] of Object.entries(rest)) {
       if (value === undefined || field === 'orgId' || field === 'createdAt') continue
       if (asPerson && value === null) continue
+      /* The database stamps these itself (match_decisions_stamp); a person holds no insert right on them, and a value sent would be replaced anyway. */
+      if (asPerson && STAMPED_BY_DATABASE[name]?.includes(field)) continue
       const column = (table.columns as Record<string, Column>)[field]
       if (column === undefined) continue
       if (column.kind === 'uuid' && value !== null) requireUuid(value, `${name}.${field}`)
@@ -257,11 +268,11 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     }
     for (const [col, column, value] of raw) add(col, column, value)
     if (name === 'files') {
-      /* The schema keeps what a file is about. A Store row says it through its kind: an inspection pack is about the organisation, a buyer file's PDF about the buyer file, a buyer file about a party or a deal. */
+      /* The schema keeps what a file is about. A Store row says it through its kind: an inspection pack is about the organisation, a buyer file's PDF about the buyer file, a pack's ZIP about the pack, a buyer file about a party or a deal. */
       cols.push('subject_type')
       if (rest['kind'] === 'inspection_pack') {
         values.push(`'organisation'::public.file_subject_kind`)
-      } else if (rest['kind'] === 'buyer_file_pdf') {
+      } else if (rest['kind'] === 'buyer_file_pdf' || rest['kind'] === 'inspection_pack_zip') {
         values.push(`'file'::public.file_subject_kind`)
       } else {
         params.push(isUuid(rest['subjectId']) ? String(rest['subjectId']) : null)
@@ -401,7 +412,34 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
   async function mayReadOrg(claimed: Caller, orgId: string): Promise<boolean> {
     const caller = await confirmed(claimed)
     if (caller === null) return false
-    return caller.orgId === orgId || (caller.orgType === 'managed_service' && (await assignment(caller, orgId)) !== null)
+    return caller.orgId === orgId || (caller.orgType === 'managed_service' && (await assignment(caller, orgId)) !== null) || (await readsUnderEmergency(claimed, orgId))
+  }
+
+  /**
+   * A platform admin with a live emergency access grant for the organisation,
+   * by the database's clock: they may read its officer-only content and never
+   * write it. The statements then run as the caller, so row-level security
+   * (app.has_emergency_access) checks the grant again.
+   */
+  async function readsUnderEmergency(claimed: Caller, orgId: string): Promise<boolean> {
+    if (!isUuid(orgId)) return false
+    const caller = await confirmed(claimed)
+    if (caller === null || !mayHoldEmergencyAccess(caller)) return false
+    const [row] = await run(SERVICE, (tx) =>
+      tx.query(
+        `select 1 as live from public.emergency_access
+         where org_id = $1::text::uuid and platform_user_id = $2::text::uuid
+           and granted_at <= statement_timestamp() and expires_at > statement_timestamp()
+         limit 1`,
+        [orgId, caller.userId],
+      ),
+    )
+    return row !== undefined
+  }
+
+  /** Reading officer-only content: the usual rule, or a live emergency grant. Writing never takes the second. */
+  async function readsOfficerOnly(claimed: Caller, orgId: string): Promise<boolean> {
+    return (await seesOfficerOnly(claimed, orgId)) || (await readsUnderEmergency(claimed, orgId))
   }
 
   async function mayDecide(claimed: Caller, orgId: string): Promise<boolean> {
@@ -501,11 +539,11 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
 
     reports: {
       async get(caller, orgId, id) {
-        if (!(await seesOfficerOnly(caller, orgId))) return null
+        if (!(await readsOfficerOnly(caller, orgId))) return null
         return selectOne<ReportRow>(asCaller(caller), 'reports', orgId, id)
       },
       async list(caller, orgId, where) {
-        if (!(await seesOfficerOnly(caller, orgId))) return []
+        if (!(await readsOfficerOnly(caller, orgId))) return []
         return selectRows<ReportRow>(asCaller(caller), 'reports', orgId, where as AnyRow | undefined)
       },
       async insert(caller, orgId, row) {
@@ -543,7 +581,7 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
 
     reportFilings: {
       async list(caller, orgId, where) {
-        if (!(await seesOfficerOnly(caller, orgId))) return []
+        if (!(await readsOfficerOnly(caller, orgId))) return []
         return selectRows<ReportFilingRow>(asCaller(caller), 'reportFilings', orgId, where as AnyRow | undefined)
       },
       async append(caller, orgId, row) {
@@ -590,7 +628,7 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
       },
       async list(caller, orgId, where) {
         if (!isUuid(orgId) || !(await mayReadOrg(caller, orgId))) return []
-        if (await seesOfficerOnly(caller, orgId)) {
+        if (await readsOfficerOnly(caller, orgId)) {
           const rows = await run(asCaller(caller), (tx) => tx.query(`select ${EVENT_SELECT} from public.events where org_id = $1::text::uuid order by seq`, [orgId]))
           return rows.map(eventRecord).filter((event) => matchesWhere(event as unknown as AnyRow, where as AnyRow | undefined))
         }
@@ -630,7 +668,34 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
 
     files: appendOnly('files'),
     shares: appendOnly('shares'),
-    accessLog: appendOnly('accessLog'),
+    accessLog: {
+      ...readable<AccessLogRow>('accessLog'),
+      /* The database stamps `at` (access_log_stamp), and a person holds no insert right on it. */
+      async append(orgId, row) {
+        const { at: _stamped, ...rest } = row
+        try {
+          return await insertRow<AccessLogRow>(identity, 'accessLog', orgId, rest, {}, author('accessLog'))
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && error.code === 'IL002') throw new EmergencyAccessRefusedError(error.message)
+          throw error
+        }
+      },
+    },
+    emergencyAccess: {
+      ...readable<EmergencyAccessRow>('emergencyAccess'),
+      /* The database stamps the start, checks who and how long, and writes the granted event (emergency_access_guard, emergency_access_audit). */
+      async append(orgId, row) {
+        const { grantedAt: _stamped, ...rest } = row
+        try {
+          return await insertRow<EmergencyAccessRow>(identity, 'emergencyAccess', orgId, rest)
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && (error.code === 'IL002' || error.code === '23514' || error.code === '23502' || error.code === '42501')) {
+            throw new EmergencyAccessRefusedError(error.message)
+          }
+          throw error
+        }
+      },
+    },
     retentionEvents: mutable('retentionEvents'),
     legalHolds: mutable('legalHolds'),
   }

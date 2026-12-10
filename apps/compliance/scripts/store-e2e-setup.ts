@@ -24,10 +24,17 @@ import type { FakeAuthState } from '../src/server/auth/fake-provider'
 export const STORE_E2E_PASSWORD = 'demo password for a throwaway database'
 export const STORE_E2E_ORG = 'a1b2c3d4-0000-4000-8000-00000000e2e1'
 export const STORE_E2E_PEOPLE = {
+  owner: { id: 'a1b2c3d4-0000-4000-8000-00000000e2e5', email: 'owner@demo-store.test', displayName: 'Demo Store Owner', role: 'owner' },
   officer: { id: 'a1b2c3d4-0000-4000-8000-00000000e2e2', email: 'officer@demo-store.test', displayName: 'Demo Store Officer', role: 'officer' },
   agent: { id: 'a1b2c3d4-0000-4000-8000-00000000e2e3', email: 'agent@demo-store.test', displayName: 'Demo Store Agent', role: 'agent' },
 } as const
 const SUBMISSION = 'a1b2c3d4-0000-4000-8000-00000000e2e4'
+/**
+ * The owner's authenticator app, already set up, so the spec can give the
+ * owner's code without a screen to read it from. Not a secret: it opens a
+ * made-up person on a throwaway database on this computer only.
+ */
+export const STORE_E2E_OWNER_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
 function required(name: string): string {
   const value = process.env[name]
@@ -46,7 +53,10 @@ async function main(): Promise<void> {
     try {
       const people = Object.values(STORE_E2E_PEOPLE)
       await client.transaction(async (tx) => {
-        for (const person of people) await tx.query(`insert into auth.users (id) values ($1::uuid)`, [person.id])
+        /* As Supabase Auth keeps them: the email, and the name in the metadata (the accounts gateway reads both). */
+        for (const person of people) {
+          await tx.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1::uuid, $2, jsonb_build_object('display_name', $3::text))`, [person.id, person.email, person.displayName])
+        }
       })
       const store = createPostgresStore(client)
       await store.organisations.insert({
@@ -70,7 +80,13 @@ async function main(): Promise<void> {
       await client.close()
     }
     const state: FakeAuthState = {
-      users: Object.values(STORE_E2E_PEOPLE).map((person) => ({ id: person.id, email: person.email, password: STORE_E2E_PASSWORD, displayName: person.displayName, totp: null })),
+      users: Object.values(STORE_E2E_PEOPLE).map((person) => ({
+        id: person.id,
+        email: person.email,
+        password: STORE_E2E_PASSWORD,
+        displayName: person.displayName,
+        totp: person.role === 'owner' ? { factorId: 'demo-store-owner-factor', secret: STORE_E2E_OWNER_TOTP, verified: true } : null,
+      })),
       sessions: {},
     }
     fs.writeFileSync(fakeFile, JSON.stringify(state, null, 2), 'utf8')

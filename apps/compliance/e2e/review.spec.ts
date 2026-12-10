@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { seedInfo, signInAs, type PersonaId } from './helpers'
+import { seedInfo, signInAs, type PersonaId, streamed } from './helpers'
 
 /* This run's own data directory, the one its server was seeded into (E2E_DATA_NAME, as in playwright.config.ts and seedInfo). */
 const DATA_DIR = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'e2e')
@@ -38,7 +38,18 @@ function paths(): string[] {
     /* Added with the desk's decisions, matches and reports lists and "Raise a report" through the desk. */
     '/desk/console/decisions', '/desk/console/matches', '/desk/console/reports', `/desk/console/reports/${deals['creekVista']}`,
     `/desk/console/matches/${parties['palmCourtBuyer']}/DEMO-LIST-0001`, '/desk/clients/org-demo-estates',
+    /* Added with emergency access for platform staff: the record page a grant opens (an unknown grant here, a 404 for everyone). */
+    '/admin/emergency/not-a-grant',
   ]
+}
+
+/** The routes that read a document a Demo Realty party uploaded, on the console and the desk. Each answers an empty 404 to everyone outside compliance. */
+function documentRoutes(): string[] {
+  const data = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'local.json'), 'utf8')) as { collections: { sourceOfFunds?: { orgId: string; partyId: string; documentPaths: string[] }[] } }
+  const row = (data.collections.sourceOfFunds ?? []).find((item) => item.orgId === 'org-demo-realty' && /\/[0-9a-f]{64}\.pdf$/.test(item.documentPaths[0] ?? ''))
+  const sha256 = /([0-9a-f]{64})\.pdf$/.exec(row?.documentPaths[0] ?? '')?.[1]
+  expect(sha256, `an uploaded document in ${DATA_DIR}`).toBeDefined()
+  return [`/console/parties/${row?.partyId ?? ''}/documents/${sha256 ?? ''}`, `/desk/console/parties/${row?.partyId ?? ''}/documents/${sha256 ?? ''}`]
 }
 
 /**
@@ -97,8 +108,11 @@ test.describe('no tipping off, through the running app', () => {
       test.setTimeout(120_000)
       await signInAs(page, persona)
       const ids = reportIds()
-      for (const route of [...paths(), ...sectorPaths()]) {
+      /* Added with reading an uploaded document: both document routes, for a document that exists. They are route handlers, not pages, so they are not in paths(). */
+      for (const route of [...paths(), ...sectorPaths(), ...documentRoutes()]) {
         const sent = await everythingSentTo(page, route)
+        /* A document route answers an empty 404: no bytes, no page. */
+        if (route.includes('/documents/')) expect(sent.trim(), `${persona} ${route} is sent the document`).toBe('')
         expect(sent, `${persona} ${route} names a report type`).not.toMatch(REPORT_TYPES)
         expect(sent, `${persona} ${route} uses report wording`).not.toMatch(REPORT_WORDS)
         for (const id of ids) expect(sent.includes(`"${id}"`) || sent.includes(`/reports/${id}`), `${persona} ${route} holds report id ${id}`).toBe(false)
@@ -137,6 +151,7 @@ test.describe('sessions', () => {
       await context.addCookies([{ name: 'il_persona', value, url: baseURL ?? '' }])
       for (const route of ['/console', '/app', '/desk', '/admin']) {
         await page.goto(route)
+        await streamed(page)
         await expect(page, `${value} ${route}`).toHaveURL(/\/sign-in$/)
       }
     }
@@ -154,6 +169,7 @@ test.describe('sessions', () => {
       await signInAs(page, persona as PersonaId)
       for (const route of paths().filter((item) => item !== '/status' && !pattern.test(item))) {
         await page.goto(route)
+        await streamed(page)
         await expect(page.getByTestId('not-for-you'), `${persona} ${route}`).toBeVisible()
         /* Billing sits inside the workspace, so a workspace person keeps their own rail there. Everywhere else there is none. */
         if (route !== '/app/billing') await expect(page.getByRole('navigation', { name: 'Main' }), `${persona} ${route}`).toHaveCount(0)
@@ -175,6 +191,7 @@ test.describe('party links', () => {
     expect(limited).toBe(5)
     /* Another address is not affected, and a real link still opens. */
     await page.goto(`/l/${seedInfo().openLink.token}`)
+    await streamed(page)
     await expect(page.getByTestId('link-open')).toBeVisible()
   })
 

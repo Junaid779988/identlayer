@@ -50,7 +50,8 @@ export interface SecondFactorResetView {
  */
 async function belongsOnlyHere(ctx: Ctx, userId: string): Promise<boolean> {
   const organisations = await ctx.system.organisationsOfPerson(userId)
-  return organisations.every((orgId) => orgId === ctx.orgId)
+  /* The person is a member here (openRequests checked it), so a lookup that does not find this organisation saw nothing: refuse. */
+  return organisations.includes(ctx.orgId) && organisations.every((orgId) => orgId === ctx.orgId)
 }
 
 async function openRequests(ctx: Ctx): Promise<Array<ResetRequest & { role: Role }>> {

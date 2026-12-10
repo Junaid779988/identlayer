@@ -18,7 +18,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { verifyInspectionZip } from '../../../packages/core/src/platform/inspection'
-import { holdsDesktopLayout, signInAs, type PersonaId } from './helpers'
+import { holdsDesktopLayout, signInAs, type PersonaId, streamed } from './helpers'
 
 /** Demo people the shared helper does not list, with the page each lands on (src/server/personas.ts). */
 const OTHER_HOMES = { 'dealer-sales': '/dealer', 'csp-staff': '/provider', 'dealer-officer': '/dealer/officer' } as const
@@ -28,6 +28,7 @@ async function signInAny(page: Page, persona: Outsider): Promise<void> {
   if (!(persona in OTHER_HOMES)) return signInAs(page, persona as PersonaId)
   const home = OTHER_HOMES[persona as keyof typeof OTHER_HOMES]
   await page.goto('/sign-in')
+  await streamed(page)
   await page.locator(`button[data-persona="${persona}"]`).click()
   await page.waitForURL((url) => url.pathname === home)
 }
@@ -50,6 +51,7 @@ test.describe('inspection pack', () => {
   test('the officer files the STR on the declined deal', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/reports')
+    await streamed(page)
     const draft = shown(page, 'report-drafts').locator('> li[data-report-type="STR"]')
     await expect(draft).toHaveCount(1)
     await draft.getByRole('link', { name: /open/i }).click()
@@ -65,6 +67,7 @@ test.describe('inspection pack', () => {
   test('the officer exports a pack whose index lists the REAR draft and the filed STR', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/inspection')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Inspection pack')
     await expect(shown(page, 'inspection-packs')).toHaveCount(0)
     await expect(shown(page, 'inspection-not-held')).toContainText('Not held in identlayer')
@@ -94,6 +97,7 @@ test.describe('inspection pack', () => {
 
     /* The pack is listed on the inspection page. */
     await page.goto('/console/inspection')
+    await streamed(page)
     await expect(shown(page, 'inspection-packs').locator(`li[data-pack="${state.packId}"][data-intact="yes"]`)).toHaveCount(1)
   })
 
@@ -118,6 +122,7 @@ test.describe('inspection pack', () => {
 
     /* Each download is in the access log of the pack. */
     await page.goto(`/console/inspection/${encodeURIComponent(state.packId ?? '')}`)
+    await streamed(page)
     await expect(shown(page, 'inspection-access').locator('li')).toHaveCount(4)
     await expect(shown(page, 'inspection-zip-hash')).toHaveText(createHash('sha256').update(bytes).digest('hex'))
   })
@@ -127,6 +132,7 @@ test.describe('inspection pack', () => {
     await signInAs(page, 'officer')
     for (const route of ['/console/inspection', `/console/inspection/${encodeURIComponent(state.packId ?? '')}`]) {
       await page.goto(route)
+      await streamed(page)
       await expect(heading(page)).toBeVisible()
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, route).toBeLessThanOrEqual(0)
@@ -138,6 +144,7 @@ test.describe('inspection pack', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await signInAs(page, 'deputy')
     await page.goto('/console/inspection')
+    await streamed(page)
     await expect(shown(page, 'inspection-export')).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)
@@ -151,6 +158,7 @@ test.describe('inspection pack', () => {
     })
     expect(ring.outline !== 'none' || ring.shadow !== 'none', JSON.stringify(ring)).toBe(true)
     await page.goto(`/console/inspection/${encodeURIComponent(state.packId ?? '')}`)
+    await streamed(page)
     await expect(shown(page, 'inspection-preview')).toBeVisible()
     const overflowDetail = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflowDetail).toBeLessThanOrEqual(0)
@@ -159,6 +167,7 @@ test.describe('inspection pack', () => {
   test('the owner is told only the named officer or deputy may export', async ({ page }) => {
     await signInAs(page, 'owner')
     await page.goto('/console/inspection')
+    await streamed(page)
     await expect(shown(page, 'inspection-refusal')).toHaveAttribute('data-reason', 'not_named_officer')
     await expect(shown(page, 'inspection-export')).toHaveCount(0)
     const response = await page.request.get('/console/inspection')

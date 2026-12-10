@@ -72,9 +72,9 @@ export function Button({ href, variant = 'fill', className, children }: { href: 
 }
 
 /** A text link with a 1 px rule under it. */
-export function TextLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+export function TextLink({ href, className, children, testId }: { href: string; className?: string; children: ReactNode; testId?: string }) {
   return (
-    <NextLink href={href} className={cx('ed-textlink', className)}>
+    <NextLink href={href} className={cx('ed-textlink', className)} data-testid={testId}>
       {children}
     </NextLink>
   )

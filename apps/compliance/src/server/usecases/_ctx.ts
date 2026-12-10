@@ -64,6 +64,13 @@ export interface Ctx {
   baseUrl: string
   /** Source of random bytes for link tokens. Injected by the seed and tests only. */
   random?: (size: number) => Uint8Array
+  /**
+   * Platform staff only: the store one organisation is read through under the
+   * person's own live emergency access grant (scopeStoreToEmergencyAccess in
+   * core). Read only, every read logged, empty without a live grant. Set by
+   * buildUserCtx; absent for everyone else.
+   */
+  emergencyReader?: (orgId: string) => Store
 }
 
 export type UseCaseErrorCode =

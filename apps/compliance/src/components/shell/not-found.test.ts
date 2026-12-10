@@ -24,9 +24,31 @@ describe('the 404 inside each surface', () => {
   })
 
   it('keeps the catch-alls of the surfaces dynamic, so an unknown address reaches the framed 404', () => {
-    for (const dir of ['app', 'console', 'developer', 'desk', 'admin', 'dealer/(sales)', 'dealer/officer', 'provider/(staff)']) {
+    for (const dir of ['app', 'console', 'developer', 'desk', 'admin', 'dealer/(sales)', 'dealer/officer', 'provider/(staff)', 'provider/officer/[id]']) {
       const text = fs.readFileSync(path.join(app, dir, '[...rest]', 'page.tsx'), 'utf8')
       expect(text, dir).not.toMatch(/dynamicParams = false/)
+    }
+  })
+})
+
+describe('the officer workspace of the providers', () => {
+  it('has a catch-all of its own beneath the record page, gated as the console, so /provider/officer/a/b keeps the officer frame', () => {
+    const text = fs.readFileSync(path.join(app, 'provider/officer/[id]/[...rest]/page.tsx'), 'utf8')
+    expect(text).toMatch(/getPageContext\('console'\)/)
+    expect(text).toMatch(/notFound\(\)/)
+    /* No layout of its own between it and the officer layout, so the officer layout's not-found.tsx answers. */
+    expect(fs.existsSync(path.join(app, 'provider/officer/[id]/layout.tsx'))).toBe(false)
+    expect(fs.existsSync(path.join(app, 'provider/officer/[id]/[...rest]/layout.tsx'))).toBe(false)
+  })
+})
+
+describe('the marketing 404 for an unknown address', () => {
+  it('reads the session only in the catch-all\'s own 404, so the marketing layout and its 404 stay static', () => {
+    const own = fs.readFileSync(path.join(app, '(marketing)/[...missing]/not-found.tsx'), 'utf8')
+    expect(own).toMatch(/callerForNotFound\(\)/)
+    expect(own).toMatch(/notFoundFrameFor\(user\)\.home/)
+    for (const file of ['(marketing)/layout.tsx', '(marketing)/not-found.tsx']) {
+      expect(fs.readFileSync(path.join(app, file), 'utf8'), file).not.toMatch(/callerForNotFound|getCaller|cookies\(|headers\(/)
     }
   })
 })

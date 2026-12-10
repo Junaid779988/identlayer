@@ -19,7 +19,7 @@
  * thing a real brokerage would do.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { REPORT_WORDS, signInAs } from './helpers'
+import { REPORT_WORDS, signInAs, streamed } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -36,6 +36,7 @@ let documentPath = ''
 
 async function signInAsAccount(page: Page, name: string) {
   await page.goto('/sign-in', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.locator(`button[data-account="${name}"]`).click()
   await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'))
 }
@@ -47,6 +48,7 @@ async function signOut(page: Page) {
 test('a new brokerage signs up and completes onboarding', async ({ page }) => {
   /* Wait for the page to finish loading so the form runs as the app, not as a plain HTML form. */
   await page.goto('/sign-up', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create your organisation')
   const signUp = page.getByTestId('sign-up-form')
   await signUp.getByLabel('Your name').fill(OWNER)
@@ -75,6 +77,7 @@ test('a new brokerage signs up and completes onboarding', async ({ page }) => {
 
   /* Setup resumes where it stopped. */
   await page.goto('/onboarding', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.waitForURL('**/onboarding/officer')
 
   /* The officer, with the rule and its source, and the supervisor's approval. */
@@ -113,12 +116,14 @@ test('a new brokerage signs up and completes onboarding', async ({ page }) => {
 
   /* Finished: setup sends the owner home. */
   await page.goto('/onboarding', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.waitForURL((url) => url.pathname === '/app')
 })
 
 test('billing shows no invented price and checkout stays closed', async ({ page }) => {
   await signInAsAccount(page, OWNER)
   await page.goto('/app/billing', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('billing-demo')).toBeVisible()
   await expect(page.getByTestId('current-plan')).toContainText('Brokerage')
   await expect(page.getByTestId('current-plan').locator('[data-price="not-set"]')).toHaveText('Price not set')
@@ -132,10 +137,12 @@ test('billing shows no invented price and checkout stays closed', async ({ page 
 test('without an accepted approval, the officer cannot record a decision', async ({ page }) => {
   await signInAsAccount(page, OFFICER)
   await page.goto('/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('officer-approval-notice')).toContainText('Decisions are closed for now')
 
   const dealId = sampleDealPath.split('/').pop() ?? ''
   await page.goto(`/console/decisions/${dealId}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   const form = page.getByTestId('decision-form')
   await form.getByRole('radio', { name: 'Put on hold' }).click()
   await form.getByLabel('Reason').fill('Demo reason: waiting for the buyer to send a second document.')
@@ -147,6 +154,7 @@ test('without an accepted approval, the officer cannot record a decision', async
 test('the platform admin accepts the approval, sees no party data, and the decision then goes through', async ({ page }) => {
   await signInAs(page, 'platform-admin')
   await page.goto('/admin', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.getByRole('link', { name: `Open ${ORG}` }).click()
   await expect(page.getByTestId('org-approval')).toContainText('Waiting for the check')
   const detail = await page.locator('#main-content').innerText()
@@ -154,6 +162,7 @@ test('the platform admin accepts the approval, sees no party data, and the decis
   expect(detail).not.toContain('DEMO-SAMPLE-0001')
 
   await page.goto('/admin/approvals', { waitUntil: 'networkidle' })
+  await streamed(page)
   const card = page.locator(`li[data-org="${ORG}"]`).filter({ visible: true })
   await expect(card).toContainText('Waiting for the check')
   /* The check is of the approval of the person named, so the person is named. */
@@ -171,9 +180,11 @@ test('the platform admin accepts the approval, sees no party data, and the decis
   await signOut(page)
   await signInAsAccount(page, OFFICER)
   await page.goto('/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('officer-approval-notice')).toHaveCount(0)
   const dealId = sampleDealPath.split('/').pop() ?? ''
   await page.goto(`/console/decisions/${dealId}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   const form = page.getByTestId('decision-form')
   await form.getByRole('radio', { name: 'Put on hold' }).click()
   await form.getByLabel('Reason').fill('Demo reason: waiting for the buyer to send a second document.')
@@ -185,18 +196,23 @@ test('the platform admin accepts the approval, sees no party data, and the decis
 test('the platform pages show config as it is: prices and costs not set', async ({ page }) => {
   await signInAs(page, 'platform-admin')
   await page.goto('/admin/plans', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('admin-plans').locator('[data-price="not-set"]').first()).toBeVisible()
   await page.goto('/admin/usage', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('costs-not-set')).toBeVisible()
   await page.goto('/admin/packs', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.locator('[data-pack="ae.real_estate"]')).toContainText('Built')
   await page.goto('/admin/lists', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('List health')
 })
 
 test('read only is confirmed, recorded, and stops changes until reinstated', async ({ page }) => {
   await signInAs(page, 'platform-admin')
   await page.goto('/admin/emergency', { waitUntil: 'networkidle' })
+  await streamed(page)
   const actions = page.locator(`[data-org-actions="${ORG}"]`).filter({ visible: true })
   await actions.getByTestId('set-read-only').click()
   await page.getByTestId('set-read-only-confirm').click()
@@ -209,6 +225,7 @@ test('read only is confirmed, recorded, and stops changes until reinstated', asy
   await signOut(page)
   await signInAsAccount(page, OWNER)
   await page.goto('/app/billing', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.getByTestId('open-portal').click()
   await expect(page.getByTestId('form-error').first()).toContainText('read only for now')
   await expect(page.getByTestId('form-error').first()).not.toContainText('Nothing was charged')
@@ -218,6 +235,7 @@ test('read only is confirmed, recorded, and stops changes until reinstated', asy
   await signOut(page)
   await signInAs(page, 'platform-admin')
   await page.goto('/admin/emergency', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.locator(`[data-org-actions="${ORG}"]`).filter({ visible: true }).getByTestId('set-active').click()
   await page.getByRole('dialog').getByLabel('Reason').fill('Demo reason: the pattern was explained.')
   await page.getByTestId('set-active-confirm').click()
@@ -227,6 +245,7 @@ test('read only is confirmed, recorded, and stops changes until reinstated', asy
 test('a suspended organisation sees one calm page, and opens again when reinstated', async ({ page }) => {
   await signInAs(page, 'platform-admin')
   await page.goto('/admin/emergency', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.locator(`[data-org-actions="${ORG}"]`).getByTestId('set-suspended').click()
   await page.getByRole('dialog').getByLabel('Reason').fill('Demo reason: the account is under review.')
   await page.getByTestId('set-suspended-confirm').click()
@@ -236,6 +255,7 @@ test('a suspended organisation sees one calm page, and opens again when reinstat
   await signInAsAccount(page, OFFICER)
   for (const path of ['/console', '/app', '/app/billing']) {
     await page.goto(path, { waitUntil: 'networkidle' })
+    await streamed(page)
     await expect(page.getByTestId('organisation-paused')).toContainText('This organisation is paused')
     await expect(page.locator('nav')).toHaveCount(0)
   }
@@ -247,6 +267,7 @@ test('a suspended organisation sees one calm page, and opens again when reinstat
   await signOut(page)
   await signInAs(page, 'platform-admin')
   await page.goto('/admin/emergency', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.locator(`[data-org-actions="${ORG}"]`).getByTestId('set-active').click()
   await page.getByRole('dialog').getByLabel('Reason').fill('Demo reason: the review is finished.')
   await page.getByTestId('set-active-confirm').click()
@@ -256,6 +277,7 @@ test('a suspended organisation sees one calm page, and opens again when reinstat
   await signOut(page)
   await signInAsAccount(page, OFFICER)
   await page.goto('/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('organisation-paused')).toHaveCount(0)
 })
 
@@ -263,6 +285,7 @@ test('nobody outside the account surfaces gets anything from them, in the page o
   /* Platform staff: names, states and counts only. No party, no deal, no report wording from a brokerage. */
   await signInAs(page, 'platform-admin')
   await page.goto('/admin', { waitUntil: 'networkidle' })
+  await streamed(page)
   const realtyPath = (await page.locator('a[data-org="Demo Realty"]').getAttribute('href')) ?? ''
   const estatesPath = (await page.locator('a[data-org="Demo Estates"]').getAttribute('href')) ?? ''
   expect(realtyPath).toMatch(/^\/admin\/organisations\//)
@@ -313,6 +336,7 @@ test('the desk officer sees the queue and leaves a hand-off note', async ({ page
   await page.waitForURL('**/desk/queue')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Queue')
   await page.goto('/desk', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.getByTestId('clients').getByRole('link').first().click()
   await page.waitForURL('**/desk/clients/**')
   const form = page.getByTestId('handoff-form')
@@ -325,6 +349,7 @@ test('the account pages fit a 390px phone screen without sideways scrolling', as
   await page.setViewportSize({ width: 390, height: 844 })
   const fits = async (path: string) => {
     await page.goto(path, { waitUntil: 'networkidle' })
+    await streamed(page)
     await expect(page.locator('h1').first()).toBeVisible()
     const width = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(width, `${path} is ${width}px wide`).toBeLessThanOrEqual(390)

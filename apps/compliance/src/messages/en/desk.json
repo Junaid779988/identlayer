@@ -147,6 +147,7 @@
     "buyer_file_shared": "Shared a buyer file",
     "buyer_file_share_withdrawn": "Withdrew a buyer file share",
     "buyer_file_downloaded": "Downloaded a buyer file",
+    "document_read": "Read a document a party uploaded",
     "inspection_exported": "Exported an inspection pack",
     "inspection_downloaded": "Downloaded an inspection pack",
     "business_risk_saved": "Saved a business risk assessment draft",

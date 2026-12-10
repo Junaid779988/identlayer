@@ -511,7 +511,9 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
   /* The access log of issued files. */
   const files = await ctx.store.files.list(ctx.orgId)
   const fileById = new Map(files.map((file) => [file.id, file]))
-  const access = byTime((await ctx.store.accessLog.list(ctx.orgId)).map((row) => ({ ...row, createdAt: row.at }))).filter((row) => {
+  /* Rows about issued files only. Reads under emergency access (fileId null) are shown on the audit page, not in the pack (yet). */
+  const fileRows = (await ctx.store.accessLog.list(ctx.orgId)).flatMap((row) => (row.fileId === null ? [] : [{ ...row, fileId: row.fileId, createdAt: row.at }]))
+  const access = byTime(fileRows).filter((row) => {
     if (!withinPeriod(row.at, period)) return false
     if (scope.kind === 'all') return true
     const file = fileById.get(row.fileId)

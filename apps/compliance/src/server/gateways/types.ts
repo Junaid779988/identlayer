@@ -206,9 +206,18 @@ export interface AccountsGateway {
   create(input: NewAccount): Promise<AccountRecord>
   /** In supabase mode `orgId` is empty: the membership rows say where a person belongs. */
   get(userId: string): Promise<AccountRecord | null>
-  /** Null in supabase mode, where an address cannot be looked up: create refuses a taken one instead. */
+  /** In supabase mode read from Supabase Auth's own table through the database, as the service role. Create still refuses a taken address. */
   findByEmail(email: string): Promise<AccountRecord | null>
+  /** Server only. In supabase mode every person Supabase Auth holds; nothing on a page lists them. */
   list(): Promise<AccountRecord[]>
+  /**
+   * Take back a person this gateway just created, when the step after it
+   * failed (submitOfficerApproval: the membership could not be written), so
+   * nobody is left with an account and no organisation. Only for a person
+   * created in the same request; never for anyone who already belongs
+   * somewhere.
+   */
+  remove(userId: string): Promise<void>
   /**
    * Removes the person's authenticator app, so they set up a new one at their
    * next sign-in. Called only by approveSecondFactorReset, after another owner

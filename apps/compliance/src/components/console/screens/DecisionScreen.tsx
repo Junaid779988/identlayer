@@ -8,6 +8,7 @@ import { formatAmount, formatDateTime, plural } from '@/i18n/format'
 import { dealForDecision, UseCaseError, type DealForDecision } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
+import { RaiseReportSection } from '@/components/console/RaiseReport'
 import { recordId } from '@/components/shell/record'
 
 const DECISION_STATUS = { proceed: 'cleared', proceed_after_enhanced_checks: 'cleared', decline: 'declined', exit_relationship: 'declined', hold: 'hold' } as const
@@ -30,6 +31,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
     const decided = view.deal.status === 'cleared' || view.deal.status === 'declined'
     const proceedKind = view.rating === 'high' ? 'proceed_after_enhanced_checks' : 'proceed'
     const proceedOpen = view.mayChoose.includes(proceedKind)
+    const raise = await RaiseReportSection({ scope, subjectType: 'deal', subjectId: view.deal.dealId })
     const enhancedChecks = view.partyDetail.reduce((least, party) => (party.rating === 'high' ? Math.min(least, party.enhancedChecks) : least), Number.POSITIVE_INFINITY)
 
     return (
@@ -165,6 +167,8 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 </ol>
               </Section>
             ) : null}
+
+            {raise}
           </div>
 
           <aside className="flex min-w-0 flex-col gap-4 lg:col-span-4" aria-labelledby="spine-title">

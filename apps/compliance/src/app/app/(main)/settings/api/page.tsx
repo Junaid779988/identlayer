@@ -101,7 +101,7 @@ export default async function ApiSettingsPage() {
       ) : (
         <>
           <div className="grid gap-6 md:grid-cols-12" data-testid="api-summary">
-            <SummaryCard className="md:col-span-6" tone="cobalt" label={t('page.summaryKeys')} figure={plural(activeKeys.length).n} note={t('page.summaryKeysNote', plural(settings.keys.length - activeKeys.length))} />
+            <SummaryCard className="md:col-span-6" tone="lagoon" label={t('page.summaryKeys')} figure={plural(activeKeys.length).n} note={t('page.summaryKeysNote', plural(settings.keys.length - activeKeys.length))} />
             <SummaryCard className="md:col-span-3" tone="lagoon" label={t('page.summaryEndpoints')} figure={plural(liveEndpoints.length).n} note={t('page.summaryEndpointsNote', plural(settings.deliveries.length))} />
             <SummaryCard className="md:col-span-3" tone="lagoon" label={t('page.summaryCalls')} figure={plural(settings.requests.length).n} note={t('page.summaryCallsNote')} />
           </div>

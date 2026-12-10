@@ -18,6 +18,7 @@ import {
   type SourceView,
 } from './_console'
 import { identityFailed, identityPassed, matchesFor, partyGraph } from './_facts'
+import { hashFromUploadPath } from './uploadPartyDocument'
 import { matchSummariesFor, type MatchSummary } from './matchesForOfficer'
 
 export type IdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
@@ -112,7 +113,7 @@ export interface OfficerPartyView {
   /** What the pack's required checks still ask for, each with its source. */
   missing: { checkId: string; text: string; source: SourceView }[]
   toAssess: { checkId: string; text: string; source: SourceView }[]
-  funds: { id: string; kind: 'funds' | 'wealth'; sourceType: string; description: string; documents: number; verifiedAt: string | null; verifiedBy: ActorView | null; at: string }[]
+  funds: { id: string; kind: 'funds' | 'wealth'; sourceType: string; description: string; documents: number; files: { sha256: string; type: 'pdf' | 'jpg' | 'png' }[]; verifiedAt: string | null; verifiedBy: ActorView | null; at: string }[]
   /** `byProvider`: run by the identity check provider, not against a list version held here. `simulated`: that provider is the demo simulator. */
   screenings: { id: string; list: ListLabel; result: 'clear' | 'possible_match'; matches: number; listVersionHash: string; at: string; byProvider: boolean; simulated: boolean }[]
   matches: MatchSummary[]
@@ -213,6 +214,11 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
       sourceType: row.sourceType,
       description: row.description,
       documents: row.documentPaths.length,
+      /* The documents compliance can open (partyDocumentForOfficer), by the hash their stored name states. */
+      files: row.documentPaths.flatMap((path) => {
+        const sha256 = hashFromUploadPath(ctx.orgId, party.id, path)
+        return sha256 === null ? [] : [{ sha256, type: path.slice(path.lastIndexOf('.') + 1) as 'pdf' | 'jpg' | 'png' }]
+      }),
       verifiedAt: row.verifiedAt,
       verifiedBy: row.verifiedBy === null ? null : actorView(row.verifiedBy),
       at: row.createdAt,

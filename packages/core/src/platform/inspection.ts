@@ -296,6 +296,7 @@ export function hideInspectionPacks(store: Store): Store {
     get: async (orgId, id) => {
       const row = await store.accessLog.get(orgId, id)
       if (row === null) return null
+      if (row.fileId === null) return row
       const file = await store.files.get(orgId, row.fileId)
       return file !== null && isInspectionFileKind(file.kind) ? null : row
     },
@@ -303,11 +304,13 @@ export function hideInspectionPacks(store: Store): Store {
       const rows = await store.accessLog.list(orgId, where)
       if (rows.length === 0) return rows
       const hidden = new Set((await store.files.list(orgId)).filter((row) => isInspectionFileKind(row.kind)).map((row) => row.id))
-      return rows.filter((row) => !hidden.has(row.fileId))
+      return rows.filter((row) => row.fileId === null || !hidden.has(row.fileId))
     },
     append: async (orgId, row) => {
-      const file = await store.files.get(orgId, row.fileId)
-      if (file !== null && isInspectionFileKind(file.kind)) throw new OrgAccessError()
+      if (row.fileId !== null) {
+        const file = await store.files.get(orgId, row.fileId)
+        if (file !== null && isInspectionFileKind(file.kind)) throw new OrgAccessError()
+      }
       return store.accessLog.append(orgId, row)
     },
   }

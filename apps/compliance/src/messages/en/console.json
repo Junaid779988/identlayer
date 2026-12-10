@@ -269,6 +269,14 @@
     "notVerified": "Not checked yet",
     "documents": "{count, plural, =0 {No documents} one {One document} other {{n} documents}}",
     "verifiedBy": "Checked by {name} on {date}.",
+    "openDocument": "Open document {n}",
+    "openDocumentAbout": "{type} file. Opening it is written to the party's record.",
+    "fileType": {
+      "pdf": "PDF",
+      "jpg": "JPEG",
+      "png": "PNG"
+    },
+    "documentChanged": "This document no longer matches the file that was uploaded, so it is not shown.",
     "kind": {
       "funds": "Source of funds",
       "wealth": "Source of wealth"
@@ -514,7 +522,10 @@
     "partyOption": "Party: {party}",
     "reason": "Your grounds",
     "reasonHint": "Say what you saw and why it concerns you.",
-    "reasonRequired": "Give your grounds"
+    "reasonRequired": "Give your grounds",
+    "bodyDeal": "Use this when you suspect something about this deal. The draft is about this deal. Only compliance can see that a report exists.",
+    "bodyParty": "Use this when you suspect something about this party. The draft is about this party. Only compliance can see that a report exists.",
+    "toReports": "See the drafts in reports"
   },
   "report": {
     "why": "Why this report exists",
@@ -667,7 +678,8 @@
       "share": "Shared file",
       "client": "Client",
       "file": "Buyer file",
-      "other": "Other record"
+      "other": "Other record",
+      "emergency_access": "Emergency access"
     },
     "visibility": {
       "all": "All events",
@@ -690,6 +702,36 @@
       "newer": "Newer events",
       "older": "Older events",
       "position": "Page {page} of {pages}"
+    },
+    "emergency": {
+      "title": "Emergency access by the platform team",
+      "body": "The platform team can read this organisation's records only in an emergency, for a few hours at most, with a written reason, and never change them. Each time is listed here with what was read.",
+      "empty": "The platform team has never opened these records.",
+      "by": "{name}",
+      "someone": "Someone on the platform team",
+      "window": "From {from} until {until}",
+      "status": {
+        "live": "Open now",
+        "ended": "Ended",
+        "not_started": "Not started"
+      },
+      "reason": "Reason given",
+      "reads": "{count, plural, =0 {Nothing read} one {One read} other {{n} reads}}",
+      "readLine": "{what}, {time}",
+      "what": {
+        "organisation": "The organisation",
+        "organisation_list": "The organisation",
+        "report": "A report",
+        "report_list": "The list of reports",
+        "report_filing_list": "The filings",
+        "event_list": "The event record",
+        "event_chain": "The record check",
+        "party": "A party",
+        "party_list": "The list of parties",
+        "deal": "A deal",
+        "deal_list": "The list of deals",
+        "other": "Other records"
+      }
     }
   }
 }

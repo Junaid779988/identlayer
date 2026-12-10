@@ -53,6 +53,9 @@ grant usage on schema auth to anon, authenticated, service_role, postgres;
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   email text unique,
+  -- Supabase Auth keeps the metadata given at sign-up or invitation here
+  -- (options.data of signUp and inviteUserByEmail); the app puts display_name in it.
+  raw_user_meta_data jsonb,
   created_at timestamptz not null default now()
 );
 grant select, references on auth.users to postgres;

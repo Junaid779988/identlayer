@@ -8,6 +8,11 @@ import { seededHarness, type Harness } from '../test/harness'
 import { buildApiCtx } from './api/ctx'
 import { DEMO_ORGS } from './personas'
 import {
+  emergencyAccessForOfficer,
+  emergencyForPlatform,
+  emergencyRecordForPlatform,
+  platformOrganisation,
+  requestEmergencyAccess,
   apiAddParty,
   apiCreateDeal,
   apiGetDeal,
@@ -66,6 +71,7 @@ import {
   deskDownloadInspectionPack,
   deskExportInspectionPack,
   deskFlagSuspicion,
+  deskPartyDocument,
   deskClientService,
   deskPolicyDocument,
   deskRecordEnhancedCheck,
@@ -315,6 +321,7 @@ describe('context and organisation isolation', () => {
       document: () => deskPolicyDocument(ctx, { topicId: 'sanctions', version: 1 }),
       training: () => deskRecordTrainingCompletion(ctx, { courseId: 'any', userIds: ['user-demo-agent'], completedOn: '2026-12-08', evidence: 'x' }),
       raise: () => deskFlagSuspicion(ctx, { reportType: 'STR', dealId: h.seed.deals.highRisk, reason: 'Demo refusal sweep grounds' }),
+      upload: () => deskPartyDocument(ctx, { partyId: party, sha256: 'a'.repeat(64) }),
     })
     const before = { realty: (await h.host.store.events.list({ userId: 'review', orgId: REALTY, role: 'officer', orgType: 'brokerage' }, REALTY)).length, access: (await h.host.store.accessLog.list(REALTY)).length }
     const people: Record<string, Ctx> = {
@@ -633,6 +640,33 @@ describe('no tipping off, for everyone outside compliance', () => {
     expect(assessed.riskAssessment.factors.length).toBeGreaterThan(0)
     expect((await h.as('agent').store.parties.get(REALTY, partyId))?.riskRating).toBe(before)
     expect((await dealStatusForAgent(h.as('agent'), { dealId: h.seed.deals.creekVista })).status).toBe('with_compliance')
+  })
+
+  it('gives nobody outside compliance anything about emergency access by the platform team, or what was read under it', async () => {
+    h.host.setNow(h.now)
+    const reason = 'Demo owner asked us to check the STR draft before filing in goAML'
+    const { grantId } = await requestEmergencyAccess(h.as('platform-admin'), { orgId: REALTY, reason, hours: 1 })
+    const record = await emergencyRecordForPlatform(h.as('platform-admin'), { grantId })
+    expect(record.reports.length).toBeGreaterThan(0)
+    for (const persona of ['agent', 'agent-2', 'viewer', 'developer-owner', 'developer-member'] as const) {
+      const ctx = () => h.as(persona)
+      const store = ctx().store
+      for (const [name, value] of [
+        ['emergencyAccess', await store.emergencyAccess.list(REALTY)],
+        ['accessLog', await store.accessLog.list(REALTY)],
+        ['events', await store.events.list(ctx().caller as never, REALTY)],
+      ] as const) {
+        await check(`${persona} store.${name} after emergency access`, value)
+        expect(JSON.stringify(value), `${persona} store.${name}`).not.toContain(grantId)
+        expect(JSON.stringify(value), `${persona} store.${name}`).not.toMatch(/emergency/i)
+      }
+      const error = await emergencyAccessForOfficer(ctx()).catch((caught: unknown) => caught as UseCaseError)
+      await check(`${persona} emergencyAccessForOfficer refusal`, { code: (error as UseCaseError).code, message: (error as UseCaseError).message, details: (error as UseCaseError).details })
+      expect((error as UseCaseError).code).toBe('not_permitted')
+    }
+    /* The platform's ordinary views of the organisation stay names, states and counts. */
+    await check('platformOrganisation after emergency access', await platformOrganisation(h.as('platform-admin'), { orgId: REALTY }))
+    await check('emergencyForPlatform after emergency access', await emergencyForPlatform(h.as('platform-admin')))
   })
 })
 

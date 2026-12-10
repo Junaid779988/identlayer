@@ -46,6 +46,9 @@ function store(read: () => AccountRecord[], write: (rows: AccountRecord[]) => vo
     async list() {
       return [...read()]
     },
+    async remove(userId) {
+      write(read().filter((row) => row.userId !== userId))
+    },
   }
 }
 
@@ -81,5 +84,5 @@ export function createSupabaseAccounts(): AccountsGateway {
   const refuse = async (): Promise<never> => {
     throw new NotConfiguredError('Sign-up (Supabase Auth)')
   }
-  return { mode: 'not_configured', create: refuse, get: refuse, findByEmail: refuse, list: refuse, resetSecondFactor: refuse }
+  return { mode: 'not_configured', create: refuse, get: refuse, findByEmail: refuse, list: refuse, remove: refuse, resetSecondFactor: refuse }
 }

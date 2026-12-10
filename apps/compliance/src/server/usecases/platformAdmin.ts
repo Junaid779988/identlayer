@@ -60,9 +60,18 @@ export async function platformOrganisation(ctx: Ctx, input: z.input<typeof platf
 
 /* Officer approvals --------------------------------------------------------- */
 
+/** The officer's name: from the accounts gateway (a local account, or Supabase Auth in supabase mode), else a demo persona's. */
 async function officerDisplayName(ctx: Ctx, userId: string): Promise<string | null> {
-  const account = ctx.gateways.accounts.mode === 'local' ? await ctx.gateways.accounts.get(userId) : null
-  return account?.displayName ?? demoDisplayName(userId)
+  let name = ''
+  if (ctx.gateways.accounts.mode !== 'not_configured') {
+    try {
+      name = (await ctx.gateways.accounts.get(userId))?.displayName ?? ''
+    } catch {
+      /* A name is only shown; the check reads the same without it. */
+      name = ''
+    }
+  }
+  return name.length > 0 ? name : demoDisplayName(userId)
 }
 
 /** Uploads waiting for the platform's check first, then those returned, then the approved ones. */

@@ -104,6 +104,13 @@ test('the owner makes keys and a webhook endpoint; each secret is shown once', a
   await expect(page.getByRole('link', { name: 'API and webhooks' }).first()).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('No API keys yet.')).toBeVisible()
   await expect(page.getByText('No webhook endpoints yet.')).toBeVisible()
+  /* The summary row is in the real estate colour, lagoon, like the rest of the page: no card in another sector's colour. */
+  const summary = page.getByTestId('api-summary').locator(':scope > div')
+  await expect(summary).toHaveCount(3)
+  for (const card of await summary.all()) {
+    await expect(card).toHaveClass(/\bbg-lagoon-50\b/)
+    await expect(card).not.toHaveClass(/\bbg-(cobalt|iris|saffron|rose)-50\b/)
+  }
 
   fullKey = await makeKey(page, 'Demo CRM full', ['deals:read', 'deals:write', 'parties:write', 'links:write', 'webhooks:manage'])
   readKey = await makeKey(page, 'Demo CRM read only', ['deals:read'])
@@ -170,6 +177,7 @@ test('a party with a REAR draft reads exactly like an identical party without on
   /* The precondition, seen by the officer: a REAR draft for the cash deal only. */
   await signInAs(page, 'officer')
   await page.goto('/console/reports')
+  await streamed(page)
   const drafts = page.getByTestId('report-drafts').locator('> li[data-report-type="REAR"]', { hasText: TWINS })
   await expect(drafts).toHaveCount(1)
   await expect(drafts).toContainText('TWIN-ONE')
@@ -316,6 +324,7 @@ for (const width of [390, 1440]) {
     await signInAs(page, 'owner')
     for (const path of ['/app/settings/api', '/app/settings/api/reference']) {
       await page.goto(path)
+      await streamed(page)
       await expect(page.locator('#main-content h1')).toBeVisible()
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, path).toBeLessThanOrEqual(0)

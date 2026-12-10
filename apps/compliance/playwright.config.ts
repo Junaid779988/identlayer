@@ -68,6 +68,8 @@ export default defineConfig({
     { name: 'store', testMatch: /store\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: sign-in and the second factor in supabase mode, with the fake sign-in provider and a throwaway Postgres. See the top of e2e/second-factor.spec.ts. */
     { name: 'second-factor', testMatch: /second-factor\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: emergency access for platform staff, on its own server. See the top of e2e/emergency.spec.ts. */
+    { name: 'emergency', testMatch: /emergency\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */

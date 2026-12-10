@@ -33,7 +33,7 @@ import { expect as baseExpect, test, type Browser, type Page } from '@playwright
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { PERSONA_HOMES, signInAs, type PersonaId } from './helpers'
+import { PERSONA_HOMES, signInAs, type PersonaId, streamed } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -134,6 +134,7 @@ test('2. the buyer completes the link on a phone, and sending closes it', async 
   const onScreen = (screen: string) => expect(flow).toHaveAttribute('data-screen', screen)
 
   await buyer.goto(new URL(story.linkUrl).pathname)
+  await streamed(buyer)
   await expect(flow).toHaveAttribute('data-ready', 'true')
   await onScreen('welcome')
   await expect(buyer.getByRole('heading', { level: 1 })).toHaveText(`Hello ${BUYER}`)
@@ -173,6 +174,7 @@ test('2. the buyer completes the link on a phone, and sending closes it', async 
   expect(text).not.toMatch(/sanction|screening|match|risk|officer|cleared|declined|report/i)
 
   await buyer.reload()
+  await streamed(buyer)
   await expect(buyer.getByTestId('link-unavailable')).toContainText('This link is not available')
   await context.close()
 })
@@ -182,6 +184,7 @@ test('3. the officer reviews the screening, checks the money, assesses risk and 
 
   /* The buyer is in the officer's match queue, screened when the link was sent. */
   await officer.goto('/console/matches')
+  await streamed(officer)
   const row = officer.locator('#main-content li', { hasText: BUYER }).first()
   await expect(row).toBeVisible()
   await row.getByRole('link').first().click()
@@ -198,6 +201,7 @@ test('3. the officer reviews the screening, checks the money, assesses risk and 
 
   /* The party: the screening on record, the money checked, the risk assessed. */
   await officer.goto(`/console/parties/${encodeURIComponent(story.partyId)}`)
+  await streamed(officer)
   await expect(heading(officer)).toContainText(BUYER)
   await expect(officer.getByTestId('screenings').locator('> li').first()).toBeVisible()
   const funds = officer.getByTestId('funds-funds')
@@ -215,6 +219,7 @@ test('3. the officer reviews the screening, checks the money, assesses risk and 
 
   /* The decision: the engine recommends, the named officer decides with a reason. */
   await officer.goto(`/console/decisions/${encodeURIComponent(story.dealId)}`)
+  await streamed(officer)
   await expect(heading(officer)).toContainText(COMMUNITY)
   await expect(officer.getByTestId('no-blockers')).toBeVisible()
   const form = officer.getByTestId('decision-form')
@@ -230,6 +235,7 @@ test('4. AED 60,000 in cash gives a REAR draft the agent cannot detect', async (
   const agent = await as(browser, 'agent')
   const route = `/app/deals/${encodeURIComponent(story.dealId)}`
   await agent.goto(route)
+  await streamed(agent)
   await expect(heading(agent)).toHaveText(TITLE)
   /* The deal is cleared by the officer's decision. The agent sees which way it went, never why. */
   await expect(agent.locator('#main-content')).not.toContainText('Demo reason')
@@ -246,12 +252,14 @@ test('4. AED 60,000 in cash gives a REAR draft the agent cannot detect', async (
   /* Nothing the agent is sent names the draft, on the deal, the list or home. */
   for (const where of [route, '/app', '/app/deals', `/app/parties/${encodeURIComponent(story.partyId)}`]) assertNothingLeaks(await everythingSentTo(agent, where), where)
   await agent.goto(route)
+  await streamed(agent)
   const after = await agentView(agent)
   expect(around(after, FORBIDDEN)).toBeNull()
 
   /* The officer finds the draft, with no deadline invented. */
   const officer = await as(browser, 'officer')
   await officer.goto('/console/reports')
+  await streamed(officer)
   const draft = officer.getByTestId('report-drafts').locator('> li[data-report-type="REAR"]', { hasText: COMMUNITY })
   await expect(draft).toHaveCount(1)
   await expect(draft.locator('[data-deadline="not-confirmed"]')).toContainText('Deadline not confirmed')
@@ -262,6 +270,7 @@ test('4. AED 60,000 in cash gives a REAR draft the agent cannot detect', async (
 
   /* The agent's own page reads the same as before the officer opened the draft. */
   await agent.goto(route)
+  await streamed(agent)
   expect(await agentView(agent)).toBe(after)
   await agent.context().close()
 })
@@ -269,6 +278,7 @@ test('4. AED 60,000 in cash gives a REAR draft the agent cannot detect', async (
 test('5. the officer issues the buyer file and shares it with Demo Developments', async ({ browser }) => {
   const officer = await as(browser, 'officer')
   await officer.goto(`/console/parties/${encodeURIComponent(story.partyId)}`)
+  await streamed(officer)
   const panel = officer.getByRole('region', { name: 'Buyer file' }).getByTestId('buyer-file-panel')
   await expect(panel).toBeVisible()
   await expect(panel.getByTestId('share-consent')).toContainText('agreed')
@@ -291,6 +301,7 @@ test('5. the officer issues the buyer file and shares it with Demo Developments'
 test('6. a developer opens the file, and the officer sees the read in the access log', async ({ browser }) => {
   const developer = await as(browser, 'developer-member')
   await developer.goto(`/developer?q=${encodeURIComponent(story.fileNumber)}`)
+  await streamed(developer)
   const card = developer.locator(`[data-file-number="${story.fileNumber}"]`)
   await expect(card).toHaveCount(1)
   await expect(card).toContainText(BUYER)
@@ -306,6 +317,7 @@ test('6. a developer opens the file, and the officer sees the read in the access
 
   const officer = await as(browser, 'officer')
   await officer.goto(`/console/parties/${encodeURIComponent(story.partyId)}`)
+  await streamed(officer)
   const log = officer.locator(`[data-file-number="${story.fileNumber}"]`).getByTestId('access-log')
   await expect(log).toContainText('Mariam Demo at Demo Developments')
   /* Three reads: the list she landed on after signing in, the search, and the file page. */
@@ -358,6 +370,7 @@ test.describe('cross-links between the surfaces', () => {
       const broken: string[] = []
       for (const start of START[persona]) {
         const response = await page.goto(start)
+        await streamed(page)
         expect(response?.status(), start).toBe(200)
         const hrefs = await page.locator('a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
         for (const href of hrefs) {

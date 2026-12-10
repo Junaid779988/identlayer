@@ -4,7 +4,7 @@
  * logged; without it every caller gets NotConfiguredError and fails closed.
  */
 import 'server-only'
-import { createPostgresStore, type SqlClient } from '@identlayer/db'
+import { createPostgresStore, organisationIdsOfPerson, type SqlClient } from '@identlayer/db'
 import { createPostgresClient } from '@identlayer/db/driver'
 import type { Store } from '@identlayer/core'
 import { NotConfiguredError } from '../gateways/types'
@@ -35,4 +35,13 @@ export function getSupabaseBareStore(env: Env = process.env): Store {
  */
 export function getSupabasePersonStore(person: BoundPerson, env: Env = process.env): Store {
   return storeBoundToPerson(getSupabaseSqlClient(env), person)
+}
+
+/**
+ * What supabase mode adds to the system port (../system.ts): the
+ * organisations of a person in one query, as the service role, in place of
+ * reading every organisation and its members.
+ */
+export function getSupabaseSystemOptions(env: Env = process.env): { organisationsOfPerson: (userId: string) => Promise<string[]> } {
+  return { organisationsOfPerson: (userId) => organisationIdsOfPerson(getSupabaseSqlClient(env), userId) }
 }

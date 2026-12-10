@@ -15,7 +15,7 @@ import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows,
 import { headers } from 'next/headers'
 import type { SessionUser, SurfaceId } from './access'
 import { READ_ONLY_REFUSAL } from './account-store'
-import { getSupabasePersonStore } from './auth/database'
+import { getSupabasePersonStore, getSupabaseSystemOptions } from './auth/database'
 import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import { getStore } from './data'
 import { baseUrl, dataMode } from './env'
@@ -27,7 +27,7 @@ import { localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, t
 
 async function base(): Promise<CtxBase> {
   const store = await getStore()
-  return { store, gateways: getGateways(), baseUrl: baseUrl(), now: new Date(), system: createSystemPort(store) }
+  return { store, gateways: getGateways(), baseUrl: baseUrl(), now: new Date(), system: createSystemPort(store, dataMode() === 'supabase' ? getSupabaseSystemOptions() : {}) }
 }
 
 /**

@@ -1,15 +1,29 @@
 import { ArcsIllustration, EmptyState, Hash, Link, PageHeader, StatusPill, SummaryCard } from '@identlayer/ui'
-import { Lock } from 'lucide-react'
+import { Lock, LockOpen } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { actorName, FilterLinks, Section, Tag } from '@/components/console/parts'
 import { formatDateTime, plural } from '@/i18n/format'
-import { eventsForOfficer } from '@/server/usecases'
+import { emergencyAccessForOfficer, eventsForOfficer, UseCaseError, type EmergencyAccessLine } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 
 const VISIBILITY = ['all', 'officer_only', 'everyone'] as const
 const ACTORS = ['all', 'people', 'links', 'system'] as const
-const SUBJECTS = ['party', 'deal', 'report', 'report_filing', 'payment', 'membership', 'officer_approval', 'organisation', 'managed_assignment', 'share', 'client', 'file'] as const
+const SUBJECTS = ['party', 'deal', 'report', 'report_filing', 'payment', 'membership', 'officer_approval', 'organisation', 'managed_assignment', 'share', 'client', 'file', 'emergency_access'] as const
+/** What a read under emergency access was of, in the audit page's words. */
+const READS = ['organisation', 'organisation_list', 'report', 'report_list', 'report_filing_list', 'event_list', 'event_chain', 'party', 'party_list', 'deal', 'deal_list'] as const
+/** A grant's state as an icon and a label, never colour alone. */
+const GRANT_STATUS = { live: 'hold', ended: 'cleared', not_started: 'progress' } as const
+
+/** Emergency access on this record, for whoever may read the audit page. Nothing, rather than an error, for anyone the use-case refuses. */
+async function emergencyLines(scope: ConsoleScope): Promise<EmergencyAccessLine[]> {
+  try {
+    return await emergencyAccessForOfficer(scope.ctx)
+  } catch (error) {
+    if (error instanceof UseCaseError && error.code === 'not_permitted') return []
+    throw error
+  }
+}
 
 export type AuditSearch = { subject?: string | string[]; visibility?: string | string[]; actor?: string | string[]; page?: string | string[] }
 const one = (value: string | string[] | undefined): string => (Array.isArray(value) ? (value[0] ?? '') : (value ?? ''))
@@ -22,7 +36,9 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
   const actor = pick(ACTORS, one(search.actor))
   const number = Math.max(1, Math.min(100_000, Number.parseInt(one(search.page), 10) || 1))
   const view = await eventsForOfficer(scope.ctx, { ...(subject === '' ? {} : { subjectType: subject }), visibility, actor, page: number })
+  const emergency = await emergencyLines(scope)
   const t = await getTranslations('console')
+  const readName = (value: string): string => ((READS as readonly string[]).includes(value) ? t(`audit.emergency.what.${value as (typeof READS)[number]}`) : t('audit.emergency.what.other'))
 
   const href = (next: { subject?: string; visibility?: string; actor?: string; page?: number }): string => {
     const query = new URLSearchParams()
@@ -65,6 +81,43 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
         <SummaryCard className="md:col-span-3" tone="lagoon" label={t('audit.summary.events')} figure={plural(view.chain.events).n} />
         <SummaryCard className="md:col-span-3" tone="lagoon" label={t('audit.summary.matching')} figure={plural(view.matching).n} data-testid="count-matching" />
       </div>
+
+      <Section id="emergency-access" title={t('audit.emergency.title')} description={t('audit.emergency.body')}>
+        {emergency.length === 0 ? (
+          <p className="text-body text-ink-2" data-testid="emergency-access-none">
+            {t('audit.emergency.empty')}
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-3" data-testid="emergency-access">
+            {emergency.map((grant) => (
+              <li key={grant.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-grant={grant.id} data-status={grant.status}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="inline-flex items-center gap-2 text-label text-ink">
+                    <LockOpen aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                    {t('audit.emergency.by', { name: grant.holderName ?? t('audit.emergency.someone') })}
+                  </p>
+                  <StatusPill status={GRANT_STATUS[grant.status]} label={t(`audit.emergency.status.${grant.status}`)} />
+                </div>
+                <p className="text-caption font-normal text-ink-2 tabular-nums">{t('audit.emergency.window', { from: formatDateTime(grant.grantedAt), until: formatDateTime(grant.expiresAt) })}</p>
+                <p className="text-body break-words text-ink">
+                  <span className="text-ink-2">{t('audit.emergency.reason')}: </span>
+                  {grant.reason}
+                </p>
+                <p className="text-label text-ink">{t('audit.emergency.reads', plural(grant.reads.length))}</p>
+                {grant.reads.length > 0 ? (
+                  <ul className="flex flex-col gap-1" data-testid="emergency-access-reads">
+                    {grant.reads.map((read, index) => (
+                      <li key={`${read.at}:${index}`} className="text-caption font-normal text-ink-2 tabular-nums">
+                        {t('audit.emergency.readLine', { what: readName(read.subjectType), time: formatDateTime(read.at) })}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Section>
 
       <Section id="events" title={t('audit.events')} description={t('audit.eventsBody')}>
         <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] md:items-center">

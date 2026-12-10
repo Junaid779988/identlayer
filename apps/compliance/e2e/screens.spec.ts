@@ -9,7 +9,7 @@
 import { test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { seedInfo, signInAs, type PersonaId } from './helpers'
+import { seedInfo, signInAs, type PersonaId, streamed } from './helpers'
 
 const MILESTONE = process.env['MILESTONE'] ?? 'm2'
 if (!/^[a-z0-9][a-z0-9-]*$/.test(MILESTONE)) throw new Error('MILESTONE must be a short name such as m2')
@@ -39,6 +39,7 @@ for (const entry of PAGES) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
       if (entry.persona) await signInAs(page, entry.persona)
       await page.goto(typeof entry.path === 'string' ? entry.path : entry.path())
+      await streamed(page)
       await page.waitForLoadState('networkidle')
       await page.screenshot({ path: path.join(OUT, `${entry.name}-${width}.png`), fullPage: true, animations: 'disabled' })
     })

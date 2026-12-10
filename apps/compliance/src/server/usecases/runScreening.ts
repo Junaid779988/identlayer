@@ -36,7 +36,7 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
     for (const listId of provider.listsCovered) {
       const matches = provider.matches.filter((match) => match.listId === listId)
       matches.forEach((match) => placed.add(match))
-      await ctx.store.screenings.insert(ctx.orgId, {
+      await ctx.system.recordScreening(ctx.orgId, {
         partyId: party.id,
         listId,
         /* A provider gives no list version, so the hash of its answer stands in. */
@@ -49,7 +49,7 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
     }
     const rest = provider.matches.filter((match) => !placed.has(match))
     if (rest.length > 0) {
-      await ctx.store.screenings.insert(ctx.orgId, {
+      await ctx.system.recordScreening(ctx.orgId, {
         partyId: party.id,
         listId: `${PROVIDER_LIST_PREFIX}${provider.provider}`,
         listVersionHash: provider.resultHash,
@@ -62,7 +62,7 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
 
   for (const snapshot of await ctx.gateways.lists.snapshots()) {
     const matches = screenParty({ partyId: party.id, names: [party.displayName], nationality: party.nationalityCountry }, snapshot)
-    await ctx.store.screenings.insert(ctx.orgId, {
+    await ctx.system.recordScreening(ctx.orgId, {
       partyId: party.id,
       listId: snapshot.listId,
       listVersionHash: snapshot.versionHash,

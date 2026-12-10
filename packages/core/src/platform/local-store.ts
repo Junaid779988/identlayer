@@ -11,10 +11,21 @@ import { randomUUID } from 'node:crypto'
 import { appendEvent, redactForRole, verifyChain, type EventRecord } from './events'
 import { callerSeesOfficerOnly, roleMayDecide, type Caller } from './roles'
 import {
+  assertEmergencyGrantShape,
+  EMERGENCY_ACCESS_GRANTED_EVENT,
+  EMERGENCY_ACCESS_GRANTED_SUMMARY,
+  EmergencyAccessRefusedError,
+  emergencyGrantedPayloadHash,
+  liveEmergencyGrant,
+  mayHoldEmergencyAccess,
+  type EmergencyAccessRow,
+} from './emergency-access'
+import {
   DecisionRefusedError,
   ReportAccessError,
   ReportFiledError,
   RowNotFoundError,
+  type AccessLogRow,
   type AppendOnlyCollection,
   type DecisionRow,
   type ManagedAssignmentRow,
@@ -69,6 +80,7 @@ const ORG_SCOPED = [
   'accessLog',
   'retentionEvents',
   'legalHolds',
+  'emergencyAccess',
 ] as const
 const ALL_COLLECTIONS = ['organisations', 'events', ...ORG_SCOPED] as const
 
@@ -242,7 +254,24 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
   function mayReadOrg(claimed: Caller, orgId: string): boolean {
     const caller = confirmed(claimed)
     if (caller === null) return false
-    return caller.orgId === orgId || (caller.orgType === 'managed_service' && assignment(caller, orgId) !== undefined)
+    return caller.orgId === orgId || (caller.orgType === 'managed_service' && assignment(caller, orgId) !== undefined) || readsUnderEmergency(claimed, orgId)
+  }
+
+  /**
+   * A platform admin with a live emergency access grant for the organisation,
+   * at the store's own time: they may read its officer-only content, and
+   * never write it (app.has_emergency_access in the database).
+   */
+  function readsUnderEmergency(claimed: Caller, orgId: string): boolean {
+    const caller = confirmed(claimed)
+    if (caller === null || !mayHoldEmergencyAccess(caller)) return false
+    const grants = rows('emergencyAccess') as unknown as EmergencyAccessRow[]
+    return liveEmergencyGrant(grants, caller.userId, orgId, now()) !== null
+  }
+
+  /** Reading officer-only content: the usual rule, or a live emergency grant. Writing never takes the second. */
+  function readsOfficerOnly(claimed: Caller, orgId: string): boolean {
+    return seesOfficerOnly(claimed, orgId) || readsUnderEmergency(claimed, orgId)
   }
 
   function mayDecide(claimed: Caller, orgId: string): boolean {
@@ -330,12 +359,12 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
 
     reports: {
       async get(caller, orgId, id) {
-        if (!seesOfficerOnly(caller, orgId)) return null
+        if (!readsOfficerOnly(caller, orgId)) return null
         const row = find('reports', orgId, id)
         return row === undefined ? null : (copy(row) as unknown as ReportRow)
       },
       async list(caller, orgId, where) {
-        if (!seesOfficerOnly(caller, orgId)) return []
+        if (!readsOfficerOnly(caller, orgId)) return []
         return listRows<ReportRow>('reports', orgId, where)
       },
       async insert(caller, orgId, row) {
@@ -354,7 +383,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
 
     reportFilings: {
       async list(caller, orgId, where) {
-        if (!seesOfficerOnly(caller, orgId)) return []
+        if (!readsOfficerOnly(caller, orgId)) return []
         return listRows<ReportFilingRow>('reportFilings', orgId, where)
       },
       async append(caller, orgId, row) {
@@ -389,7 +418,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         if (!mayReadOrg(caller, orgId)) return []
         const chain = eventsOf(orgId).filter((event) => matches(event as unknown as AnyRow, where as Record<string, unknown> | undefined))
         /* 'officer' and 'agent' stand for "sees officer-only content" and "does not". */
-        return redactForRole(chain, seesOfficerOnly(caller, orgId) ? 'officer' : 'agent').map((event) => copy(event))
+        return redactForRole(chain, readsOfficerOnly(caller, orgId) ? 'officer' : 'agent').map((event) => copy(event))
       },
       async verify(orgId) {
         return verifyChain(eventsOf(orgId))
@@ -398,9 +427,52 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
 
     files: appendOnly('files'),
     shares: appendOnly('shares'),
-    accessLog: appendOnly('accessLog'),
+    accessLog: {
+      ...readable<AccessLogRow>('accessLog'),
+      async append(orgId, row) {
+        /* As the database (app.access_log_emergency_guard): a read under emergency access is logged only by the grant's holder, while it is live. */
+        if (typeof row.emergencyAccessId === 'string' && row.emergencyAccessId.length > 0) {
+          const grant = find('emergencyAccess', orgId, row.emergencyAccessId) as unknown as EmergencyAccessRow | undefined
+          if (grant === undefined || grant.platformUserId !== row.viewerUserId || liveEmergencyGrant([grant], row.viewerUserId, orgId, now()) === null) {
+            throw new EmergencyAccessRefusedError('A read is logged under emergency access only by its holder while it lasts')
+          }
+        } else if (row.fileId === null || row.fileId === undefined || row.subjectType != null || row.subjectId != null) {
+          throw new EmergencyAccessRefusedError('An access log row is about a file, or a read under emergency access')
+        }
+        return addRow<AccessLogRow>('accessLog', orgId, row)
+      },
+    },
     retentionEvents: mutable('retentionEvents'),
     legalHolds: mutable('legalHolds'),
+
+    /* The database's checks on emergency_access, and its audit trigger, done here for the local mode. */
+    emergencyAccess: {
+      ...readable<EmergencyAccessRow>('emergencyAccess'),
+      async append(orgId, row) {
+        const memberships = rows('memberships') as unknown as MembershipRow[]
+        const staff = memberships.some((member) => {
+          if (member.userId !== row.platformUserId) return false
+          const org = rows('organisations').find((item) => item['id'] === member.orgId) as unknown as OrganisationRow | undefined
+          return org !== undefined && mayHoldEmergencyAccess({ orgType: org.type, role: member.role })
+        })
+        if (!staff) throw new EmergencyAccessRefusedError('Emergency access is for platform admins only')
+        if (!rows('organisations').some((item) => item['id'] === orgId)) throw new RowNotFoundError('organisations')
+        const grantedAt = now()
+        assertEmergencyGrantShape(row, grantedAt)
+        const grant = await addRow<EmergencyAccessRow>('emergencyAccess', orgId, row, { grantedAt: grantedAt.toISOString() })
+        await store.events.append(orgId, {
+          subjectType: 'emergency_access',
+          subjectId: grant.id,
+          kind: EMERGENCY_ACCESS_GRANTED_EVENT,
+          actor: grant.platformUserId,
+          summary: EMERGENCY_ACCESS_GRANTED_SUMMARY,
+          payloadHash: emergencyGrantedPayloadHash(grant),
+          officerOnly: true,
+          at: grant.grantedAt,
+        })
+        return grant
+      },
+    },
   }
   return store
 }

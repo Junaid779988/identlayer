@@ -17,7 +17,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { REPORT_WORDS } from './helpers'
+import { REPORT_WORDS, streamed } from './helpers'
 
 interface Fixtures {
   dealId: string
@@ -60,6 +60,7 @@ async function calmScreen(page: Page) {
 
 async function open(page: Page, token: string) {
   await page.goto(`/l/${token}`)
+  await streamed(page)
   await expect(page.getByTestId('link-open')).toBeVisible()
   await expect(flow(page)).toHaveAttribute('data-ready', 'true')
   await onScreen(page, 'welcome')
@@ -194,6 +195,7 @@ test('a person buying walks from the link to sent, and the link then closes', as
 
   /* Used: the same neutral page as any other link that does not open. */
   await page.reload()
+  await streamed(page)
   await expect(page.getByTestId('link-unavailable')).toContainText('This link is not available')
   await expect(page.getByTestId('link-open')).toHaveCount(0)
 })
@@ -314,6 +316,7 @@ test('expired, used and made-up links all show the same neutral page', async ({ 
   /* `buyer` was used by the first test. */
   for (const token of [parties.expired.token, parties.buyer.token, 'not-a-real-token', `${parties.seller.token.slice(0, -2)}zz`]) {
     const response = await page.goto(`/l/${token}`)
+    await streamed(page)
     expect(response?.status()).toBe(200)
     const main = page.getByTestId('link-unavailable')
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('This link is not available')
@@ -444,6 +447,7 @@ test('screenshots of every link screen', async ({ browser }) => {
       await page.screenshot({ path: path.join(out, `${name}-${width}.png`), fullPage: true, animations: 'disabled', caret: 'hide' })
     }
     await page.goto(`/l/not-a-real-token-${width}`)
+    await streamed(page)
     await expect(page.getByTestId('link-unavailable')).toBeVisible()
     await shot('link-unavailable')
 

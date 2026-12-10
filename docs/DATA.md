@@ -46,7 +46,7 @@ Enforced in the data layer (`scopeStoreToCaller` in core, `maskOfficerMaterial` 
 | Buyer, seller, owner (link holder) | Their own steps. Nothing about screening, risk, decisions or reports |
 | Developer | Buyer files shared with their organisation, each verified against its manifest before it is shown |
 | Managed officer | Client organisations they are assigned to |
-| Platform admin | Organisation names, types, plans and member counts. Officer-only content only through the emergency access flow (not built yet) |
+| Platform admin | Organisation names, types, plans and member counts. Nothing of a customer's records by default. Through the emergency access flow (`/admin/emergency`): one organisation, read only, for at most 24 hours, with a written reason; report metadata but not a report's content or grounds; every read in the customer's access log, seen by its named officer, deputy and owner |
 
 No tipping off: agents, buyers, sellers and developers never learn that a report exists or is being considered. Tests assert this for every agent-visible return value on a deal that has a report draft.
 
@@ -105,4 +105,4 @@ How the build applies it:
 2. Sumsub contract terms and processing location: open question 21.
 3. Review of the email and payment processors.
 4. The deletion process at the end of retention, and legal holds.
-5. The emergency access flow for platform admins (brief, section 5).
+5. The emergency access flow for platform admins (brief, section 5): built, with who approves a grant, how long it lasts, who is told and what is read left as open questions 106 to 110.

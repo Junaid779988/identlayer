@@ -184,15 +184,10 @@ export interface ReportSubjects {
  */
 export async function reportSubjects(ctx: Ctx): Promise<ReportSubjects> {
   await requireOfficerView(ctx)
-  const pack = await packFor(ctx)
+  const types = await officerRaisedTypes(ctx)
   const places = await partyPlaces(ctx)
   const parties = await ctx.store.parties.list(ctx.orgId)
   const links = await ctx.store.dealParties.list(ctx.orgId)
-  const types: ReportSubjects['types'] = []
-  for (const code of ['STR', 'SAR'] as const) {
-    const def = pack.reportTypes.find((item) => item.code === code)
-    if (def) types.push({ code, name: def.name, description: def.description ?? null })
-  }
   return {
     deals: places.deals.map((deal) => ({
       ...dealRef(deal),
@@ -202,4 +197,31 @@ export async function reportSubjects(ctx: Ctx): Promise<ReportSubjects> {
     types,
     canDecide: await mayDecide(ctx),
   }
+}
+
+/** The report types the pack leaves to the officer's judgement (STR, SAR), as the pack names them. */
+async function officerRaisedTypes(ctx: Ctx): Promise<ReportSubjects['types']> {
+  const pack = await packFor(ctx)
+  const types: ReportSubjects['types'] = []
+  for (const code of ['STR', 'SAR'] as const) {
+    const def = pack.reportTypes.find((item) => item.code === code)
+    if (def) types.push({ code, name: def.name, description: def.description ?? null })
+  }
+  return types
+}
+
+export interface ReportTypesForOfficer {
+  types: ReportSubjects['types']
+  canDecide: boolean
+}
+
+/**
+ * What "Raise a report" on a decision or party page needs: the report types
+ * the officer may raise, and whether this person may raise one. The subject
+ * is the page's own record. For officers only, like reportSubjects, so that
+ * nobody else learns that the form exists.
+ */
+export async function reportTypesForOfficer(ctx: Ctx): Promise<ReportTypesForOfficer> {
+  await requireOfficerView(ctx)
+  return { types: await officerRaisedTypes(ctx), canDecide: await mayDecide(ctx) }
 }

@@ -91,7 +91,7 @@ export function createFakeAuthProvider(options: {
   token: FakeSessionToken
   now?: () => Date
   /** Adds a new person to the database's auth.users, as Supabase Auth would. Without it, sign-up answers "unavailable". */
-  createAuthUser?: (userId: string, email: string) => Promise<void>
+  createAuthUser?: (userId: string, email: string, displayName: string) => Promise<void>
 }): AuthProvider {
   const { backend, token, createAuthUser } = options
   const now = options.now ?? (() => new Date())
@@ -129,7 +129,7 @@ export function createFakeAuthProvider(options: {
       if (state.users.some((item) => item.email === address)) return { ok: false, reason: 'already_registered' }
       if (password.length < 12) return { ok: false, reason: 'weak_password' }
       const user: FakeAuthUser = { id: randomUUID(), email: address, password, displayName: displayName.trim(), totp: null }
-      await createAuthUser(user.id, address)
+      await createAuthUser(user.id, address, user.displayName ?? '')
       backend.write({ ...state, users: [...state.users, user] })
       /* No confirmation email here: the person signs in straight away. Supabase Auth with confirmation on asks for it first. */
       return { ok: true, userId: user.id, needsConfirmation: false }

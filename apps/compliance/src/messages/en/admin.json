@@ -247,5 +247,58 @@
     "logEntry": "{state} by {name}",
     "someone": "the platform team",
     "unknownOrg": "An organisation"
+  },
+  "emergencyAccess": {
+    "title": "Emergency access to records",
+    "body": "The platform team cannot read an organisation's compliance records. In an emergency you can open one organisation's records to read, for a few hours at most, with a written reason. Nothing can be changed. Every page you open is written to that organisation's access log, and its owner and compliance officers see the reason, the time limit and what you read.",
+    "organisation": "Organisation",
+    "organisationPlaceholder": "Choose an organisation",
+    "organisationRequired": "Choose the organisation.",
+    "hours": "How long",
+    "hoursHint": "Access ends on its own. It cannot be extended or ended early.",
+    "hoursOption": "{count, plural, one {One hour} other {{n} hours}}",
+    "hoursRequired": "Choose how long.",
+    "reason": "Reason",
+    "reasonHint": "Why you need to read these records, in writing. At least 10 characters, on one line. The organisation's owner and compliance officers will read it.",
+    "reasonRequired": "Write the reason.",
+    "submit": "Open emergency access",
+    "working": "Opening",
+    "done": "Emergency access opened",
+    "logTitle": "Emergency access log",
+    "logBody": "Every grant, newest first, by anyone on the platform team.",
+    "logEmpty": "No emergency access yet.",
+    "logEntry": "{name} for {org}",
+    "someone": "Someone on the platform team",
+    "window": "From {from} until {until}",
+    "status": {
+      "live": "Open now",
+      "ended": "Ended",
+      "not_started": "Not started"
+    },
+    "open": "Read the records",
+    "record": {
+      "subtitle": "Read only, until {until}. Every page you open here is written to this organisation's access log.",
+      "back": "Back to emergency",
+      "reason": "Your reason",
+      "window": "Access",
+      "parties": "Parties",
+      "deals": "Deals",
+      "filings": "Filings recorded",
+      "reports": "Reports",
+      "reportsEmpty": "No reports on record.",
+      "reportLine": "{type}. {status}. Started {date}.",
+      "due": "Due {date}",
+      "noDue": "Deadline not confirmed",
+      "reportStatus": {
+        "draft": "Draft",
+        "ready": "Ready to file",
+        "filed": "Filed"
+      },
+      "events": "Event record",
+      "eventsBody": "Newest first, compliance only events included.",
+      "eventsShown": "The newest {shown} of {total} events.",
+      "eventsEmpty": "No event is on record yet.",
+      "officerOnly": "Compliance only"
+    }
   }
 }

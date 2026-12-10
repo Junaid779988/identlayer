@@ -10,6 +10,7 @@
  */
 import {
   approvedRowId,
+  EmergencyAccessRefusedError,
   EMERGENCY_EVENT,
   emergencyStateFrom,
   hashCanonical,
@@ -22,12 +23,15 @@ import {
   SECOND_FACTOR_RESET_SUBJECT,
   secondFactorResets,
   type Caller,
+  type EmergencyAccessRow,
   type OfficerApprovalReturnReason,
   type OfficerApprovalState,
   type OrganisationEmergencyState,
   type OrganisationRow,
   type Store,
 } from '@identlayer/core'
+import { READ_ONLY_REFUSAL } from './account-store'
+import { UseCaseError } from './usecases/_ctx'
 
 export interface PlatformOrganisation {
   id: string
@@ -94,6 +98,35 @@ export interface AccountSystemPort {
    * one reaches every other (approveSecondFactorReset reads this).
    */
   organisationsOfPerson(userId: string): Promise<string[]>
+  /**
+   * Write an emergency access grant (brief, section 5) for a platform admin,
+   * on the bare store, where the store (and in supabase mode the database)
+   * checks who, the reason and the limit, stamps the start and writes the
+   * officer-only `emergency_access.granted` event to the organisation's chain.
+   * The use-case passes the person from their own session, never from a form.
+   */
+  grantEmergencyAccess(input: { orgId: string; platformUserId: string; reason: string; expiresAt: Date }): Promise<{ result: 'granted'; grant: EmergencyAccessRow } | { result: 'not_found' } | { result: 'refused' }>
+  /** Every grant, newest first, with the organisation's name. For the platform team's own list: who, where, why and until when. */
+  emergencyGrants(): Promise<Array<EmergencyAccessRow & { orgName: string }>>
+  /**
+   * Record the plan an owner chose during onboarding (choosePlan, which has
+   * checked the owner and the plan). Through the server, not the owner's own
+   * store: the plan is what billing will charge for, so in supabase mode no
+   * signed-in person holds a right to write it. Refused while the platform
+   * team holds the organisation, as any write of a person is.
+   */
+  recordPlanChoice(input: { orgId: string; planId: string }): Promise<void>
+}
+
+/**
+ * The refusal a person's own store gives while the platform team holds the
+ * organisation (guardAccountRecords in ./account-store.ts), for the few
+ * writes a use-case makes through the server on a person's behalf.
+ */
+export async function refuseUnlessActive(state: OrganisationEmergencyState): Promise<void> {
+  if (state === 'active') return
+  if (state === 'read_only') throw new UseCaseError('blocked', 'Read only', [READ_ONLY_REFUSAL])
+  throw new UseCaseError('not_permitted', 'Not permitted')
 }
 
 const PLATFORM_KINDS = /^(organisation\.|officer_approval\.|membership\.added|onboarding\.|plan\.)/
@@ -111,7 +144,7 @@ function slugFor(name: string): string {
   return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'organisation'
 }
 
-export function createAccountSystem(store: Store): AccountSystemPort {
+export function createAccountSystem(store: Store, options: { organisationsOfPerson?: (userId: string) => Promise<string[]> } = {}): AccountSystemPort {
   /** Any confirmed member, to read the events every member may see. Platform events are never officer-only. */
   async function memberCaller(orgId: string): Promise<Caller | null> {
     const org = await store.organisations.get(orgId)
@@ -191,7 +224,13 @@ export function createAccountSystem(store: Store): AccountSystemPort {
       return 'recorded'
     },
 
+    async recordPlanChoice({ orgId, planId }) {
+      await refuseUnlessActive(emergencyStateFrom((await platformEvents(orgId)).map((item) => item.kind)))
+      await store.organisations.update(orgId, { plan: planId })
+    },
+
     async organisationsOfPerson(userId) {
+      if (options.organisationsOfPerson !== undefined) return options.organisationsOfPerson(userId)
       const found: string[] = []
       for (const org of await store.organisations.list()) {
         if ((await store.memberships.list(org.id, { userId })).length > 0) found.push(org.id)
@@ -290,6 +329,25 @@ export function createAccountSystem(store: Store): AccountSystemPort {
       return emergencyStateFrom((await platformEvents(orgId)).map((item) => item.kind))
     },
 
+    async grantEmergencyAccess({ orgId, platformUserId, reason, expiresAt }) {
+      const org = await store.organisations.get(orgId)
+      if (org === null || org.type === 'platform') return { result: 'not_found' as const }
+      try {
+        const grant = await store.emergencyAccess.append(orgId, { platformUserId, reason, grantedAt: '', expiresAt: expiresAt.toISOString() })
+        return { result: 'granted' as const, grant }
+      } catch (error) {
+        if (error instanceof EmergencyAccessRefusedError) return { result: 'refused' as const }
+        throw error
+      }
+    },
+    async emergencyGrants() {
+      const grants: Array<EmergencyAccessRow & { orgName: string }> = []
+      for (const org of await store.organisations.list()) {
+        if (org.type === 'platform') continue
+        for (const grant of await store.emergencyAccess.list(org.id)) grants.push({ ...grant, orgName: org.name })
+      }
+      return grants.sort((a, b) => (a.grantedAt < b.grantedAt ? 1 : a.grantedAt > b.grantedAt ? -1 : 0))
+    },
     async setEmergencyState({ orgId, state, actorUserId, at, reasonHash }) {
       const org = await store.organisations.get(orgId)
       if (org === null || org.type === 'platform') return 'not_found'

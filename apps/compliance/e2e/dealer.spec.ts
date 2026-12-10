@@ -22,7 +22,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { firstFocusInContentHasRing, holdsDesktopLayout } from './helpers'
+import { firstFocusInContentHasRing, holdsDesktopLayout, streamed } from './helpers'
 
 interface Seed {
   dealer: Record<'saleBelowThreshold' | 'saleCash' | 'saleEntityWire' | 'saleCleared' | 'supplier' | 'supplierNew', string>
@@ -44,6 +44,7 @@ const FORBIDDEN = /go\s?aml|suspici|report|draft|\bfiling|deadline|\bmatch\b|pos
 
 async function signInAs(page: Page, persona: keyof typeof HOMES) {
   await page.goto('/sign-in')
+  await streamed(page)
   await page.locator(`button[data-persona="${persona}"]`).click()
   await page.waitForURL((url) => url.pathname === HOMES[persona], { timeout: 60_000 })
   await expect(heading(page)).toBeVisible()
@@ -69,6 +70,7 @@ async function visitAndCollect(page: Page, route: string, ready: (page: Page) =>
   const listener = (request: import('@playwright/test').Request) => void bodies.push(read(request))
   page.on('requestfinished', listener)
   await page.goto(route)
+  await streamed(page)
   await expect(ready(page)).toBeVisible()
   await page.waitForLoadState('networkidle')
   page.off('requestfinished', listener)
@@ -91,6 +93,7 @@ async function vocabulary(page: Page): Promise<string[]> {
 
 async function recordSale(page: Page, input: { name: string; amount: string }): Promise<string> {
   await page.goto('/dealer/sales/new')
+  await streamed(page)
   const form = shown(page, 'record-sale')
   await expect(form).toBeVisible()
   await form.getByLabel('Name').fill(input.name)
@@ -117,9 +120,11 @@ test.describe('the dealer report trigger, unseen by sales staff', () => {
     sales.below = await recordSale(page, { name: 'Demo Customer Birch', amount: '54,000' })
 
     await page.goto(`/dealer/sales/${encodeURIComponent(sales.at)}`)
+    await streamed(page)
     await expect(shown(page, 'dealer-sale')).toBeVisible()
     const atWords = await vocabulary(page)
     await page.goto(`/dealer/sales/${encodeURIComponent(sales.below)}`)
+    await streamed(page)
     await expect(shown(page, 'dealer-sale')).toBeVisible()
     const belowWords = await vocabulary(page)
     expect(atWords).toEqual(belowWords)
@@ -128,6 +133,7 @@ test.describe('the dealer report trigger, unseen by sales staff', () => {
     /* The whole page, not only the status words: with names, amounts, dates and hashes taken out, the two read the same. */
     const pageText = async (saleId: string) => {
       await page.goto(`/dealer/sales/${encodeURIComponent(saleId)}`)
+      await streamed(page)
       await expect(shown(page, 'dealer-sale')).toBeVisible()
       const text = await page.locator('#main-content').innerText()
       return text.replace(/Demo Customer \w+/g, 'NAME').replace(/\b[0-9a-f]{8}\b/g, 'HASH').replace(/[\d,.:]+/g, '0')
@@ -157,6 +163,7 @@ test.describe('the dealer report trigger, unseen by sales staff', () => {
     await expect(report.locator('[data-source="DP-192"]')).toBeVisible()
 
     await page.goto(`/dealer/officer/sales/${encodeURIComponent(sales.below)}`)
+    await streamed(page)
     await expect(shown(page, 'reports-empty')).toBeVisible()
   })
 })
@@ -165,6 +172,7 @@ test.describe('gold supplier files', () => {
   test('list each sourcing requirement with its citation, and what is not confirmed', async ({ page }) => {
     await signInAs(page, 'dealer-officer')
     await page.goto('/dealer/officer/suppliers')
+    await streamed(page)
     await expect(shown(page, 'supplier-list')).toBeVisible()
     /* Status is an icon plus words on every row, never the dot alone. */
     const rows = shown(page, 'supplier-list').locator(':scope > li')
@@ -196,6 +204,7 @@ test.describe('gold supplier files', () => {
   test('the officer records a check, and the file keeps it', async ({ page }) => {
     await signInAs(page, 'dealer-officer')
     await page.goto(`/dealer/officer/suppliers/${encodeURIComponent(seed().dealer.supplierNew)}`)
+    await streamed(page)
     await expect(shown(page, 'dealer-supplier')).toBeVisible()
     const first = shown(page, 'supplier-requirement').first()
     await expect(first).toContainText('Not recorded')
@@ -218,6 +227,7 @@ test.describe('sales staff and the officer routes', () => {
     }
     /* No rail link to the officer pages either. */
     await page.goto('/dealer')
+    await streamed(page)
     await expect(page.locator('a[href="/dealer/officer"]')).toHaveCount(0)
   })
 
@@ -226,10 +236,12 @@ test.describe('sales staff and the officer routes', () => {
     await signInAs(page, 'dealer-sales')
     await noSidewaysScroll(page)
     await page.goto(`/dealer/sales/${encodeURIComponent(seed().dealer.saleCash)}`)
+    await streamed(page)
     await expect(shown(page, 'dealer-sale')).toBeVisible()
     await noSidewaysScroll(page)
     await signInAs(page, 'dealer-officer')
     await page.goto(`/dealer/officer/suppliers/${encodeURIComponent(seed().dealer.supplier)}`)
+    await streamed(page)
     await expect(shown(page, 'dealer-supplier')).toBeVisible()
     await noSidewaysScroll(page)
   })
@@ -245,11 +257,13 @@ test.describe('sales staff and the officer routes', () => {
       await signInAs(page, persona)
       for (const route of pages[persona]) {
         await page.goto(route)
+        await streamed(page)
         await expect(heading(page)).toBeVisible()
         await page.waitForLoadState('networkidle')
         await holdsDesktopLayout(page, route)
       }
       await page.goto(pages[persona][0])
+      await streamed(page)
       await expect(heading(page)).toBeVisible()
       await firstFocusInContentHasRing(page, pages[persona][0])
     }

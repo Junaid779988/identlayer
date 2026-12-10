@@ -25,7 +25,8 @@ export const READ_ONLY_REFUSAL = 'This organisation is read only for now. The pl
 const PLATFORM_ONLY_KINDS = new Set<string>([OFFICER_APPROVAL_EVENT.approved, ...Object.values(EMERGENCY_EVENT)])
 
 function platformOnlyKind(kind: string): boolean {
-  return PLATFORM_ONLY_KINDS.has(kind) || kind.startsWith(OFFICER_APPROVAL_EVENT.returnedPrefix)
+  /* An emergency access grant writes its own event, through the store (and the database trigger). Nobody appends one by hand. */
+  return PLATFORM_ONLY_KINDS.has(kind) || kind.startsWith(OFFICER_APPROVAL_EVENT.returnedPrefix) || kind.startsWith('emergency_access.')
 }
 
 type StateOf = (orgId: string) => Promise<OrganisationEmergencyState>
@@ -80,7 +81,8 @@ export function guardAccountRecords(store: Store, stateOf: StateOf): Store {
     events: {
       ...events,
       async append(orgId, event) {
-        if (platformOnlyKind(event.kind)) throw new OrgAccessError()
+        /* Nor an event about a grant, whatever its kind, as the database refuses (events_insert, 20261209140000_emergency_access_reads.sql). */
+        if (platformOnlyKind(event.kind) || event.subjectType === 'emergency_access') throw new OrgAccessError()
         return events.append(orgId, event)
       },
     },

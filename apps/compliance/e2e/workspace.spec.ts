@@ -20,7 +20,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { signInAs } from './helpers'
+import { signInAs, streamed } from './helpers'
 
 interface Seed {
   deals: Record<'creekVista' | 'highRisk' | 'palmCourt' | 'estates', string>
@@ -90,6 +90,7 @@ async function visitAndCollect(page: Page, route: string): Promise<string> {
   const listener = (request: import('@playwright/test').Request) => void bodies.push(read(request))
   page.on('requestfinished', listener)
   await page.goto(route)
+  await streamed(page)
   await expect(heading(page)).toBeVisible()
   await page.waitForLoadState('networkidle')
   page.off('requestfinished', listener)
@@ -187,16 +188,20 @@ test.describe('an agent works a deal', () => {
 
     /* The deal is on the list, under "Waiting on parties", and found by search. */
     await page.goto('/app/deals?filter=party')
+    await streamed(page)
     await expect(shown(page, 'deal-list')).toContainText('Demo Lakes, unit 4402')
     await page.goto('/app/deals?q=ito')
+    await streamed(page)
     await expect(shown(page, 'deal-list').locator('> li')).toHaveCount(1)
     await page.goto('/app/deals?q=nothing-like-this')
+    await streamed(page)
     await expect(shown(page, 'deals-none')).toBeVisible()
   })
 
   test('adds a seller from the deal page and creates a link to copy', async ({ page }) => {
     await signInAs(page, 'agent')
     await page.goto('/app/deals?q=Demo%20Lakes')
+    await streamed(page)
     await shown(page, 'deal-list').getByRole('link').first().click()
     await expect(heading(page)).toHaveText('Demo Lakes, unit 4402')
     await page.locator('summary').filter({ hasText: 'Add a party', visible: true }).click()
@@ -244,6 +249,7 @@ test.describe('no tipping off in the workspace', () => {
     await signInAs(page, 'agent-2')
     for (const dealId of [deals.creekVista, deals.estates, 'DEMO-nope']) {
       const response = await page.goto(`/app/deals/${dealId}`)
+      await streamed(page)
       expect(response?.status(), dealId).toBe(404)
       await expect(shown(page, 'not-found')).toBeVisible()
       const sent = await everythingSentTo(page, `/app/deals/${dealId}`)
@@ -259,15 +265,19 @@ test.describe('a viewer', () => {
     await expect(shown(page, 'read-only')).toBeVisible()
     await expect(page.getByRole('link', { name: 'New deal' })).toHaveCount(0)
     await page.goto(`/app/deals/${deals.palmCourt}`)
+    await streamed(page)
     await expect(heading(page)).toHaveText('Palm Court, unit 310')
     await expect(shown(page, 'read-only')).toBeVisible()
     for (const id of ['add-party', 'record-payment', 'send-link']) await expect(page.getByTestId(id)).toHaveCount(0)
     await page.goto('/app/deals/new')
+    await streamed(page)
     await expect(page.getByTestId('new-deal-form')).toHaveCount(0)
     await expect(shown(page, 'read-only')).toBeVisible()
     await page.goto('/app/team')
+    await streamed(page)
     await expect(page.getByTestId('invite')).toHaveCount(0)
     await page.goto('/app/settings')
+    await streamed(page)
     await expect(page.getByRole('button', { name: 'Save colour' })).toHaveCount(0)
   })
 })
@@ -295,6 +305,7 @@ test.describe('a viewer calling the server directly', () => {
     /* Palm Court is agent-2's deal, and its buyer is still completing steps, so both forms are on the page. */
     await signInAs(page, 'agent-2')
     await page.goto(`/app/deals/${deals.palmCourt}`)
+    await streamed(page)
     await expect(heading(page)).toBeVisible()
     const paymentsBefore = await page.getByTestId('payments').locator('> li').count()
     await page.locator('summary').filter({ hasText: 'Record a payment', visible: true }).click()
@@ -325,6 +336,7 @@ test.describe('a viewer calling the server directly', () => {
       expect(text).not.toContain('"recorded":true')
     }
     await page.goto(`/app/deals/${deals.palmCourt}`)
+    await streamed(page)
     await expect(heading(page)).toBeVisible()
     await expect(page.getByTestId('payments').locator('> li')).toHaveCount(paymentsBefore + 1)
   })
@@ -334,12 +346,14 @@ test.describe('team and settings', () => {
   test('show the named officer to an agent, and let the owner invite and set the link colour', async ({ page }) => {
     await signInAs(page, 'agent')
     await page.goto('/app/team')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Team')
     await expect(shown(page, 'named-officers')).toContainText('Sara Demo')
     await expect(page.getByTestId('invite')).toHaveCount(0)
 
     await signInAs(page, 'owner')
     await page.goto('/app/team')
+    await streamed(page)
     const invite = shown(page, 'invite')
     await invite.getByLabel('Email address').fill('demo.new.agent@example.test')
     await page.getByRole('button', { name: 'Send invitation' }).click()
@@ -347,6 +361,7 @@ test.describe('team and settings', () => {
     await expect(shown(page, 'invitations')).toContainText('Agent')
 
     await page.goto('/app/settings')
+    await streamed(page)
     await expect(shown(page, 'packs')).toContainText('UAE real estate')
     const accent = page.getByLabel('Accent colour')
     await accent.fill('FFE066')
@@ -356,6 +371,7 @@ test.describe('team and settings', () => {
     await page.getByRole('button', { name: 'Save colour' }).click()
     await expect(page.getByText('Colour saved').first()).toBeVisible()
     await page.reload()
+    await streamed(page)
     await expect(page.getByLabel('Accent colour')).toHaveValue('#0A6B5E')
   })
 })
@@ -368,6 +384,7 @@ test.describe('layout and keyboard', () => {
       await signInAs(page, 'agent')
       for (const route of ['/app', '/app/deals', '/app/deals/new', `/app/deals/${deals.creekVista}`, '/app/parties', `/app/parties/${parties.creekVistaBuyer}`, '/app/team', '/app/settings']) {
         await page.goto(route)
+        await streamed(page)
         await expect(heading(page)).toBeVisible()
         await noSidewaysScroll(page)
       }
@@ -377,6 +394,7 @@ test.describe('layout and keyboard', () => {
   test('the deal filters are reachable by keyboard, with a visible focus ring', async ({ page }) => {
     await signInAs(page, 'agent')
     await page.goto('/app/deals')
+    await streamed(page)
     await expect(heading(page)).toBeVisible()
     const target = shown(page, 'deal-filters').getByRole('link').nth(1)
     /* Tab from the top of the page until the second filter has focus: no mouse, no programmatic focus. */
@@ -430,6 +448,7 @@ test.describe('screenshots', () => {
         await signInAs(page, persona)
         for (const route of routes.filter((item) => item.persona === persona)) {
           await page.goto(route.path)
+          await streamed(page)
           await expect(heading(page)).toBeVisible()
           await page.waitForLoadState('networkidle')
           /* The dev server's own badge is not part of the product. */

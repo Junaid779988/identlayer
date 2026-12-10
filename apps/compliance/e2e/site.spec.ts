@@ -17,6 +17,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
+import { streamed } from './helpers'
 
 /* Every page of the site. The sitemap test below fails if the sitemap lists one that is missing here. */
 const GUIDES = [
@@ -56,6 +57,7 @@ async function visit(page: Page, route: string) {
     if (message.type() === 'error') errors.push(`console: ${message.text()}`)
   })
   const response = await page.goto(route, { waitUntil: 'networkidle' })
+  await streamed(page)
   return { response, errors }
 }
 
@@ -113,6 +115,7 @@ test.describe('every page', () => {
 
   test('an unknown address answers 404 inside the site', async ({ page }) => {
     const response = await page.goto(MISSING)
+    await streamed(page)
     expect(response?.status()).toBe(404)
     await expect(page.locator('h1')).toHaveCount(1)
     await expect(page.getByTestId('not-found')).toBeVisible()
@@ -126,6 +129,7 @@ test.describe('on a 390 px phone', () => {
   for (const route of [...ROUTES, MISSING]) {
     test(`${route} is no wider than the screen`, async ({ page }) => {
       await page.goto(route, { waitUntil: 'networkidle' })
+      await streamed(page)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, `${route} scrolls sideways by ${overflow} px`).toBeLessThanOrEqual(0)
     })
@@ -133,6 +137,7 @@ test.describe('on a 390 px phone', () => {
 
   test('the menu opens, keeps focus inside and closes on Escape', async ({ page }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
+    await streamed(page)
     const button = page.getByRole('button', { name: 'Menu' })
     await button.click()
     const sheet = page.getByRole('dialog')
@@ -151,6 +156,7 @@ test.describe('with reduced motion', () => {
 
   test('the hero film shows its finished last frame, and the cash moment its end', async ({ page }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
+    await streamed(page)
     await expect(page.locator('html')).toHaveAttribute('data-edfilm', 'ready')
     const film = await page.evaluate(() => {
       const sheets = [...document.querySelectorAll<HTMLElement>('[data-film-sheet]')]
@@ -180,6 +186,7 @@ test.describe('the walkthrough form, in local mode', () => {
 
   test('an empty send names every missing field and puts the cursor in the first', async ({ page }) => {
     await page.goto('/contact', { waitUntil: 'networkidle' })
+    await streamed(page)
     const form = page.getByTestId('walkthrough-form')
     await form.getByRole('button', { name: 'Request a walkthrough' }).click()
     await expect(form.getByRole('alert')).toHaveText('Check the fields marked below, then send again.')
@@ -194,6 +201,7 @@ test.describe('the walkthrough form, in local mode', () => {
     const before = fs.existsSync(outbox) ? (JSON.parse(fs.readFileSync(outbox, 'utf8')) as unknown[]).length : 0
 
     await page.goto('/contact', { waitUntil: 'networkidle' })
+    await streamed(page)
     const form = page.getByTestId('walkthrough-form')
     await form.getByLabel('Your name').fill('Demo Person')
     await form.getByLabel('Work email').fill('demo.person@example.com')

@@ -19,11 +19,12 @@ import {
   type OrganisationRow,
   type ReportRow,
   type ReportRowType,
+  type ScreeningRow,
   type ShareRow,
   type Store,
   type VerificationRow,
 } from '@identlayer/core'
-import { createAccountSystem, type AccountSystemPort } from './system-account'
+import { createAccountSystem, refuseUnlessActive, type AccountSystemPort } from './system-account'
 
 export interface ReportDraftSpec {
   type: ReportRowType
@@ -90,6 +91,16 @@ export interface SystemPort extends AccountSystemPort {
   organisationsOverview(): Promise<OrganisationOverview[]>
   /** For the status page. */
   health(): Promise<{ organisations: number; eventChainsOk: boolean }>
+  /**
+   * Store one screening result for a party the use-case has already looked up
+   * for the person asking (partyFor). Screening rows hold what a provider or
+   * a list snapshot answered, so they are written by the server, never by a
+   * person (in supabase mode only the service role may insert them, under
+   * row-level security). Returns nothing: whoever triggered the screening, an
+   * agent included, learns nothing from it. Refused for a party that is not
+   * in the organisation.
+   */
+  recordScreening(orgId: string, row: Pick<ScreeningRow, 'partyId' | 'listId' | 'listVersionHash' | 'result' | 'matches'>): Promise<void>
 }
 
 /** Reports that are open: a new trigger of the same type on the same deal updates them instead of adding another. */
@@ -102,7 +113,13 @@ function covers(report: ReportRow, paymentIds: readonly string[]): boolean {
   return paymentIds.every((id) => recorded.includes(id))
 }
 
-export function createSystemPort(store: Store): SystemPort {
+/** What a data mode may add to the system port. */
+export interface SystemPortOptions {
+  /** A direct read of the organisations a person belongs to (supabase mode: one query, ../auth/database.ts). */
+  organisationsOfPerson?: (userId: string) => Promise<string[]>
+}
+
+export function createSystemPort(store: Store, options: SystemPortOptions = {}): SystemPort {
   /**
    * The local store only lets someone who may see reports write one. The
    * system acts in the name of the organisation's officer, then its deputy,
@@ -129,9 +146,17 @@ export function createSystemPort(store: Store): SystemPort {
     return null
   }
 
+  const account = createAccountSystem(store, options)
+
   return {
     /* Sign-up, the platform team's checks and the emergency switch: ./system-account.ts. */
-    ...createAccountSystem(store),
+    ...account,
+
+    async recordScreening(orgId, row) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      if ((await store.parties.get(orgId, row.partyId)) === null) throw new Error('No such party in this organisation')
+      await store.screenings.insert(orgId, { partyId: row.partyId, listId: row.listId, listVersionHash: row.listVersionHash, result: row.result, matches: row.matches })
+    },
 
     async syncReportDrafts(orgId, specs, at) {
       if (specs.length === 0) return

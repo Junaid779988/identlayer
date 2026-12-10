@@ -18,7 +18,7 @@
  *    route or download a policy document.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { holdsDesktopLayout, signInAs } from './helpers'
+import { holdsDesktopLayout, signInAs, streamed } from './helpers'
 
 const FACTORS = ['customers', 'countries', 'products_services', 'transactions', 'delivery_channels', 'proliferation_financing', 'new_technologies'] as const
 const state: { courseId: string | null } = { courseId: null }
@@ -42,6 +42,7 @@ test.describe('business risk assessment', () => {
   test('the officer drafts the assessment and signs it off', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/risk')
+    await streamed(page)
     await page.waitForLoadState('networkidle')
     await expect(heading(page)).toHaveText('Business risk assessment')
     await expect(shown(page, 'risk-status')).toContainText('Not started')
@@ -80,6 +81,7 @@ test.describe('business risk assessment', () => {
   test('the officer revises it, signs the revision off, and both versions stay viewable', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/risk')
+    await streamed(page)
     /* Type only once the builder has hydrated, as a person would. */
     await page.waitForLoadState('networkidle')
     const builder = shown(page, 'bra-builder')
@@ -96,11 +98,13 @@ test.describe('business risk assessment', () => {
     await expect(shown(page, 'bra-versions').locator('[data-version="1"]')).toContainText('Signed off')
 
     await page.goto('/console/risk/versions/1')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Business risk assessment, version 1')
     await expect(page.getByText('Demo method: likelihood and impact on a three by three matrix, then controls.')).toBeVisible()
     await expect(page.getByText('This is the first version.')).toBeVisible()
 
     await page.goto('/console/risk/versions/2')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Business risk assessment, version 2')
     const change = shown(page, 'bra-changes').locator('[data-change="whole:methodology"]')
     await expect(change.locator('[data-side="before"]')).toContainText('Demo method: likelihood and impact on a three by three matrix, then controls.')
@@ -114,11 +118,13 @@ test.describe('policies', () => {
   test('a policy with a review date in the past shows as overdue', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/policies')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Policies and procedures')
     const row = shown(page, 'policy-register').locator('[data-topic="training"]')
     await expect(row.locator('[data-policy-status]')).toHaveAttribute('data-policy-status', 'missing')
 
     await page.goto('/console/policies/training')
+    await streamed(page)
     await page.waitForLoadState('networkidle')
     const editor = shown(page, 'policy-editor')
     await editor.locator('input[name="title"]').fill('Demo staff training policy')
@@ -135,6 +141,7 @@ test.describe('policies', () => {
     await expect(shown(page, 'policy-facts').locator('[data-policy-status]')).toHaveAttribute('data-policy-status', 'review_overdue')
 
     await page.goto('/console/policies')
+    await streamed(page)
     await expect(row.locator('[data-policy-status]')).toHaveAttribute('data-policy-status', 'review_overdue')
     await expect(row).toContainText('Review overdue')
     await expect(shown(page, 'policies-overdue')).toContainText('1')
@@ -145,6 +152,7 @@ test.describe('training', () => {
   test('a team member with no training on record shows as outstanding', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/training')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Training')
     const team = shown(page, 'training-team')
     await expect(team.locator('[data-member="user-demo-agent"] [data-training-status]')).toHaveAttribute('data-training-status', 'outstanding')
@@ -167,6 +175,7 @@ test.describe('training', () => {
     state.courseId = await course.getAttribute('data-course')
 
     await page.goto(`/console/training/${state.courseId}`)
+    await streamed(page)
     await page.waitForLoadState('networkidle')
     /* A person whose training is not confirmed has no status: a neutral dot, never the green of complete. */
     const notConfirmedDots = await shown(page, 'course-people').locator('[data-member]:has([data-training-status="not_required"]) + span').evaluateAll((dots) => dots.map((dot) => dot.className))
@@ -180,6 +189,7 @@ test.describe('training', () => {
     await expect(shown(page, 'course-people').locator('[data-member="user-demo-agent"] [data-training-status]')).toHaveAttribute('data-training-status', 'complete')
 
     await page.goto('/console/training')
+    await streamed(page)
     await expect(team.locator('[data-member="user-demo-agent"] [data-training-status]')).toHaveAttribute('data-training-status', 'complete')
     await expect(team.locator('[data-member="user-demo-agent-2"] [data-training-status]')).toHaveAttribute('data-training-status', 'outstanding')
   })
@@ -193,6 +203,7 @@ test.describe('layout', () => {
       await page.setViewportSize({ width, height: 900 })
       for (const route of routes) {
         await page.goto(route)
+        await streamed(page)
         await expect(heading(page)).toBeVisible()
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(overflow, `${route} at ${width}`).toBeLessThanOrEqual(0)
@@ -204,6 +215,7 @@ test.describe('layout', () => {
   test('the policy editor is reached by keyboard', async ({ page }) => {
     await signInAs(page, 'officer')
     await page.goto('/console/policies/training')
+    await streamed(page)
     const title = shown(page, 'policy-editor').locator('input[name="title"]')
     for (let step = 0; step < 80 && !(await title.evaluate((node) => node === document.activeElement)); step += 1) await page.keyboard.press('Tab')
     await expect(title).toBeFocused()
@@ -222,6 +234,7 @@ test.describe('who may open the programme', () => {
         expect(html, `${persona} ${route}`).not.toMatch(/Demo method|Demo staff training policy|Demo frontline course|DEMO-TRAIN-0001/)
       }
       await page.goto('/console/risk')
+      await streamed(page)
       await expect(page.getByTestId('not-for-you')).toBeVisible()
 
       const upload = await page.request.post('/console/policies/training/save', {
@@ -238,6 +251,7 @@ test.describe('the owner reads and does not act', () => {
   test('the owner sees the programme with no form to save, sign, approve or record', async ({ page }) => {
     await signInAs(page, 'owner')
     await page.goto('/console/risk')
+    await streamed(page)
     await expect(heading(page)).toHaveText('Business risk assessment')
     await expect(shown(page, 'bra-versions').locator('[data-version="2"]')).toContainText('Signed off')
     await expect(shown(page, 'read-only')).toBeVisible()
@@ -245,13 +259,16 @@ test.describe('the owner reads and does not act', () => {
     await expect(page.getByRole('button', { name: 'Sign off', exact: true })).toHaveCount(0)
 
     await page.goto('/console/policies/training')
+    await streamed(page)
     await expect(page.getByTestId('policy-editor')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Approve policy' })).toHaveCount(0)
 
     await page.goto('/console/training')
+    await streamed(page)
     await expect(shown(page, 'training-team')).toBeVisible()
     await expect(page.getByTestId('course-form')).toHaveCount(0)
     await page.goto(`/console/training/${state.courseId ?? 'course-none'}`)
+    await streamed(page)
     await expect(page.getByTestId('record-form')).toHaveCount(0)
 
     const upload = await page.request.post('/console/policies/training/save', {
@@ -286,6 +303,7 @@ test.describe('screens', () => {
       await signInAs(page, 'officer')
       for (const [name, route] of routes) {
         await page.goto(route)
+        await streamed(page)
         await expect(heading(page)).toBeVisible()
         await page.waitForLoadState('networkidle')
         /* The dev server's own badge is not part of the page. */

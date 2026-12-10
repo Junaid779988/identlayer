@@ -116,11 +116,30 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     }
   }
 
-  /** True when a share row of `orgId` gives the file to the caller's organisation. */
+  /**
+   * True when a share row of `orgId` gives the file to the caller's
+   * organisation and the share has not been withdrawn. A withdrawal is a
+   * `file.share_withdrawn` event about the share (withdrawBuyerFileShare), read
+   * as a member of the sharing organisation. As in the database
+   * (app.file_shared_with_me).
+   *
+   * Over a store bound to the person (supabase mode) the sharing organisation
+   * is not visible to the caller at all: there the database itself has
+   * already left a withdrawn share out of the rows above, so they are the
+   * shares that stand. Over the bare store (local mode) the organisation is
+   * visible, and with nobody in it to read as, the share counts as withdrawn.
+   */
   async function sharedWithCaller(orgId: string, fileId: string): Promise<boolean> {
     if (!(await confirmedMember())) return false
     const shares = await store.shares.list(orgId, { fileId, toOrgId: caller.orgId })
-    return shares.length > 0
+    if (shares.length === 0) return false
+    const org = await store.organisations.get(orgId)
+    if (org === null) return true
+    const member = (await store.memberships.list(orgId))[0]
+    if (member === undefined) return false
+    const reader: Caller = { userId: member.userId, orgId, role: member.role, orgType: org.type }
+    const withdrawn = new Set((await store.events.list(reader, orgId, { subjectType: 'share', kind: 'file.share_withdrawn' })).map((event) => event.subjectId))
+    return shares.some((share) => !withdrawn.has(share.id))
   }
 
   const files: AppendOnlyCollection<IssuedFileRow> = {
@@ -134,6 +153,8 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
   const accessLog: AppendOnlyCollection<AccessLogRow> = {
     ...readable(store.accessLog),
     async append(orgId, row) {
+      /* A read under emergency access is logged only through scopeStoreToEmergencyAccess (./emergency-access.ts). */
+      if (row.fileId === null || row.emergencyAccessId != null || row.subjectType != null || row.subjectId != null) throw new OrgAccessError()
       const own = (await access(orgId)) !== 'none'
       if (!own && !(await sharedWithCaller(orgId, row.fileId))) throw new OrgAccessError()
       return store.accessLog.append(orgId, { ...row, viewerUserId: caller.userId, viewerOrgId: caller.orgId })
@@ -184,14 +205,20 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
       ...readable(store.decisions),
       append: (_caller, orgId, row) => store.decisions.append(caller, orgId, row),
     },
+    /*
+     * Reads of reports, filings and the event list are closed for an
+     * organisation the caller has no access to here, even when the store
+     * underneath would answer: a platform admin with a live emergency grant
+     * reads only through scopeStoreToEmergencyAccess, which logs every read.
+     */
     reports: {
-      get: (_caller, orgId, id) => store.reports.get(caller, orgId, id),
-      list: (_caller, orgId, where) => store.reports.list(caller, orgId, where),
+      get: async (_caller, orgId, id) => ((await mayRead(orgId)) ? store.reports.get(caller, orgId, id) : null),
+      list: async (_caller, orgId, where) => ((await mayRead(orgId)) ? store.reports.list(caller, orgId, where) : []),
       insert: (_caller, orgId, row) => store.reports.insert(caller, orgId, row),
       update: (_caller, orgId, id, patch) => store.reports.update(caller, orgId, id, patch),
     },
     reportFilings: {
-      list: (_caller, orgId, where) => store.reportFilings.list(caller, orgId, where),
+      list: async (_caller, orgId, where) => ((await mayRead(orgId)) ? store.reportFilings.list(caller, orgId, where) : []),
       append: (_caller, orgId, row) => store.reportFilings.append(caller, orgId, row),
     },
     events: {
@@ -199,7 +226,7 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
         await assertWrite(orgId, 'any')
         return store.events.append(orgId, event)
       },
-      list: (_caller, orgId, where) => store.events.list(caller, orgId, where),
+      list: async (_caller, orgId, where) => ((await mayRead(orgId)) ? store.events.list(caller, orgId, where) : []),
       async verify(orgId) {
         if (!(await mayRead(orgId))) throw new OrgAccessError()
         return store.events.verify(orgId)
@@ -210,5 +237,17 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     accessLog,
     retentionEvents: mutable(store.retentionEvents),
     legalHolds: mutable(store.legalHolds),
+    /*
+     * Grants are written only by the platform, through its own port on the
+     * bare store. A member of the organisation reads them (the officer mask
+     * hides them from anyone who may not see officer-only content); platform
+     * staff are not members of the organisation, so they read none here.
+     */
+    emergencyAccess: {
+      ...readable(store.emergencyAccess),
+      append: async () => {
+        throw new OrgAccessError()
+      },
+    },
   }
 }

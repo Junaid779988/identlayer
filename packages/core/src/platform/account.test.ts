@@ -3,6 +3,7 @@ import {
   approvedRowId,
   costFor,
   countInPeriod,
+  currentOfficerApprovals,
   emergencyAllows,
   emergencyStateFrom,
   monthPeriod,
@@ -85,6 +86,30 @@ describe('officerApprovalState', () => {
       row({ id: 'd1', kind: 'deputy', createdAt: '2026-12-09T09:00:00.000Z' }),
     ]
     expect(officerApprovalState(rows)).toMatchObject({ status: 'approved', submissionId: 'r1', supervisorReference: 'DEMO-MOET-0001' })
+  })
+})
+
+describe('currentOfficerApprovals', () => {
+  it('shows an upload and its acceptance as one approved officer, and a deputy beside them', () => {
+    const rows = [
+      row({ id: approvedRowId('s1'), createdAt: '2026-12-09T09:00:00.000Z', approvedAt: '2026-12-09T09:00:00.000Z' }),
+      row({ id: 's1', createdAt: '2026-12-09T08:00:00.000Z' }),
+      row({ id: 'd1', createdAt: '2026-12-09T10:00:00.000Z', kind: 'deputy', userId: 'user-demo-deputy' }),
+    ]
+    expect(currentOfficerApprovals(rows)).toEqual([
+      { userId: 'user-demo-officer', kind: 'officer', outsourced: false, approvedAt: '2026-12-09T09:00:00.000Z' },
+      { userId: 'user-demo-deputy', kind: 'deputy', outsourced: false, approvedAt: null },
+    ])
+  })
+
+  it('shows the new officer, not yet approved, once a later upload names someone else', () => {
+    const rows = [
+      row({ id: 's1', createdAt: '2026-12-09T08:00:00.000Z' }),
+      row({ id: approvedRowId('s1'), createdAt: '2026-12-09T09:00:00.000Z', approvedAt: '2026-12-09T09:00:00.000Z' }),
+      row({ id: 's2', createdAt: '2026-12-09T11:00:00.000Z', userId: 'user-demo-officer-2' }),
+    ]
+    expect(currentOfficerApprovals(rows)).toEqual([{ userId: 'user-demo-officer-2', kind: 'officer', outsourced: false, approvedAt: null }])
+    expect(currentOfficerApprovals([])).toEqual([])
   })
 })
 

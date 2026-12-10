@@ -1,7 +1,7 @@
 'use server'
 
 import { runAction } from '@/server/action'
-import { reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
+import { requestEmergencyAccess, reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
 
 const options = { surface: 'admin' as const, revalidate: ['/admin'] }
 
@@ -18,4 +18,11 @@ export async function returnApprovalAction(orgId: string, submissionId: string, 
 /** Suspend, set read only, or reinstate, with a written reason. */
 export async function setEmergencyAction(orgId: string, state: 'active' | 'read_only' | 'suspended', reason: string) {
   return runAction(options, (ctx) => setOrganisationEmergencyState(ctx, { orgId, state, reason }))
+}
+
+/** Open emergency access to one organisation's records, read only, for a few hours, with a written reason. The person is taken from the session, never from the form. */
+export async function requestEmergencyAccessAction(values: Record<string, string>) {
+  return runAction({ surface: 'admin', revalidate: ['/admin/emergency'] }, (ctx) =>
+    requestEmergencyAccess(ctx, { orgId: values['orgId'] ?? '', reason: values['reason'] ?? '', hours: values['hours'] ?? '' }),
+  )
 }

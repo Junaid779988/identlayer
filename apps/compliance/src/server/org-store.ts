@@ -112,6 +112,7 @@ export function scopeStoreToOrg(store: Store, orgId: string): Store {
     accessLog: closed(),
     retentionEvents: closed(),
     legalHolds: closed(),
+    emergencyAccess: closed(),
   }
 }
 

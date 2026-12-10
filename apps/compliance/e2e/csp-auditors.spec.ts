@@ -16,7 +16,7 @@
  *    the page's HTML carries nothing of it, and the officer's pages are closed to them.
  */
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
-import { firstFocusInContentHasRing, holdsDesktopLayout } from './helpers'
+import { firstFocusInContentHasRing, holdsDesktopLayout, streamed } from './helpers'
 
 const REPORT_WORDS = /\b(REAR|STR|SAR|PNMR|CNMR|goAML)\b|suspici|red flag/i
 
@@ -32,6 +32,7 @@ async function signIn(browser: Browser, persona: string, home: string): Promise<
   const context = await browser.newContext()
   const page = await context.newPage()
   await page.goto('/sign-in')
+  await streamed(page)
   await page.locator(`button[data-persona="${persona}"]`).click()
   await page.waitForURL((url) => url.pathname === home, { timeout: 120_000 })
   await expect(page.locator('#main-content h1')).toBeVisible({ timeout: 60_000 })
@@ -72,12 +73,14 @@ for (const sector of SECTORS) {
       await expect(shown(page, 'client').getByTestId('identity-passed')).toBeVisible({ timeout: 30_000 })
       await expect(shown(page, 'client').getByTestId('screened-yes')).toBeVisible()
       await page.reload()
+      await streamed(page)
       await expect(shown(page, 'client').getByTestId('identity-passed')).toBeVisible()
       state.before = await mainText(page)
       expect(state.before).toContain('With compliance')
       expect(state.before).not.toMatch(REPORT_WORDS)
 
       await page.goto('/provider')
+      await streamed(page)
       await expect(shown(page, 'engagement-list')).toContainText(`Demo engagement ${sector.key} E2E`)
       state.listBefore = await mainText(page)
       await page.context().close()
@@ -112,6 +115,7 @@ for (const sector of SECTORS) {
       expect(await mainText(page)).toBe(state.listBefore)
 
       const response = await page.goto(state.url)
+      await streamed(page)
       await expect(shown(page, 'client').getByTestId('identity-passed')).toBeVisible()
       expect(await mainText(page)).toBe(state.before)
       const html = (await response?.text()) ?? ''
@@ -124,6 +128,7 @@ for (const sector of SECTORS) {
       const id = state.url.split('/').pop() ?? ''
       for (const path of ['/provider/officer', `/provider/officer/${id}`]) {
         const officer = await page.goto(path)
+        await streamed(page)
         await expect(shown(page, 'not-for-you')).toBeVisible()
         const body = (await officer?.text()) ?? ''
         expect(body).not.toContain(state.note)
@@ -138,6 +143,7 @@ for (const sector of SECTORS) {
 test('a real estate brokerage does not get the engagement workspace', async ({ browser }) => {
   const page = await signIn(browser, 'agent', '/app')
   await page.goto('/provider')
+  await streamed(page)
   await expect(shown(page, 'engagement-closed')).toBeVisible()
   /* Nothing of the engagement rail, and the way back to their own workspace. */
   await expect(page.getByRole('link', { name: 'Open engagement' })).toHaveCount(0)
@@ -203,6 +209,7 @@ test('the engagement pages hold the desktop layout at 1440px, with a focus ring 
     await holdsDesktopLayout(page, `${persona} ${page.url()}`)
     if (persona.endsWith('staff')) {
       await page.goto('/provider/engagements/new')
+      await streamed(page)
       await page.waitForLoadState('networkidle')
       await holdsDesktopLayout(page, `${persona} /provider/engagements/new`)
     }

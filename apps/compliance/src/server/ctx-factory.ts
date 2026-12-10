@@ -9,6 +9,8 @@
  *    maskOfficerMaterial, always;
  *  - everyone: guardDecidedStatus, so no store handed to a use-case can mark
  *    a deal or party cleared or declined without an officer's decision;
+ *  - platform staff: an emergency reader (scopeStoreToEmergencyAccess from
+ *    core) for the one organisation their own live grant opens, read only;
  *  - everyone: guardAccountRecords (./account-store.ts), so nobody inside an
  *    organisation writes the platform's approval or emergency records, and
  *    nothing is written to an organisation the platform has set to read only
@@ -17,7 +19,7 @@
  * The bare store comes in as an argument. Only src/server/data.ts and the
  * seed create one.
  */
-import { scopeStoreToCaller, type Caller, type Store } from '@identlayer/core'
+import { mayHoldEmergencyAccess, scopeStoreToCaller, scopeStoreToEmergencyAccess, type Caller, type Store } from '@identlayer/core'
 import type { Gateways } from './gateways/types'
 import { guardAccountRecords } from './account-store'
 import { guardDecidedStatus, maskOfficerMaterial, scopeStoreToOrg } from './org-store'
@@ -56,6 +58,17 @@ export function buildUserCtx(base: CtxBase, caller: Caller, orgId: string = call
   if (!seesOfficerOnly(ctx)) ctx.store = maskOfficerMaterial(ctx.store)
   ctx.store = guardDecidedStatus(ctx.store, base.store.decisions)
   ctx.store = guardAccountRecords(ctx.store, (id) => ctx.system.emergencyState(id))
+  /*
+   * Platform staff read a customer's record only under their own live
+   * emergency access grant, through this reader (brief, section 5). It sits on
+   * the person's own store: the bare store in local mode, the store bound to
+   * them under row-level security in supabase mode. The time is the
+   * request's, as for every use-case.
+   */
+  if (mayHoldEmergencyAccess(caller)) {
+    const now = base.now
+    ctx.emergencyReader = (target) => scopeStoreToEmergencyAccess(base.store, caller, target, { now: () => now })
+  }
   return ctx
 }
 

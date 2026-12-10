@@ -24,7 +24,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { REPORT_WORDS, signInAs, type PersonaId } from './helpers'
+import { REPORT_WORDS, signInAs, type PersonaId, streamed } from './helpers'
 
 interface Seed {
   parties: Record<'creekVistaBuyer' | 'palmCourtBuyer', string>
@@ -49,6 +49,7 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 })
 test('the officer issues a buyer file for a cleared buyer, and it is not visible to the developer before sharing', async ({ browser }) => {
   const officer = await as(browser, 'officer')
   await officer.goto(`/console/parties/${seed().parties.creekVistaBuyer}`)
+  await streamed(officer)
   const panel = officer.getByRole('region', { name: 'Buyer file' }).getByTestId('buyer-file-panel')
   await expect(panel).toBeVisible()
   await expect(panel.getByTestId('share-consent')).toContainText('agreed')
@@ -76,6 +77,7 @@ test('the officer issues a buyer file for a cleared buyer, and it is not visible
   await expect(developer.locator(`[data-file-number="${issued.fileNumber}"]`)).toHaveCount(0)
   expect((await developer.request.get(`/developer/files/${encodeURIComponent(issued.fileId)}/pdf`, { maxRedirects: 0 })).status()).toBe(404)
   await developer.goto('/developer')
+  await streamed(developer)
   await expect(developer.locator(`[data-file-number="${issued.fileNumber}"]`)).toHaveCount(0)
   await officer.context().close()
   await developer.context().close()
@@ -84,6 +86,7 @@ test('the officer issues a buyer file for a cleared buyer, and it is not visible
 test('the officer cannot issue for a buyer who is not cleared', async ({ browser }) => {
   const officer = await as(browser, 'officer')
   await officer.goto(`/console/parties/${seed().parties.palmCourtBuyer}`)
+  await streamed(officer)
   const panel = officer.getByRole('region', { name: 'Buyer file' }).getByTestId('buyer-file-panel')
   await expect(panel.getByTestId('buyer-file-not-cleared')).toBeVisible()
   await expect(panel.getByTestId('issue-buyer-file')).toHaveCount(0)
@@ -93,6 +96,7 @@ test('the officer cannot issue for a buyer who is not cleared', async ({ browser
 test('the officer shares the file with Demo Developments, which the buyer agreed to', async ({ browser }) => {
   const officer = await as(browser, 'officer')
   await officer.goto(`/console/parties/${seed().parties.creekVistaBuyer}`)
+  await streamed(officer)
   const newest = officer.locator(`[data-file-number="${issued.fileNumber}"]`)
   const form = newest.getByTestId('share-buyer-file')
   await form.getByRole('combobox').click()
@@ -107,6 +111,7 @@ test('the officer shares the file with Demo Developments, which the buyer agreed
 test('the developer finds, opens and downloads the file, and the officer sees each read in the access log', async ({ browser }) => {
   const developer = await as(browser, 'developer-member')
   await developer.goto(`/developer?q=${encodeURIComponent(issued.fileNumber)}`)
+  await streamed(developer)
   const card = developer.locator(`[data-file-number="${issued.fileNumber}"]`)
   await expect(card).toHaveCount(1)
   await expect(card).toContainText('Demo Buyer Rahman')
@@ -136,6 +141,7 @@ test('the developer finds, opens and downloads the file, and the officer sees ea
 
   const officer = await as(browser, 'officer')
   await officer.goto(`/console/parties/${seed().parties.creekVistaBuyer}`)
+  await streamed(officer)
   const log = officer.locator(`[data-file-number="${issued.fileNumber}"]`).getByTestId('access-log')
   await expect(log).toContainText('Mariam Demo at Demo Developments')
   /* Four reads: the list she lands on after signing in, the search, the file page and the download. */
@@ -146,6 +152,7 @@ test('the developer finds, opens and downloads the file, and the officer sees ea
 test('the developer verifies the PDF as issued, and a copy with one byte changed is refused', async ({ browser }) => {
   const developer = await as(browser, 'developer-owner', 390)
   await developer.goto('/developer/verify')
+  await streamed(developer)
   await developer.locator('input[type="file"]').setInputFiles({ name: 'file.pdf', mimeType: 'application/pdf', buffer: issued.pdf })
   await developer.getByRole('button', { name: 'Verify file' }).click()
   const result = developer.getByTestId('verify-result')
@@ -165,8 +172,10 @@ test('the developer verifies the PDF as issued, and a copy with one byte changed
   /* A pasted root hash, and one that is not a hash. */
   await developer.getByRole('button', { name: /Remove/ }).click()
   await developer.goto(`/developer/files/${encodeURIComponent(issued.fileId)}`)
+  await streamed(developer)
   const rootHash = (await developer.getByTestId('root-hash').textContent())?.trim() ?? ''
   await developer.goto('/developer/verify')
+  await streamed(developer)
   await developer.getByTestId('root-hash-input').fill(rootHash.toUpperCase())
   await developer.getByRole('button', { name: 'Verify file' }).click()
   await expect(developer.getByTestId('verify-result')).toHaveAttribute('data-state', 'verified')
@@ -178,6 +187,7 @@ test('the developer verifies the PDF as issued, and a copy with one byte changed
 
 test('the public check confirms the file number without personal data', async ({ page }) => {
   await page.goto(`/f/${issued.fileNumber}`)
+  await streamed(page)
   const check = page.getByTestId('public-check')
   await expect(check).toHaveAttribute('data-state', 'verified')
   await expect(check).toContainText('Demo Realty')
@@ -187,12 +197,14 @@ test('the public check confirms the file number without personal data', async ({
   await page.getByRole('button', { name: 'Compare' }).click()
   await expect(page.getByTestId('compare-result')).toHaveAttribute('data-match', 'false')
   await page.goto('/f/IL-0000-0000-0000')
+  await streamed(page)
   await expect(page.getByTestId('public-check')).toHaveAttribute('data-state', 'unknown')
 })
 
 test('after the officer withdraws sharing, the developer can no longer see or download the file', async ({ browser }) => {
   const officer = await as(browser, 'officer')
   await officer.goto(`/console/parties/${seed().parties.creekVistaBuyer}`)
+  await streamed(officer)
   const newest = officer.locator(`[data-file-number="${issued.fileNumber}"]`)
   await newest.getByRole('button', { name: 'Withdraw sharing' }).click()
   await expect(officer.getByText('Sharing withdrawn').first()).toBeVisible()
@@ -201,6 +213,7 @@ test('after the officer withdraws sharing, the developer can no longer see or do
 
   const developer = await as(browser, 'developer-owner')
   await developer.goto('/developer')
+  await streamed(developer)
   await expect(developer.locator(`[data-file-number="${issued.fileNumber}"]`)).toHaveCount(0)
   expect((await developer.goto(`/developer/files/${encodeURIComponent(issued.fileId)}`))?.status()).toBe(404)
   await expect(developer.getByTestId('not-found')).toBeVisible()
@@ -213,12 +226,14 @@ test('the portal pages work at phone and desktop widths, with keyboard focus vis
     const developer = await as(browser, 'developer-owner', width)
     for (const [route, testId] of [['/developer', 'buyer-files'], ['/developer/projects', 'projects'], ['/developer/brokers', 'brokers'], ['/developer/settings', 'developer-people']] as const) {
       await developer.goto(route)
+      await streamed(developer)
       await expect(developer.getByTestId(testId)).toBeVisible()
       const overflow = await developer.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, `${route} at ${width}`).toBeLessThanOrEqual(0)
       expect(await developer.content(), route).not.toMatch(REPORT_WORDS)
     }
     await developer.goto('/developer')
+    await streamed(developer)
     const search = developer.getByRole('searchbox', { name: 'Search files' })
     await search.focus()
     await expect(search).toBeFocused()

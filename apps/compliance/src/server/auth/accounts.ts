@@ -10,7 +10,14 @@
  *    named-officer rules as in local mode (submitOfficerApproval);
  *  - resetting a lost second factor after another owner approved the
  *    person's own request (approveSecondFactorReset): their authenticator
- *    apps are removed (`auth.admin.mfa.listFactors`, `auth.admin.mfa.deleteFactor`).
+ *    apps are removed (`auth.admin.mfa.listFactors`, `auth.admin.mfa.deleteFactor`);
+ *  - taking back an invitation whose membership could not be written, so
+ *    nobody is left in Supabase Auth without an organisation
+ *    (`auth.admin.deleteUser`).
+ *
+ * Looking a person up by email, and listing people, reads Supabase Auth's own
+ * table through the database as the service role (createAuthPeople in
+ * packages/db), not the admin API: the admin API has no lookup by email.
  *
  * Only these documented supabase-js calls are used, over the small slice
  * typed below, so it can be tested without a project. supabase-js marks the
@@ -20,6 +27,7 @@
  * Auth in tests and end to end runs, on the fake sign-in provider's file.
  */
 import { randomUUID } from 'node:crypto'
+import type { AuthPeople, AuthPerson } from '@identlayer/db'
 import { AccountExistsError, type AccountRecord, type AccountsGateway } from '../gateways/types'
 import type { FakeAuthBackend } from './fake-provider'
 import { refusalFor, type ProviderError, type ProviderFactor, type ProviderUser } from './provider'
@@ -28,6 +36,7 @@ import { refusalFor, type ProviderError, type ProviderFactor, type ProviderUser 
 export interface SupabaseAdminApi {
   inviteUserByEmail(email: string, options?: { data?: object; redirectTo?: string }): Promise<{ data: { user: ProviderUser | null }; error: ProviderError | null }>
   getUserById(uid: string): Promise<{ data: { user: ProviderUser | null }; error: ProviderError | null }>
+  deleteUser(id: string): Promise<{ data: unknown; error: ProviderError | null }>
   mfa: {
     listFactors(params: { userId: string }): Promise<{ data: { factors: ProviderFactor[] } | null; error: ProviderError | null }>
     deleteFactor(params: { id: string; userId: string }): Promise<{ data: { id: string } | null; error: ProviderError | null }>
@@ -49,7 +58,12 @@ export class AccountsUnavailableError extends Error {
   }
 }
 
-export function createSupabaseAdminAccounts(admin: SupabaseAdminApi, now: () => Date = () => new Date()): AccountsGateway {
+/** The people the database holds, for lookups by email and lists. Null in a unit test with no database: both then answer nothing. */
+export type PeopleDirectory = Pick<AuthPeople, 'findByEmail' | 'list'> | null
+
+const fromPerson = (person: AuthPerson): AccountRecord => ({ userId: person.userId, orgId: '', displayName: person.displayName, email: person.email, createdAt: person.createdAt })
+
+export function createSupabaseAdminAccounts(admin: SupabaseAdminApi, now: () => Date = () => new Date(), people: PeopleDirectory = null): AccountsGateway {
   return {
     mode: 'supabase',
 
@@ -72,12 +86,18 @@ export function createSupabaseAdminAccounts(admin: SupabaseAdminApi, now: () => 
       return { userId: data.user.id, orgId: '', displayName: displayNameOf(data.user), email: data.user.email ?? '', createdAt: '' }
     },
 
-    async findByEmail() {
-      return null
+    async findByEmail(email) {
+      const found = people === null ? null : await people.findByEmail(email)
+      return found === null ? null : fromPerson(found)
     },
 
     async list() {
-      return []
+      return people === null ? [] : (await people.list()).map(fromPerson)
+    },
+
+    async remove(userId) {
+      const { error } = await admin.deleteUser(userId)
+      if (error !== null) throw new AccountsUnavailableError('Removing the invited person')
     },
 
     async resetSecondFactor(userId) {
@@ -100,8 +120,17 @@ export function createSupabaseAdminAccounts(admin: SupabaseAdminApi, now: () => 
  * Supabase Auth would. Resetting the second factor removes their app and ends
  * their sessions, as Supabase Auth does when a verified factor is deleted.
  */
-export function createFakeAccounts(options: { backend: FakeAuthBackend; createAuthUser: (userId: string, email: string) => Promise<void>; now?: () => Date }): AccountsGateway {
+export function createFakeAccounts(options: {
+  backend: FakeAuthBackend
+  createAuthUser: (userId: string, email: string, displayName: string) => Promise<void>
+  /** Takes the person out of auth.users again, as Supabase Auth's deleteUser would. */
+  removeAuthUser?: (userId: string) => Promise<void>
+  /** Lookups by email and lists from the database, as in production. Without it, from the fake's own people. */
+  people?: PeopleDirectory
+  now?: () => Date
+}): AccountsGateway {
   const { backend, createAuthUser } = options
+  const people = options.people ?? null
   const now = options.now ?? (() => new Date())
   const record = (user: { id: string; email: string; displayName: string | null }): AccountRecord => ({ userId: user.id, orgId: '', displayName: user.displayName ?? '', email: user.email, createdAt: '' })
   return {
@@ -112,7 +141,7 @@ export function createFakeAccounts(options: { backend: FakeAuthBackend; createAu
       const address = normalise(email)
       if (state.users.some((user) => user.email === address)) throw new AccountExistsError()
       const user = { id: randomUUID(), email: address, password: '', displayName: displayName.trim(), totp: null }
-      await createAuthUser(user.id, address)
+      await createAuthUser(user.id, address, user.displayName)
       backend.write({ ...state, users: [...state.users, user] })
       return { ...record(user), createdAt: now().toISOString() }
     },
@@ -122,12 +151,25 @@ export function createFakeAccounts(options: { backend: FakeAuthBackend; createAu
       return user === undefined ? null : record(user)
     },
 
-    async findByEmail() {
-      return null
+    async findByEmail(email) {
+      if (people !== null) {
+        const found = await people.findByEmail(email)
+        return found === null ? null : fromPerson(found)
+      }
+      const user = backend.read().users.find((item) => item.email === normalise(email))
+      return user === undefined ? null : record(user)
     },
 
     async list() {
-      return []
+      if (people !== null) return (await people.list()).map(fromPerson)
+      return backend.read().users.map(record)
+    },
+
+    async remove(userId) {
+      const state = backend.read()
+      const sessions = Object.fromEntries(Object.entries(state.sessions).filter(([, session]) => session.userId !== userId))
+      backend.write({ users: state.users.filter((item) => item.id !== userId), sessions })
+      await options.removeAuthUser?.(userId)
     },
 
     async resetSecondFactor(userId) {

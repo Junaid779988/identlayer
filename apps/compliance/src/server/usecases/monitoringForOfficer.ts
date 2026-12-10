@@ -157,7 +157,7 @@ export async function rescreenParties(ctx: Ctx): Promise<{ lists: number; screen
       /* A party never screened on this list gets its first screening the usual way (runScreening), not here. */
       if (!latest || latest.listVersionHash === snapshot.versionHash) continue
       const matches = screenParty({ partyId: party.id, names: [party.displayName], nationality: party.nationalityCountry }, snapshot)
-      await ctx.store.screenings.insert(ctx.orgId, {
+      await ctx.system.recordScreening(ctx.orgId, {
         partyId: party.id,
         listId: snapshot.listId,
         listVersionHash: snapshot.versionHash,

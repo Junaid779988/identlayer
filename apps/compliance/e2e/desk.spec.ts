@@ -34,7 +34,7 @@ import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { verifyInspectionZip } from '../../../packages/core/src/platform/inspection'
-import { holdsDesktopLayout, signInAs } from './helpers'
+import { holdsDesktopLayout, signInAs, streamed } from './helpers'
 
 const ESTATES = 'org-demo-estates'
 const REALTY = 'org-demo-realty'
@@ -45,6 +45,17 @@ const REALTY_DATA = /Marina Gate|Creek Vista|Palm Court|Harbour Row|Demo Holding
 function seed(): { deals: Record<string, string>; parties: Record<string, string> } {
   const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'desk-e2e', 'seed.json')
   return JSON.parse(fs.readFileSync(file, 'utf8')) as ReturnType<typeof seed>
+}
+
+/** A Demo Realty party whose source of funds names an uploaded document, read from this run's store. */
+function realtyDocument(): { partyId: string; sha256: string } {
+  const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'desk-e2e', 'local.json')
+  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { collections: { sourceOfFunds?: { orgId: string; partyId: string; documentPaths: string[] }[] } }
+  for (const row of data.collections.sourceOfFunds ?? []) {
+    const match = row.orgId === REALTY ? /\/([0-9a-f]{64})\.pdf$/.exec(row.documentPaths[0] ?? '') : null
+    if (match?.[1] !== undefined) return { partyId: row.partyId, sha256: match[1] }
+  }
+  throw new Error('The seed has no uploaded document at Demo Realty')
 }
 
 /** Signs the person out and keeps every other cookie, so a desk cookie left behind is still sent. */
@@ -61,6 +72,7 @@ const packs: { estates: string | null; realty: string | null } = { estates: null
 /** "Open console" on Demo Estates from the clients page. */
 async function openEstates(page: Page) {
   await page.goto('/desk', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.locator('[data-testid="clients"] li[data-client="Demo Estates"]').getByTestId('open-console').getByRole('button').click()
   await page.waitForURL('**/desk/console')
 }
@@ -68,6 +80,7 @@ async function openEstates(page: Page) {
 /** Exports a pack for 1 November to 9 December from the inspection page in view, and returns its id. */
 async function exportPack(page: Page, base: '/console' | '/desk/console'): Promise<string> {
   await page.goto(`${base}/inspection`, { waitUntil: 'networkidle' })
+  await streamed(page)
   const form = page.getByTestId('inspection-export').filter({ visible: true })
   await form.getByLabel('From', { exact: true }).fill('2026-11-01')
   await form.getByLabel('To', { exact: true }).fill('2026-12-09')
@@ -78,6 +91,7 @@ async function exportPack(page: Page, base: '/console' | '/desk/console'): Promi
 
 async function fitsDesktop(page: Page, url: string) {
   await page.goto(url, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.locator('#main-content h1').first()).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, `${url} overflows by ${overflow}px`).toBeLessThanOrEqual(0)
@@ -86,6 +100,7 @@ async function fitsDesktop(page: Page, url: string) {
 
 async function fitsPhone(page: Page, url: string) {
   await page.goto(url, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.locator('#main-content h1').first()).toBeVisible()
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(width, `${url} is ${width}px wide`).toBeLessThanOrEqual(390)
@@ -106,6 +121,7 @@ test('the managed officer sees and opens items only at the client they are named
 
   /* The cross-client queue: items from Demo Estates only, ordered by deadline, Demo Realty counted and never listed. */
   await page.goto('/desk/queue', { waitUntil: 'networkidle' })
+  await streamed(page)
   const rows = page.locator('[data-testid="desk-queue"] > li')
   await expect(rows.first()).toBeVisible()
   const clients = await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-client')))
@@ -130,6 +146,7 @@ test('the managed officer sees and opens items only at the client they are named
   await banner.getByRole('button', { name: 'Back to the desk' }).click()
   await page.waitForURL('**/desk/queue')
   await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('console-none')).toBeVisible()
   await expect(page.getByTestId('client-banner')).toHaveCount(0)
 })
@@ -157,10 +174,12 @@ test('a decision recorded through the desk carries the managed officer name', as
 
   /* The desk's own record names the officer and the client. */
   await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   const activity = page.getByTestId('desk-activity')
   await expect(activity).toContainText('Recorded a decision')
   await expect(activity).toContainText(OFFICER)
   await page.goto(`/desk/clients/${ESTATES}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('desk-activity')).toContainText('Recorded a decision')
   await expect(page.getByTestId('desk-activity')).toContainText(OFFICER)
 })
@@ -168,6 +187,7 @@ test('a decision recorded through the desk carries the managed officer name', as
 test('a desk officer who is not the named officer for a client cannot open its console', async ({ page, context }) => {
   await signInAs(page, 'managed-officer')
   await page.goto(`/desk/clients/${REALTY}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('console-entry-closed')).toBeVisible()
   await expect(page.getByTestId('open-console')).toHaveCount(0)
   await expect(page.getByTestId('desk-client-queue-closed')).toBeVisible()
@@ -178,6 +198,7 @@ test('a desk officer who is not the named officer for a client cannot open its c
   await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
   for (const url of ['/desk/console', '/desk/console/reused', `/desk/console/decisions/${deal}`, ...CLIENT_PAGES]) {
     await page.goto(url, { waitUntil: 'networkidle' })
+    await streamed(page)
     await expect(page.getByTestId('console-closed')).toBeVisible()
     await expect(page.getByTestId('client-banner')).toHaveCount(0)
     expect(await (await page.request.get(url)).text(), url).not.toMatch(REALTY_DATA)
@@ -186,6 +207,7 @@ test('a desk officer who is not the named officer for a client cannot open its c
   /* A cookie made for someone else is ignored. */
   await context.addCookies([{ name: 'il_desk_client', value: `user-demo-someone-else|${ESTATES}`, domain: 'localhost', path: '/desk' }])
   await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('console-none')).toBeVisible()
 
   /* People outside the desk get nothing from the client console, whatever the cookie says. */
@@ -209,6 +231,7 @@ test('the desk fits a 390px phone and the queue is reachable by keyboard', async
 
   /* Keyboard only: Tab to the first "Open" and press Enter. Focus is visible on the way. */
   await page.goto('/desk/queue', { waitUntil: 'networkidle' })
+  await streamed(page)
   const target = page.locator('[data-testid="desk-queue"] [data-testid="open-item"] button').first()
   let reached = false
   for (let step = 0; step < 60 && !reached; step += 1) {
@@ -233,6 +256,7 @@ test('the client console has the console screens for the client in hand, with ev
 
   for (const url of CLIENT_PAGES) {
     await page.goto(url, { waitUntil: 'networkidle' })
+    await streamed(page)
     await expect(page.getByTestId('client-banner'), url).toContainText('Demo Estates')
     await expect(page.locator('#main-content h1').first(), url).toBeVisible()
     const hrefs = await page.locator('#main-content a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
@@ -242,6 +266,7 @@ test('the client console has the console screens for the client in hand, with ev
 
   /* A party of the client, from the party list, on the same screen as the console's. */
   await page.goto('/desk/console/parties', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('parties')).toContainText('Demo Buyer Estates')
   await page.locator('[data-testid="parties"] li').first().getByRole('link').click()
   await page.waitForURL(/\/desk\/console\/parties\/[^/]+$/)
@@ -251,6 +276,7 @@ test('the client console has the console screens for the client in hand, with ev
 
   /* A policy topic, and a record that is not there answers 404. */
   await page.goto('/desk/console/policies', { waitUntil: 'networkidle' })
+  await streamed(page)
   await page.locator('#main-content a[href^="/desk/console/policies/"]').first().click()
   await page.waitForURL(/\/desk\/console\/policies\/[a-z_]+$/)
   await expect(page.getByTestId('client-banner')).toBeVisible()
@@ -265,14 +291,17 @@ test('the named managed officer raises a report from the client reports list, an
 
   /* The decisions and matches lists, with every record link kept in the desk. */
   await page.goto('/desk/console/decisions', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
   await expect(page.getByRole('heading', { level: 1, name: 'Decisions' })).toBeVisible()
   await page.goto('/desk/console/matches', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
   await expect(page.getByRole('heading', { level: 1, name: 'Match review' })).toBeVisible()
 
   /* The reports list: drafts of Demo Estates only, and the form to raise one. */
   await page.goto('/desk/console/reports', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
   const drafts = Number((await page.getByTestId('count-drafts').innerText()).match(/\d+/)?.[0] ?? '0')
   const form = page.getByTestId('raise-report-form')
@@ -284,6 +313,7 @@ test('the named managed officer raises a report from the client reports list, an
   await page.getByRole('button', { name: 'Create draft' }).click()
   await expect(page.getByText('Draft created').first()).toBeVisible()
   await page.goto('/desk/console/reports', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('count-drafts')).toContainText(String(drafts + 1))
   const reportLinks = await page.locator('[data-testid="report-drafts"] a').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
   expect(reportLinks.length).toBe(drafts + 1)
@@ -292,12 +322,15 @@ test('the named managed officer raises a report from the client reports list, an
 
   /* A report page leads back to the desk's reports list, not the console home. */
   await page.goto(reportLinks[0] ?? '', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.locator('#main-content a[href="/desk/console/reports"]').first()).toBeAttached()
 
   /* The desk's record has the line, under the officer's name, on the console home and the client page. */
   await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('desk-activity')).toContainText('Drafted a report after flagging a suspicion')
   await page.goto(`/desk/clients/${ESTATES}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('desk-activity')).toContainText('Drafted a report after flagging a suspicion')
   await expect(page.getByTestId('desk-activity')).toContainText(OFFICER)
 
@@ -305,6 +338,7 @@ test('the named managed officer raises a report from the client reports list, an
   await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
   for (const url of ['/desk/console/reports', '/desk/console/decisions', '/desk/console/matches']) {
     await page.goto(url, { waitUntil: 'networkidle' })
+    await streamed(page)
     await expect(page.getByTestId('console-closed'), url).toBeVisible()
     await expect(page.getByTestId('raise-report-form'), url).toHaveCount(0)
     const body = await (await page.request.get(url)).text()
@@ -319,6 +353,64 @@ test('the named managed officer raises a report from the client reports list, an
   await signOut(page)
   await signInAs(page, 'officer')
   expect(await (await page.request.get('/console/reports')).text()).not.toMatch(/Demo desk grounds/)
+})
+
+test('the named managed officer raises a report from the client decision and party pages, and reads no document of another organisation', async ({ page, context }) => {
+  const { deals } = seed()
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+  await page.goto('/desk/console/reports', { waitUntil: 'networkidle' })
+  await streamed(page)
+  const drafts = Number((await page.getByTestId('count-drafts').innerText()).match(/\d+/)?.[0] ?? '0')
+
+  /* The decision page of the client's deal: the report is about this deal, so there is no subject to choose. */
+  await page.goto(`/desk/console/decisions/${deals['estates'] ?? ''}`, { waitUntil: 'networkidle' })
+  await streamed(page)
+  await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  const onDeal = page.getByTestId('raise-report-form')
+  await expect(onDeal.getByRole('combobox')).toHaveCount(0)
+  await expect(page.locator('#raise a[href="/desk/console/reports"]')).toBeVisible()
+  await onDeal.getByRole('radio').first().check()
+  await onDeal.getByLabel('Your grounds').fill('Demo desk grounds from the decision page.')
+  await page.locator('#raise').getByRole('button', { name: 'Create draft' }).click()
+  await expect(page.getByText('Draft created').first()).toBeVisible()
+
+  /* The party page of the client's buyer. */
+  await page.goto('/desk/console/parties', { waitUntil: 'networkidle' })
+  await streamed(page)
+  const partyHref = await page.locator('#main-content a[href^="/desk/console/parties/"]').first().getAttribute('href')
+  await page.goto(partyHref ?? '', { waitUntil: 'networkidle' })
+  await streamed(page)
+  const onParty = page.getByTestId('raise-report-form')
+  await onParty.getByRole('radio').last().check()
+  await onParty.getByLabel('Your grounds').fill('Demo desk grounds from the party page.')
+  await page.locator('#raise').getByRole('button', { name: 'Create draft' }).click()
+  await expect(page.getByText('Draft created').first()).toBeVisible()
+
+  await page.goto('/desk/console/reports', { waitUntil: 'networkidle' })
+  await streamed(page)
+  await expect(page.getByTestId('count-drafts')).toContainText(String(drafts + 2))
+  await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
+  await expect(page.getByTestId('desk-activity')).toContainText('Drafted a report after flagging a suspicion')
+
+  /* A document of a Demo Realty party, asked for through the desk with Demo Estates open: the same empty 404 as any unknown document. */
+  const realty = realtyDocument()
+  const asked = await page.request.get(`/desk/console/parties/${realty.partyId}/documents/${realty.sha256}`)
+  expect(asked.status()).toBe(404)
+  expect((await asked.body()).length).toBe(0)
+  /* Demo Realty written into the session by hand: the officer only assists there, so no form, no document. */
+  await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
+  expect((await page.request.get(`/desk/console/parties/${realty.partyId}/documents/${realty.sha256}`)).status()).toBe(404)
+  await page.goto(`/desk/console/decisions/${deals['marinaGate'] ?? ''}`, { waitUntil: 'networkidle' })
+  await streamed(page)
+  await expect(page.getByTestId('raise-report-form')).toHaveCount(0)
+  expect(await (await page.request.get(`/desk/console/decisions/${deals['marinaGate'] ?? ''}`)).text()).not.toMatch(/raise-report-form|Demo desk grounds/)
+
+  /* Demo Realty's own officer finds no trace of either draft. */
+  await signOut(page)
+  await signInAs(page, 'officer')
+  expect(await (await page.request.get('/console/reports')).text()).not.toMatch(/Demo desk grounds from the/)
 })
 
 test('the named managed officer exports and downloads the client inspection pack through the desk', async ({ page }) => {
@@ -349,6 +441,7 @@ test('the named managed officer exports and downloads the client inspection pack
 
   /* The client's access log has the export and both downloads, under the managed officer's name. */
   await page.goto(base, { waitUntil: 'networkidle' })
+  await streamed(page)
   const access = page.getByTestId('inspection-access').locator('li')
   await expect(access).toHaveCount(3)
   await expect(page.getByTestId('inspection-access')).toContainText(OFFICER)
@@ -356,8 +449,10 @@ test('the named managed officer exports and downloads the client inspection pack
 
   /* Listed on the client's inspection page, and written to the desk's record. */
   await page.goto('/desk/console/inspection', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.locator(`[data-testid="inspection-packs"] li[data-pack="${packId}"][data-intact="yes"]`)).toHaveCount(1)
   await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('desk-activity')).toContainText('Exported an inspection pack')
   await expect(page.getByTestId('desk-activity')).toContainText('Downloaded an inspection pack')
 })
@@ -388,6 +483,7 @@ test('a pack never crosses organisations, and an officer who only assists gets n
   /* With Demo Realty written into the session by hand: assisting only, so the console stays closed and no pack comes out. */
   await context.addCookies([{ name: 'il_desk_client', value: `user-demo-managed-officer|${REALTY}`, domain: 'localhost', path: '/desk' }])
   await page.goto('/desk/console/inspection', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('console-closed')).toBeVisible()
   await expect(page.getByTestId('inspection-export')).toHaveCount(0)
   for (const url of [`/desk/console/inspection/${realtyPack}`, `/desk/console/inspection/${realtyPack}/zip`, `/desk/console/inspection/${realtyPack}/pdf`]) {
@@ -400,6 +496,7 @@ test('a pack never crosses organisations, and an officer who only assists gets n
   await signOut(page)
   await signInAs(page, 'officer')
   await page.goto(`/console/inspection/${realtyPack}`, { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('inspection-access').locator('li')).toHaveCount(1)
 })
 
@@ -432,8 +529,10 @@ test('a policy upload through the desk saves only for the named officer, and onl
   const saved = (await (await page.request.post('/desk/console/policies/record_keeping/save', form('Demo desk policy'))).json()) as { ok: boolean }
   expect(saved.ok).toBe(true)
   await page.goto('/desk/console/policies/record_keeping', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.locator('#main-content')).toContainText('Demo desk policy')
   await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   await expect(page.getByTestId('desk-activity')).toContainText('Saved a policy version')
 
   /* Demo Realty's own officer finds neither policy. */
@@ -448,8 +547,10 @@ test('the client console screens hold at 390 and 1440 px', async ({ page }) => {
   await signInAs(page, 'managed-officer')
   await openEstates(page)
   await page.goto('/desk/console/parties', { waitUntil: 'networkidle' })
+  await streamed(page)
   const party = (await page.locator('[data-testid="parties"] li a').first().getAttribute('href')) ?? ''
   await page.goto('/desk/console', { waitUntil: 'networkidle' })
+  await streamed(page)
   /* The record pages reached from the client's queue: a report and a match when the queue has them, and the client's deal. */
   const fromQueue = await page.locator('[data-testid="console-queue"] a[href^="/desk/console/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
   const report = fromQueue.find((href) => href.startsWith('/desk/console/reports/'))

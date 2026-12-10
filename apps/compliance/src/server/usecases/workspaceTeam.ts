@@ -8,7 +8,7 @@
  * officer goes with an approval (open question logged as "Naming the
  * compliance officer from the workspace").
  */
-import { getSectorPack, type MembershipRow, type Role, type SectorPackId } from '@identlayer/core'
+import { currentOfficerApprovals, getSectorPack, type MembershipRow, type Role, type SectorPackId } from '@identlayer/core'
 import { z } from 'zod'
 import workspace from '../../messages/en/workspace.json'
 import { demoDisplayName } from '../personas'
@@ -68,25 +68,50 @@ function changeable(row: MembershipRow, you: string): boolean {
 const ROLE_ORDER: readonly Role[] = ['owner', 'officer', 'deputy_officer', 'admin', 'agent', 'viewer']
 
 /** The brokerage's members and roles, and the officers named for it. */
+/**
+ * The names of the people on the team: a demo persona's own name, otherwise
+ * the name the accounts gateway holds for them (in supabase mode Supabase
+ * Auth's, read on the server). Only for people of this organisation, whom the
+ * caller already sees by membership. A gateway that cannot answer names
+ * nobody, and the page says "Name not on file".
+ */
+async function namesOf(ctx: Ctx, userIds: readonly string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>()
+  for (const userId of new Set(userIds)) {
+    const demo = demoDisplayName(userId)
+    if (demo !== null) {
+      names.set(userId, demo)
+      continue
+    }
+    try {
+      const found = (await ctx.gateways.accounts.get(userId))?.displayName.trim() ?? ''
+      if (found.length > 0) names.set(userId, found)
+    } catch {
+      /* Not configured or unreachable: no name. */
+    }
+  }
+  return names
+}
+
 export async function teamForOrg(ctx: Ctx): Promise<TeamView> {
   const user = requireUser(ctx)
   if (user.orgType !== 'brokerage') throw notPermitted()
   const rows = await ctx.store.memberships.list(ctx.orgId)
+  const approvals = currentOfficerApprovals(await ctx.store.officerApprovals.list(ctx.orgId))
+  const names = await namesOf(ctx, [...rows.map((row) => row.userId), ...approvals.map((row) => row.userId)])
   const members = [...rows]
     .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || (a.createdAt < b.createdAt ? -1 : 1))
     .map((row) => ({
       membershipId: row.id,
       userId: row.userId,
-      name: demoDisplayName(row.userId),
+      name: names.get(row.userId) ?? null,
       role: row.role,
       isYou: row.userId === user.userId,
       roleChangeable: managesTeam(ctx) && changeable(row, user.userId),
       joinedAt: row.createdAt,
     }))
-  const approvals = await ctx.store.officerApprovals.list(ctx.orgId)
-  const officers = [...approvals]
-    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'officer' ? -1 : 1))
-    .map((row) => ({ name: demoDisplayName(row.userId), kind: row.kind, outsourced: row.outsourced, approvedAt: row.approvedAt }))
+  /* One card per kind: an upload and the platform's acceptance of it are one officer (currentOfficerApprovals in core). */
+  const officers = approvals.map((row) => ({ name: names.get(row.userId) ?? null, kind: row.kind, outsourced: row.outsourced, approvedAt: row.approvedAt }))
   const invitations: TeamView['invitations'] = []
   if (managesTeam(ctx)) {
     for (const event of await ctx.store.events.list(user, ctx.orgId, { kind: 'member.invited' })) {

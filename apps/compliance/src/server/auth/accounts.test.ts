@@ -8,7 +8,7 @@ import { AccountExistsError } from '../gateways/types'
 import { AccountsUnavailableError, createSupabaseAdminAccounts, type SupabaseAdminApi } from './accounts'
 import type { ProviderError } from './provider'
 
-function admin(options: { inviteError?: ProviderError; factors?: Array<{ id: string; factor_type: string; status: string }>; deleteError?: ProviderError } = {}) {
+function admin(options: { inviteError?: ProviderError; factors?: Array<{ id: string; factor_type: string; status: string }>; deleteError?: ProviderError; removeError?: ProviderError } = {}) {
   const calls: Array<[string, unknown]> = []
   const api: SupabaseAdminApi = {
     async inviteUserByEmail(email, invite) {
@@ -19,6 +19,10 @@ function admin(options: { inviteError?: ProviderError; factors?: Array<{ id: str
     async getUserById(uid) {
       calls.push(['get', uid])
       return { data: { user: { id: uid, email: 'demo@demo-accounts.test', user_metadata: { display_name: ' Demo Person ' } } }, error: null }
+    },
+    async deleteUser(id) {
+      calls.push(['remove', id])
+      return { data: null, error: options.removeError ?? null }
     },
     mfa: {
       async listFactors({ userId }) {
@@ -52,6 +56,33 @@ describe('accounts over the Supabase admin API', () => {
 
   it('reads a person\'s name', async () => {
     expect(await createSupabaseAdminAccounts(admin().api).get('7a8b9cad-becf-4d01-9243-5e6f7a8b9cad')).toMatchObject({ displayName: 'Demo Person', email: 'demo@demo-accounts.test' })
+  })
+
+  it('looks people up by email and lists them from the database, not the admin API', async () => {
+    const { api, calls } = admin()
+    const person = { userId: '8b9cadbe-cfd0-4e12-a354-6f7a8b9cadbe', email: 'officer@demo-accounts.test', displayName: 'Demo Officer', createdAt: '2026-12-09T09:00:00.000Z' }
+    const asked: string[] = []
+    const people = {
+      findByEmail: async (email: string) => (asked.push(email), email === person.email ? person : null),
+      list: async () => [person],
+    }
+    const gateway = createSupabaseAdminAccounts(api, () => new Date(), people)
+    expect(await gateway.findByEmail('officer@demo-accounts.test')).toEqual({ ...person, orgId: '' })
+    expect(await gateway.findByEmail('nobody@demo-accounts.test')).toBeNull()
+    expect(await gateway.list()).toEqual([{ ...person, orgId: '' }])
+    expect(calls).toEqual([])
+    /* Without the database, both answer nothing rather than guess. */
+    expect(await createSupabaseAdminAccounts(api).findByEmail('officer@demo-accounts.test')).toBeNull()
+    expect(await createSupabaseAdminAccounts(api).list()).toEqual([])
+  })
+
+  it('takes an invited person back out through deleteUser, and says only that it did not work', async () => {
+    const { api, calls } = admin()
+    await createSupabaseAdminAccounts(api).remove('u1')
+    expect(calls).toEqual([['remove', 'u1']])
+    const failed = createSupabaseAdminAccounts(admin({ removeError: { message: 'secret detail u1', status: 500 } }).api).remove('u1')
+    await expect(failed).rejects.toBeInstanceOf(AccountsUnavailableError)
+    await expect(failed).rejects.not.toThrow(/secret/)
   })
 
   it('removes only authenticator apps when a reset is approved', async () => {

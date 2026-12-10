@@ -28,6 +28,8 @@ export interface ConsoleActions {
   recordMatchDecision: (partyId: string, listEntryReference: string, dealId: string | null, values: FormValues) => Result
   /** "Raise a report": the subject is `deal:<id>` or `party:<id>` in the form's values. */
   raiseReport: (values: FormValues) => Result
+  /** "Raise a report" on a decision or party page: the subject is the page's own record, bound in. */
+  raiseReportAbout: (subjectType: 'deal' | 'party', subjectId: string, values: FormValues) => Result
   markReportReady: (reportId: string, values: FormValues) => Result
   markReportFiled: (reportId: string, values: FormValues) => Result
   verifySourceOfFunds: (sourceOfFundsId: string, values: FormValues) => Result

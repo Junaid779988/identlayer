@@ -20,7 +20,7 @@
  *   node_modules/.bin/playwright test --project=store
  */
 import { expect, test, type Page } from '@playwright/test'
-import { REPORT_WORDS } from './helpers'
+import { REPORT_WORDS, streamed } from './helpers'
 
 const SURFACES = ['/app', '/app/deals', '/console', '/console/reports', '/console/queue', '/developer', '/desk', '/admin', '/onboarding'] as const
 
@@ -34,6 +34,7 @@ test.describe('supabase mode without auth keys', () => {
     test(`sign-in says it is not set up and offers no demo people, at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/sign-in')
+      await streamed(page)
       await expect(page.getByRole('heading', { level: 1, name: 'Sign-in is not set up here yet' })).toBeVisible()
       await expect(page.locator('button[data-persona]')).toHaveCount(0)
       await expect(page.getByTestId('accounts')).toHaveCount(0)
@@ -48,6 +49,7 @@ test.describe('supabase mode without auth keys', () => {
   test('every signed-in surface fails closed and shows no record', async ({ page }) => {
     for (const path of SURFACES) {
       const response = await page.goto(path)
+      await streamed(page)
       const html = (await response?.text()) ?? ''
       const body = await page.locator('body').innerText()
       expect(body, path).not.toMatch(REPORT_WORDS)
@@ -61,8 +63,10 @@ test.describe('supabase mode without auth keys', () => {
 
   test('the sign-in link callback refuses without a session and never follows an address from the request', async ({ page }) => {
     await page.goto('/auth/callback?code=demo-code-123456&next=https://example.com')
+    await streamed(page)
     await expect(page).toHaveURL(/\/sign-in\?link=failed$/)
     await page.goto('/auth/callback')
+    await streamed(page)
     await expect(page).toHaveURL(/\/sign-in\?link=failed$/)
   })
 })
@@ -70,6 +74,7 @@ test.describe('supabase mode without auth keys', () => {
 test.describe('the store on Postgres', () => {
   test('the status page reads the database and finds the event chains whole', async ({ page }) => {
     await page.goto('/status')
+    await streamed(page)
     const rows = page.getByTestId('status-rows')
     await expect(rows).toBeVisible()
     await expect(rows).not.toContainText('Needs attention')
@@ -82,6 +87,7 @@ test.describe('the store on Postgres', () => {
     for (const width of [390, 1440] as const) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/l/DEMO-not-a-real-token-0000000000000000000000')
+      await streamed(page)
       await expect(page.getByRole('heading', { level: 1, name: 'This link is not available' })).toBeVisible()
       await expect(page.getByTestId('error-page')).toHaveCount(0)
       await noSideScroll(page)

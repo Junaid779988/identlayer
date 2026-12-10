@@ -38,6 +38,7 @@ import { saveBusinessRiskDraft, signOffBusinessRisk, type SaveBusinessRiskDraftI
 import { submitSourceOfFunds, type SubmitSourceOfFundsInput } from './submitSourceOfFunds'
 import { recordTrainingCompletion, saveCourse, type RecordTrainingCompletionInput, type SaveCourseInput } from './training'
 import { verifySourceOfFunds, type VerifySourceOfFundsInput } from './verifySourceOfFunds'
+import { partyDocumentForOfficer, type PartyDocumentForOfficerInput } from './partyDocumentForOfficer'
 
 /** A managed officer or deputy: the only people at the desk who work on a client's file. */
 function requireDeskOfficer(ctx: Ctx): UserActor {
@@ -90,6 +91,7 @@ export const DESK_ACTIONS = {
   buyer_file_shared: 'Buyer file shared through the desk',
   buyer_file_share_withdrawn: 'Buyer file sharing withdrawn through the desk',
   buyer_file_downloaded: 'Buyer file downloaded through the desk',
+  document_read: 'Uploaded document read through the desk',
   inspection_exported: 'Inspection pack exported through the desk',
   inspection_downloaded: 'Inspection pack downloaded through the desk',
   business_risk_saved: 'Business risk assessment draft saved through the desk',
@@ -354,6 +356,16 @@ export async function deskWithdrawBuyerFileShare(ctx: Ctx, input: WithdrawBuyerF
 /** "Download PDF" of a buyer file in the client console. */
 export async function deskBuyerFilePdf(ctx: Ctx, input: BuyerFilePdfInput) {
   return throughDesk(ctx, 'buyer_file_downloaded', () => buyerFilePdfForOfficer(ctx, input), () => ({ type: 'file', id: idOf(input.fileId) }))
+}
+
+/**
+ * "Open" on a document a party of the client uploaded, from the party page of
+ * the client console. The client's named officer or approved deputy only; the
+ * client's officer-only `document.read` event is partyDocumentForOfficer's
+ * own, and the desk's record gets the party id, never the document.
+ */
+export async function deskPartyDocument(ctx: Ctx, input: PartyDocumentForOfficerInput) {
+  return throughDesk(ctx, 'document_read', () => partyDocumentForOfficer(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
 }
 
 /**

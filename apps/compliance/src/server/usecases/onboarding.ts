@@ -235,14 +235,28 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
   }
   if (state.approval.status === 'submitted') throw new UseCaseError('conflict', 'An approval is already waiting for its check')
 
+  /* Refusals that need nothing stored or sent come first. */
+  if (data.officer.kind === 'current' && state.approval.officerUserId === null) throw new UseCaseError('invalid_input', 'Name the compliance officer first', ['officer'])
+  const taken = () => new UseCaseError('conflict', 'Someone with this email already has an account. Use another email.', ['email'])
+  if (data.officer.kind === 'new') {
+    if (ctx.gateways.accounts.mode === 'not_configured') throw new UseCaseError('not_configured', 'Inviting the officer needs sign-up to be configured')
+    if ((await ctx.gateways.accounts.findByEmail(data.officer.email)) !== null) throw taken()
+  }
+
+  /*
+   * Then the document: it needs nothing from the officer, and a failure here
+   * must not leave an invited person behind (an officer of the organisation
+   * with no approval, whose email is then taken).
+   */
+  const sha256 = sha256Hex(bytes)
+  const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
+  const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', 'The stored file does not match what was sent. Upload it again.')
+
   let officerUserId: string
   if (data.officer.kind === 'current') {
-    if (state.approval.officerUserId === null) throw new UseCaseError('invalid_input', 'Name the compliance officer first', ['officer'])
-    officerUserId = state.approval.officerUserId
+    officerUserId = state.approval.officerUserId ?? ''
   } else {
-    if (ctx.gateways.accounts.mode === 'not_configured') throw new UseCaseError('not_configured', 'Inviting the officer needs sign-up to be configured')
-    const taken = () => new UseCaseError('conflict', 'Someone with this email already has an account. Use another email.', ['email'])
-    if ((await ctx.gateways.accounts.findByEmail(data.officer.email)) !== null) throw taken()
     /* Local mode: an account on this computer. Supabase mode: Supabase Auth invites them by email; the link lands on /auth/callback. */
     const account = await ctx.gateways.accounts
       .create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
@@ -250,15 +264,22 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
         if (error instanceof AccountExistsError) throw taken()
         throw error
       })
-    const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: 'officer', mfaRequired: true })
+    /*
+     * If the membership cannot be written, take the new person back out of the
+     * accounts gateway (in supabase mode Supabase Auth's deleteUser), so an
+     * invitation never leaves someone with an account and no organisation.
+     * The original failure is what the owner sees either way.
+     */
+    const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: 'officer', mfaRequired: true }).catch(async (error: unknown) => {
+      await ctx.gateways.accounts.remove(account.userId).catch(() => {
+        /* Nothing more to do here: the failure below is reported, and the person can be removed by hand. */
+      })
+      throw error
+    })
     await emit(ctx, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', summary: 'Member added', payload: { role: 'officer' } })
     officerUserId = account.userId
   }
 
-  const sha256 = sha256Hex(bytes)
-  const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
-  const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
-  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', 'The stored file does not match what was sent. Upload it again.')
   const row = await ctx.store.officerApprovals.append(ctx.orgId, {
     userId: officerUserId,
     kind: 'officer',
@@ -299,7 +320,8 @@ export async function choosePlan(ctx: Ctx, input: ChoosePlanInput) {
   await requireStepOpen(ctx, user, 'plan')
   const plan = ctx.gateways.billing.plans().find((item) => item.id === data.planId)
   if (plan === undefined || plan.nameKey === 'developer') throw new UseCaseError('invalid_input', 'Choose one of the brokerage plans', ['planId'])
-  await ctx.store.organisations.update(ctx.orgId, { plan: plan.id })
+  /* Through the server: no signed-in person writes the plan billing will charge for (supabase mode). */
+  await ctx.system.recordPlanChoice({ orgId: ctx.orgId, planId: plan.id })
   await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'plan.chosen', summary: `Plan chosen: ${plan.id}`, payload: { planId: plan.id } })
   return { saved: true as const }
 }

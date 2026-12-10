@@ -86,6 +86,24 @@ export async function deskRaiseReportAction(values: FormValues) {
   })
 }
 
+/**
+ * "Raise a report" on a decision or party page of the client console. The
+ * subject is the page's own record, bound in by the screen; deskFlagSuspicion
+ * looks it up in the client in the session and refuses an officer who only
+ * assists.
+ */
+export async function deskRaiseReportAboutAction(subjectType: 'deal' | 'party', subjectId: string, values: FormValues) {
+  const record = subjectType === 'deal' ? `/desk/console/decisions/${encodeURIComponent(text(subjectId))}` : `/desk/console/parties/${encodeURIComponent(text(subjectId))}`
+  return inClient([...REPORT_PATHS, record], (ctx) =>
+    deskFlagSuspicion(ctx, {
+      reportType: text(values['reportType']) as never,
+      dealId: subjectType === 'deal' ? text(subjectId) || null : null,
+      partyId: subjectType === 'party' ? text(subjectId) || null : null,
+      reason: text(values['reason']),
+    }),
+  )
+}
+
 /** "Mark ready to file" in the client console. */
 export async function deskMarkReportReadyAction(reportId: string, _values: FormValues) {
   return inClient([...REPORT_PATHS, `/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportReady(ctx, { reportId }))

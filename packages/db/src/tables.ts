@@ -224,6 +224,9 @@ export const TABLES = {
   }),
   accessLog: org('access_log', {
     fileId: uuid('file_id'),
+    emergencyAccessId: uuid('emergency_access_id'),
+    subjectType: text('subject_type'),
+    subjectId: uuid('subject_id'),
     viewerUserId: uuid('viewer_user_id'),
     viewerOrgId: uuid('viewer_org_id'),
     at: ts('at'),
@@ -240,6 +243,13 @@ export const TABLES = {
     reason: text('reason'),
     placedBy: uuid('placed_by'),
     releasedAt: ts('released_at'),
+  }),
+  emergencyAccess: org('emergency_access', {
+    platformUserId: uuid('platform_user_id'),
+    reason: text('reason'),
+    /* Stamped by the database (emergency_access_stamp). Read, never written. */
+    grantedAt: ts('granted_at'),
+    expiresAt: ts('expires_at'),
   }),
 } as const satisfies Record<string, Table>
 
