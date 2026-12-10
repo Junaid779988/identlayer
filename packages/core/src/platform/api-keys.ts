@@ -18,6 +18,15 @@
 import { randomBytes } from 'node:crypto'
 import { sha256Hex } from './hash'
 
+/**
+ * Who the API is: one agent-level client of each brokerage, the same for
+ * every key (apps/compliance/src/server/usecases/_api.ts). Its deals carry it
+ * as their agent. Nobody signs in as it. On Postgres such a deal has no
+ * agent row and is marked as the API client's (`deals.api_client`,
+ * supabase/migrations/20261210140100_api_client_deals.sql).
+ */
+export const API_CLIENT_USER_ID = 'system:api'
+
 export const API_SCOPES = ['deals:read', 'deals:write', 'parties:write', 'links:write', 'webhooks:manage'] as const
 export type ApiScope = (typeof API_SCOPES)[number]
 

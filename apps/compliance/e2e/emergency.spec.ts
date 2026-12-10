@@ -16,7 +16,8 @@
  * be moved (src/server/usecases/emergencyAccess.test.ts).
  */
 import { expect, test, type Page } from '@playwright/test'
-import { REPORT_WORDS, signInAs, streamed, type PersonaId } from './helpers'
+import { readZip } from '../../../packages/core/src/platform/inspection-zip'
+import { holdsDesktopLayout, REPORT_WORDS, signInAs, streamed, type PersonaId } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -112,6 +113,41 @@ for (const persona of ['officer', 'owner'] as const satisfies readonly PersonaId
   })
 }
 
+test('the officer\'s inspection pack holds the reads made under the grant in its access log, without report content', async ({ page }) => {
+  expect(grantPath).not.toBe('')
+  const grantId = decodeURIComponent(grantPath.split('/').pop() ?? '')
+  await signInAs(page, 'officer')
+  await page.goto('/console/inspection')
+  await streamed(page)
+  const form = page.getByTestId('inspection-export').filter({ visible: true })
+  /* The form is a client component: wait until it answers before typing. */
+  await form.getByRole('radio', { name: 'Selected deals or parties' }).click()
+  await form.getByRole('radio', { name: 'All deals' }).click()
+  await form.getByLabel('From', { exact: true }).fill('2026-11-01')
+  await form.getByLabel('To', { exact: true }).fill(new Date().toISOString().slice(0, 10))
+  await form.getByRole('button', { name: 'Export inspection pack' }).click()
+  await page.waitForURL(/\/console\/inspection\/[^/]+$/)
+  await streamed(page)
+  const packId = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
+  const zip = await page.request.get(`/console/inspection/${encodeURIComponent(packId)}/zip`)
+  expect(zip.status()).toBe(200)
+  const entry = readZip(new Uint8Array(await zip.body())).find((item) => item.path === 'record/access-log.json')
+  expect(entry).toBeDefined()
+  const log = JSON.parse(new TextDecoder().decode(entry!.bytes)) as Array<Record<string, unknown>>
+  const reads = log.filter((row) => row['kind'] === 'emergency_read')
+  expect(reads.length).toBeGreaterThan(0)
+  for (const row of reads) expect(row).toMatchObject({ emergencyAccessId: grantId, viewer: 'Adam Demo', organisation: 'Demo Platform', grant: { reason: REASON } })
+  expect(reads.map((row) => row['subjectType'])).toEqual(expect.arrayContaining(['report_list', 'event_list']))
+  expect(JSON.stringify(reads)).not.toMatch(/grounds|payload|narrative/i)
+  /* Nobody outside compliance can download it. */
+  for (const persona of ['agent', 'viewer', 'platform-admin'] as const satisfies readonly PersonaId[]) {
+    await page.context().clearCookies()
+    await signInAs(page, persona)
+    const refused = await page.request.get(`/console/inspection/${encodeURIComponent(packId)}/zip`, { maxRedirects: 0 })
+    expect(refused.status(), persona).not.toBe(200)
+  }
+})
+
 test('the holder\'s grant opens nothing for anyone else, and Demo Estates sees no trace of it', async ({ page }) => {
   expect(grantPath).not.toBe('')
   for (const persona of ['officer', 'owner', 'agent', 'managed-officer'] as const satisfies readonly PersonaId[]) {
@@ -166,6 +202,13 @@ for (const width of [390, 1440] as const) {
       const box = await part.boundingBox()
       expect(box, `${route} at ${width}`).not.toBeNull()
       expect(box!.x + box!.width, `${route} at ${width}`).toBeLessThanOrEqual(width)
+      if (width === 1440) await holdsDesktopLayout(page, route)
+      if (testId === 'emergency-access') {
+        /* Each grant is a row card: 16 to 20 px inside (brief 6.6), 16 on the spacing scale, at both widths. */
+        const paddings = await part.locator('> li').evaluateAll((rows) => rows.map((row) => getComputedStyle(row).paddingTop))
+        expect(paddings.length, `${route} at ${width}`).toBeGreaterThan(0)
+        for (const padding of paddings) expect(Number.parseFloat(padding), `grant row padding at ${width}`).toBeLessThanOrEqual(20)
+      }
       if (testId !== 'emergency-record') {
         const pill = part.locator('li').first()
         await expect(pill.locator('svg').first()).toBeVisible()

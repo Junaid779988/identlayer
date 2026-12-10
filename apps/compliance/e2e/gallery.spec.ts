@@ -16,6 +16,13 @@
  *   GALLERY=filled E2E_PORT=3124 E2E_DATA_NAME=gallery NEXT_DIST_DIR=.next-gallery E2E_SERVER_COMMAND="$CMD" \
  *     node_modules/.bin/playwright test --project=programme --project=inspection --project=gallery
  *
+ * A third run, on a fresh desk seed, takes the surfaces added after M14
+ * (emergency access, raising a report from the record, the officer's
+ * document read, the framed 404s):
+ *
+ *   GALLERY=recent E2E_PORT=3124 E2E_DATA_NAME=gallery NEXT_DIST_DIR=.next-gallery E2E_SERVER_COMMAND="$CMD" \
+ *     node_modules/.bin/playwright test --project=gallery
+ *
  * GALLERY_DIR changes the root folder (default docs/screens).
  */
 import { expect, test, type Browser, type Page } from '@playwright/test'
@@ -32,7 +39,8 @@ type Shot = {
   /** Folder under docs/screens. */
   dir: string
   name: string
-  persona: PersonaId
+  /** Who is signed in; null for a visitor who is not. */
+  persona: PersonaId | null
   /** The address, or a step that gets there (the desk's client console needs a client chosen first). */
   go: string | ((page: Page) => Promise<void>)
   /** Headings (h2 text) or test ids of the sections to show after the first screen. */
@@ -40,7 +48,7 @@ type Shot = {
 }
 
 test.describe.configure({ mode: 'serial' })
-test.skip(PHASE !== 'empty' && PHASE !== 'filled', 'Set GALLERY=empty or GALLERY=filled to take the screenshots')
+test.skip(PHASE !== 'empty' && PHASE !== 'filled' && PHASE !== 'recent', 'Set GALLERY=empty, GALLERY=filled or GALLERY=recent to take the screenshots')
 
 async function openDeskClient(page: Page, client: string, then: string): Promise<void> {
   await page.goto('/desk')
@@ -61,9 +69,10 @@ async function firstHref(page: Page, from: string, prefix: string): Promise<stri
   return href ?? from
 }
 
-async function signIn(browser: Browser, persona: PersonaId, width: number): Promise<Page> {
+async function signIn(browser: Browser, persona: PersonaId | null, width: number): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: SCALE, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
   const page = await context.newPage()
+  if (persona === null) return page
   await page.goto('/sign-in')
   await streamed(page)
   await page.locator(`button[data-persona="${persona}"]`).click()
@@ -81,27 +90,96 @@ async function take(page: Page, shot: Shot, width: number): Promise<void> {
     await shot.go(page)
     await streamed(page)
   }
-  await expect(page.locator('#main-content h1').filter({ visible: true }).first()).toBeVisible()
+  /* The calm 404 pages outside every surface have no rail, so their heading is not inside #main-content. */
+  await expect(page.locator('#main-content h1, main h1').filter({ visible: true }).first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   /* Nothing moving, no caret, and the page's own top. */
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' })
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: path.join(dir, `${shot.name}-${width}.png`) })
   for (const section of shot.sections ?? []) {
-    const byId = page.getByTestId(section).filter({ visible: true }).first()
-    const target = (await byId.count()) > 0 ? byId : page.locator('#main-content h2').filter({ hasText: section, visible: true }).first()
+    /* A section is a test id, an element id written as #id, or the text of its h2. */
+    const byId = section.startsWith('#') ? page.locator(section).filter({ visible: true }).first() : page.getByTestId(section).filter({ visible: true }).first()
+    const target = (await byId.count()) > 0 || section.startsWith('#') ? byId : page.locator('#main-content h2').filter({ hasText: section, visible: true }).first()
     /* A section named here must be on the page. Skipping it quietly left a screenshot unwritten. */
     expect(await target.count(), `${shot.name}: section ${section}`).toBeGreaterThan(0)
     await target.evaluate((el) => {
       const top = el.getBoundingClientRect().top + window.scrollY
       window.scrollTo(0, Math.max(0, top - (window.innerWidth < 768 ? 96 : 32)))
     })
-    const slug = section.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const slug = section.replace(/-title$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     await page.screenshot({ path: path.join(dir, `${shot.name}-${slug}-${width}.png`) })
   }
 }
 
+/**
+ * The platform admin's own live emergency access grant at Demo Realty: opened
+ * with a written reason on the first visit, followed from the list after that
+ * (one live grant per person and organisation).
+ */
+async function openGrant(page: Page): Promise<void> {
+  await page.goto('/admin/emergency')
+  await streamed(page)
+  const open = page.getByTestId('open-emergency-record').first()
+  if ((await open.count()) > 0) {
+    await page.goto((await open.getAttribute('href')) ?? '/admin/emergency')
+    await streamed(page)
+    return
+  }
+  const form = page.getByTestId('emergency-access-form')
+  await form.getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Demo Realty', exact: true }).click()
+  await form.getByRole('radio', { name: 'One hour' }).check()
+  await form.getByLabel('Reason').fill('Demo Realty owner asked us to check why a record page fails')
+  await form.getByRole('button', { name: 'Open emergency access' }).click()
+  await page.waitForURL(/\/admin\/emergency\/[^/]+$/)
+  /* Load it again, so the toast saying the grant opened is not in the picture. */
+  await page.reload()
+  await streamed(page)
+}
+
+/** A party of the organisation whose source of funds names an uploaded document, read from this run's store. */
+function documentParty(orgId: string): string {
+  const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'gallery', 'local.json')
+  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { collections: { sourceOfFunds?: { orgId: string; partyId: string; documentPaths: string[] }[] } }
+  const row = (data.collections.sourceOfFunds ?? []).find((entry) => entry.orgId === orgId && /\/[0-9a-f]{64}\.pdf$/.test(entry.documentPaths[0] ?? ''))
+  if (row === undefined) throw new Error(`The seed has no uploaded document at ${orgId}`)
+  return row.partyId
+}
+
+/**
+ * The surfaces added after the M7 to M14 gallery: emergency access, raising a
+ * report from the record, an officer reading an uploaded document, and the
+ * framed 404s. Platform admin first, so the officer's audit page holds the
+ * grant and its reads. Sign-up in supabase mode, the second factor and the
+ * reset approval on /app/team need the Postgres fixture: SHOTS_DIR on
+ * e2e/second-factor.spec.ts writes those.
+ */
+function recentShots(): Shot[] {
+  const seed = seedInfo() as ReturnType<typeof seedInfo> & { parties: Record<string, string> }
+  const marinaGate = seed.deals['marinaGate'] ?? ''
+  const estates = seed.deals['estates'] ?? ''
+  return [
+    { dir: 'account', name: 'admin-emergency-grant', persona: 'platform-admin', go: openGrant, sections: ['#reports-title', '#events-title'] },
+    { dir: 'account', name: 'admin-emergency', persona: 'platform-admin', go: '/admin/emergency', sections: ['#access-title', '#access-log-title'] },
+    { dir: 'not-found', name: 'admin-record', persona: 'platform-admin', go: '/admin/emergency/not-a-grant' },
+    { dir: 'console', name: 'audit', persona: 'officer', go: '/console/audit', sections: ['#emergency-access'] },
+    { dir: 'console', name: 'decision-raise-report', persona: 'officer', go: `/console/decisions/${marinaGate}`, sections: ['#raise'] },
+    { dir: 'console', name: 'party-documents', persona: 'officer', go: `/console/parties/${documentParty('org-demo-realty')}`, sections: ['#funds', '#raise'] },
+    { dir: 'not-found', name: 'console', persona: 'officer', go: '/console/no-such-page' },
+    { dir: 'desk', name: 'desk-console-decision-raise-report', persona: 'managed-officer', go: (page) => openDeskClient(page, 'Demo Estates', `/desk/console/decisions/${estates}`), sections: ['#raise'] },
+    { dir: 'desk', name: 'desk-console-party-documents', persona: 'managed-officer', go: (page) => openDeskClient(page, 'Demo Estates', `/desk/console/parties/${documentParty('org-demo-estates')}`), sections: ['#funds', '#raise'] },
+    { dir: 'not-found', name: 'desk', persona: 'managed-officer', go: '/desk/no-such-page' },
+    { dir: 'not-found', name: 'workspace', persona: 'agent', go: '/app/no-such-page' },
+    { dir: 'not-found', name: 'site-signed-in', persona: 'agent', go: '/no-such-page' },
+    { dir: 'not-found', name: 'address-not-readable-signed-in', persona: 'agent', go: '/app/%E0%A4%A' },
+    { dir: 'not-found', name: 'site', persona: null, go: '/no-such-page' },
+    { dir: 'not-found', name: 'address-not-readable', persona: null, go: '/%E0%A4%A' },
+  ]
+}
+
 function shots(): Shot[] {
+  if (PHASE === 'recent') return recentShots()
   const seed = seedInfo() as ReturnType<typeof seedInfo> & {
     dealer: Record<string, string>
     engagements: Record<'csp' | 'auditors', { engagementId: string }>
@@ -170,7 +248,7 @@ function shots(): Shot[] {
 for (const width of WIDTHS) {
   test(`${PHASE} surfaces at ${String(width)}`, async ({ browser }) => {
     test.setTimeout(600_000)
-    const byPersona = new Map<PersonaId, Shot[]>()
+    const byPersona = new Map<PersonaId | null, Shot[]>()
     for (const shot of shots()) byPersona.set(shot.persona, [...(byPersona.get(shot.persona) ?? []), shot])
     for (const [persona, list] of byPersona) {
       const page = await signIn(browser, persona, width)

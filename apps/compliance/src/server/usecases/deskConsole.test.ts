@@ -579,7 +579,7 @@ describe('no tipping off', () => {
 })
 
 describe('the desk demo seed', () => {
-  it('assigns the managed officer to Demo Realty without naming them, only when asked', async () => {
+  it('assigns the managed officer to Demo Realty without naming them, and gives the Demo Estates buyer an uploaded statement, only when asked', async () => {
     const host = await createLocalHost()
     await seedDemo(host, { clock: TEST_CLOCK, gateways: createMemoryGateways(), baseUrl: TEST_BASE_URL, deskDemo: true })
     const rows = await host.store.managedAssignments.list(DESK, { userId: FATIMA })
@@ -587,7 +587,11 @@ describe('the desk demo seed', () => {
       [ESTATES, true],
       [REALTY, false],
     ])
+    /* The Demo Estates buyer has uploaded a statement through their link, for the desk's document read. */
+    const funds = await host.store.sourceOfFunds.list(ESTATES)
+    expect(funds.some((row) => row.documentPaths.some((path) => path.startsWith(`uploads/${ESTATES}/`) && path.endsWith('.pdf')))).toBe(true)
     const plain = await seededHarness()
     expect((await plain.host.store.managedAssignments.list(DESK, { userId: FATIMA })).map((row) => row.clientOrgId)).toEqual([ESTATES])
+    expect(await plain.host.store.sourceOfFunds.list(ESTATES)).toEqual([])
   })
 })

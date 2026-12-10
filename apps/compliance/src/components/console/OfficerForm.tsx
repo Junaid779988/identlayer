@@ -190,8 +190,10 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
       </DecisionCard>
     )
   }
+  /* A form with nothing in it (approve, confirm: no fields, no sentence, no error) is an empty element: no gap is left for it above the button. */
+  const empty = fields.length === 0 && intro === undefined && failure === null
   return (
-    <div className="flex flex-col gap-6">
+    <div className={empty ? 'flex flex-col' : 'flex flex-col gap-6'}>
       {body}
       <div>{button}</div>
     </div>

@@ -11,10 +11,10 @@
  * show the actor `system:api`, which the console and the workspace show as
  * "System".
  */
-import type { ApiKeyMode, ApiStore } from '@identlayer/core'
+import { API_CLIENT_USER_ID, type ApiKeyMode, type ApiStore } from '@identlayer/core'
 import { notPermitted, requireUser, type Ctx, type UserActor } from './_ctx'
 
-export const API_CLIENT_USER_ID = 'system:api'
+export { API_CLIENT_USER_ID }
 
 export type WebhookSendResult = { status: number; durationMs: number } | { error: 'timeout' | 'network'; durationMs: number }
 
@@ -50,19 +50,29 @@ export function requireApiClient(ctx: Ctx): UserActor {
   return ctx.caller as UserActor
 }
 
-/** An owner or admin of the brokerage: the people who make and revoke keys and webhook endpoints. */
-export function requireApiAdmin(ctx: Ctx): UserActor {
+/**
+ * An owner or admin of the brokerage: the people who make and revoke keys and
+ * webhook endpoints. The organisation is also read through the person's own
+ * store, so the database has its say: in supabase mode an owner or admin
+ * whose session has not passed the second factor reads no organisation row,
+ * and is refused here as on every other screen of theirs. The API's own
+ * records are not on Postgres yet (open question 75), so without this read
+ * nothing below the app's gate would stop them.
+ */
+export async function requireApiAdmin(ctx: Ctx): Promise<UserActor> {
   const user = requireUser(ctx)
   if (isApiClient(ctx)) throw notPermitted()
   if (user.orgType !== 'brokerage' || user.orgId !== ctx.orgId) throw notPermitted()
   if (user.role !== 'owner' && user.role !== 'admin') throw notPermitted()
+  const org = await ctx.store.organisations.get(ctx.orgId)
+  if (org === null || org.type !== 'brokerage') throw notPermitted()
   return user
 }
 
 /** True for an owner or admin of the brokerage in hand. */
-export function mayManageApi(ctx: Ctx): boolean {
+export async function mayManageApi(ctx: Ctx): Promise<boolean> {
   try {
-    requireApiAdmin(ctx)
+    await requireApiAdmin(ctx)
     return true
   } catch {
     return false

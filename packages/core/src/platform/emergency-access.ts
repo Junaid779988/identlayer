@@ -72,6 +72,26 @@ export class EmergencyAccessRefusedError extends Error {
   }
 }
 
+/**
+ * Thrown when the person already holds a grant for the organisation that
+ * overlaps the new one: one live grant per person per organisation. The
+ * database enforces it with an exclusion constraint
+ * (emergency_access_one_live_grant, 20261210100000_one_live_emergency_grant.sql),
+ * so two requests made at the same moment cannot both be granted. Not a
+ * refusal of the person: the use-case answers `conflict`.
+ */
+export class EmergencyAccessHeldError extends Error {
+  constructor(message = 'This person already holds emergency access to this organisation') {
+    super(message)
+    this.name = 'EmergencyAccessHeldError'
+  }
+}
+
+/** Whether two grants' periods overlap, each from its start up to its end (the end exclusive, as tstzrange '[)'). */
+export function emergencyGrantsOverlap(a: Pick<EmergencyAccessRow, 'grantedAt' | 'expiresAt'>, b: Pick<EmergencyAccessRow, 'grantedAt' | 'expiresAt'>): boolean {
+  return Date.parse(a.grantedAt) < Date.parse(b.expiresAt) && Date.parse(b.grantedAt) < Date.parse(a.expiresAt)
+}
+
 export type EmergencyGrantStatus = 'live' | 'ended' | 'not_started'
 
 /** Whether a grant is live at `at`: started, and not yet over. The end is exclusive, as in the database. */

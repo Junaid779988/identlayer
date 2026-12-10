@@ -277,7 +277,7 @@
     },
     "open": "Read the records",
     "record": {
-      "subtitle": "Read only, until {until}. Every page you open here is written to this organisation's access log.",
+      "subtitle": "Read only, until {until}.",
       "back": "Back to emergency",
       "reason": "Your reason",
       "window": "Access",

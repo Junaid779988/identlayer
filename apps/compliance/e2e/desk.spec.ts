@@ -27,6 +27,10 @@
  *    pack through the desk (M7), with the integrity check and the access log.
  *    A pack never crosses organisations, and an officer who only assists gets
  *    none.
+ *  - The named managed officer opens a document the client's buyer uploaded
+ *    (the desk demo seed gives the Demo Estates buyer one): a download named
+ *    by its hash, each read written to the client's record and the desk's
+ *    first. Nobody else gets it, by either route.
  *  - Every page holds at 390 and 1440 px.
  */
 import { createHash } from 'node:crypto'
@@ -38,6 +42,7 @@ import { holdsDesktopLayout, signInAs, streamed } from './helpers'
 
 const ESTATES = 'org-demo-estates'
 const REALTY = 'org-demo-realty'
+const DESK = 'org-demo-compliance-desk'
 const OFFICER = 'Fatima Demo'
 /* Demo Realty's deals and parties. None of it may reach the managed officer, who only assists there. */
 const REALTY_DATA = /Marina Gate|Creek Vista|Palm Court|Harbour Row|Demo Holdings|Demo Buyer (Haddad|Volkov|Lin|Okafor)|Demo Gardens/
@@ -56,6 +61,24 @@ function realtyDocument(): { partyId: string; sha256: string } {
     if (match?.[1] !== undefined) return { partyId: row.partyId, sha256: match[1] }
   }
   throw new Error('The seed has no uploaded document at Demo Realty')
+}
+
+/** The Demo Estates buyer's uploaded statement (the desk demo seed), read from this run's store. */
+function estatesDocument(): { partyId: string; sha256: string } {
+  const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'desk-e2e', 'local.json')
+  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { collections: { sourceOfFunds?: { orgId: string; partyId: string; documentPaths: string[] }[] } }
+  for (const row of data.collections.sourceOfFunds ?? []) {
+    const match = row.orgId === ESTATES ? /\/([0-9a-f]{64})\.pdf$/.exec(row.documentPaths[0] ?? '') : null
+    if (match?.[1] !== undefined) return { partyId: row.partyId, sha256: match[1] }
+  }
+  throw new Error('The desk demo seed has no uploaded document at Demo Estates')
+}
+
+/** How many events of one kind one organisation's record holds in this run's store. */
+function eventCount(orgId: string, kind: string): number {
+  const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'desk-e2e', 'local.json')
+  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { collections: { events?: { orgId: string; kind: string }[] } }
+  return (data.collections.events ?? []).filter((event) => event.orgId === orgId && event.kind === kind).length
 }
 
 /** Signs the person out and keeps every other cookie, so a desk cookie left behind is still sent. */
@@ -413,6 +436,58 @@ test('the named managed officer raises a report from the client decision and par
   expect(await (await page.request.get('/console/reports')).text()).not.toMatch(/Demo desk grounds from the/)
 })
 
+test('the named managed officer opens a document the client buyer uploaded, each read written first, and nobody else gets it', async ({ page, context }) => {
+  const doc = estatesDocument()
+  const address = `/desk/console/parties/${doc.partyId}/documents/${doc.sha256}`
+  await signInAs(page, 'managed-officer')
+  await openEstates(page)
+  await page.goto(`/desk/console/parties/${doc.partyId}`, { waitUntil: 'networkidle' })
+  await streamed(page)
+  await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  const reads = eventCount(ESTATES, 'document.read')
+  const logged = eventCount(DESK, 'desk.document_read')
+  const link = page.getByTestId('open-document').first()
+  await expect(link).toHaveAttribute('href', address)
+
+  /* A download named by its hash, never shown inside the app. The read is on the client's record, and the desk's record says the desk read it. */
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()])
+  expect(download.suggestedFilename()).toBe(`${doc.sha256.slice(0, 16)}.pdf`)
+  const bytes = fs.readFileSync((await download.path()) ?? '')
+  expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe(doc.sha256)
+  await expect.poll(() => eventCount(ESTATES, 'document.read')).toBe(reads + 1)
+  await expect.poll(() => eventCount(DESK, 'desk.document_read')).toBe(logged + 1)
+  const response = await page.request.get(address, { maxRedirects: 0 })
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-disposition']).toMatch(/^attachment/)
+  expect(response.headers()['x-content-type-options']).toBe('nosniff')
+  await expect.poll(() => eventCount(ESTATES, 'document.read')).toBe(reads + 2)
+
+  /* A HEAD sends no bytes, so it is no read: 405, and nothing is written. */
+  expect((await page.request.head(address, { maxRedirects: 0 })).status()).toBe(405)
+  /* The console's own route is for Demo Estates' own officers: the managed officer gets the empty 404 there. */
+  const viaConsole = await page.request.get(`/console/parties/${doc.partyId}/documents/${doc.sha256}`, { maxRedirects: 0 })
+  expect(viaConsole.status()).toBe(404)
+  /* With no client open in the session, the desk route answers the same empty 404. */
+  await context.clearCookies({ name: 'il_desk_client' })
+  const closed = await page.request.get(address, { maxRedirects: 0 })
+  expect(closed.status()).toBe(404)
+  expect((await closed.body()).length).toBe(0)
+
+  /* Outside the client's compliance: an empty 404 on both routes, and nothing is written. */
+  for (const persona of ['agent', 'officer', 'owner', 'developer-owner', 'platform-admin'] as const) {
+    await signOut(page)
+    await signInAs(page, persona)
+    for (const url of [address, `/console/parties/${doc.partyId}/documents/${doc.sha256}`]) {
+      const answer = await page.request.get(url, { maxRedirects: 0 })
+      expect(answer.status(), `${persona} ${url}`).toBe(404)
+      expect((await answer.body()).length, `${persona} ${url}`).toBe(0)
+    }
+  }
+  expect(eventCount(ESTATES, 'document.read')).toBe(reads + 2)
+  expect(eventCount(DESK, 'desk.document_read')).toBe(logged + 2)
+})
+
 test('the named managed officer exports and downloads the client inspection pack through the desk', async ({ page }) => {
   await signInAs(page, 'managed-officer')
   await openEstates(page)
@@ -559,6 +634,8 @@ test('the client console screens hold at 390 and 1440 px', async ({ page }) => {
   const urls = ['/desk/console', ...CLIENT_PAGES, party, '/desk/console/policies/sanctions', '/desk/console/reused', `/desk/console/decisions/${seed().deals['estates'] ?? ''}`, report ?? '']
   if (match !== undefined) urls.push(match)
   if (packs.estates !== null) urls.push(`/desk/console/inspection/${encodeURIComponent(packs.estates)}`)
+  /* The party whose uploaded document the officer reads, with "Raise a report" below it, and the desk's framed 404. */
+  urls.push(`/desk/console/parties/${estatesDocument().partyId}`, '/desk/no-such-page')
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const url of urls) await fitsDesktop(page, url)
   await page.setViewportSize({ width: 390, height: 844 })

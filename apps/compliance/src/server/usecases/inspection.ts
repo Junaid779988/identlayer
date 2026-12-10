@@ -18,6 +18,7 @@ import {
   INSPECTION_SOURCES,
   INSPECTION_ZIP_ENTRY,
   inspectionJson,
+  isEmergencyRead,
   inspectionPeriodProblems,
   officerApprovalState,
   partyTree,
@@ -188,7 +189,10 @@ export interface InspectionIndex {
   deals: InspectionDealIndex[]
   reports: InspectionReportIndex[]
   chain: { ok: boolean; events: number; inPack: number; firstBrokenSeq: number | null; head: { seq: number; hash: string } | null }
+  /** Rows in record/access-log.json: reads of issued files and reads under emergency access. */
   accessLog: number
+  /** Of those, the reads made under emergency access. Absent in packs exported before 10 December 2026. */
+  emergencyReads?: number
   lists: Array<{ listId: string; label: ListLabel; versionHashes: string[]; screenings: number }>
   programme: InspectionProgrammeIndex
   notHeld: Array<{ id: InspectionProgrammeRecordId; requirementIds: string[] }>
@@ -508,27 +512,57 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
     }),
   })
 
-  /* The access log of issued files. */
+  /*
+   * The access log: every read of an issued file, and every read made under
+   * emergency access (brief, section 5), in one list by time, each row saying
+   * which it is. An emergency read names what was read by kind and id only
+   * (a report list, one report, the event chain), with the grant it was made
+   * under: its holder, reason, start and end. Never a report's type, state,
+   * grounds or payload. The pack is opened only by the organisation's named
+   * officer or deputy (and the desk's named officer for a client), who see
+   * these reads on the audit page already; nobody else can open it.
+   */
   const files = await ctx.store.files.list(ctx.orgId)
   const fileById = new Map(files.map((file) => [file.id, file]))
-  /* Rows about issued files only. Reads under emergency access (fileId null) are shown on the audit page, not in the pack (yet). */
-  const fileRows = (await ctx.store.accessLog.list(ctx.orgId)).flatMap((row) => (row.fileId === null ? [] : [{ ...row, fileId: row.fileId, createdAt: row.at }]))
+  const logRows = await ctx.store.accessLog.list(ctx.orgId)
+  const fileRows = logRows.flatMap((row) => (row.fileId === null ? [] : [{ ...row, fileId: row.fileId, createdAt: row.at }]))
   const access = byTime(fileRows).filter((row) => {
     if (!withinPeriod(row.at, period)) return false
     if (scope.kind === 'all') return true
     const file = fileById.get(row.fileId)
     return file !== undefined && (included.has(file.subjectId) || included.has(fileById.get(file.subjectId)?.subjectId ?? ''))
   })
+  const grants = new Map((await ctx.store.emergencyAccess.list(ctx.orgId)).map((grant) => [grant.id, grant]))
+  const emergencyReads = byTime(logRows.filter(isEmergencyRead).map((row) => ({ ...row, createdAt: row.at }))).filter((row) => {
+    if (!withinPeriod(row.at, period)) return false
+    if (scope.kind === 'all') return true
+    /* A read of a whole list or of the organisation touched the selected records too; a read of one row, only if it is one of them. */
+    const subjectId = row.subjectId ?? null
+    return subjectId === null || subjectId === ctx.orgId || included.has(subjectId)
+  })
   const organisationNames = new Map<string, string | null>()
-  for (const row of access) {
+  for (const row of [...access, ...emergencyReads]) {
     if (!organisationNames.has(row.viewerOrgId)) organisationNames.set(row.viewerOrgId, (await ctx.system.publicOrganisation(row.viewerOrgId))?.name ?? null)
   }
-  evidence.push({
-    path: 'record/access-log.json',
-    bytes: inspectionJson(
-      access.map((row) => ({ fileId: row.fileId, fileKind: fileById.get(row.fileId)?.kind ?? null, fileRootHash: fileById.get(row.fileId)?.rootHash ?? null, viewer: name(row.viewerUserId), viewerUserId: row.viewerUserId, organisation: organisationNames.get(row.viewerOrgId) ?? null, viewerOrgId: row.viewerOrgId, at: row.at })),
-    ),
-  })
+  const accessLines = [
+    ...access.map((row) => ({ kind: 'file_read' as const, fileId: row.fileId, fileKind: fileById.get(row.fileId)?.kind ?? null, fileRootHash: fileById.get(row.fileId)?.rootHash ?? null, viewer: name(row.viewerUserId), viewerUserId: row.viewerUserId, organisation: organisationNames.get(row.viewerOrgId) ?? null, viewerOrgId: row.viewerOrgId, at: row.at })),
+    ...emergencyReads.map((row) => {
+      const grant = grants.get(row.emergencyAccessId ?? '') ?? null
+      return {
+        kind: 'emergency_read' as const,
+        emergencyAccessId: row.emergencyAccessId ?? null,
+        subjectType: row.subjectType ?? null,
+        subjectId: row.subjectId ?? null,
+        viewer: name(row.viewerUserId),
+        viewerUserId: row.viewerUserId,
+        organisation: organisationNames.get(row.viewerOrgId) ?? null,
+        viewerOrgId: row.viewerOrgId,
+        at: row.at,
+        grant: grant === null ? null : { holderUserId: grant.platformUserId, reason: grant.reason, grantedAt: grant.grantedAt, expiresAt: grant.expiresAt },
+      }
+    }),
+  ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+  evidence.push({ path: 'record/access-log.json', bytes: inspectionJson(accessLines) })
 
   /* The lists every screening in the pack ran against, by version. */
   const listIndex = [...lists.entries()]
@@ -568,7 +602,8 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
     deals: dealIndex,
     reports: reportIndex,
     chain: { ok: chain.ok, events: events.length, inPack: eventsInPack.length, firstBrokenSeq, head: last ? { seq: last.seq, hash: last.hash } : null },
-    accessLog: access.length,
+    accessLog: accessLines.length,
+    emergencyReads: emergencyReads.length,
     lists: listIndex,
     programme,
     notHeld,
@@ -1031,20 +1066,29 @@ export async function exportInspectionPack(ctx: Ctx, input: ExportInspectionPack
 
   const storagePath = `inspection/${ctx.orgId}/${built.manifest.rootHash}`
   for (const entry of built.entries) await ctx.gateways.storage.put({ path: `${storagePath}/${entry.path}`, bytes: entry.bytes, contentType: contentTypeOf(entry.path) })
-  const file = await ctx.store.files.append(ctx.orgId, { kind: INSPECTION_PACK_KIND, subjectId: ctx.orgId, manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath, retainUntil: null })
   const zipManifest = buildManifest([{ path: INSPECTION_ZIP_ENTRY, bytes: built.zip }])
   const zipPath = `inspection-zips/${ctx.orgId}/${zipManifest.rootHash}`
   await ctx.gateways.storage.put({ path: `${zipPath}/${INSPECTION_ZIP_ENTRY}`, bytes: built.zip, contentType: 'application/zip' })
-  await ctx.store.files.append(ctx.orgId, { kind: INSPECTION_PACK_ZIP_KIND, subjectId: file.id, manifest: zipManifest, rootHash: zipManifest.rootHash, storagePath: zipPath, retainUntil: null })
 
-  await ctx.store.accessLog.append(ctx.orgId, { fileId: file.id, viewerUserId: officer.userId, viewerOrgId: officer.orgId, at: ctx.now.toISOString() })
-  await emit(ctx, {
-    subjectType: 'inspection_pack',
-    subjectId: file.id,
-    kind: 'inspection.exported',
-    summary: 'Inspection pack exported',
-    payload: { rootHash: built.manifest.rootHash, zipSha256: zipManifest.entries[0]?.sha256, period, scope },
-    officerOnly: true,
+  /*
+   * The pack, its ZIP, the access log row and the export event are one write
+   * (in supabase mode one transaction): never a pack without its ZIP or
+   * without the record of who exported it. The stored bytes are addressed by
+   * their hash, so a failure leaves nothing that names them.
+   */
+  const file = await ctx.system.atomically(async () => {
+    const pack = await ctx.store.files.append(ctx.orgId, { kind: INSPECTION_PACK_KIND, subjectId: ctx.orgId, manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath, retainUntil: null })
+    await ctx.store.files.append(ctx.orgId, { kind: INSPECTION_PACK_ZIP_KIND, subjectId: pack.id, manifest: zipManifest, rootHash: zipManifest.rootHash, storagePath: zipPath, retainUntil: null })
+    await ctx.store.accessLog.append(ctx.orgId, { fileId: pack.id, viewerUserId: officer.userId, viewerOrgId: officer.orgId, at: ctx.now.toISOString() })
+    await emit(ctx, {
+      subjectType: 'inspection_pack',
+      subjectId: pack.id,
+      kind: 'inspection.exported',
+      summary: 'Inspection pack exported',
+      payload: { rootHash: built.manifest.rootHash, zipSha256: zipManifest.entries[0]?.sha256, period, scope },
+      officerOnly: true,
+    })
+    return pack
   })
   return { packId: file.id, rootHash: built.manifest.rootHash, zipSha256: zipManifest.entries[0]?.sha256 ?? '', deals: index.deals.length, reports: index.reports.length }
 }

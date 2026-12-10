@@ -138,7 +138,7 @@ export default async function SecondFactorPage() {
 
       {view.state !== 'not_configured' ? (
         <form action={signOutSupabaseAction}>
-          <Button type="submit" variant="quiet" size="sm" data-testid="second-factor-sign-out">
+          <Button type="submit" variant="quiet" size="sm" className="-ms-3" data-testid="second-factor-sign-out">
             {t('secondFactor.signOut')}
           </Button>
         </form>

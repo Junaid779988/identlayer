@@ -29,6 +29,7 @@ import {
 import { z } from 'zod'
 import { sourceView, type SourceView } from './_console'
 import { emit, notPermitted, organisation, parse, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { settleInvitedOfficer } from './_undo'
 import { createDeal } from './createDeal'
 import { addParty } from './addParty'
 import { officerApprovalForOrg, type OfficerApprovalView } from './officerApproval'
@@ -253,49 +254,62 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
   const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
   if (stored.sha256 !== sha256) throw new UseCaseError('conflict', 'The stored file does not match what was sent. Upload it again.')
 
-  let officerUserId: string
-  if (data.officer.kind === 'current') {
-    officerUserId = state.approval.officerUserId ?? ''
-  } else {
-    /* Local mode: an account on this computer. Supabase mode: Supabase Auth invites them by email; the link lands on /auth/callback. */
-    const account = await ctx.gateways.accounts
-      .create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
-      .catch((error: unknown) => {
-        if (error instanceof AccountExistsError) throw taken()
-        throw error
-      })
-    /*
-     * If the membership cannot be written, take the new person back out of the
-     * accounts gateway (in supabase mode Supabase Auth's deleteUser), so an
-     * invitation never leaves someone with an account and no organisation.
-     * The original failure is what the owner sees either way.
-     */
-    const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: 'officer', mfaRequired: true }).catch(async (error: unknown) => {
-      await ctx.gateways.accounts.remove(account.userId).catch(() => {
-        /* Nothing more to do here: the failure below is reported, and the person can be removed by hand. */
-      })
-      throw error
-    })
-    await emit(ctx, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', summary: 'Member added', payload: { role: 'officer' } })
-    officerUserId = account.userId
-  }
-
-  const row = await ctx.store.officerApprovals.append(ctx.orgId, {
-    userId: officerUserId,
-    kind: 'officer',
+  const approvalRow = (userId: string) => ({
+    userId,
+    kind: 'officer' as const,
     outsourced: false,
     moetApprovalReference: data.supervisorReference && data.supervisorReference.length > 0 ? data.supervisorReference : null,
     documentPath: stored.path,
     approvedAt: null,
   })
-  await emit(ctx, {
-    subjectType: 'officer_approval',
-    subjectId: row.id,
-    kind: OFFICER_APPROVAL_EVENT.submitted,
-    summary: 'Officer approval document uploaded for the platform check',
-    payload: { path: stored.path, sha256, size: stored.size },
-  })
-  return { submissionId: row.id }
+  const submitted = (rowId: string) =>
+    emit(ctx, {
+      subjectType: 'officer_approval',
+      subjectId: rowId,
+      kind: OFFICER_APPROVAL_EVENT.submitted,
+      summary: 'Officer approval document uploaded for the platform check',
+      payload: { path: stored.path, sha256, size: stored.size },
+    })
+
+  if (data.officer.kind === 'current') {
+    const officerUserId = state.approval.officerUserId ?? ''
+    const row = await ctx.system.atomically(async () => {
+      const appended = await ctx.store.officerApprovals.append(ctx.orgId, approvalRow(officerUserId))
+      await submitted(appended.id)
+      return appended
+    })
+    return { submissionId: row.id }
+  }
+
+  /* Local mode: an account on this computer. Supabase mode: Supabase Auth invites them by email; the link lands on /auth/callback. */
+  const account = await ctx.gateways.accounts
+    .create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
+    .catch((error: unknown) => {
+      if (error instanceof AccountExistsError) throw taken()
+      throw error
+    })
+  /*
+   * The membership, the approval naming them and both events are one write:
+   * in supabase mode one database transaction, so a failure anywhere leaves
+   * none of them. Then, whatever failed, settleInvitedOfficer looks at the
+   * record: a person with no approval here is not left as an officer, and
+   * their account goes back out of the accounts gateway (in supabase mode
+   * Supabase Auth's deleteUser), tried again and recorded for the platform
+   * team if it still fails. The original failure is what the owner sees.
+   */
+  try {
+    const row = await ctx.system.atomically(async () => {
+      const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: 'officer', mfaRequired: true })
+      const appended = await ctx.store.officerApprovals.append(ctx.orgId, approvalRow(account.userId))
+      await emit(ctx, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', summary: 'Member added', payload: { role: 'officer' } })
+      await submitted(appended.id)
+      return appended
+    })
+    return { submissionId: row.id }
+  } catch (error) {
+    await settleInvitedOfficer(ctx, account.userId)
+    throw error
+  }
 }
 
 /* Team -------------------------------------------------------------------- */

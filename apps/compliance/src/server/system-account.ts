@@ -10,6 +10,7 @@
  */
 import {
   approvedRowId,
+  EmergencyAccessHeldError,
   EmergencyAccessRefusedError,
   EMERGENCY_EVENT,
   emergencyStateFrom,
@@ -104,8 +105,11 @@ export interface AccountSystemPort {
    * checks who, the reason and the limit, stamps the start and writes the
    * officer-only `emergency_access.granted` event to the organisation's chain.
    * The use-case passes the person from their own session, never from a form.
+   * `held` when the person already holds a live grant there: the store (in
+   * supabase mode the exclusion constraint emergency_access_one_live_grant)
+   * refuses the second, so two requests at the same moment give one grant.
    */
-  grantEmergencyAccess(input: { orgId: string; platformUserId: string; reason: string; expiresAt: Date }): Promise<{ result: 'granted'; grant: EmergencyAccessRow } | { result: 'not_found' } | { result: 'refused' }>
+  grantEmergencyAccess(input: { orgId: string; platformUserId: string; reason: string; expiresAt: Date }): Promise<{ result: 'granted'; grant: EmergencyAccessRow } | { result: 'not_found' } | { result: 'refused' } | { result: 'held' }>
   /** Every grant, newest first, with the organisation's name. For the platform team's own list: who, where, why and until when. */
   emergencyGrants(): Promise<Array<EmergencyAccessRow & { orgName: string }>>
   /**
@@ -116,6 +120,45 @@ export interface AccountSystemPort {
    * team holds the organisation, as any write of a person is.
    */
   recordPlanChoice(input: { orgId: string; planId: string }): Promise<void>
+  /**
+   * Runs `fn` so that its writes commit together or not at all. In supabase
+   * mode every statement any store makes during it joins one database
+   * transaction (atomically in packages/db), the person's bound store and
+   * the service role's alike. In local mode `fn` runs as it is, and the
+   * use-case's own undo steps take back what a failure left (see
+   * ./usecases/_undo.ts). Never wraps a call to an outside service: an
+   * invitation or an email cannot be rolled back.
+   */
+  atomically<T>(fn: () => Promise<T>): Promise<T>
+  /**
+   * Record, for the platform team, a clean-up a use-case could not finish
+   * after a failed step: an account to remove from the sign-in service, or a
+   * membership to take out. Written to the platform organisation's own
+   * chain (`operator.*`), naming the person by id only. With no platform
+   * organisation it is logged on the server only, and `logged` is returned.
+   */
+  recordOperatorTask(input: { kind: OperatorTaskKind; orgId: string | null; userId: string; at: Date }): Promise<'recorded' | 'logged'>
+  /** The clean-ups recorded by recordOperatorTask, oldest first. */
+  operatorTasks(): Promise<OperatorTask[]>
+}
+
+/** What an operator has to do by hand after a failed step. */
+export type OperatorTaskKind = 'remove_account' | 'remove_membership'
+
+export interface OperatorTask {
+  kind: OperatorTaskKind
+  /** The person, by id. Their organisations are found from their membership rows. */
+  userId: string
+  at: string
+}
+
+export const OPERATOR_TASK_EVENT: Record<OperatorTaskKind, string> = {
+  remove_account: 'operator.remove_account',
+  remove_membership: 'operator.remove_membership',
+}
+const OPERATOR_TASK_SUMMARY: Record<OperatorTaskKind, string> = {
+  remove_account: 'An account left without an organisation after a failed step, to remove by hand',
+  remove_membership: 'A membership left without its approval after a failed step, to remove by hand',
 }
 
 /**
@@ -144,7 +187,13 @@ function slugFor(name: string): string {
   return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'organisation'
 }
 
-export function createAccountSystem(store: Store, options: { organisationsOfPerson?: (userId: string) => Promise<string[]> } = {}): AccountSystemPort {
+export function createAccountSystem(
+  store: Store,
+  options: { organisationsOfPerson?: (userId: string) => Promise<string[]>; atomically?: <T>(fn: () => Promise<T>) => Promise<T> } = {},
+): AccountSystemPort {
+  async function platformOrgs() {
+    return store.organisations.list({ type: 'platform' })
+  }
   /** Any confirmed member, to read the events every member may see. Platform events are never officer-only. */
   async function memberCaller(orgId: string): Promise<Caller | null> {
     const org = await store.organisations.get(orgId)
@@ -209,6 +258,34 @@ export function createAccountSystem(store: Store, options: { organisationsOfPers
     })
 
   return {
+    async atomically(fn) {
+      return options.atomically === undefined ? fn() : options.atomically(fn)
+    },
+
+    async recordOperatorTask({ kind, orgId, userId, at }) {
+      const [platform] = await platformOrgs()
+      if (platform === undefined) {
+        console.error(`[operator task] ${kind}: no platform organisation to record it in`, { orgId, userId })
+        return 'logged'
+      }
+      console.error(`[operator task] ${kind}`, { orgId, userId })
+      await event(platform.id, { subjectType: 'account', subjectId: userId, kind: OPERATOR_TASK_EVENT[kind], actor: 'system:integrity', summary: OPERATOR_TASK_SUMMARY[kind], payload: { kind, orgId, userId }, at })
+      return 'recorded'
+    },
+
+    async operatorTasks() {
+      const tasks: OperatorTask[] = []
+      for (const platform of await platformOrgs()) {
+        const caller = await memberCaller(platform.id)
+        if (caller === null) continue
+        for (const item of await store.events.list(caller, platform.id)) {
+          const kind = (Object.keys(OPERATOR_TASK_EVENT) as OperatorTaskKind[]).find((key) => OPERATOR_TASK_EVENT[key] === item.kind)
+          if (kind !== undefined) tasks.push({ kind, userId: item.subjectId, at: item.at })
+        }
+      }
+      return tasks.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    },
+
     async requestSecondFactorReset({ orgId, userId, at }) {
       const members = await store.memberships.list(orgId)
       const own = members.find((member) => member.userId === userId)
@@ -336,6 +413,7 @@ export function createAccountSystem(store: Store, options: { organisationsOfPers
         const grant = await store.emergencyAccess.append(orgId, { platformUserId, reason, grantedAt: '', expiresAt: expiresAt.toISOString() })
         return { result: 'granted' as const, grant }
       } catch (error) {
+        if (error instanceof EmergencyAccessHeldError) return { result: 'held' as const }
         if (error instanceof EmergencyAccessRefusedError) return { result: 'refused' as const }
         throw error
       }

@@ -19,7 +19,7 @@
  * thing a real brokerage would do.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { REPORT_WORDS, signInAs, streamed } from './helpers'
+import { holdsDesktopLayout, REPORT_WORDS, signInAs, streamed } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -366,6 +366,24 @@ test('the account pages fit a 390px phone screen without sideways scrolling', as
   await signInAs(page, 'managed-officer')
   await fits('/desk')
   await fits('/desk/queue')
+})
+
+test('sign-up and the platform pages hold at 1440: no sideways scroll, and the admin pages keep the rail and one shadow', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const path of ['/sign-up', '/sign-in']) {
+    await page.goto(path, { waitUntil: 'networkidle' })
+    await streamed(page)
+    await expect(page.locator('h1').first()).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, `${path} scrolls sideways at 1440`).toBeLessThanOrEqual(0)
+  }
+  await signInAs(page, 'platform-admin')
+  for (const path of ['/admin', '/admin/approvals', '/admin/plans', '/admin/usage', '/admin/packs', '/admin/lists', '/admin/emergency', '/admin/no-such-page']) {
+    await page.goto(path, { waitUntil: 'networkidle' })
+    await streamed(page)
+    await expect(page.locator('#main-content h1').first()).toBeVisible()
+    await holdsDesktopLayout(page, path)
+  }
 })
 
 test('the approval upload refuses a body before reading it from anyone without a workspace session', async ({ page, baseURL }) => {

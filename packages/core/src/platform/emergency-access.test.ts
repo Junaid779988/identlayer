@@ -3,6 +3,7 @@ import {
   assertEmergencyGrantShape,
   EMERGENCY_ACCESS_GRANTED_EVENT,
   EMERGENCY_ACCESS_MAX_HOURS,
+  EmergencyAccessHeldError,
   EmergencyAccessRefusedError,
   emergencyGrantedPayloadHash,
   emergencyGrantEnd,
@@ -387,5 +388,38 @@ describe('emergency access: review additions', () => {
     const colleagueRead = (await store.accessLog.list(ORG)).find((row) => row.viewerUserId === colleague.userId)
     expect(colleagueRead).toBeDefined()
     expect(await view.accessLog.get(ORG, colleagueRead!.id)).toBeNull()
+  })
+})
+
+describe('emergency access: one live grant per person per organisation', () => {
+  it('refuses a second grant that overlaps a live one of the same person for the same organisation, and writes nothing for it', async () => {
+    const { store, clock } = await world()
+    await grant(store, admin, 2)
+    clock.at = START + 30 * 60 * 1000
+    await expect(grant(store, admin, 1, ORG, clock.at)).rejects.toThrow(EmergencyAccessHeldError)
+    expect(await store.emergencyAccess.list(ORG)).toHaveLength(1)
+    expect((await store.events.list(officer, ORG)).filter((event) => event.kind === EMERGENCY_ACCESS_GRANTED_EVENT)).toHaveLength(1)
+  })
+
+  it('refuses the second of two requests made at the same moment', async () => {
+    const { store } = await world()
+    const outcomes = await Promise.allSettled(Array.from({ length: 6 }, () => grant(store, admin, 1)))
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1)
+    for (const outcome of outcomes) if (outcome.status === 'rejected') expect(outcome.reason).toBeInstanceOf(EmergencyAccessHeldError)
+    expect(await store.emergencyAccess.list(ORG)).toHaveLength(1)
+  })
+
+  it('allows a colleague, another organisation, and a new grant once the first has ended', async () => {
+    const { store, clock } = await world()
+    await grant(store, admin, 1)
+    await grant(store, colleague, 1)
+    await grant(store, admin, 1, OTHER)
+    clock.at = START + HOUR
+    await grant(store, admin, 1, ORG, clock.at)
+    expect(await store.emergencyAccess.list(ORG)).toHaveLength(3)
+  })
+
+  it('a held grant is not a refusal of the person: the error is its own kind', () => {
+    expect(new EmergencyAccessHeldError()).not.toBeInstanceOf(EmergencyAccessRefusedError)
   })
 })

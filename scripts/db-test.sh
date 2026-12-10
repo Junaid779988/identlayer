@@ -256,6 +256,71 @@ else
 fi
 rm -f "$LOG.sql"
 
+# One live emergency access grant per person per organisation
+# (20261210100000_one_live_emergency_grant.sql). Eight sessions ask for the
+# same grant at once, as the service role (the app's system port): exactly one
+# is written. Then a session holds its grant uncommitted while another asks:
+# the second waits for the first and is refused, not granted beside it.
+say "Concurrent emergency access grants"
+grant_sql() {
+  printf "insert into public.emergency_access (org_id, platform_user_id, reason, expires_at) values (tests.id('%s'), tests.id('p_admin'), 'Demo concurrent support request', now() + interval '1 hour');" "$1"
+}
+before_grants="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select count(*) from public.emergency_access where platform_user_id = tests.id('p_admin')")"
+pids=()
+for writer in $(seq 1 8); do
+  "${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.grants" <<SQL &
+begin;
+set local role service_role;
+select pg_sleep(0.2);
+$(grant_sql b)
+select pg_sleep(0.3);
+commit;
+SQL
+  pids+=("$!")
+done
+granted=0
+for pid in "${pids[@]}"; do wait "$pid" && granted=$((granted + 1)) || true; done
+held="$(grep -c 'emergency_access_one_live_grant' "$LOG.grants" || true)"
+rm -f "$LOG.grants"
+[ "$granted" -eq 1 ] || fail "eight concurrent requests for one grant: $granted were granted, not 1"
+[ "$held" -eq 7 ] || fail "eight concurrent requests for one grant: $held were refused by the constraint, not 7"
+
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.grants" <<SQL &
+begin;
+set local role service_role;
+$(grant_sql d)
+select pg_sleep(1.5);
+commit;
+SQL
+first=$!
+"${PSQL_SUPER[@]}" -d "$DATABASE" -c "select pg_sleep(0.5)" >/dev/null
+second_failed=0
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>"$LOG.second" <<SQL || second_failed=1
+set role service_role;
+$(grant_sql d)
+SQL
+wait "$first" || { sed 's/^/        /' "$LOG.grants" >&2; rm -f "$LOG.grants" "$LOG.second"; fail "the first grant session failed"; }
+grep -q 'emergency_access_one_live_grant' "$LOG.second" || second_failed=0
+rm -f "$LOG.grants" "$LOG.second"
+[ "$second_failed" -eq 1 ] || fail "a grant asked for while another was uncommitted was not refused by the constraint"
+
+cat >"$LOG.sql" <<SQL
+select tests.ok(
+  (select count(*) from public.emergency_access where platform_user_id = tests.id('p_admin')) = $before_grants + 2,
+  'one grant per organisation after the concurrent requests');
+select tests.ok(
+  (select count(*) from public.events e join public.emergency_access g on g.id = e.subject_id
+   where e.kind = 'emergency_access.granted' and g.platform_user_id = tests.id('p_admin') and g.reason = 'Demo concurrent support request') = 2,
+  'one granted event for each grant written, none for a refused request');
+SQL
+if "${PSQL_SUPER[@]}" -d "$DATABASE" -f "$LOG.sql" >"$LOG" 2>&1; then
+  say "  ok    eight requests at once give one grant; a request beside an uncommitted grant waits and is refused"
+else
+  sed 's/^/        /' "$LOG" >&2; rm -f "$LOG.sql"
+  fail "concurrent emergency access grants"
+fi
+rm -f "$LOG.sql"
+
 passed="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select case when is_called then last_value else 0 end from tests.passed")"
 [ "$passed" -gt 0 ] || fail "no assertions ran"
 

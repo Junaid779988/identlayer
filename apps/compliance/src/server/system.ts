@@ -101,6 +101,22 @@ export interface SystemPort extends AccountSystemPort {
    * in the organisation.
    */
   recordScreening(orgId: string, row: Pick<ScreeningRow, 'partyId' | 'listId' | 'listVersionHash' | 'result' | 'matches'>): Promise<void>
+  /**
+   * Store the start of an identity check, and the provider's reference on the
+   * party, for a party the use-case has already looked up for the person
+   * asking (partyFor). Like a screening, a check row holds what the provider
+   * answered, so the server writes it, never a person: in supabase mode
+   * nobody signed in may insert a verification or set a party's provider
+   * reference, so nobody can write a passed check for themselves. Returns the
+   * new row's id only. Refused while the platform team holds the
+   * organisation, and for a party that is not in it.
+   */
+  recordVerificationStart(orgId: string, row: Pick<VerificationRow, 'partyId' | 'provider' | 'providerReference' | 'level'>): Promise<{ id: string }>
+  /**
+   * Store the provider's answer on a check the use-case has already read for
+   * the person asking. The same rules as recordVerificationStart.
+   */
+  recordVerificationResult(orgId: string, verificationId: string, result: Pick<VerificationRow, 'status' | 'reviewAnswer' | 'resultHash' | 'rejectType'>): Promise<void>
 }
 
 /** Reports that are open: a new trigger of the same type on the same deal updates them instead of adding another. */
@@ -117,6 +133,8 @@ function covers(report: ReportRow, paymentIds: readonly string[]): boolean {
 export interface SystemPortOptions {
   /** A direct read of the organisations a person belongs to (supabase mode: one query, ../auth/database.ts). */
   organisationsOfPerson?: (userId: string) => Promise<string[]>
+  /** One database transaction around several writes (supabase mode: atomically on the shared client, ../auth/database.ts). */
+  atomically?: <T>(fn: () => Promise<T>) => Promise<T>
 }
 
 export function createSystemPort(store: Store, options: SystemPortOptions = {}): SystemPort {
@@ -156,6 +174,36 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
       await refuseUnlessActive(await account.emergencyState(orgId))
       if ((await store.parties.get(orgId, row.partyId)) === null) throw new Error('No such party in this organisation')
       await store.screenings.insert(orgId, { partyId: row.partyId, listId: row.listId, listVersionHash: row.listVersionHash, result: row.result, matches: row.matches })
+    },
+
+    async recordVerificationStart(orgId, row) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      const party = await store.parties.get(orgId, row.partyId)
+      if (party === null) throw new Error('No such party in this organisation')
+      const verification = await store.verifications.insert(orgId, {
+        partyId: row.partyId,
+        provider: row.provider,
+        providerReference: row.providerReference,
+        level: row.level,
+        status: 'pending',
+        reviewAnswer: null,
+        resultHash: null,
+      })
+      if (party.sumsubApplicantId !== row.providerReference) {
+        await store.parties.update(orgId, party.id, { sumsubApplicantId: row.providerReference })
+      }
+      return { id: verification.id }
+    },
+
+    async recordVerificationResult(orgId, verificationId, result) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      if ((await store.verifications.get(orgId, verificationId)) === null) throw new Error('No such check in this organisation')
+      await store.verifications.update(orgId, verificationId, {
+        status: result.status,
+        reviewAnswer: result.reviewAnswer,
+        resultHash: result.resultHash,
+        rejectType: result.rejectType ?? null,
+      })
     },
 
     async syncReportDrafts(orgId, specs, at) {

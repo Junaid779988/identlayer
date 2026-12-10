@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   EMERGENCY_ACCESS_GRANTED_EVENT,
+  EmergencyAccessHeldError,
   EmergencyAccessRefusedError,
   emergencyGrantedPayloadHash,
   hashCanonical,
@@ -164,6 +165,38 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       }
       /* A colleague with a grant of their own does not read the holder's reads. */
       expect((await bound(colleague).accessLog.list(ORG)).filter((item) => item.emergencyAccessId === row.id)).toEqual([])
+    })
+
+    it('one live grant per person per organisation: a second overlapping grant is refused, and writes no event', async () => {
+      await grantFor(platformAdmin, 60_000)
+      await expect(grantFor(platformAdmin, 120_000)).rejects.toThrow(EmergencyAccessHeldError)
+      /* A colleague, and the same person for another organisation, are not held back. */
+      await grantFor(colleague, 60_000)
+      await grantFor(platformAdmin, 60_000, OTHER_ORG)
+      const mine = (await service.emergencyAccess.list(ORG)).filter((row) => row.platformUserId === platformAdmin.userId)
+      expect(mine).toHaveLength(1)
+      const granted = (await service.events.list(officer, ORG)).filter((event) => event.kind === EMERGENCY_ACCESS_GRANTED_EVENT && event.actor === platformAdmin.userId)
+      expect(granted).toHaveLength(1)
+    })
+
+    it('eight requests at the same moment: exactly one is granted, the others are held, for every role', async () => {
+      const outcomes = await Promise.allSettled(Array.from({ length: 8 }, () => grantFor(platformAdmin, 60_000)))
+      expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1)
+      for (const outcome of outcomes) if (outcome.status === 'rejected') expect(outcome.reason).toBeInstanceOf(EmergencyAccessHeldError)
+      expect((await service.emergencyAccess.list(ORG)).filter((row) => row.platformUserId === platformAdmin.userId)).toHaveLength(1)
+      /* Not even the table owner can write a second one past the constraint. */
+      const code = await db
+        .superuser(`insert into public.emergency_access (org_id, platform_user_id, reason, expires_at) values ($1::uuid, $2::uuid, $3, now() + interval '1 hour')`, [ORG, platformAdmin.userId, REASON])
+        .then(() => 'succeeded')
+        .catch((error: unknown) => sqlState(error) ?? 'error')
+      expect(code).toBe('23P01')
+    })
+
+    it('once the first grant has ended, a new one opens', async () => {
+      await grantFor(platformAdmin, 1000)
+      await new Promise((resolve) => setTimeout(resolve, 1100))
+      await grantFor(platformAdmin, 60_000)
+      expect((await service.emergencyAccess.list(ORG)).filter((row) => row.platformUserId === platformAdmin.userId)).toHaveLength(2)
     })
 
     it('nobody signed in can write an emergency access event into a chain', async () => {

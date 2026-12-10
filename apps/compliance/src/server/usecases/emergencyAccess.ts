@@ -52,7 +52,10 @@ export const EMERGENCY_HOUR_CHOICES = [1, 4, 8, EMERGENCY_ACCESS_MAX_HOURS] as c
 /**
  * Take emergency access to one organisation. Refused (`conflict`) while the
  * same person already holds a live grant for it: a grant is never extended,
- * and a second one would only blur the record. Written to the organisation's
+ * and a second one would only blur the record. The check here answers early;
+ * the store enforces it (one live grant per person per organisation, an
+ * exclusion constraint in supabase mode), so two requests at the same moment
+ * give one grant and one `conflict`. Written to the organisation's
  * chain (officer-only) and to the platform's own record.
  */
 export async function requestEmergencyAccess(ctx: Ctx, input: RequestEmergencyAccessInput) {
@@ -68,15 +71,26 @@ export async function requestEmergencyAccess(ctx: Ctx, input: RequestEmergencyAc
     ctx.now,
   )
   if (live !== null) throw new UseCaseError('conflict', 'You already hold emergency access to this organisation')
-  const outcome = await ctx.system.grantEmergencyAccess({ orgId: data.orgId, platformUserId: user.userId, reason: data.reason, expiresAt: emergencyGrantEnd(ctx.now, data.hours) })
-  if (outcome.result === 'not_found') throw notFound()
-  if (outcome.result === 'refused') throw new UseCaseError('not_permitted', 'Not permitted')
-  await emit(ctx, {
-    subjectType: 'organisation',
-    subjectId: data.orgId,
-    kind: 'platform.emergency_access.granted',
-    summary: 'Emergency access taken by the platform team',
-    payload: { orgId: data.orgId, emergencyAccessId: outcome.grant.id, expiresAt: outcome.grant.expiresAt },
+  /*
+   * The grant (with the organisation's own officer-only event) and the
+   * platform's record of it are one write: in supabase mode one transaction,
+   * so a grant the platform's chain does not show is never left open. In
+   * local mode a grant cannot be taken back (append-only).
+   */
+  const outcome = await ctx.system.atomically(async () => {
+    const granted = await ctx.system.grantEmergencyAccess({ orgId: data.orgId, platformUserId: user.userId, reason: data.reason, expiresAt: emergencyGrantEnd(ctx.now, data.hours) })
+    if (granted.result === 'not_found') throw notFound()
+    if (granted.result === 'refused') throw new UseCaseError('not_permitted', 'Not permitted')
+    /* Another request of the same person won the race: the store keeps one live grant per person per organisation. */
+    if (granted.result === 'held') throw new UseCaseError('conflict', 'You already hold emergency access to this organisation')
+    await emit(ctx, {
+      subjectType: 'organisation',
+      subjectId: data.orgId,
+      kind: 'platform.emergency_access.granted',
+      summary: 'Emergency access taken by the platform team',
+      payload: { orgId: data.orgId, emergencyAccessId: granted.grant.id, expiresAt: granted.grant.expiresAt },
+    })
+    return granted
   })
   return { grantId: outcome.grant.id, expiresAt: outcome.grant.expiresAt, next: `/admin/emergency/${encodeURIComponent(outcome.grant.id)}` }
 }

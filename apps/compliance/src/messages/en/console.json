@@ -523,8 +523,8 @@
     "reason": "Your grounds",
     "reasonHint": "Say what you saw and why it concerns you.",
     "reasonRequired": "Give your grounds",
-    "bodyDeal": "Use this when you suspect something about this deal. The draft is about this deal. Only compliance can see that a report exists.",
-    "bodyParty": "Use this when you suspect something about this party. The draft is about this party. Only compliance can see that a report exists.",
+    "bodyDeal": "Use this when you suspect something about this deal. The draft names this deal, and only compliance can see that a report exists.",
+    "bodyParty": "Use this when you suspect something about this party. The draft names this party, and only compliance can see that a report exists.",
     "toReports": "See the drafts in reports"
   },
   "report": {

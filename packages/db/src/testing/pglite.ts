@@ -1,6 +1,6 @@
 /**
  * An in-process Postgres for tests: PGlite (Postgres 17 compiled to
- * WebAssembly) with pgcrypto. It applies supabase/tests/00_shim.sql (the roles,
+ * WebAssembly) with pgcrypto and btree_gist. It applies supabase/tests/00_shim.sql (the roles,
  * `auth` schema and default grants a Supabase project provides) and then every
  * file in supabase/migrations in order, exactly as scripts/db-test.sh does on
  * a real server.
@@ -17,8 +17,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite, type PGliteInterface } from '@electric-sql/pglite'
+import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
-import type { SqlClient, SqlParam } from '../sql'
+import { withAmbientTransactions, type SqlClient, type SqlParam } from '../sql'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const SUPABASE_DIR = path.resolve(here, '../../../../supabase')
@@ -33,7 +34,7 @@ export function migrationFiles(dir: string = SUPABASE_DIR): string[] {
 }
 
 async function build(): Promise<PGliteInterface> {
-  const db = await PGlite.create({ extensions: { pgcrypto } })
+  const db = await PGlite.create({ extensions: { pgcrypto, btree_gist } })
   await db.exec(fs.readFileSync(path.join(SUPABASE_DIR, 'tests', '00_shim.sql'), 'utf8'))
   for (const file of migrationFiles()) {
     try {
@@ -56,7 +57,7 @@ export interface TestDatabase {
 }
 
 export function pgliteClient(db: PGliteInterface): SqlClient {
-  return {
+  return withAmbientTransactions({
     async transaction(fn) {
       return db.transaction(async (tx) =>
         fn({
@@ -69,7 +70,7 @@ export function pgliteClient(db: PGliteInterface): SqlClient {
     async close() {
       await db.close()
     },
-  }
+  })
 }
 
 /** A fresh, migrated database. */

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { AccountsGateway } from '../gateways/types'
 import type { SystemPort } from '../system'
 import { parse, UseCaseError } from './_ctx'
+import { takeBackAccount } from './_undo'
 
 export const signUpInput = z.object({
   name: z.string().trim().min(2).max(120),
@@ -12,7 +13,7 @@ export type SignUpInput = z.input<typeof signUpInput>
 
 /** What sign-up needs. There is nobody signed in yet, so there is no Ctx: like openPartyLink, it takes its parts. */
 export interface SignUpDeps {
-  system: Pick<SystemPort, 'createOrganisation' | 'addFirstOwner'>
+  system: Pick<SystemPort, 'createOrganisation' | 'addFirstOwner' | 'atomically' | 'recordOperatorTask' | 'organisationsOfPerson'>
   accounts: AccountsGateway
   now: Date
 }
@@ -33,7 +34,21 @@ export async function signUpOrganisation(deps: SignUpDeps, input: SignUpInput): 
   }
   const { orgId } = await deps.system.createOrganisation({ name: data.organisationName, at: deps.now })
   const account = await deps.accounts.create({ orgId, displayName: data.name, email: data.email })
-  if ((await deps.system.addFirstOwner({ orgId, userId: account.userId, at: deps.now })) !== 'added') {
+  /*
+   * The person exists from here on. If they cannot be made the owner, take
+   * them back out, so nobody is left with an account and no organisation
+   * (tried again, then recorded for the platform team). The organisation
+   * itself has no members and nobody can sign in to it.
+   */
+  let added: 'added' | 'refused'
+  try {
+    added = await deps.system.addFirstOwner({ orgId, userId: account.userId, at: deps.now })
+  } catch (error) {
+    await takeBackAccount(deps, { userId: account.userId, orgId, at: deps.now })
+    throw error
+  }
+  if (added !== 'added') {
+    await takeBackAccount(deps, { userId: account.userId, orgId, at: deps.now })
     throw new UseCaseError('conflict', 'The organisation could not be set up. Try again.')
   }
   return { orgId, userId: account.userId }

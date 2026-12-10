@@ -25,7 +25,7 @@ import { expect as baseExpect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { signInAs, type PersonaId, streamed } from './helpers'
+import { holdsDesktopLayout, signInAs, type PersonaId, streamed } from './helpers'
 
 interface Seed {
   deals: Record<'marinaGate' | 'creekVista' | 'palmCourt' | 'harbourRow' | 'cleared' | 'declined' | 'highRisk' | 'estates', string>
@@ -298,6 +298,16 @@ test.describe('the console for a named officer', () => {
     await streamed(page)
     await expect(heading(page)).toHaveText('Monitoring')
     await expect(page.getByTestId('count-behind')).toBeVisible()
+    /* A form with no fields but a sentence above its button keeps 24 px between them (brief 6.5), at both widths. */
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const rescreen = page.getByTestId('rescreen-form')
+      const intro = await rescreen.locator('p').first().boundingBox()
+      const button = await page.getByRole('button', { name: 'Screen again', exact: true }).boundingBox()
+      expect(intro, `intro at ${width}`).not.toBeNull()
+      expect(button, `button at ${width}`).not.toBeNull()
+      expect(Math.round(button!.y - (intro!.y + intro!.height)), `gap above the rescreen button at ${width}`).toBeGreaterThanOrEqual(24)
+    }
 
     await page.goto('/console/audit')
     await streamed(page)
@@ -320,6 +330,8 @@ test.describe('the console for a named officer', () => {
     await streamed(page)
     const onDeal = page.getByTestId('raise-report-form')
     await expect(onDeal.getByRole('combobox')).toHaveCount(0)
+    /* The sentence says plainly what is kept from everyone else: that a report exists, not "it", which could be the deal. */
+    await expect(page.locator('#raise')).toContainText('The draft names this deal, and only compliance can see that a report exists.')
     await page.locator('#raise').getByRole('button', { name: 'Create draft' }).click()
     await expect(onDeal).toContainText('Choose a report')
     await onDeal.getByRole('radio').first().click()
@@ -384,7 +396,8 @@ test.describe('the console for a named officer', () => {
   test('works at 390px and 1440px, and is reachable by keyboard with visible focus', async ({ page }) => {
     const { deals, parties } = seed()
     await signInAs(page, 'officer')
-    const routes = ['/console', '/console/queue', '/console/matches', '/console/parties', `/console/parties/${parties.demoHoldings}`, '/console/decisions', `/console/decisions/${deals.marinaGate}`, '/console/reports', '/console/monitoring', '/console/audit']
+    /* With the party who uploaded a document (documents and "Raise a report") and the console's framed 404. */
+    const routes = ['/console', '/console/queue', '/console/matches', '/console/parties', `/console/parties/${parties.demoHoldings}`, `/console/parties/${uploadedDocument().partyId}`, '/console/decisions', `/console/decisions/${deals.marinaGate}`, '/console/reports', '/console/monitoring', '/console/audit', '/console/no-such-page']
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       for (const route of routes) {
@@ -392,6 +405,7 @@ test.describe('the console for a named officer', () => {
         await streamed(page)
         await expect(heading(page), route).toBeVisible()
         await noSidewaysScroll(page)
+        if (width === 1440) await holdsDesktopLayout(page, route)
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 })

@@ -32,10 +32,12 @@ import {
   appendEvent,
   callerSeesOfficerOnly,
   DecisionRefusedError,
+  EmergencyAccessHeldError,
   EmergencyAccessRefusedError,
   mayHoldEmergencyAccess,
   ReportAccessError,
   ReportFiledError,
+  API_CLIENT_USER_ID,
   roleMayDecide,
   RowNotFoundError,
   type AppendOnlyCollection,
@@ -143,6 +145,7 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     if (table.orgColumn !== null) parts.push(`${table.orgColumn}::text as "orgId"`)
     for (const [field, column] of columnsOf(name)) {
       if (name === 'shares' && field === 'consentEventId') parts.push(`coalesce(consent_event_hash, consent_event_id::text) as "consentEventId"`)
+      else if (name === 'deals' && field === 'agentUserId') parts.push(`case when api_client then '${API_CLIENT_USER_ID}' else agent_user_id::text end as "agentUserId"`)
       else parts.push(selectExpression(field, column))
     }
     return parts.join(', ')
@@ -186,6 +189,10 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
       if (column === null) return null
       if (value === null) {
         clauses.push(`${column.col} is null`)
+        continue
+      }
+      if (name === 'deals' && field === 'agentUserId' && value === API_CLIENT_USER_ID) {
+        clauses.push('api_client')
         continue
       }
       if (column.kind === 'uuid' && !isUuid(value)) return null
@@ -251,6 +258,12 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
       if (asPerson && STAMPED_BY_DATABASE[name]?.includes(field)) continue
       const column = (table.columns as Record<string, Column>)[field]
       if (column === undefined) continue
+      if (name === 'deals' && field === 'agentUserId' && value === API_CLIENT_USER_ID) {
+        /* A deal the API started has no agent row: it is the API client's (20261210140100_api_client_deals.sql). Nobody signed in may write this. */
+        cols.push('api_client')
+        values.push('true')
+        continue
+      }
       if (column.kind === 'uuid' && value !== null) requireUuid(value, `${name}.${field}`)
       if (name === 'riskAssessments' && field === 'subjectId') {
         /* A deal or party is a row (subject_id). A supplier file or a programme record names its subject in text (subject_ref). */
@@ -683,12 +696,14 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     },
     emergencyAccess: {
       ...readable<EmergencyAccessRow>('emergencyAccess'),
-      /* The database stamps the start, checks who and how long, and writes the granted event (emergency_access_guard, emergency_access_audit). */
+      /* The database stamps the start, checks who and how long, refuses a second live grant, and writes the granted event (emergency_access_guard, emergency_access_one_live_grant, emergency_access_audit). */
       async append(orgId, row) {
         const { grantedAt: _stamped, ...rest } = row
         try {
           return await insertRow<EmergencyAccessRow>(identity, 'emergencyAccess', orgId, rest)
         } catch (error) {
+          /* One live grant per person per organisation (emergency_access_one_live_grant). */
+          if (error instanceof DatabaseRuleError && error.code === '23P01') throw new EmergencyAccessHeldError()
           if (error instanceof DatabaseRuleError && (error.code === 'IL002' || error.code === '23514' || error.code === '23502' || error.code === '42501')) {
             throw new EmergencyAccessRefusedError(error.message)
           }

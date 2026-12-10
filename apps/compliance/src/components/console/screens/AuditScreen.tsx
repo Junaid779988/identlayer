@@ -90,29 +90,34 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
         ) : (
           <ol className="flex flex-col gap-3" data-testid="emergency-access">
             {emergency.map((grant) => (
-              <li key={grant.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-grant={grant.id} data-status={grant.status}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="inline-flex items-center gap-2 text-label text-ink">
-                    <LockOpen aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
-                    {t('audit.emergency.by', { name: grant.holderName ?? t('audit.emergency.someone') })}
-                  </p>
-                  <StatusPill status={GRANT_STATUS[grant.status]} label={t(`audit.emergency.status.${grant.status}`)} />
+              <li key={grant.id} className="flex flex-col gap-4 rounded-row border border-line bg-canvas p-4" data-grant={grant.id} data-status={grant.status}>
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="inline-flex items-center gap-2 text-label text-ink">
+                      <LockOpen aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                      {t('audit.emergency.by', { name: grant.holderName ?? t('audit.emergency.someone') })}
+                    </p>
+                    <StatusPill status={GRANT_STATUS[grant.status]} label={t(`audit.emergency.status.${grant.status}`)} />
+                  </div>
+                  {/* One fact, not a paragraph: it keeps to one line where the card is wide enough. */}
+                  <p className="text-caption font-normal text-ink-2 tabular-nums md:max-w-none">{t('audit.emergency.window', { from: formatDateTime(grant.grantedAt), until: formatDateTime(grant.expiresAt) })}</p>
                 </div>
-                <p className="text-caption font-normal text-ink-2 tabular-nums">{t('audit.emergency.window', { from: formatDateTime(grant.grantedAt), until: formatDateTime(grant.expiresAt) })}</p>
                 <p className="text-body break-words text-ink">
                   <span className="text-ink-2">{t('audit.emergency.reason')}: </span>
                   {grant.reason}
                 </p>
-                <p className="text-label text-ink">{t('audit.emergency.reads', plural(grant.reads.length))}</p>
-                {grant.reads.length > 0 ? (
-                  <ul className="flex flex-col gap-1" data-testid="emergency-access-reads">
-                    {grant.reads.map((read, index) => (
-                      <li key={`${read.at}:${index}`} className="text-caption font-normal text-ink-2 tabular-nums">
-                        {t('audit.emergency.readLine', { what: readName(read.subjectType), time: formatDateTime(read.at) })}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                <div className="flex flex-col gap-2">
+                  <p className="text-label text-ink">{t('audit.emergency.reads', plural(grant.reads.length))}</p>
+                  {grant.reads.length > 0 ? (
+                    <ul className="flex flex-col gap-1" data-testid="emergency-access-reads">
+                      {grant.reads.map((read, index) => (
+                        <li key={`${read.at}:${index}`} className="text-caption font-normal text-ink-2 tabular-nums">
+                          {t('audit.emergency.readLine', { what: readName(read.subjectType), time: formatDateTime(read.at) })}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ol>

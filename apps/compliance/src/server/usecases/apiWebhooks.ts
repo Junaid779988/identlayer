@@ -99,9 +99,9 @@ export function toApiEndpoint(row: WebhookEndpointRow): ApiWebhookEndpoint {
 }
 
 /** An owner or admin in settings, or the API client holding `webhooks:manage` (the scope is checked by the API handler). */
-function requireWebhookManager(ctx: Ctx): void {
+async function requireWebhookManager(ctx: Ctx): Promise<void> {
   if (isApiClient(ctx)) return
-  requireApiAdmin(ctx)
+  await requireApiAdmin(ctx)
 }
 
 /* Endpoints --------------------------------------------------------------- */
@@ -125,7 +125,7 @@ export type CreateWebhookEndpointInput = z.input<typeof createWebhookEndpointInp
 
 /** Register an endpoint. The signing secret is in the answer once. */
 export async function createWebhookEndpoint(ctx: Ctx, input: CreateWebhookEndpointInput, deps: ApiDeps): Promise<{ endpoint: WebhookEndpointRow; secret: string }> {
-  requireWebhookManager(ctx)
+  await requireWebhookManager(ctx)
   const data = parse(createWebhookEndpointInput, input)
   const problem = webhookUrlProblem(data.url, { allowLocal: deps.allowLocalWebhooks })
   if (problem !== null) throw new UseCaseError('invalid_input', 'The address cannot receive webhooks', [URL_PROBLEM_WORDS[problem] ?? 'url: not valid'])
@@ -151,7 +151,7 @@ export type DisableWebhookEndpointInput = z.input<typeof disableWebhookEndpointI
 
 /** Turn an endpoint off. Nothing more is sent to it; deliveries still waiting are marked failed. The record stays. */
 export async function disableWebhookEndpoint(ctx: Ctx, input: DisableWebhookEndpointInput, deps: ApiDeps): Promise<{ endpoint: WebhookEndpointRow }> {
-  requireWebhookManager(ctx)
+  await requireWebhookManager(ctx)
   const data = parse(disableWebhookEndpointInput, input)
   const row = await deps.store.endpoints.get(ctx.orgId, data.endpointId)
   if (row === null) throw notFound()
@@ -256,7 +256,7 @@ export type RedeliverWebhookInput = z.input<typeof redeliverWebhookInput>
 
 /** Send a delivery again now, with a fresh signature over the same body. Works for any state, so a delivered event can be sent again. */
 export async function redeliverWebhook(ctx: Ctx, input: RedeliverWebhookInput, deps: ApiDeps): Promise<{ delivery: WebhookDeliveryView }> {
-  requireApiAdmin(ctx)
+  await requireApiAdmin(ctx)
   const data = parse(redeliverWebhookInput, input)
   const delivery = await deps.store.deliveries.get(ctx.orgId, data.deliveryId)
   if (delivery === null) throw notFound()
@@ -273,7 +273,7 @@ export async function redeliverWebhook(ctx: Ctx, input: RedeliverWebhookInput, d
  * context for the same organisation (src/server/api/ctx.ts).
  */
 export async function checkWebhooksNow(ctx: Ctx, clientCtx: Ctx, deps: ApiDeps): Promise<{ events: number; tried: number }> {
-  requireApiAdmin(ctx)
+  await requireApiAdmin(ctx)
   if (!isApiClient(clientCtx) || clientCtx.orgId !== ctx.orgId) throw notPermitted()
   return dispatchWebhookEvents(clientCtx, deps)
 }

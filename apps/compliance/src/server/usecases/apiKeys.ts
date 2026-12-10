@@ -68,7 +68,7 @@ export const API_SETTINGS_RECENT = 50
 
 /** Everything /app/settings/api shows. Anyone in the brokerage may open the page; only an owner or admin gets the lists. */
 export async function apiSettings(ctx: Ctx, deps: ApiDeps): Promise<ApiSettings> {
-  if (!mayManageApi(ctx)) return { canManage: false, keys: [], endpoints: [], deliveries: [], requests: [], mode: deps.mode }
+  if (!(await mayManageApi(ctx))) return { canManage: false, keys: [], endpoints: [], deliveries: [], requests: [], mode: deps.mode }
   const keys = await deps.store.keys.list(ctx.orgId)
   const endpoints = await deps.store.endpoints.list(ctx.orgId)
   const urls = new Map(endpoints.map((row) => [row.id, row.url]))
@@ -93,7 +93,7 @@ export type CreateApiKeyInput = z.input<typeof createApiKeyInput>
 
 /** Make a key. The key itself is in the answer once and never again. */
 export async function createApiKey(ctx: Ctx, input: CreateApiKeyInput, deps: ApiDeps): Promise<{ key: ApiKeyView; token: string }> {
-  const user = requireApiAdmin(ctx)
+  const user = await requireApiAdmin(ctx)
   const data = parse(createApiKeyInput, input)
   const existing = await deps.store.keys.list(ctx.orgId)
   if (existing.some((row) => row.revokedAt === null && row.name.toLowerCase() === data.name.toLowerCase())) {
@@ -122,7 +122,7 @@ export type RevokeApiKeyInput = z.input<typeof revokeApiKeyInput>
 
 /** Revoke a key. It stops working at once; the record stays. Revoking twice changes nothing. */
 export async function revokeApiKey(ctx: Ctx, input: RevokeApiKeyInput, deps: ApiDeps): Promise<{ key: ApiKeyView }> {
-  const user = requireApiAdmin(ctx)
+  const user = await requireApiAdmin(ctx)
   const data = parse(revokeApiKeyInput, input)
   const row = await deps.store.keys.get(ctx.orgId, data.keyId)
   if (row === null) throw notFound()

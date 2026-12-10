@@ -14,11 +14,27 @@
  * Create `.data/second-factor-e2e` first. The made-up people (an owner whose
  * app is already set up, an officer and an agent) come from
  * scripts/store-e2e-setup.ts.
+ *
+ * SECOND_FACTOR_SHOTS=<dir> also writes screenshots of sign-up, both second
+ * factor steps, the reset request, the framed 404 and 400 before the second
+ * step and the reset approval on /app/team, at 390 and 1440 and device scale
+ * factor 2, as <dir>/<name>-<width>.png (docs/screens/account for the record).
+ * The set-up secret and its QR code are masked.
  */
 import { expect, test, type Page } from '@playwright/test'
 import { STORE_E2E_OWNER_TOTP, STORE_E2E_PASSWORD, STORE_E2E_PEOPLE } from '../scripts/store-e2e-setup'
 import { totpCode } from '../src/server/auth/totp'
-import { REPORT_WORDS, streamed } from './helpers'
+import { holdsDesktopLayout, REPORT_WORDS, streamed } from './helpers'
+
+const SHOTS = process.env['SECOND_FACTOR_SHOTS'] ?? ''
+if (SHOTS !== '') test.use({ deviceScaleFactor: 2 })
+
+/** A screenshot for a person to look at, only when SECOND_FACTOR_SHOTS is set. The secret and its QR code never show. */
+async function shot(page: Page, name: string, width: number): Promise<void> {
+  if (SHOTS === '') return
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' })
+  await page.screenshot({ path: `${SHOTS}/${name}-${width}.png`, fullPage: true, mask: [page.getByTestId('second-factor-secret'), page.getByTestId('second-factor-qr')], maskColor: '#E6E9EF' })
+}
 
 async function noSideScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -87,6 +103,7 @@ test('an officer sets up an authenticator app, then reaches the console with rec
     await page.setViewportSize({ width, height: 900 })
     await expect(page.getByTestId('second-factor-enrolment')).toBeVisible()
     await noSideScroll(page)
+    await shot(page, 'second-factor-enrol', width)
   }
   await page.setViewportSize({ width: 390, height: 900 })
   const form = page.getByTestId('second-factor-form')
@@ -113,6 +130,7 @@ test('a new session asks for the code from the app already set up', async ({ pag
     await page.setViewportSize({ width, height: 900 })
     await expect(page.getByTestId('second-factor-form')).toBeVisible()
     await noSideScroll(page)
+    await shot(page, 'second-factor-verify', width)
   }
   const form = page.getByTestId('second-factor-form')
   await form.getByLabel('Six digit code').fill(codeFor(secret))
@@ -148,7 +166,7 @@ test('sign-up asks for name, email, password and brokerage, and creates the orga
     const form = page.getByTestId('sign-up-form')
     await expect(form.getByLabel('Password')).toHaveAttribute('type', 'password')
     await noSideScroll(page)
-    if (process.env['SECOND_FACTOR_SHOTS']) await page.screenshot({ path: `${process.env['SECOND_FACTOR_SHOTS']}/sign-up-${width}.png`, fullPage: true })
+    await shot(page, 'sign-up-password', width)
   }
   const form = page.getByTestId('sign-up-form')
   await form.getByLabel('Your name').fill('Demo Sign Up Owner')
@@ -178,7 +196,6 @@ test('someone who lost their app asks for a reset from the second step, once', a
     await page.setViewportSize({ width, height: 900 })
     await expect(lost.getByRole('heading', { name: 'Lost your authenticator app?' })).toBeVisible()
     await noSideScroll(page)
-    if (process.env['SECOND_FACTOR_SHOTS']) await page.screenshot({ path: `${process.env['SECOND_FACTOR_SHOTS']}/lost-${width}.png`, fullPage: true })
   }
   /* One main action on the page: confirming the code. Asking for a reset is the quieter one. */
   await expect(page.getByRole('button', { name: 'Confirm code' })).toHaveAttribute('data-variant', 'primary')
@@ -217,6 +234,7 @@ test('before the second step, a 404 names nobody and leads to the code', async (
       expect(html, path).not.toContain('Demo Store Brokerage')
       expect(html, path).not.toMatch(REPORT_WORDS)
       await noSideScroll(page)
+      await shot(page, `second-factor-${testId}`, width)
     }
   }
   await page.getByTestId('not-found-home').click()
@@ -256,7 +274,8 @@ test('an owner approves the reset on the team page, and the officer sets up a ne
     await expect(request).toContainText(STORE_E2E_PEOPLE.officer.displayName)
     await expect(request.getByRole('button', { name: 'Approve reset' })).toBeVisible()
     await noSideScroll(page)
-    if (process.env['SECOND_FACTOR_SHOTS']) await page.screenshot({ path: `${process.env['SECOND_FACTOR_SHOTS']}/team-reset-${width}.png`, fullPage: true })
+    if (width === 1440) await holdsDesktopLayout(page, '/app/team')
+    await shot(page, 'team-reset', width)
   }
   await page.getByTestId('second-factor-reset').getByRole('button', { name: 'Approve reset' }).click()
   await expect(page.getByText('Reset approved. They set up a new app at their next sign-in.').first()).toBeVisible()

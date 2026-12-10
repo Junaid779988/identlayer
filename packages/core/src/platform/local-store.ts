@@ -14,8 +14,10 @@ import {
   assertEmergencyGrantShape,
   EMERGENCY_ACCESS_GRANTED_EVENT,
   EMERGENCY_ACCESS_GRANTED_SUMMARY,
+  EmergencyAccessHeldError,
   EmergencyAccessRefusedError,
   emergencyGrantedPayloadHash,
+  emergencyGrantsOverlap,
   liveEmergencyGrant,
   mayHoldEmergencyAccess,
   type EmergencyAccessRow,
@@ -459,6 +461,17 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         if (!rows('organisations').some((item) => item['id'] === orgId)) throw new RowNotFoundError('organisations')
         const grantedAt = now()
         assertEmergencyGrantShape(row, grantedAt)
+        /*
+         * One live grant per person per organisation, as the database's
+         * exclusion constraint (emergency_access_one_live_grant). Checked and
+         * written with no await between them, so two requests at the same
+         * moment cannot both pass.
+         */
+        const period = { grantedAt: grantedAt.toISOString(), expiresAt: String(row.expiresAt) }
+        const held = (rows('emergencyAccess') as unknown as EmergencyAccessRow[]).some(
+          (other) => other.orgId === orgId && other.platformUserId === row.platformUserId && emergencyGrantsOverlap(other, period),
+        )
+        if (held) throw new EmergencyAccessHeldError()
         const grant = await addRow<EmergencyAccessRow>('emergencyAccess', orgId, row, { grantedAt: grantedAt.toISOString() })
         await store.events.append(orgId, {
           subjectType: 'emergency_access',

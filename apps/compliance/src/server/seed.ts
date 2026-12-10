@@ -595,6 +595,11 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
     tick()
     const assisting = await store.managedAssignments.insert(DEMO_ORGS.desk.id, { clientOrgId: DEMO_ORGS.realty.id, userId: 'user-demo-managed-officer', namedAsOfficer: false })
     await systemEvent(DEMO_ORGS.realty.id, 'managed_assignment', assisting.id, 'managed_assignment.added', 'Managed officer assigned to assist', { namedAsOfficer: false })
+    /* The Demo Estates buyer takes their own steps through a link and uploads a statement, so the desk's read of an uploaded document runs end to end (e2e/desk.spec.ts). */
+    tick()
+    const estatesLink = await issuePartyLink(estatesAgent(), { partyId: estatesBuyer.id, dealId: estatesDeal.id, ttlHours: 24 * 14 })
+    await identityThroughLink(estatesLink.token, estatesBuyer.id)
+    await fundsThroughLink(estatesLink.token, estatesBuyer.id, estatesDeal.id, 'savings')
   }
 
   const dealer = await seedDealer()

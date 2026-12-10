@@ -23,24 +23,25 @@ export async function startVerification(ctx: Ctx, input: StartVerificationInput)
     lang: data.lang,
     existingReference: party.sumsubApplicantId,
   })
-  const verification = await ctx.store.verifications.insert(ctx.orgId, {
-    partyId: party.id,
-    provider: started.provider,
-    providerReference: started.providerReference,
-    level: started.level,
-    status: 'pending',
-    reviewAnswer: null,
-    resultHash: null,
-  })
-  if (party.sumsubApplicantId !== started.providerReference) {
-    await ctx.store.parties.update(ctx.orgId, party.id, { sumsubApplicantId: started.providerReference })
-  }
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: 'verification.started',
-    summary: started.label !== null ? `Identity check started (${started.label})` : 'Identity check started',
-    payload: { verificationId: verification.id, provider: started.provider, level: started.level },
+  /*
+   * The check row and the provider's reference are the server's to write (SystemPort.recordVerificationStart).
+   * They and their event are one write: no check row stands that the party's record does not show.
+   */
+  const verification = await ctx.system.atomically(async () => {
+    const written = await ctx.system.recordVerificationStart(ctx.orgId, {
+      partyId: party.id,
+      provider: started.provider,
+      providerReference: started.providerReference,
+      level: started.level,
+    })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: 'verification.started',
+      summary: started.label !== null ? `Identity check started (${started.label})` : 'Identity check started',
+      payload: { verificationId: written.id, provider: started.provider, level: started.level },
+    })
+    return written
   })
   return { verificationId: verification.id, hostedUrl: started.hostedUrl, label: started.label }
 }

@@ -91,10 +91,18 @@ export async function syncSaleReports(ctx: Ctx, deal: DealRow, pack: SectorPack,
   }
 }
 
-/** Where a sale stands for anyone outside compliance: the latest decision only. Reports, matches and ratings play no part. */
-export async function saleStatus(ctx: Ctx, deal: DealRow): Promise<'with_compliance' | 'cleared' | 'declined'> {
-  const decisions = await ctx.store.decisions.list(ctx.orgId, { subjectType: 'deal', subjectId: deal.id })
-  const latest = [...decisions].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0]
-  if (latest === undefined || latest.decision === 'hold') return 'with_compliance'
-  return latest.decision === 'proceed' || latest.decision === 'proceed_after_enhanced_checks' ? 'cleared' : 'declined'
+/**
+ * Where a sale stands for anyone outside compliance: the latest decision only.
+ * Reports, matches and ratings play no part. Read from the sale's status,
+ * which recordDecision writes after each decision (`cleared`, `declined`, or
+ * `on_hold`, which reads as with compliance) and which only a recorded
+ * decision can make cleared or declined (guardDecidedStatus in the app, and
+ * 20261209100000_store_alignment.sql in the database). Not from the decision rows: in supabase mode sales staff
+ * read none of them under row-level security, so every sale read "with
+ * compliance" to them however it was decided.
+ */
+export async function saleStatus(_ctx: Ctx, deal: DealRow): Promise<'with_compliance' | 'cleared' | 'declined'> {
+  if (deal.status === 'cleared') return 'cleared'
+  if (deal.status === 'declined' || deal.status === 'exited') return 'declined'
+  return 'with_compliance'
 }

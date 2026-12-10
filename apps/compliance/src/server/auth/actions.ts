@@ -101,7 +101,7 @@ export async function signUpWithSupabaseAction(values: Record<string, string>): 
     const auth = await provider()
     const deps = await getSignUpDeps()
     const result = await signUpWithSupabase(
-      { system: deps.system, auth, now: deps.now, redirectTo: callbackUrl() },
+      { system: deps.system, accounts: deps.accounts, auth, now: deps.now, redirectTo: callbackUrl() },
       { name: text(values['name']), email: text(values['email']), organisationName: text(values['organisation']), password: text(values['password']) },
     )
     return { needsConfirmation: result.needsConfirmation }
