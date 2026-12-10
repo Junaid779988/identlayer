@@ -169,6 +169,7 @@ function schemas(): Record<string, Json> {
         reference: nullable(str(field('reference'), { maxLength: 80 })),
         tenure: enumOf(['freehold', 'leasehold', 'other', 'unknown'], field('tenure')),
         priceAed: { type: ['number', 'null'], exclusiveMinimum: 0, description: field('priceAed') },
+        expectedPaymentMethods: { type: 'array', uniqueItems: true, maxItems: 6, items: enumOf(['bank_transfer', 'mortgage', 'cheque', 'cash', 'virtual_asset', 'other']), description: field('expectedPaymentMethods') },
       },
     },
     AddParty: {

@@ -88,12 +88,14 @@ begin
       ('a_deputy', format('insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (%L, ''party'', %L, ''proceed'', ''Demo reason'', %L)', a, tests.id('a.buyer2'), tests.id('a_deputy'))),
       ('m_officer1', format('insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (%L, ''party'', %L, ''proceed'', ''Demo reason'', %L)', a, tests.id('a.buyer2'), tests.id('m_officer1'))),
       ('m_officer1', format('insert into public.reports (org_id, type, created_by) values (%L, ''STR'', %L)', a, tests.id('m_officer1'))),
-      ('a_owner', format('insert into public.memberships (org_id, user_id, role, mfa_required) values (%L, %L, ''viewer'', false)', a, tests.id('nobody'))),
+      -- Team polish pass (open question 153): the owner adds only an officer
+      -- or deputy directly; admins, agents and viewers join by invitation.
+      ('a_owner', format('insert into public.memberships (org_id, user_id, role, mfa_required) values (%L, %L, ''deputy_officer'', true)', a, tests.id('nobody'))),
       ('a_owner', format('insert into public.officer_approvals (org_id, user_id, kind, created_by) values (%L, %L, ''deputy'', %L)', a, tests.id('a_deputy'), tests.id('a_owner'))),
       ('a_owner', format('insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, created_by) values (%L, ''inspection_pack'', ''organisation'', %L, ''{"version":1}'', %L, ''files/a/aal.zip'', %L)', a, a, tests.hash('aal'), tests.id('a_owner'))),
-      ('a_admin', format('insert into public.memberships (org_id, user_id, role, mfa_required) values (%L, %L, ''viewer'', false)', a, tests.id('nobody'))),
+      -- The admin and the developer owner no longer add a viewer at any level
+      -- (team polish pass, question 153); tested in 92_attack_privilege_escalation.sql.
       ('a_admin', format('insert into public.deals (org_id, sector, type, agent_user_id) values (%L, ''ae.real_estate'', ''sale'', %L)', a, tests.id('a_admin'))),
-      ('d_owner', format('insert into public.memberships (org_id, user_id, role, mfa_required) values (%L, %L, ''viewer'', false)', tests.id('d'), tests.id('nobody'))),
       ('d_owner', format('insert into public.access_log (org_id, file_id, viewer_user_id, viewer_org_id) values (%L, %L, %L, %L)', a, tests.id('a.file1'), tests.id('d_owner'), tests.id('d'))),
       ('p_admin', format('insert into public.emergency_access (org_id, platform_user_id, reason, expires_at) values (%L, %L, ''Demo support request'', now() + interval ''1 hour'')', a, tests.id('p_admin')))
     ) as x(person, statement)

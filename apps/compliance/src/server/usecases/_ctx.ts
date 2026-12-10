@@ -8,6 +8,7 @@
  * server action, a job, the seed and a unit test.
  */
 import {
+  dubaiDate,
   getSectorPack,
   hashCanonical,
   officerApprovalState,
@@ -249,9 +250,14 @@ export async function emit(ctx: Ctx, input: EmitInput): Promise<EventRecord> {
   })
 }
 
-/** Today as an ISO calendar date in UTC, the form the engine takes. */
+/**
+ * Today as an ISO calendar date in Dubai, the form the engine takes. Every
+ * business date (deadline starts, "as of", periods, reviews) is a Dubai date;
+ * stored instants stay UTC (core `dubaiDate`, platform/dubai-date.ts, which
+ * cites the IANA zone Asia/Dubai: UTC+4, no daylight saving).
+ */
 export function today(ctx: Ctx): string {
-  return ctx.now.toISOString().slice(0, 10)
+  return dubaiDate(ctx.now)
 }
 
 /**

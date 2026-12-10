@@ -1,3 +1,4 @@
+import { dubaiDate } from '@identlayer/core'
 import { FileSpine, IndexCard, PageHeader, RowCard, SummaryCard } from '@identlayer/ui'
 import { FileText } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
@@ -160,6 +161,12 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 </Section>
 
                 <Section id="payments" title={t('deal.paymentsTitle')} description={t('deal.paymentsDescription')}>
+                  {/* The methods named when the deal started (brief 8), written once. Never the officer's comparison with the payments. */}
+                  <p className="max-w-reading text-body text-ink-2" data-testid="expected-methods">
+                    {file.expectedPaymentMethods.length > 0
+                      ? t('deal.expectedMethods', { methods: file.expectedPaymentMethods.map((method) => t(`dealNew.method.${method}`)).join(', ') })
+                      : t('deal.expectedMethodsNone')}
+                  </p>
                   {file.payments.length === 0 ? (
                     <p className="text-body text-ink-2" data-testid="payments-empty">
                       {t('deal.paymentsEmpty')}
@@ -189,7 +196,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                         fields={[
                           { kind: 'radio', name: 'method', label: t('payment.method'), defaultValue: 'bank_transfer', options: PAYMENT_METHODS.map((method) => ({ value: method, label: t(`payment.methods.${method}`) })) },
                           { kind: 'text', name: 'amountAed', label: t('payment.amount'), hint: t('payment.amountHint'), required: t('payment.amountRequired'), mono: true, maxLength: 24 },
-                          { kind: 'date', name: 'paidOn', label: t('payment.paidOn'), max: page.ctx.now.toISOString().slice(0, 10) },
+                          { kind: 'date', name: 'paidOn', label: t('payment.paidOn'), max: dubaiDate(page.ctx.now) },
                           ...(deal.parties.length > 0
                             ? [{ kind: 'select' as const, name: 'payerPartyId', label: t('payment.payer'), placeholder: t('payment.payerPlaceholder'), optionalLabel: t('dealNew.optional'), options: deal.parties.map((party) => ({ value: party.partyId, label: party.displayName })) }]
                             : []),

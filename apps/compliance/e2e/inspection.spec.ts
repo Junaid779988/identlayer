@@ -164,21 +164,22 @@ test.describe('inspection pack', () => {
     expect(overflowDetail).toBeLessThanOrEqual(0)
   })
 
-  test('the owner is told only the named officer or deputy may export', async ({ page }) => {
+  test('the owner sees the packs and downloads one, written to the access log in their name (brief 5)', async ({ page }) => {
     await signInAs(page, 'owner')
     await page.goto('/console/inspection')
     await streamed(page)
-    await expect(shown(page, 'inspection-refusal')).toHaveAttribute('data-reason', 'not_named_officer')
-    await expect(shown(page, 'inspection-export')).toHaveCount(0)
-    const response = await page.request.get('/console/inspection')
-    const html = await response.text()
-    expect(html).not.toContain(state.packId ?? 'no-pack')
-    expect(html).not.toContain(state.rootHash ?? 'no-hash')
-    expect(html).not.toContain(GOAML)
-    for (const format of ['zip', 'pdf']) {
-      const download = await page.request.get(`/console/inspection/${encodeURIComponent(state.packId ?? '')}/${format}`)
-      expect(download.status()).toBe(404)
-    }
+    await expect(shown(page, 'inspection-refusal')).toHaveCount(0)
+    await expect(shown(page, 'inspection-export')).toBeVisible()
+    const html = await (await page.request.get('/console/inspection')).text()
+    expect(html).toContain(state.packId ?? 'no-pack')
+    const download = await page.request.get(`/console/inspection/${encodeURIComponent(state.packId ?? '')}/zip`)
+    expect(download.status()).toBe(200)
+    const zip = new Uint8Array(await download.body())
+    expect((await verifyInspectionZip(zip, { expectedRootHash: state.rootHash ?? '' })).ok).toBe(true)
+    /* The download is on the pack page's access list, by the owner's name. */
+    await page.goto(`/console/inspection/${encodeURIComponent(state.packId ?? '')}`)
+    await streamed(page)
+    await expect(shown(page, 'inspection-access')).toContainText('Omar Demo')
   })
 })
 

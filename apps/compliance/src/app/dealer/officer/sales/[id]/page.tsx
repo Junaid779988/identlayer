@@ -1,3 +1,4 @@
+import { dubaiDate } from '@identlayer/core'
 import { IndexCard, PageHeader, RowCard } from '@identlayer/ui'
 import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
@@ -114,7 +115,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
                                     action={markFiledAction.bind(null, report.reportId, path)}
                                     fields={[
                                       { kind: 'text', name: 'goamlReference', label: t('officer.sale.goamlReference'), required: t('officer.sale.goamlReferenceRequired'), mono: true, maxLength: 120 },
-                                      { kind: 'date', name: 'filedOn', label: t('officer.sale.filedOn'), required: t('officer.sale.filedOnRequired'), max: page.ctx.now.toISOString().slice(0, 10) },
+                                      { kind: 'date', name: 'filedOn', label: t('officer.sale.filedOn'), required: t('officer.sale.filedOnRequired'), max: dubaiDate(page.ctx.now) },
                                     ]}
                                     submit={t('officer.sale.markFiled')}
                                     submitting={t('officer.sale.markingFiled')}

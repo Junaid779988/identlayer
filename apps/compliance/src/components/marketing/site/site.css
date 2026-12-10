@@ -1513,6 +1513,51 @@ html.ed-locked {
 .ed-now .ed-lede {
   grid-column: 5 / 12;
 }
+/* The four sector pages under the paragraph (docs pass): the Sectors list's type, two columns wide, one on a phone. */
+.ed-now-sectors {
+  grid-column: 5 / 12;
+  margin-block-start: var(--space-7);
+}
+.ed-now-sectors-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-note);
+  font-weight: var(--weight-site-strong);
+  color: var(--ink-2);
+}
+.ed-now-sectors ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-6);
+}
+.ed-now-sectors li {
+  border-block-start: 1px solid var(--line);
+}
+.ed-now-sectors li a {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-block-size: var(--site-target);
+  padding-block: 14px;
+  text-decoration: none;
+}
+.ed-now-sectors li a:hover .ed-sectors-name {
+  color: var(--cobalt-700);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+@media (max-width: 760px) {
+  .ed-now-sectors {
+    margin-block-start: var(--space-6);
+  }
+  .ed-now-sectors ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 /* ================================================================ 1180 px and under */
 

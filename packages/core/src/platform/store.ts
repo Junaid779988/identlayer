@@ -557,3 +557,17 @@ export class RowNotFoundError extends Error {
     this.name = 'RowNotFoundError'
   }
 }
+
+/**
+ * A deal's expected payment methods are written once, when it starts: they
+ * are the baseline the real estate pack's payment monitoring rule compares
+ * against (RE-076, with RE-031). The local store refuses a change from every
+ * writer; the database refuses it with IL001
+ * (20261210281000_team_invitations_polish.sql).
+ */
+export class ExpectedPaymentMethodsWrittenError extends Error {
+  constructor() {
+    super('Expected payment methods are written once, when the deal starts')
+    this.name = 'ExpectedPaymentMethodsWrittenError'
+  }
+}

@@ -34,7 +34,11 @@
     "logNote": "Each time you open a file, the broker who shared it can see that you did.",
     "refusedTag": "Refused",
     "summaryProjects": "Projects",
-    "subtitleSearch": "Searching the files brokers shared with you"
+    "subtitleSearch": "Searching the files brokers shared with you",
+    "projectsTitle": "Projects",
+    "projectsLink": "All projects",
+    "projectThisMonth": "{count, plural, =0 {No files this month} one {One file this month} other {{n} files this month}}",
+    "projectAllTime": "{count, plural, one {One file in all} other {{n} files in all}}"
   },
   "file": {
     "back": "All buyer files",
@@ -112,10 +116,12 @@
     "empty": "No projects yet. They appear here when brokers share buyer files for your communities.",
     "tab": "Real estate",
     "noCommunity": "Community not recorded",
-    "files": "{count, plural, one {One buyer file} other {{n} buyer files}}",
+    "files": "{count, plural, =0 {No buyer files} one {One buyer file} other {{n} buyer files}}",
     "brokers": "Through {brokers}",
     "latest": "Latest shared {date}",
-    "logNote": "Reading this page reads your shared files, so each one is written to its broker's access log."
+    "logNote": "Reading this page reads your shared files, so each one is written to its broker's access log.",
+    "thisMonth": "This month",
+    "allTime": "All time"
   },
   "brokers": {
     "title": "Broker network",
@@ -177,6 +183,14 @@
     "withdrawing": "Withdrawing",
     "withdrawn": "Invitation withdrawn. Its link no longer works and its seat is free.",
     "withdrawConflict": "This invitation is no longer waiting.",
+    "resend": "Resend",
+    "resendDescription": "Type the address again. We do not keep it, only a fingerprint of it. A new link goes out, the old one stops working, and the new one works for 14 days.",
+    "resendEmail": "Their email address",
+    "resendEmailRequired": "Enter the address the invitation was sent to.",
+    "resendSubmit": "Send a new link",
+    "resending": "Sending a new link",
+    "resent": "New link sent. The old link no longer works.",
+    "resendWrongEmail": "This is not the address the invitation was sent to.",
     "notificationsTitle": "Notifications",
     "notificationsDescription": "The emails we send when something reaches you.",
     "notificationsSave": "Save email preferences",

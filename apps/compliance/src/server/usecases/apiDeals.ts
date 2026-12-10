@@ -14,7 +14,7 @@ import { PAGE_LIMIT_WORDS, requireApiClient } from './_api'
 import { notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { dealFileForAgent, dealListForAgent, partyForAgent, type AgentDealSummary } from './agentWork'
 import { addParty } from './addParty'
-import { createDeal } from './createDeal'
+import { createDeal, expectedPaymentMethodsSchema } from './createDeal'
 import { issuePartyLink, PARTY_LINK_MAX_TTL_HOURS } from './issuePartyLink'
 import { recordPayment } from './recordPayment'
 
@@ -64,6 +64,8 @@ export const apiCreateDealInput = z
     reference: z.string().trim().max(80).nullable().default(null),
     tenure: z.enum(['freehold', 'leasehold', 'other', 'unknown']).default('unknown'),
     priceAed: z.number().positive().max(1e12).nullable().default(null),
+    /** How the client expects the deal to be paid, as the wizard asks (brief section 8). Written once; the officer compares it with the payments (RE-076). */
+    expectedPaymentMethods: expectedPaymentMethodsSchema(),
   })
   .strict()
 export type ApiCreateDealInput = z.input<typeof apiCreateDealInput>
@@ -79,6 +81,7 @@ export async function apiCreateDeal(ctx: Ctx, input: ApiCreateDealInput): Promis
     permitOrTitleReference: data.reference === '' ? null : data.reference,
     tenure: data.tenure,
     priceAed: data.priceAed,
+    expectedPaymentMethods: data.expectedPaymentMethods,
   })
   return apiGetDeal(ctx, { dealId: deal.id })
 }

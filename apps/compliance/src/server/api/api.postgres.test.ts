@@ -74,6 +74,7 @@ function orgMapped(inner: ApiStore, db: TestDatabase): ApiStore {
       orgsWithWork: async (now) => (await inner.deliveries.orgsWithWork(now)).map(from),
       lease: async (orgId, id, options) => out(await inner.deliveries.lease(await to(orgId), id, options)),
       renewLease: async (orgId, id, options) => inner.deliveries.renewLease(await to(orgId), id, options),
+      recordAttempt: async (orgId, id, options) => out(await inner.deliveries.recordAttempt(await to(orgId), id, options)),
     },
     idempotency: {
       get: async (orgId, key) => out(await inner.idempotency.get(await to(orgId), key)),
@@ -104,6 +105,7 @@ function orgMapped(inner: ApiStore, db: TestDatabase): ApiStore {
 await import('./api.test')
 
 describe('the Postgres API store under the suite', () => {
+  /* Opens a migrated database inside the test, which alone can take longer than vitest's 5 second default under a full parallel run on a server (as in billing, sumsub, settings-lock and list-snapshots). */
   it('keeps the rows in api_records, keyed to a uuid organisation', async () => {
     const factory = (globalThis as { [key: symbol]: unknown })[Symbol.for('identlayer.apiTestStore')] as (now: () => Date) => Promise<ApiStore>
     const store = await factory(() => new Date('2026-12-10T08:00:00.000Z'))
@@ -112,5 +114,5 @@ describe('the Postgres API store under the suite', () => {
     const rows = await db.superuser(`select org_id::text as org, name from api_records.keys`)
     expect(rows).toEqual([{ org: uuidOf('org-demo-realty'), name: 'Demo CRM' }])
     expect((await store.keys.list('org-demo-realty')).map((row) => row.orgId)).toEqual(['org-demo-realty'])
-  })
+  }, 120_000)
 })

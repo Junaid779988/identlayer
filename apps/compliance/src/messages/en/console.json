@@ -85,7 +85,8 @@
       }
     },
     "queueOrder": "Most urgent first, by the deadline each rule gives.",
-    "seeAll": "{count, plural, one {See the one item in the queue} other {See all {n} items in the queue}}"
+    "seeAll": "{count, plural, one {See the one item in the queue} other {See all {n} items in the queue}}",
+    "newDeal": "New deal"
   },
   "item": {
     "match_review": "{party}: possible match on {list}",
@@ -160,7 +161,7 @@
     "blocked": "This cannot be recorded yet. These things stand in the way:",
     "conflict": "This has changed since you opened the page. Reload it and try again.",
     "not_configured": "This is not set up for your organisation yet.",
-    "error": "This was not saved. Nothing was lost. Try again."
+    "error": "Something went wrong and this may not have been saved. Reload the page to check before you try again."
   },
   "subjectStatus": {
     "open": "Open",
@@ -554,6 +555,7 @@
       "noPayments": "No payment is recorded yet.",
       "asExpected": "Every payment recorded used a method that was expected.",
       "changed": "Recorded with a method nobody expected. Look at the change.",
+      "noneExcluded": "Every payment method was ticked as expected when the deal was started, so this comparison cannot show a change of method. Look at the payments themselves.",
       "unexpectedLine": "{method}: {payments}, {amount}",
       "paymentCount": "{count, plural, one {{n} payment} other {{n} payments}}",
       "methods": {

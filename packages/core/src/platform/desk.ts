@@ -12,6 +12,7 @@
  * source. Until the owner sets one it is null and shows as "not set".
  */
 import { businessDaysBetween, type BusinessCalendar } from '../engine/businessDays'
+import { dubaiDateOfInstant } from './dubai-date'
 
 export type DeskDeadline =
   | { kind: 'due'; dueOn: string; businessDaysRemaining: number }
@@ -109,7 +110,7 @@ export function deskServiceSummary(input: {
   if (input.target !== null) {
     const days = checkDeskServiceTarget(input.target).openItemBusinessDays
     const outside = items.filter((item) => {
-      const arrived = item.since.slice(0, 10)
+      const arrived = dubaiDateOfInstant(item.since)
       return arrived < today && businessDaysBetween(arrived, today, input.calendar) > days
     }).length
     target = { state: 'set', openItemBusinessDays: days, outside, met: outside === 0 }

@@ -1,5 +1,5 @@
 import { Button, CHECKLIST_ORDER, IndexCard, Link, PageHeader, ProgressRing, RiskMeter, StatusPill, SummaryCard } from '@identlayer/ui'
-import { Ban, Gavel, TriangleAlert } from 'lucide-react'
+import { Ban, Gavel, Info, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -11,6 +11,8 @@ import { ScreenTop } from './frame'
 import { RaiseReportSection } from '@/components/console/RaiseReport'
 import { RetentionPanel } from '@/components/console/RetentionPanel'
 import { recordId } from '@/components/shell/record'
+import { SendLinkPanel } from '@/components/workspace/SendLinkPanel'
+import type { ReactNode } from 'react'
 
 const DECISION_STATUS = { proceed: 'cleared', proceed_after_enhanced_checks: 'cleared', decline: 'declined', exit_relationship: 'declined', hold: 'hold' } as const
 const RECOMMENDATION_TONE = { may_proceed: 'cleared', may_proceed_after_enhanced_checks: 'cleared', blocked: 'hold', blocked_for_good: 'declined' } as const
@@ -92,7 +94,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 <ul className="flex flex-col gap-6" data-testid="decision-parties">
                   {view.partyDetail.map((party) => (
                     <li key={party.partyId} data-party={party.partyId}>
-                      <PartyCard t={t} c={c} base={scope.base} party={party} />
+                      <PartyCard t={t} c={c} base={scope.base} party={party} link={linkPanel(scope, view.deal.dealId, party)} />
                     </li>
                   ))}
                 </ul>
@@ -120,6 +122,13 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                             : t('decision.paymentMethods.noExpectation')}
                     </span>
                   </p>
+                  {view.paymentMethods.excludesNone ? (
+                    /* No cited source limits how many methods may be expected (RE-076, RE-031): a plain note, not a finding (open question 184). */
+                    <p className="flex items-start gap-2 text-body text-ink" data-testid="payment-methods-none-excluded">
+                      <Info aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-2" />
+                      <span>{t('decision.paymentMethods.noneExcluded')}</span>
+                    </p>
+                  ) : null}
                   {view.paymentMethods.unexpected.length > 0 ? (
                     <ul className="flex flex-col gap-1" data-testid="unexpected-methods">
                       {view.paymentMethods.unexpected.map((row) => (
@@ -224,8 +233,32 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
 
 type PartyDetail = DealForDecision['partyDetail'][number]
 
+/**
+ * The link panel on a party card, where the surface sends links (the desk's
+ * client console) and the party has not sent their steps yet: open while they
+ * have only been invited, folded behind "Send a new link" once they started.
+ */
+function linkPanel(scope: ConsoleScope, dealId: string, party: PartyDetail) {
+  const send = scope.actions.sendLink
+  if (send === undefined || scope.linkWords === undefined) return null
+  if (party.status !== 'invited' && party.status !== 'in_progress') return null
+  const folded = party.status !== 'invited'
+  return (
+    <div className="border-t border-line pt-6">
+      <SendLinkPanel
+        words={scope.linkWords.words}
+        action={send.bind(null, dealId, party.partyId)}
+        testId="send-link"
+        title={folded ? scope.linkWords.resendTitle : scope.linkWords.title}
+        description={scope.linkWords.description}
+        folded={folded}
+      />
+    </div>
+  )
+}
+
 /** One party on the deal (brief 7.2): its side as the index tab, its checklist as a progress ring, its latest rating as a risk meter. */
-function PartyCard({ t, c, base, party }: { t: ConsoleT; c: CommonT; base: string; party: PartyDetail }) {
+function PartyCard({ t, c, base, party, link }: { t: ConsoleT; c: CommonT; base: string; party: PartyDetail; link: ReactNode }) {
   const href = `${base}/parties/${encodeURIComponent(party.partyId)}`
   const needed = CHECKLIST_ORDER.filter((key) => party.checklist[key] !== 'not_needed')
   const done = needed.filter((key) => party.checklist[key] === 'done').length
@@ -264,6 +297,7 @@ function PartyCard({ t, c, base, party }: { t: ConsoleT; c: CommonT; base: strin
           />
         )}
       </div>
+      {link}
     </IndexCard>
   )
 }

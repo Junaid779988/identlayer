@@ -123,6 +123,19 @@ export interface ApiStore {
      * dispatch and sent twice (console pass, 10 December 2026).
      */
     renewLease(orgId: string, id: string, options: { held: Date; until: Date }): Promise<boolean>
+    /**
+     * Records an attempt only while the lease is still `held`, in one step:
+     * the check and the write are one conditional update that returns the
+     * row, and it ends the lease. Null when the lease was lost (it ran out
+     * and another dispatch took the delivery). A lost-lease send that checked
+     * first and wrote second could record over the dispatch that now holds
+     * the delivery (dates and webhooks pass, 10 December 2026).
+     */
+    recordAttempt(
+      orgId: string,
+      id: string,
+      options: { held: Date; patch: Pick<WebhookDeliveryRow, 'state' | 'attempts' | 'nextAttemptAt'> },
+    ): Promise<WebhookDeliveryRow | null>
   }
   idempotency: {
     get(orgId: string, key: string): Promise<IdempotencyRow | null>
@@ -292,6 +305,15 @@ export async function createApiStore(options: { path?: string; now?: () => Date;
         data.leases[id] = options.until.toISOString()
         await save()
         return true
+      },
+      async recordAttempt(orgId, id, options) {
+        /* Compare, write and end the lease with no await between them, so nothing else runs in the middle. */
+        const row = find(data.deliveries, orgId, id)
+        if (row === undefined || data.leases === undefined || data.leases[id] !== options.held.toISOString()) return null
+        delete data.leases[id]
+        Object.assign(row, copy(options.patch))
+        await save()
+        return copy(row)
       },
       async orgsWithWork(at) {
         const due = data.deliveries.filter((row) => (row.state === 'pending' || row.state === 'retrying') && row.nextAttemptAt !== null && Date.parse(row.nextAttemptAt) <= at.getTime())

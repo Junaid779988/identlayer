@@ -132,13 +132,14 @@ describe('the inspection pack holds the reads made under emergency access', () =
       expect(await code(downloadInspectionPack(h.as(persona), { packId: exported.packId, format: 'zip' })), persona).not.toBe('ok')
       expect(await code(inspectionPackForOfficer(h.as(persona), { packId: exported.packId })), persona).not.toBe('ok')
     }
-    /* The owner reads the console but is not the named officer; officers of other organisations and the desk's officer (not named for Demo Realty) see nothing of another organisation's pack. */
-    for (const persona of ['owner', 'dealer-officer', 'csp-officer', 'auditors-officer', 'managed-officer', 'developer-member'] as const) {
+    /* Officers of other organisations and the desk's officer (not named for Demo Realty) see nothing of another organisation's pack. */
+    for (const persona of ['dealer-officer', 'csp-officer', 'auditors-officer', 'managed-officer', 'developer-member'] as const) {
       expect(await code(downloadInspectionPack(h.as(persona), { packId: exported.packId, format: 'zip' })), persona).not.toBe('ok')
       expect(await code(inspectionPackForOfficer(h.as(persona), { packId: exported.packId })), persona).not.toBe('ok')
     }
-    /* The deputy, named in the organisation, can. */
+    /* The deputy, named in the organisation, can, and so can the owner (brief 5: the owner exports the inspection pack). */
     expect(await code(downloadInspectionPack(h.as('deputy'), { packId: exported.packId, format: 'zip' }))).toBe('ok')
+    expect(await code(downloadInspectionPack(h.as('owner'), { packId: exported.packId, format: 'zip' }))).toBe('ok')
   })
 })
 

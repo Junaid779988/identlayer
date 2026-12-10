@@ -61,6 +61,11 @@ export class OrgAccessError extends Error {
 type Access = 'none' | 'member' | 'assigned'
 type WriteRule = 'any' | 'admin' | 'officer'
 
+/** Roles the owner may name directly, and that stay officer roles for signed-in people (20261210284000_team_polish_review.sql). */
+const OFFICER_ROLES: readonly Role[] = ['officer', 'deputy_officer']
+/** The roles an admin manages (memberships policies, 20261208100400_hardening.sql section 3). */
+const ADMIN_MANAGES: readonly Role[] = ['agent', 'viewer']
+
 export function scopeStoreToCaller(store: Store, caller: Caller): Store {
   async function confirmedMember(): Promise<boolean> {
     const rows = await store.memberships.list(caller.orgId, { userId: caller.userId })
@@ -261,7 +266,41 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
         return store.organisations.update(id, patch)
       },
     },
-    memberships: mutable(store.memberships, 'admin'),
+    /*
+     * As the memberships policies and triggers in the database
+     * (20261208100400_hardening.sql section 3, 20261210281000_team_invitations_polish.sql,
+     * 20261210284000_team_polish_review.sql): signed in, the owner inserts an
+     * officer or deputy only (people join as admin, agent or viewer by
+     * invitation, open question 153) and never turns an officer role into
+     * another; an admin changes and removes agents and viewers only.
+     */
+    memberships: {
+      ...readable(store.memberships),
+      async insert(orgId, row) {
+        await assertWrite(orgId, 'admin')
+        if (caller.role !== 'owner' || !OFFICER_ROLES.includes(row.role)) throw new OrgAccessError()
+        return store.memberships.insert(orgId, row)
+      },
+      async update(orgId, id, patch) {
+        await assertWrite(orgId, 'admin')
+        const current = await store.memberships.get(orgId, id)
+        if (current === null) throw new OrgAccessError()
+        const next = patch.role ?? current.role
+        if (caller.role === 'owner') {
+          if (OFFICER_ROLES.includes(current.role) && !OFFICER_ROLES.includes(next)) throw new OrgAccessError()
+        } else if (!ADMIN_MANAGES.includes(current.role) || !ADMIN_MANAGES.includes(next)) {
+          throw new OrgAccessError()
+        }
+        return store.memberships.update(orgId, id, patch)
+      },
+      async remove(orgId, id) {
+        await assertWrite(orgId, 'admin')
+        const current = await store.memberships.get(orgId, id)
+        if (current === null) throw new OrgAccessError()
+        if (caller.role !== 'owner' && !ADMIN_MANAGES.includes(current.role)) throw new OrgAccessError()
+        return store.memberships.remove(orgId, id)
+      },
+    },
     managedAssignments: mutable(store.managedAssignments, 'admin'),
     officerApprovals: appendOnly(store.officerApprovals, 'admin'),
     parties: heldStatus(store.parties, holds?.stored.parties, holds ? (by) => holds.writes(by).parties : undefined),

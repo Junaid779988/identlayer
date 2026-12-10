@@ -64,7 +64,7 @@ describe('invitations in the local store', () => {
   async function setUp(members: number) {
     const store = await createLocalStore({ now: () => now })
     await store.organisations.insert({ id: 'org-demo-a', type: 'brokerage', name: 'Demo Realty', slug: 'demo-realty', tradeLicenceNumber: null, licensingAuthority: null, jurisdictionKind: null, goamlOrgReference: null, branding: {}, sectorPackIds: [], plan: null })
-    for (let n = 0; n < members; n += 1) await store.memberships.insert('org-demo-a', { userId: `user-demo-${String(n)}`, role: n === 0 ? 'owner' : 'agent', mfaRequired: false })
+    for (let n = 0; n < members; n += 1) await store.memberships.insert('org-demo-a', { userId: n === 0 ? 'user-demo-owner' : `user-demo-${String(n)}`, role: n === 0 ? 'owner' : 'agent', mfaRequired: false })
     const port = localInvitations(store)
     if (port === null) throw new Error('no local invitations')
     return { store, port }

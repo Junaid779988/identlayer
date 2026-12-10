@@ -14,7 +14,7 @@
  *
  * All of it is fake. Names contain "Demo". Reference numbers start with DEMO-.
  */
-import { createSlidingWindowRateLimiter, hashCanonical, sha256Hex, type Caller, type OrgType, type Role } from '@identlayer/core'
+import { createSlidingWindowRateLimiter, dubaiDate, hashCanonical, sha256Hex, type Caller, type OrgType, type Role } from '@identlayer/core'
 import { buildLinkCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import type { LocalGateways } from './gateways'
 import type { LocalHost } from './local-host'
@@ -176,7 +176,7 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
       approvedAt: current.toISOString(),
     })
     await systemEvent(orgId, 'officer_approval', approval.id, 'officer_approval.recorded', 'Officer approval recorded', { kind: 'officer' })
-    const day = () => current.toISOString().slice(0, 10)
+    const day = () => dubaiDate(current)
 
     at(5, 3)
     const cleared = await recordDealerSale(as('dealer-sales'), {
@@ -421,7 +421,7 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   const clearedBuyer = await completeIndividual('agent', cleared, { side: 'buyer', kind: 'individual', name: 'Demo Buyer Haddad' }, true)
   const clearedSeller = await completeIndividual('agent', cleared, { side: 'seller', kind: 'individual', name: 'Demo Seller Rao' })
   tick()
-  await recordPayment(as('agent'), { dealId: cleared, payerPartyId: clearedBuyer.partyId, method: 'bank_transfer', amountAed: 2_100_000, paidOn: current.toISOString().slice(0, 10) })
+  await recordPayment(as('agent'), { dealId: cleared, payerPartyId: clearedBuyer.partyId, method: 'bank_transfer', amountAed: 2_100_000, paidOn: dubaiDate(current) })
   at(8, 2)
   for (const party of [clearedBuyer, clearedSeller]) {
     tick()
@@ -514,9 +514,9 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   const creekVista = await startDeal({ agent: 'agent', community: 'Creek Vista', unit: '702', priceAed: 1_850_000, reference: 'DEMO-TITLE-0702' })
   const creekBuyer = await completeIndividual('agent', creekVista, { side: 'buyer', kind: 'individual', name: 'Demo Buyer Rahman' }, true)
   tick()
-  await recordPayment(as('agent'), { dealId: creekVista, payerPartyId: creekBuyer.partyId, method: 'bank_transfer', amountAed: 1_790_000, paidOn: current.toISOString().slice(0, 10) })
+  await recordPayment(as('agent'), { dealId: creekVista, payerPartyId: creekBuyer.partyId, method: 'bank_transfer', amountAed: 1_790_000, paidOn: dubaiDate(current) })
   tick()
-  await recordPayment(as('agent'), { dealId: creekVista, payerPartyId: creekBuyer.partyId, method: 'cash', amountAed: 60_000, paidOn: current.toISOString().slice(0, 10) })
+  await recordPayment(as('agent'), { dealId: creekVista, payerPartyId: creekBuyer.partyId, method: 'cash', amountAed: 60_000, paidOn: dubaiDate(current) })
   at(2, 6)
   await verifySourceOfFunds(as('officer'), { sourceOfFundsId: creekBuyer.fundsId, note: 'Demo note: the bank statement covers the transfer.' })
   tick()
@@ -558,7 +558,7 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   tick()
   const { party: estatesBuyer } = await addParty(estatesAgent(), { dealId: estatesDeal.id, side: 'buyer', kind: 'individual', displayName: 'Demo Buyer Estates', residenceCountry: 'AE', nationalityCountry: 'AE' })
   tick()
-  await recordPayment(estatesAgent(), { dealId: estatesDeal.id, payerPartyId: estatesBuyer.id, method: 'cash', amountAed: 80_000, paidOn: current.toISOString().slice(0, 10) })
+  await recordPayment(estatesAgent(), { dealId: estatesDeal.id, payerPartyId: estatesBuyer.id, method: 'cash', amountAed: 80_000, paidOn: dubaiDate(current) })
 
   /* 6. Palm Court, unit 310: the buyer has started, and the provider's screening returned a possible match. */
   at(0, 9)

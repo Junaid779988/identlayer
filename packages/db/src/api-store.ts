@@ -378,6 +378,23 @@ export function createPostgresApiStore(client: SqlClient, options: PostgresApiSt
         )
         return rows.length === 1
       },
+      async recordAttempt(orgId, id, options) {
+        if (!isUuid(orgId) || !isUuid(id)) return null
+        /*
+         * The lease check and the record are one conditional update returning
+         * the row: under read committed a dispatch that took the delivery
+         * after this lease ran out holds a different lease_until, so this
+         * matches nothing. It also ends the lease.
+         */
+        const rows = await query(
+          `update api_records.webhook_deliveries
+           set attempts = $4::text::jsonb, state = $5::text, next_attempt_at = $6::text::timestamptz, lease_until = null
+           where id = $1::text::uuid and org_id = $2::text::uuid and lease_until = $3::text::timestamptz
+           returning ${DELIVERY_SELECT}`,
+          [id, orgId, options.held.toISOString(), JSON.stringify(options.patch.attempts), options.patch.state, options.patch.nextAttemptAt],
+        )
+        return one(rows, deliveryRow)
+      },
       async orgsWithWork(now) {
         const rows = await query(
           `select distinct org_id::text as "orgId" from api_records.webhook_deliveries

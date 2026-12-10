@@ -60,4 +60,11 @@ describe('expected payment methods', () => {
     /* The deal's other facts still change as before. */
     expect((await bound(agent).deals.update(ORG, DEAL, { unit: '12' })).unit).toBe('12')
   })
+
+  it('cannot be rewritten by the server either, as the local store refuses it (team polish pass)', async () => {
+    const before = (await service.deals.get(ORG, DEAL))?.expectedPaymentMethods ?? []
+    await expect(service.deals.update(ORG, DEAL, { expectedPaymentMethods: [...before, 'virtual_asset'] })).rejects.toThrow(/written once/)
+    expect((await service.deals.get(ORG, DEAL))?.expectedPaymentMethods ?? []).toEqual(before)
+    expect((await service.deals.update(ORG, DEAL, { unit: '14' })).unit).toBe('14')
+  })
 })

@@ -199,6 +199,7 @@ async function attempt(deps: ApiDeps, endpoint: WebhookEndpointRow, delivery: We
     [WEBHOOK_SIGNATURE_HEADER.toLowerCase()]: signWebhook({ secret: endpoint.secret, timestamp, body: delivery.body }),
     'identlayer-event-id': delivery.eventId,
     'identlayer-event-type': delivery.eventType,
+    /* The delivery's own id: the same on every attempt and every redelivery of it, so a receiver can drop a repeat. */
     'identlayer-delivery-id': delivery.id,
     'identlayer-delivery-attempt': String(delivery.attempts.length + 1),
   }
@@ -276,11 +277,20 @@ async function runAttempt(deps: ApiDeps, orgId: string, delivery: WebhookDeliver
     clearInterval(timer)
     await renewals
   }
-  /* The attempt is recorded only while the lease is still this dispatch's (a renewal to the same end changes nothing). */
-  if (lost.signal.aborted || !(await deps.store.deliveries.renewLease(orgId, taken.id, { held, until: held }).catch(() => false))) return null
+  if (lost.signal.aborted) return null
+  /*
+   * The attempt is recorded only while the lease is still this dispatch's,
+   * and the check and the record are one conditional update that returns
+   * the row (`recordAttempt`). Before, the check was a renewal to the same
+   * end and the record a second statement, so a dispatch could pass the
+   * check, lose the lease in between, and write over the attempt of the
+   * dispatch that took the delivery (dates and webhooks pass, 10 December
+   * 2026). A receiver that got a send from both drops the repeat by
+   * `identlayer-delivery-id`, the same on every attempt of one delivery.
+   */
   const attempts = [...taken.attempts, made]
   const next = afterAttempt(attempts, now)
-  return deps.store.deliveries.update(orgId, taken.id, { attempts, state: next.state, nextAttemptAt: next.nextAttemptAt })
+  return deps.store.deliveries.recordAttempt(orgId, taken.id, { held, patch: { attempts, state: next.state, nextAttemptAt: next.nextAttemptAt } }).catch(() => null)
 }
 
 /** Try every delivery of the organisation that is due now. Returns how many were tried by this dispatch. */

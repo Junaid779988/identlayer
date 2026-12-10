@@ -11,12 +11,12 @@
   },
   "error": {
     "title": "Something went wrong on our side",
-    "body": "Nothing you entered was lost from our records. Try again, and if it keeps happening tell your administrator.",
+    "body": "If you had just sent something, it may not have been saved. Try again, then check that it is there. If this keeps happening, tell your administrator.",
     "retry": "Try again"
   },
   "globalError": {
     "title": "This page could not load",
-    "body": "Something failed before the page could start, on our side. Nothing you entered was lost from our records. Try again, or start again from the home page.",
+    "body": "Something failed before the page could start, on our side. If you had just sent something, it may not have been saved, so check it once the page loads. Try again, or start again from the home page.",
     "retry": "Try again",
     "home": "Go to the home page",
     "tab": "Something went wrong | identlayer"

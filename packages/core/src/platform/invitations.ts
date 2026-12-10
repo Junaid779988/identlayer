@@ -55,7 +55,22 @@ export interface InvitationRow {
 
 export type NewInvitation = Pick<InvitationRow, 'orgId' | 'emailHash' | 'role' | 'tokenHash' | 'invitedBy' | 'seatLimit' | 'expiresAt'> & { id?: string }
 
-export type InvitationCreateResult = { result: 'created'; invitation: InvitationRow } | { result: 'seats_full' } | { result: 'already_invited' }
+export type InvitationCreateResult = { result: 'created'; invitation: InvitationRow } | { result: 'seats_full' } | { result: 'already_invited' } | { result: 'not_inviter' }
+
+/**
+ * Whether a person holding `senderRole` may send an invitation for `role`
+ * (review of the team polish pass): the owner any invitable role, an admin
+ * an agent or viewer only, as the memberships policies say only the owner
+ * appoints admins (20261208100400_hardening.sql, section 3). Null for someone
+ * who is not a member. Checked when the invitation is written, in the same
+ * step, by the local store and by `app.invitations_sender_may_invite`
+ * (20261210284000_team_polish_review.sql), so a sender demoted or removed at
+ * the same moment leaves no waiting invitation behind.
+ */
+export function maySendInvitation(senderRole: Role | null, role: Role): boolean {
+  if (senderRole === 'owner') return true
+  return senderRole === 'admin' && (role === 'agent' || role === 'viewer')
+}
 
 /** Why an invitation cannot be accepted. Each is shown to the person in plain words; none says anything about the organisation's records. */
 export type InvitationRefusal = 'wrong_email' | 'expired' | 'used' | 'withdrawn'
@@ -107,6 +122,34 @@ export function acceptanceRefusal(row: Pick<InvitationRow, 'status' | 'expiresAt
   return row.emailHash === input.emailHash ? null : 'wrong_email'
 }
 
+/** Roles that may send and withdraw invitations (requireInviter in the app). */
+export const INVITER_ROLES: readonly Role[] = ['owner', 'admin']
+
+export function mayInvite(role: Role): boolean {
+  return INVITER_ROLES.includes(role)
+}
+
+/** Why an invitation was withdrawn without anyone pressing "Withdraw". */
+export type SenderWithdrawalReason = 'sender_left' | 'sender_role_changed'
+
+/**
+ * When a membership changes or goes, whether its person's pending invitations
+ * there are withdrawn, and why: they sent them as an owner or admin and have
+ * left the organisation (`after` null) or no longer hold either role. Null
+ * when nothing is withdrawn. The database's trigger
+ * `app.memberships_withdraw_invitations` and the local store follow it.
+ */
+export function senderWithdrawal(before: { role: Role }, after: { role: Role } | null): SenderWithdrawalReason | null {
+  if (!mayInvite(before.role)) return null
+  if (after === null) return 'sender_left'
+  return mayInvite(after.role) ? null : 'sender_role_changed'
+}
+
+/** The pending invitations `userId` sent in `orgId` that still hold a seat at `now`, the ones a sender withdrawal closes. */
+export function invitationsSentBy<T extends Pick<InvitationRow, 'orgId' | 'invitedBy' | 'status' | 'expiresAt'>>(rows: readonly T[], orgId: string, userId: string, now: Date): T[] {
+  return rows.filter((row) => row.orgId === orgId && row.invitedBy === userId && holdsSeat(row, now))
+}
+
 /* Storage ------------------------------------------------------------------ */
 
 /**
@@ -119,7 +162,9 @@ export interface InvitationsPort {
    * Records a pending invitation unless every seat is taken (members plus
    * pending invitations reach `seatLimit`) or the same address already has a
    * pending one in the organisation. Pending invitations whose time has run
-   * out are marked expired first.
+   * out are marked expired first. `not_inviter` when `invitedBy` is a person
+   * who may not send it now (maySendInvitation); a `system:` sender is the
+   * server's own and is not checked.
    */
   create(input: NewInvitation, now: Date): Promise<InvitationCreateResult>
   list(orgId: string): Promise<InvitationRow[]>

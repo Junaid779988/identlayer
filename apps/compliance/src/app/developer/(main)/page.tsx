@@ -1,18 +1,18 @@
 import { Button, EmptyState, FilesIllustration, IndexCard, Input, Link, PageHeader, StatusPill, SummaryCard, TabsIllustration } from '@identlayer/ui'
-import { ArrowRight, Search, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Building2, Search, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { FILE_STATUS, IntactTag, RefusedTag } from '@/components/files/parts'
 import { formatDate, formatNumber, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { sharedFilesForDeveloper } from '@/server/usecases'
+import { developerHome } from '@/server/usecases'
 
 export default async function DeveloperHome({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const page = await getPageContext('developer')
   if (page === null) return null
   const raw = (await searchParams).q
   const query = (Array.isArray(raw) ? raw[0] : raw)?.trim().slice(0, 100) ?? ''
-  const files = await sharedFilesForDeveloper(page.ctx, query === '' ? undefined : { query })
+  const { files, projects: projectCards } = await developerHome(page.ctx, query === '' ? undefined : { query })
   const t = await getTranslations('developer')
   const c = await getTranslations('common')
   const shown = files.filter((file) => file.summary !== null)
@@ -37,6 +37,35 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
           <SummaryCard className="md:col-span-3" tone="cleared" label={t('home.summaryProjects')} figure={formatNumber(projects)} />
           <SummaryCard className="md:col-span-3" tone="cobalt" label={t('home.summaryBrokers')} figure={formatNumber(brokers)} />
         </div>
+      ) : null}
+
+      {projectCards.length > 0 ? (
+        <section aria-labelledby="projects-title" className="flex flex-col gap-6" data-testid="developer-projects">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="projects-title" className="text-section text-ink">
+              {t('home.projectsTitle')}
+            </h2>
+            <Link asChild className="text-label">
+              <NextLink href="/developer/projects">{t('home.projectsLink')}</NextLink>
+            </Link>
+          </div>
+          <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {projectCards.map((project) => (
+              <li key={project.community ?? ''} data-testid="developer-project-card">
+                <IndexCard tab={t('projects.tab')} sector="lagoon" className="flex h-full flex-col gap-2">
+                  <h3 className="flex items-start gap-2 text-card text-ink">
+                    <Building2 aria-hidden size={20} strokeWidth={1.75} className="mt-1 shrink-0 text-lagoon-700" />
+                    {project.community ?? t('projects.noCommunity')}
+                  </h3>
+                  <p className="text-body text-ink" data-testid="project-this-month">
+                    {t('home.projectThisMonth', plural(project.filesThisMonth))}
+                  </p>
+                  <p className="text-caption text-ink-2">{t('home.projectAllTime', plural(project.files))}</p>
+                </IndexCard>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <section aria-labelledby="files-title" className="flex flex-col gap-6">

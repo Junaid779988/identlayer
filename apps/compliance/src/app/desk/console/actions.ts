@@ -29,7 +29,12 @@ import {
   deskSignOffBusinessRisk,
   deskVerifySourceOfFunds,
   deskWithdrawBuyerFileShare,
+  deskCheckNewDealStep,
+  deskIssuePartyLink,
+  deskStartDeal,
   type ApprovePolicyInput,
+  type CheckNewDealStepInput,
+  type StartDealInput,
   type Ctx,
   type ExportInspectionPackInput,
   type SaveBusinessRiskDraftInput,
@@ -301,4 +306,25 @@ export async function deskRecordTrainingAction(courseId: string, values: FormVal
 export async function closeDeskClientAction(): Promise<void> {
   await clearDeskClientInSession()
   redirect('/desk/queue')
+}
+
+const DEAL_PATHS = ['/desk/console/decisions', '/desk/console/parties']
+
+/** "Create deal" in the client console: the deal and the parties typed on the wizard, in the client in the session (deskStartDeal). */
+export async function deskCreateDealAction(input: StartDealInput) {
+  return inClient(DEAL_PATHS, (ctx) => deskStartDeal(ctx, input))
+}
+
+/** "Continue" on the client console's new deal wizard. Nothing is written. */
+export async function deskCheckNewDealStepAction(step: CheckNewDealStepInput['step'], deal: Record<string, unknown>) {
+  return inClient([], (ctx) => deskCheckNewDealStep(ctx, { step, deal }))
+}
+
+/**
+ * "Send link" (with an email) or "Create link to copy" (without) for a party
+ * of the client, from the client console's deal page. The link is returned
+ * once, to the officer who asked.
+ */
+export async function deskSendLinkAction(dealId: string, partyId: string, email: string | null) {
+  return inClient(DEAL_PATHS, (ctx) => deskIssuePartyLink(ctx, { partyId, dealId, ...(email !== null && email.trim() !== '' ? { email: email.trim() } : {}) }))
 }

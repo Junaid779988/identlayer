@@ -32,6 +32,8 @@ declare
     'app.agent_sees_subject(uuid,text,uuid)', 'app.file_shared_with_me(uuid)', 'app.file_shared_with_org(uuid,uuid)',
     'app.can_read_file(uuid,uuid,file_kind,file_subject_kind,uuid)', 'app.can_read_file(uuid)',
     'app.is_my_live_emergency_access(uuid,uuid)',
+    -- Answers only about a pack the caller wrote (20261210270000_owner_inspection_pack.sql).
+    'app.is_own_pack(uuid,uuid)',
     -- Runs as the caller: on_hold back to whoever reads the hold under row-level security.
     'app.status_as_seen(subject_kind,uuid,text)',
     -- Pure functions of their arguments.

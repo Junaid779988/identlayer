@@ -3,7 +3,7 @@
 import type { FormValues } from '@/components/console/OfficerForm'
 import { runAction } from '@/server/action'
 import { getCaller } from '@/server/session'
-import { approveSecondFactorReset, changeRole, inviteMember, withdrawInvitation } from '@/server/usecases'
+import { approveSecondFactorReset, changeRole, inviteMember, resendInvitation, withdrawInvitation } from '@/server/usecases'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
@@ -17,6 +17,11 @@ export async function inviteMemberAction(values: FormValues) {
 /** "Withdraw": the invitation's link stops working and its seat is free again. */
 export async function withdrawInvitationAction(invitationId: string) {
   return runAction({ surface: 'workspace', revalidate: ['/app/team'] }, async (ctx) => withdrawInvitation(ctx, { invitationId }))
+}
+
+/** "Resend": a new link to the address typed again; the old link stops working. */
+export async function resendInvitationAction(invitationId: string, values: FormValues) {
+  return runAction({ surface: 'workspace', revalidate: ['/app/team'] }, async (ctx) => resendInvitation(ctx, { invitationId, email: text(values['email']) }))
 }
 
 /** "Change role". */

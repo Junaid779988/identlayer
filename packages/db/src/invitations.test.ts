@@ -87,6 +87,50 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect((await port.create(input(1), new Date())).result).toBe('created')
       expect((await port.list(ORG)).map((row) => row.status).sort()).toEqual(['expired', 'pending'])
     })
+
+    it('withdraws, with an event, the invitations of a sender who loses the right to invite or leaves (team polish pass)', async () => {
+      const ADMIN = '6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c'
+      await db.superuser(`insert into auth.users (id) values ($1::uuid)`, [ADMIN])
+      const membership = await store.memberships.insert(ORG, { userId: ADMIN, role: 'admin', mfaRequired: true })
+      const theirs = await port.create(input(1, { invitedBy: ADMIN }), now)
+      const owners = await port.create(input(2), now)
+      if (theirs.result !== 'created' || owners.result !== 'created') throw new Error('not created')
+      const withdrawals = async () =>
+        (await db.superuser(`select subject_id::text as id, actor from public.events where org_id = $1::uuid and kind = 'member.invitation_withdrawn' order by seq`, [ORG])) as Array<{ id: string; actor: string }>
+
+      /* Admin to owner keeps the right: nothing changes. */
+      await store.memberships.update(ORG, membership.id, { role: 'owner' })
+      expect((await port.list(ORG)).every((row) => row.status === 'pending')).toBe(true)
+      await store.memberships.update(ORG, membership.id, { role: 'agent' })
+      const after = await port.list(ORG)
+      expect(after.find((row) => row.id === theirs.invitation.id)).toMatchObject({ status: 'withdrawn', closedBy: 'system:database' })
+      expect(after.find((row) => row.id === owners.invitation.id)?.status).toBe('pending')
+      expect(await withdrawals()).toEqual([{ id: theirs.invitation.id, actor: 'system:database' }])
+
+      /* The owner leaves: theirs go too. */
+      const ownerRow = (await store.memberships.list(ORG, { userId: OWNER }))[0]
+      if (ownerRow === undefined) throw new Error('no owner')
+      await store.memberships.remove(ORG, ownerRow.id)
+      expect((await port.list(ORG)).find((row) => row.id === owners.invitation.id)?.status).toBe('withdrawn')
+      expect((await withdrawals()).map((row) => row.id)).toEqual([theirs.invitation.id, owners.invitation.id])
+      expect(await store.events.verify(ORG)).toMatchObject({ ok: true })
+    })
+
+    it('writes one only for a sender who may send it now, and a demotion at the same moment leaves none waiting (review of the team polish pass)', async () => {
+      const ADMIN = '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d'
+      await db.superuser(`insert into auth.users (id) values ($1::uuid)`, [ADMIN])
+      const membership = await store.memberships.insert(ORG, { userId: ADMIN, role: 'admin', mfaRequired: true })
+      expect((await port.create(input(1, { invitedBy: AGENT }), now)).result).toBe('not_inviter')
+      expect((await port.create(input(2, { invitedBy: ADMIN, role: 'admin' }), now)).result).toBe('not_inviter')
+      expect((await port.create(input(3, { invitedBy: ADMIN, role: 'viewer' }), now)).result).toBe('created')
+      /* The admin sends four while the owner makes them an agent. */
+      const [, ...sent] = await Promise.all([
+        store.memberships.update(ORG, membership.id, { role: 'agent', mfaRequired: false }),
+        ...[4, 5, 6, 7].map((n) => port.create(input(n, { invitedBy: ADMIN }), now)),
+      ])
+      expect(sent.every((made) => made.result === 'created' || made.result === 'not_inviter')).toBe(true)
+      expect((await port.list(ORG)).filter((row) => row.invitedBy === ADMIN && row.status === 'pending')).toEqual([])
+    })
   })
 }
 

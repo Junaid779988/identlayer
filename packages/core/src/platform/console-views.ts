@@ -27,19 +27,17 @@
  *
  * Open questions 168 (the week), 169 (cleared) and 170 (waiting on client).
  */
-import { addDays, formatIsoDate, parseIsoDate } from '../engine/businessDays'
+import { addDays, parseIsoDate } from '../engine/businessDays'
+import { dubaiDate, dubaiStartOf } from './dubai-date'
 import type { IsoDate } from '../engine/types'
 
 /** The queue views of the console home, in the order the page shows them. */
 export const CONSOLE_QUEUE_VIEWS = ['today', 'this_week', 'waiting_on_client'] as const
 export type ConsoleQueueView = (typeof CONSOLE_QUEUE_VIEWS)[number]
 
-/** Dubai is UTC+4 all year. */
-const DUBAI_OFFSET_MS = 4 * 60 * 60 * 1000
-
-/** The date in Dubai at `now`. */
+/** The date in Dubai at `now` (the core `dubaiDate`, ./dubai-date.ts). */
 export function dubaiDateOf(now: Date): IsoDate {
-  return formatIsoDate(new Date(now.getTime() + DUBAI_OFFSET_MS))
+  return dubaiDate(now)
 }
 
 export interface ConsoleWeek {
@@ -56,7 +54,7 @@ export function consoleWeek(now: Date): ConsoleWeek {
   const today = dubaiDateOf(now)
   const weekday = parseIsoDate(today).getUTCDay()
   const monday = addDays(today, -((weekday + 6) % 7))
-  return { monday, sunday: addDays(monday, 6), start: new Date(parseIsoDate(monday).getTime() - DUBAI_OFFSET_MS) }
+  return { monday, sunday: addDays(monday, 6), start: dubaiStartOf(monday) }
 }
 
 /** The part of a deadline the views read (the app's DeadlineView). */

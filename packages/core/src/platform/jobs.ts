@@ -13,6 +13,7 @@
  * Times are UTC, written as a five-field cron expression.
  */
 import { addDays, formatIsoDate, parseIsoDate } from '../engine/businessDays'
+import { dubaiDate } from './dubai-date'
 
 export type JobId = 'rescreen' | 'reminders' | 'links' | 'webhooks' | 'lists' | 'retention' | 'notifications'
 
@@ -92,13 +93,7 @@ export function jobById(id: string): JobDefinition | undefined {
   return JOBS.find((job) => job.id === id)
 }
 
-/** UAE time is UTC+4 all year (no daylight saving), so a fixed offset is exact. */
-const DUBAI_OFFSET_MS = 4 * 60 * 60 * 1000
-
-/** The calendar date in Dubai at `now`, `YYYY-MM-DD`. */
-export function dubaiDate(now: Date): string {
-  return formatIsoDate(new Date(now.getTime() + DUBAI_OFFSET_MS))
-}
+/* The calendar date in Dubai is `dubaiDate` in ./dubai-date.ts (one function for every business date). */
 
 /**
  * The key one run is recorded under. Daily jobs: the Dubai date, so a second

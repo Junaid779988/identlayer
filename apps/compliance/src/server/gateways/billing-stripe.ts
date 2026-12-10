@@ -174,22 +174,37 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
        * a `RangeQueryParam`), then `checkout.sessions.expire(id)` ("A Checkout Session can be expired when it is in
        * one of these statuses: open"), all in esm/resources/Checkout/Sessions.d.ts (stripe 23.3.0). The session is
        * the one whose `metadata.checkoutKey` (set by startCheckout) is the key, or, for a session opened before the
-       * key was sent, the one whose `client_reference_id` is the organisation. One page of up to 100 open sessions
-       * created since a minute before the checkout was recorded.
+       * key was sent, the one whose `client_reference_id` is the organisation.
+       *
+       * Every page is read, not only the first 100 (open question 162): `list` returns an `ApiListPromise`, which
+       * is an `AsyncIterableIterator` over every item (esm/lib.d.ts, "try auto-pagination ... when iterating over
+       * many items"); the SDK asks for the next page with `starting_after` set to the last id while `has_more` is
+       * true (`PaginationParams.starting_after` in esm/shared.d.ts, esm/autoPagination.js). A session that carries
+       * our key ends the search at once.
        */
       const since = Math.floor(input.openedAt.getTime() / 1000) - 60
-      const page = await stripe.checkout.sessions.list({ status: 'open', created: { gte: since }, limit: 100 })
-      const ours = page.data.filter((session) => session.client_reference_id === input.orgId)
-      const session = ours.find((item) => item.metadata?.['checkoutKey'] === input.checkoutKey) ?? ours.find((item) => item.metadata?.['checkoutKey'] === undefined)
+      const ours = (session: Stripe.Checkout.Session): boolean => session.client_reference_id === input.orgId
+      let withKey: Stripe.Checkout.Session | undefined
+      let withoutKey: Stripe.Checkout.Session | undefined
+      for await (const item of stripe.checkout.sessions.list({ status: 'open', created: { gte: since }, limit: 100 })) {
+        if (!ours(item)) continue
+        if (item.metadata?.['checkoutKey'] === input.checkoutKey) {
+          withKey = item
+          break
+        }
+        if (withoutKey === undefined && item.metadata?.['checkoutKey'] === undefined) withoutKey = item
+      }
+      const session = withKey ?? withoutKey
       if (session === undefined) {
         /*
          * No open session: it may have been paid a moment ago (`SessionListParams.Status` 'complete', same file),
          * with the subscription's webhook still on its way. Then the lock must stay, or a second checkout would
-         * start a second subscription.
+         * start a second subscription. Every page again.
          */
-        const done = await stripe.checkout.sessions.list({ status: 'complete', created: { gte: since }, limit: 100 })
-        const paid = done.data.some((item) => item.client_reference_id === input.orgId && (item.metadata?.['checkoutKey'] === input.checkoutKey || item.metadata?.['checkoutKey'] === undefined))
-        return paid ? 'completed' : 'none_open'
+        for await (const item of stripe.checkout.sessions.list({ status: 'complete', created: { gte: since }, limit: 100 })) {
+          if (ours(item) && (item.metadata?.['checkoutKey'] === input.checkoutKey || item.metadata?.['checkoutKey'] === undefined)) return 'completed'
+        }
+        return 'none_open'
       }
       await stripe.checkout.sessions.expire(session.id)
       return 'expired'

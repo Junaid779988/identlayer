@@ -27,8 +27,8 @@
       "not_found": "This is no longer here. Reload the page.",
       "blocked": "This cannot be done yet:",
       "conflict": "This changed since the page opened. Reload it and try again.",
-      "not_configured": "This needs a service that is not set up on this server yet. Nothing was saved.",
-      "error": "Nothing was saved. Try again."
+      "not_configured": "This needs a service that is not set up on this server yet.",
+      "error": "Something went wrong, and this may not have been saved. Reload the page to check before you try again."
     }
   },
   "organisation": {

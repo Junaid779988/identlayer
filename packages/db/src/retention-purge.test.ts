@@ -7,7 +7,7 @@
  * IDENTLAYER_TEST_DATABASE_URL is set.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Caller, Store } from '@identlayer/core'
+import { addDays, dubaiDate, type Caller, type Store } from '@identlayer/core'
 import { admin, agent, DEAL, officer, ORG, owner, PARTY, seedContractFixture, viewer } from './contract'
 import { createPostgresStore } from './postgres-store'
 import { createTestDatabase, type TestDatabase } from './testing/pglite'
@@ -33,10 +33,11 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
     const retentionEvent = (subjectType: 'deal' | 'party', subjectId: string, kind: string, occurredOn: string) =>
       db.superuser(`insert into public.retention_events (org_id, subject_type, subject_id, kind, occurred_on) values ($1::uuid, $2::public.subject_kind, $3::uuid, $4::public.retention_event_kind, $5::date)`, [ORG, subjectType, subjectId, kind, occurredOn])
     const enablePurge = () => db.superuser(`update app.retention_settings set purge_enabled = true, approved_by = 'Demo owner', approved_on = current_date`)
-    const today = () => new Date().toISOString().slice(0, 10)
+    /* Business dates are Dubai dates (core dubai-date.ts), in the database as in the app. */
+    const today = () => dubaiDate(new Date())
     const yearsAgo = (years: number, days = 0) => {
-      const now = new Date()
-      return new Date(Date.UTC(now.getUTCFullYear() - years, now.getUTCMonth(), now.getUTCDate() - days)).toISOString().slice(0, 10)
+      const [y, m, d] = today().split('-').map(Number) as [number, number, number]
+      return new Date(Date.UTC(y - years, m - 1, d - days)).toISOString().slice(0, 10)
     }
 
     beforeEach(async () => {
@@ -185,6 +186,34 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         ).rejects.toThrow()
         await expect(db.superuser(`delete from app.retention_purges`)).rejects.toThrow(/append-only/)
         await expect(db.superuser(`update app.retention_purges set outcome = 'purged'`)).rejects.toThrow(/append-only/)
+      })
+
+      it('reads today as the Dubai date whatever the session time zone, so it never purges a day early (dates review)', async () => {
+        /*
+         * Dates review, 10 December 2026. The purge compared with current_date,
+         * the date in the session's time zone. The job decides "due" on the
+         * Dubai date (purgeVerdict, core jobs.ts); a session ahead of Dubai
+         * purged a record on its last retention day. A time zone is picked
+         * whose date differs from Dubai's now: 15 hours ahead of UTC is the
+         * next day once it is 13:00 in Dubai, 12 hours behind is the day before
+         * until 16:00 in Dubai.
+         */
+        await enablePurge()
+        const dubaiHour = (new Date().getUTCHours() + 4) % 24
+        const ahead = dubaiHour >= 13
+        const zone = ahead ? `interval '+15:00' hour to minute` : `interval '-12:00' hour to minute`
+        /* Retained until Dubai's today (not yet due), or until Dubai's yesterday (due). */
+        const until = ahead ? today() : addDays(today(), -1)
+        const [y, m, d] = until.split('-').map(Number) as [number, number, number]
+        await retentionEvent('party', PARTY, 'relationship_ended', new Date(Date.UTC(y - 5, m - 1, d)).toISOString().slice(0, 10))
+        const run = await db.client.transaction(async (tx) => {
+          await tx.query(`set local time zone ${zone}`)
+          const local = (await tx.query(`select current_date::text as d`))[0]!['d']
+          expect(local).not.toBe(today())
+          expect((await tx.query(`select app.business_date()::text as d`))[0]!['d']).toBe(today())
+          return (await tx.query(`select app.retention_purge($1::uuid, 'party', $2::uuid, 'system:jobs.retention') as r`, [ORG, PARTY]))[0]!['r'] as Record<string, unknown>
+        })
+        expect(run).toMatchObject(ahead ? { outcome: 'refused', refusal: 'not_due', retainUntil: until } : { outcome: 'purged', retainUntil: until })
       })
 
       it('refuses a caller that is not a named job', async () => {

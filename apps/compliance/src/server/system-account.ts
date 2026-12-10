@@ -37,6 +37,8 @@ import {
   invitationExpiry,
   invitationState,
   localInvitations,
+  mayInvite,
+  maySendInvitation,
   type InvitationRefusal,
   type InvitationsPort,
   type InvitationStatus,
@@ -223,12 +225,24 @@ export interface AccountSystemPort {
    * the address is kept as a hash.
    */
   createInvitation(input: { orgId: string; emailHash: string; role: InvitableRole; tokenHash: string; invitedBy: string; seatLimit: number | null; at: Date }): Promise<
-    { result: 'created'; invitationId: string; expiresAt: string } | { result: 'seats_full' | 'already_invited' }
+    { result: 'created'; invitationId: string; expiresAt: string } | { result: 'seats_full' | 'already_invited' | 'not_inviter' }
   >
   /** The organisation's invitations, newest first, each in its state as of `at`. */
   invitationsOf(orgId: string, at: Date): Promise<TeamInvitation[]>
   /** An owner or admin withdraws a pending invitation: it can no longer be accepted and holds no seat. One write with its event. */
   withdrawInvitation(input: { orgId: string; invitationId: string; actorUserId: string; at: Date }): Promise<'withdrawn' | 'not_found' | 'not_pending'>
+  /**
+   * "Resend": a new token for a pending invitation (team polish pass). The
+   * old row is closed as withdrawn, so its link stops working, and a new
+   * pending row with the same hashed address and role is written with a new
+   * token hash and a fresh lifetime, each with its event, as one write. The
+   * address is not stored (question 160), so the owner or admin types it
+   * again: `wrong_email` when it does not hash to the invitation's address.
+   * Of two resends at once, one is `resent` and the other `not_pending`.
+   */
+  resendInvitation(input: { orgId: string; invitationId: string; emailHash: string; tokenHash: string; actorUserId: string; seatLimit: number | null; at: Date }): Promise<
+    { result: 'resent'; invitationId: string; role: InvitableRole; expiresAt: string } | { result: 'not_found' | 'not_pending' | 'wrong_email' | 'seats_full' | 'not_inviter' }
+  >
   /** What the invitation page may show for a token: the organisation's name and kind, the role and the state. Null for a token that names none. */
   invitationForToken(tokenHash: string, at: Date): Promise<{ orgId: string; orgName: string; orgType: OrganisationRow['type']; role: InvitableRole; state: InvitationStatus; /** False while the platform holds the organisation (suspended or read only): nobody joins it then. */ available: boolean } | null>
   /**
@@ -256,7 +270,7 @@ export interface TeamInvitation {
   closedAt: string | null
 }
 
-export const INVITATION_EVENT = { sent: 'member.invited', withdrawn: 'member.invitation_withdrawn', accepted: 'member.invitation_accepted' } as const
+export const INVITATION_EVENT = { sent: 'member.invited', resent: 'member.invitation_resent', withdrawn: 'member.invitation_withdrawn', accepted: 'member.invitation_accepted' } as const
 
 export interface ManagedDeskOverview {
   orgId: string
@@ -880,6 +894,33 @@ export function createAccountSystem(
       })
     },
 
+    async resendInvitation({ orgId, invitationId, emailHash, tokenHash, actorUserId, seatLimit, at }) {
+      const found = (await invitations().list(orgId)).find((row) => row.id === invitationId)
+      if (found === undefined) return { result: 'not_found' as const }
+      if (invitationState(found, at) !== 'pending') return { result: 'not_pending' as const }
+      /* Before the address is compared, so an admin learns nothing about an admin's invitation (only the owner appoints admins). */
+      const sender = (await store.memberships.list(orgId, { userId: actorUserId })).find((row) => mayInvite(row.role))
+      if (!maySendInvitation(sender?.role ?? null, found.role)) return { result: 'not_inviter' as const }
+      if (found.emailHash !== emailHash) return { result: 'wrong_email' as const }
+      const role = found.role as InvitableRole
+      return transaction(async () => {
+        /* Closed first, so the new row takes the old one's seat and its one pending place for the address. */
+        if ((await invitations().close(orgId, invitationId, { status: 'withdrawn', by: actorUserId, at })) !== 'closed') return { result: 'not_pending' as const }
+        const made = await invitations().create({ orgId, emailHash, role, tokenHash, invitedBy: actorUserId, seatLimit, expiresAt: invitationExpiry(at) }, at)
+        /* The resender may not send this one now (an admin for an admin, or demoted at this moment): nothing is kept. */
+        if (made.result === 'not_inviter') throw new InvitationSenderError()
+        /* Seats cut since it was sent: nothing is kept, the old invitation still waits. */
+        if (made.result !== 'created') throw new InvitationSeatsError()
+        await event(orgId, { subjectType: 'invitation', subjectId: invitationId, kind: INVITATION_EVENT.withdrawn, actor: actorUserId, summary: `Invitation withdrawn: ${role}`, payload: { role, reason: 'resent', replacedBy: made.invitation.id }, at })
+        await event(orgId, { subjectType: 'invitation', subjectId: made.invitation.id, kind: INVITATION_EVENT.resent, actor: actorUserId, summary: `Invitation sent again: ${role}`, payload: { role, replaces: invitationId, expiresAt: made.invitation.expiresAt }, at })
+        return { result: 'resent' as const, invitationId: made.invitation.id, role, expiresAt: made.invitation.expiresAt }
+      }).catch((error: unknown) => {
+        if (error instanceof InvitationSeatsError) return { result: 'seats_full' as const }
+        if (error instanceof InvitationSenderError) return { result: 'not_inviter' as const }
+        throw error
+      })
+    },
+
     async invitationForToken(tokenHash, at) {
       const row = await invitations().byTokenHash(tokenHash)
       if (row === null) return null
@@ -926,6 +967,20 @@ class InvitationMemberError extends Error {
   constructor() {
     super('Already a member')
     this.name = 'InvitationMemberError'
+  }
+}
+
+/** Thrown inside a resend's transaction when the new invitation finds every seat taken, so the old one's close is taken back. */
+class InvitationSenderError extends Error {
+  constructor() {
+    super('The sender may not send this invitation')
+  }
+}
+
+class InvitationSeatsError extends Error {
+  constructor() {
+    super('Every seat is taken')
+    this.name = 'InvitationSeatsError'
   }
 }
 

@@ -13,14 +13,14 @@ Three words are used with care below:
 |---|---|---|
 | M0. Map | Built (documents) | Regulatory map (2,214 requirements, every one sourced), open questions, schema proposal, design tokens, the two check scripts. |
 | M1. Core and design foundation | Built | Sector pack interface, `ae.real_estate`, the engine, shared modules, `packages/ui`, `/design`. |
-| M2. Data and access | Built; Supabase is a seam | 38 migrations, row-level security, append-only evidence, roles, second factor, the local demo seed. The migrations pass the database suite on Postgres 16; none has run on a hosted project. Sign-in is tested against a fake provider only. |
+| M2. Data and access | Built; Supabase is a seam | 42 migrations (46 tables, each listed with its owner, row-level security and append-only rule in `docs/SCHEMA_PROPOSAL.md`, which a test holds to the migrations), row-level security, append-only evidence, roles, second factor, the local demo seed. The migrations pass the database suite on Postgres 16; none has run on a hosted project. Sign-in is tested against a fake provider only. |
 | M3. Buyer link and verification | Built; Sumsub is a seam | The link flow, source of funds, uploads and our own screening. Identity checks run on the simulator in local mode. The Sumsub path (checks, owners linked to the company, the AML case read as candidates for the officer, monitoring webhooks, document copies) is tested against a fake Sumsub server only (132 to 136). |
 | M4. Console and brokerage workspace | Built | Queue, matches, risk, decisions, report drafts with deadlines from the pack (or "Deadline not confirmed"), the agent screens, deals as cards or a table. |
-| M5. Files and the developer portal | Built | Buyer file PDF and web view, consented sharing, the developer portal, the access log, the public file check. |
+| M5. Files and the developer portal | Built | Buyer file PDF and web view, consented sharing, the developer portal (a card per project with its files this month on the home, this month and all time on Projects, brief 7.4; 185), the access log, the public file check. The brief's broker card ("41 compliant, 3 need attention") is not built: what a developer may see of a broker's standing is 57. |
 | M6. Launch | Built; billing is a seam | Marketing site, sign-up (brokerage or developer), onboarding with the officer approval upload, admin, offline demo. The sign-up to first link run is timed in `e2e/m6.spec.ts` (under 15 minutes against our own model of a first-time person). Stripe billing is written and tested with a fake HTTP client; it stays closed until keys and price ids are set (128 to 131). |
-| M7. Inspection pack | Built | ZIP with manifest and PDF index, including reads made under emergency access. |
+| M7. Inspection pack | Built | ZIP with manifest and PDF index, including reads made under emergency access. The named officer or deputy and, since the desk pass, the owner export it (brief 5; the owner without waiting for the officer approval, 180). |
 | M8. Compliance programme | Built | Business risk assessment, policies, training. Review and training intervals are the officer's dates, not rules (69, 70). |
-| M9. Managed service desk | Built | The desk, its queue and the full client console, desk assignments from `/admin/desks`, one named desk officer per client. No service level targets set (73). |
+| M9. Managed service desk | Built | The desk, its queue and the full client console, desk assignments from `/admin/desks`, one named desk officer per client. The named desk officer starts deals and sends links for the client in hand (brief 5; whether an assisting officer may too is 179, the deal's agent is 181). No service level targets set (73). |
 | M10. Reusable identity | Built behind a flag | `IDENTLAYER_FLAG_REUSABLE_IDENTITY=demo`, demo organisations only, simulator only. Waits on the Sumsub contract and endpoints (21, 80, 81) and legal review of the consent (82). |
 | M11. Arabic for the console | Not built, dropped | Owner decision of 9 December 2026: English only. |
 | M12. Dealer workspace | Built, demo organisations only | Opens only for demo organisations until the dealer questions (40 to 46, 86, 87) are answered. |
@@ -33,7 +33,7 @@ Also built outside the milestones:
 - **Retention**: dates on records, legal holds placed and released by the named officer, on the console and the desk, all officer-only.
 - **Workspace settings**: link lifetime (142) and email preferences per organisation, the brokerage logo on the link and on buyer files (143), developer organisations with their own settings (144). A developer that signed itself up is offered for buyer files once the platform team confirms it at `/admin/developers` (156).
 - **Emergency access** for platform staff (brief section 5), one live grant per person and organisation, every read shown to the organisation's owner and officers.
-- **Console views**: the console home's "Due today", "Cleared this week" and queue views "Today", "This week" and "Waiting on client" (definitions in `docs/APP_GUIDE.md`, questions 168 to 170); the officer's deal page with a card per party (checklist ring, risk meter), the file spine kept in view and "Record decision" in the header; dense mode (a TanStack table) on every console list (home queue, queue, matches, parties, decisions, reports, monitoring, audit, reused identities) and the dealer and provider officer lists, on the console and the desk's client console, remembered per person, rendered once on the server in the chosen view; a field-by-field copy view on report drafts (our own fields, not goAML's: 9, 10, 159); one Recharts chart, checks per month on `/admin/usage`.
+- **Console views**: the console home's "Due today", "Cleared this week" and queue views "Today", "This week" and "Waiting on client" (definitions in `docs/APP_GUIDE.md`, questions 168 to 170); the officer's deal page with a card per party (checklist ring, risk meter), the file spine kept in view and "Record decision" in the header; dense mode (a TanStack table) on every console list (home queue, queue, matches, parties, decisions, reports, monitoring, audit, reused identities) and the dealer and provider officer lists, on the console and the desk's client console, remembered per person, the same views on the desk's client console home (desk pass), "New deal" in the console home's header for its officers and owner (brief 7.1), rendered once on the server in the chosen view; a field-by-field copy view on report drafts (our own fields, not goAML's: 9, 10, 159); one Recharts chart, checks per month on `/admin/usage`.
 - **Emails**: HTML and text templates, each checked for tipping-off words before it is queued.
 
 ## Seams, and why each is one
@@ -86,10 +86,14 @@ Policy questions that change what the app does:
 - The compliance programme: a table of its own for programme records (67), and whether the named officer's sign-off meets "approved by senior management" (68).
 - The public API: who runs the webhook job and how often (74), how signing secrets are kept at rest (76), resolving a webhook's address before sending (77), and naming the key, not "System", as the actor in events (79).
 - Reusable identity: whether a share through the identity provider is reliance on a third party (83), how old a reused check may be (84), and whether companies can reuse one (85).
-- Team: whether the team list should name who was invited (160), whether a held organisation's people may still append events (161), how many open checkouts to search when cancelling (162), how long an invitation works (163).
-- Deals and the buyer link: what a used link shows (164), which entries a developer sees on a shared file (165), whether comparing payment methods is enough for RE-076 (166), whether the desk's provider document lines stay with the report lines (167).
+- Team: whether the team list should name who was invited (160), whether a held organisation's people may still append events (161), how long an invitation works (163), how a resend works (182), whether an invitation outlives its sender (183).
+- Deals and the buyer link: what a used link shows (164), which entries a developer sees on a shared file (165), whether comparing payment methods is enough for RE-076 (166) and what every method expected means (184), whether the desk's provider document lines stay with the report lines (167).
 - The console: when "this week" starts and ends (168), what counts as cleared (169), who is waiting on the client (170), how often a long webhook send renews its lease (171).
+- Dates: whether an inspection period means Dubai days (176), whether a report's due date should be a date column (177), whether billing usage months should be Dubai months (178).
 - Copy and the brief: verification bundles in billing (172), "Start free" or a trial (173), and signing off two library choices that differ from the brief, server actions in place of react-hook-form (174) and our own PDF writer in place of @react-pdf/renderer (175).
+- The desk's deals and the owner's export: whether an officer who only assists at a client may start deals and send links there (179), whether the owner's export should wait for the officer approval (180), and who is the agent on a deal the desk starts (181).
+- The marketing home (186): brief 7.5 asks for its headline ("Every buyer checked. Every report drafted. Every record kept."), its subline, "Start free" and "Book a walkthrough", a live file spine, then sector cards, three numbered steps, an inspection pack preview, security and data handling, pricing from config and guides. The built home follows `docs/site/v2/DIRECTION.md` 10.1 (the story of one sale) and has none of those sections on the page; they live on their own pages. The owner chooses one of: keep the built home; rebuild it to 7.5; or keep it and add some of 7.5's sections (say which: sector cards, three steps, inspection preview, security, pricing, guides). Also whether "Start free" may be used (173). Nothing changes until then.
+- Docs pass: what "files this month" counts on a developer's project card (185), whether `enhanced_checks` and `retention_events` should refuse the server's updates and deletes too (187), and signing off 174 so the unused `react-hook-form` and `@hookform/resolvers` can be removed (`docs/ARCHITECTURE.md`, "Libraries").
 
 ## How to run it
 
@@ -113,23 +117,23 @@ Sumsub and screening:
 
 Billing:
 - Billing records in local mode are a file outside the local store's transaction. Local mode never takes Stripe webhooks, so this is not reachable today.
-- Cancelling a checkout searches one page of 100 open Stripe sessions (162).
-- Team invitations (54, 153): an owner or admin of a brokerage or developer invites someone; a waiting invitation is a row with a hashed single-use token that holds a seat until it is accepted, withdrawn or runs out after 14 days (163). The person accepts at `/invite/<token>` by signing up or, if signed in with the invited address, with one button; the membership is added with the invited role. Wrong address, used, withdrawn and run-out links are refused, and so is joining a suspended or read only organisation (the invitation waits). An owner or admin can still add a membership straight through the Data API without an invitation or a seat check (153). Invitations are listed by role and date, not by address (160). Someone already in another organisation can accept; which organisation opens at their next sign-in follows question 104.
+- Cancelling a checkout reads every page of open (and then complete) Stripe sessions through the SDK's auto-pagination (162, resolved in the team polish pass).
+- Team invitations (54, 153): an owner or admin of a brokerage or developer invites someone; a waiting invitation is a row with a hashed single-use token that holds a seat until it is accepted, withdrawn or runs out after 14 days (163). The person accepts at `/invite/<token>` by signing up or, if signed in with the invited address, with one button; the membership is added with the invited role. Wrong address, used, withdrawn and run-out links are refused, and so is joining a suspended or read only organisation (the invitation waits). Through the Data API nobody signed in adds an admin, agent or viewer membership any more: only the owner naming an officer or deputy (onboarding), which is not counted against seats (153). An owner or admin resends a waiting invitation by typing the address again: a new link, the old one withdrawn (182). A waiting invitation is withdrawn, with an event, when its sender leaves or is no longer an owner or admin, in both stores (183). An invitation is written only for a sender who may send it at that moment, and only the owner invites or resends an admin; an officer or deputy named directly stays an officer role for signed-in people (review, 153, 183). Invitations are listed by role and date, not by address (160). Someone already in another organisation can accept; which organisation opens at their next sign-in follows question 104.
 - Stripe events that name no organisation are listed for the platform team at `/admin/billing-events`.
 - Whether Stripe puts a period's late overage on that period's invoice is not known (151).
 - A checkout request that never reached Stripe and is resent more than 10 minutes later is refused by Stripe until the lock ends.
 - `/pricing` is rendered on each request; with Stripe connected it reads prices at most once every five minutes.
-- Invitations have no resend button, and a waiting invitation stays valid after the person who sent it leaves the organisation. `docs/SCHEMA_PROPOSAL.md` does not list `app.invitations`.
+- A resend whose email cannot be sent leaves no invitation waiting; the owner invites again (182).
 
 Storage, API and holds:
 - Signed storage links read the whole file to check it before signing (157); someone holding the service role key could still change a file inside a link's 5 minutes.
-- A webhook send renews its lease while it runs (171). If the lease is lost anyway, the send is stopped and not recorded, but the receiver may already have the request; the `identlayer-delivery-id` header lets it drop the second copy. The check before recording is not one statement with the record.
+- A webhook send renews its lease while it runs (171). If the lease is lost anyway, the send is stopped and not recorded: the lease check and the record are one conditional update (`deliveries.recordAttempt`). A receiver may still get the request twice (once from the send that lost its lease, once from the one that took it); the `identlayer-delivery-id` header is the same on both, and the API reference now tells receivers to drop a repeat by it.
 - `apiSettings.test.ts` runs on the local API store only.
 - Local holds match the database: a reader under emergency access reads `on_hold` (tested), and the local store applies `status_needs_decision` to every writer.
+- The OpenAPI enum of `expectedPaymentMethods` is typed out by hand, not taken from core's `PAYMENT_METHODS`; the two match today. The API's deal answer names the managed officer's user id as `agentUserId` on a deal the desk started (181).
 
 Console:
-- The desk's client console home has no "Today", "This week" or "Waiting on client" views yet; the brokerage console home has them. The desk's own "due today" count (`desk.ts`) still uses the UTC date.
-- Deadline badges count business days from the UTC date (`today(ctx)`), while the Today view uses Dubai's date: between 00:00 and 04:00 in Dubai a badge can say "1 business day left" on an item listed under Today.
+- Business dates are Dubai dates everywhere (`today(ctx)` is core `dubaiDate`). Billing usage months stay UTC months, like Stripe's periods (178).
 - The monitoring and reused identity tables in dense mode have not been seen in a browser: the seed has no rows for them.
 - Switching dense mode renders the page again on the server, so the switch takes one round trip.
 
@@ -140,12 +144,22 @@ Jobs, retention and settings:
 - A change to the organisation row written straight through the Data API by a signed-in person now leaves an `organisation.record_written` event from the database. Members of a suspended or read only organisation are refused every write through the Data API except appending ordinary events (59, 161). The existing trigger on `managed_assignments` writes events that are not officer-only (145).
 
 Deals and the buyer link:
-- Expected payment methods are not shown on the agent's deal page, cannot be changed once the deal starts (by design in the database; the local store does not enforce it), and the public API's CreateDeal does not take them. An agent may tick all six, and then the comparison never flags a method; the officer sees the full list (166).
-- Copying provider documents and retrying owner links through the desk are tested to their gates and refusals only; a successful run is not, as the in-memory provider supports neither.
+- Expected payment methods show on the agent's deal page, are taken by the public API's CreateDeal (the API's Deal answer does not return them), and are written once for everyone in both stores. When all six are ticked the officer is told plainly that the comparison excludes no method; no rule is invented (166, 184).
 
 Site and error pages:
-- No browser test causes an error page; "Try again" (Next's `retry` on every error page) is tested as a unit only. The root and top-level error pages say "Nothing you entered was lost from our records", which is not guaranteed for a failure in the middle of a send.
-- The sector pages are not linked from the home page body (they are in the nav, the phone menu, the footer and `/coming-next`).
+- Catch-all errors that still promise nothing happened: `auth.json` ("Nothing changed", "Nothing was created", "Nothing was sent") and `billing.json` `errors.error` ("Nothing happened"). Each flow needs checking before the words change.
+- No browser test causes an error page; "Try again" (Next's `retry` on every error page) is tested as a unit only. The error pages, the link's error page and the forms' catch-all error no longer promise that nothing was lost: they say what was last sent may not have been saved and to check it (`error.test.tsx`).
+- The four sector pages are linked from the home page body, under "where identlayer is today". The home itself still departs from brief 7.5 (186).
+
+The desk and the inspection pack:
+- The desk's "Send a link" panel is on a deal's party cards only, not on owners; the console's own deal page has no link panel.
+- One ZIP per inspection pack is not enforced: an officer may add a second ZIP to any pack of the organisation, the owner's included, and a download reads the latest.
+
+Dates:
+- The seed clocks (`defaultSeedClock`, the e2e seed clock) stay at 06:00 UTC of the UTC day.
+- In supabase mode a filing's `filed_at` is the database's clock; the local store keeps `<filedOn>T00:00Z`. The proceed guard's `reportedOn` and the hold start can differ by a day between the modes (existed before the dates pass).
+- A payment's `paidOn` after today is stopped by the form only; no rule reads it.
+- `reports.due_at` is a `timestamptz` holding a date, read as its Dubai date (177).
 
 Earlier passes:
 - Work through the desk (`throughDesk`) holds its transaction open while it calls the screening provider and puts files in storage. A refused desk line leaves a stored file with no row.

@@ -11,7 +11,8 @@ import { randomUUID } from 'node:crypto'
 import { appendEvent, redactForRole, verifyChain, type EventRecord } from './events'
 import { callerSeesOfficerOnly, roleMayDecide, type Caller } from './roles'
 import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, statusNeedsDecision, StatusNeedsDecisionError, type HoldWriter, type LocalStatusHolds, type StatusHoldRow } from './status-holds'
-import { holdsSeat, invitationState, registerLocalInvitations, type InvitationRow, type InvitationsPort } from './invitations'
+import { holdsSeat, invitationsSentBy, invitationState, mayInvite, maySendInvitation, registerLocalInvitations, senderWithdrawal, type InvitationRow, type InvitationsPort, type SenderWithdrawalReason } from './invitations'
+import { hashCanonical } from './hash'
 import { approvedRowId, OFFICER_APPROVAL_EVENT, waitingOfficerUploads } from './account'
 import {
   assertEmergencyGrantShape,
@@ -32,6 +33,7 @@ import {
   providerScreeningIsStale,
   ReportAccessError,
   ReportFiledError,
+  ExpectedPaymentMethodsWrittenError,
   RowNotFoundError,
   StaleProviderScreeningError,
   type AccessLogRow,
@@ -357,6 +359,10 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         } else if (status === 'exited' && writer === 'other' && row['status'] !== 'exited') {
           throw new HoldRefusedError()
         }
+        /* Written once, for every writer, as app.deals_expected_payment_methods_once in the database. */
+        if (name === 'deals' && changes['expectedPaymentMethods'] !== undefined && JSON.stringify(changes['expectedPaymentMethods']) !== JSON.stringify(row['expectedPaymentMethods'] ?? [])) {
+          throw new ExpectedPaymentMethodsWrittenError()
+        }
         /* app.status_needs_decision runs on the visible word, and only when it changes (new.status = old.status skips it). */
         if (changes['status'] !== undefined && changes['status'] !== row['status']) checkStatusNeedsDecision(orgId, kind, id, changes['status'])
         /* A field passed as undefined means "leave it alone", as it does in the database client. */
@@ -517,6 +523,27 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     return record
   }
 
+  /** Withdraws the pending invitations `userId` sent in `orgId`, each with its event. Synchronous: the caller saves. */
+  function withdrawSentBy(orgId: string, userId: string, reason: SenderWithdrawalReason): void {
+    const at = now()
+    const sent = invitationsSentBy(rows('invitations') as unknown as InvitationRow[], orgId, userId, at) as unknown as AnyRow[]
+    for (const row of sent) {
+      row['status'] = 'withdrawn'
+      row['closedAt'] = at.toISOString()
+      row['closedBy'] = 'system:database'
+      const role = String(row['role'])
+      appendEventNow(orgId, {
+        subjectType: 'invitation',
+        subjectId: String(row['id']),
+        kind: 'member.invitation_withdrawn',
+        actor: 'system:database',
+        summary: `Invitation withdrawn: ${role}`,
+        payloadHash: hashCanonical({ reason, role }),
+        officerOnly: false,
+      })
+    }
+  }
+
   /* A file written before holds were kept apart is brought up to date once, here, after the helpers above exist. */
   moveStoredHolds()
 
@@ -553,7 +580,40 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         return copy(row) as unknown as OrganisationRow
       },
     },
-    memberships: mutable('memberships'),
+    /*
+     * As app.memberships_withdraw_invitations in the database
+     * (20261210281000_team_invitations_polish.sql): when an owner or admin
+     * leaves or no longer holds either role, their pending invitations here
+     * are withdrawn by system:database, each with its event, in the same step
+     * as the membership change (no await between them).
+     */
+    memberships: {
+      ...mutable<MembershipRow>('memberships'),
+      async update(orgId, id, patch) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const row = find('memberships', orgId, id)
+        if (row === undefined) throw new RowNotFoundError('memberships')
+        const before = copy(row) as unknown as MembershipRow
+        const { id: _id, orgId: _orgId, createdAt: _createdAt, ...changes } = copy(patch) as AnyRow
+        for (const [key, value] of Object.entries(changes)) {
+          if (value !== undefined) row[key] = value
+        }
+        const after = row as unknown as MembershipRow
+        const reason = after.userId !== before.userId ? 'sender_left' : senderWithdrawal(before, after)
+        if (reason !== null) withdrawSentBy(orgId, before.userId, reason)
+        await save()
+        return copy(row) as unknown as MembershipRow
+      },
+      async remove(orgId, id) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const list = rows('memberships')
+        const index = list.findIndex((row) => row['id'] === id && row['orgId'] === orgId)
+        if (index === -1) throw new RowNotFoundError('memberships')
+        const [gone] = list.splice(index, 1) as unknown as MembershipRow[]
+        if (gone !== undefined && senderWithdrawal(gone, null) !== null) withdrawSentBy(orgId, gone.userId, 'sender_left')
+        await save()
+      },
+    },
     managedAssignments: mutable('managedAssignments'),
     /*
      * One upload waiting for the platform's check per organisation, as the
@@ -814,6 +874,14 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
           row['status'] = 'expired'
           row['closedAt'] = at.toISOString()
           row['closedBy'] = 'system:database'
+        }
+      }
+      /* The sender may send it now, read in the same step as the write (app.invitations_sender_may_invite in the database). */
+      if (!input.invitedBy.startsWith('system:')) {
+        const sender = (rows('memberships') as unknown as MembershipRow[]).find((row) => row.orgId === input.orgId && row.userId === input.invitedBy && mayInvite(row.role))
+        if (!maySendInvitation(sender?.role ?? null, input.role)) {
+          await save()
+          return { result: 'not_inviter' as const }
         }
       }
       const pending = list.filter((row) => row['orgId'] === input.orgId && holdsSeat(row as unknown as InvitationRow, at))

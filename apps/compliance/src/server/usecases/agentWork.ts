@@ -13,6 +13,7 @@
 import {
   agentDealNext,
   agentPartyStage,
+  normalisePaymentMethods,
   waitingOnForStage,
   type AgentDealNext,
   type AgentPartyStage,
@@ -20,6 +21,7 @@ import {
   type DealRow,
   type LinkRow,
   type PartyRow,
+  type PaymentMethod,
 } from '@identlayer/core'
 import { z } from 'zod'
 import { demoDisplayName } from '../personas'
@@ -99,6 +101,12 @@ export interface AgentDocument {
 export interface AgentDealFile {
   deal: AgentDealSummary
   payments: AgentPayment[]
+  /**
+   * The payment methods named when the deal was started, in the screens'
+   * order (brief section 8). The agent's own words, written once. The
+   * officer's comparison with the payments (RE-076) is never part of this.
+   */
+  expectedPaymentMethods: PaymentMethod[]
   documents: AgentDocument[]
   timeline: AgentTimelineEntry[]
   /** False for a viewer: the page shows no form. The use-cases refuse a viewer anyway. */
@@ -276,7 +284,7 @@ export async function dealFileForAgent(ctx: Ctx, input: DealFileForAgentInput): 
     }
   }
   const timeline = await timelineFor(ctx, { dealId: deal.id, partyIds: view.parties.map((party) => party.partyId), paymentIds: payments.map((payment) => payment.id) })
-  return { deal: view, payments, documents: documents.sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1)), timeline, canWrite: mayWrite(ctx) }
+  return { deal: view, payments, expectedPaymentMethods: normalisePaymentMethods(deal.expectedPaymentMethods), documents: documents.sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1)), timeline, canWrite: mayWrite(ctx) }
 }
 
 /* Parties ----------------------------------------------------------------- */

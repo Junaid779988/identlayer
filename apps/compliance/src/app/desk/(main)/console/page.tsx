@@ -1,16 +1,19 @@
+import { CONSOLE_QUEUE_VIEWS, type ConsoleQueueView } from "@identlayer/core";
 import {
+  Button,
   EmptyState,
   FilesIllustration,
   Link,
   RowCard,
   SummaryCard,
 } from "@identlayer/ui";
-import { CircleSlash } from "lucide-react";
+import { CircleSlash, Plus } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import NextLink from "next/link";
 import { Note } from "@/components/account/parts";
 import {
   dealTitle,
+  FilterLinks,
   listName,
   Section,
   type CommonT,
@@ -24,6 +27,10 @@ import {
 } from "@/components/console/DenseMode";
 import { deadlineSort, tableWords, DenseSwitch } from "@/components/console/dense";
 import { deskViewFor, saveDeskView } from "@/components/desk/dense";
+import {
+  WaitingList,
+  WaitingTable,
+} from "@/components/console/WaitingOnClient";
 import {
   ActivityList,
   DeskDeadline,
@@ -187,19 +194,45 @@ function ConsoleQueue({
   );
 }
 
-export default async function DeskConsoleHome() {
+type View = "all" | ConsoleQueueView;
+
+export default async function DeskConsoleHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
   const page = await getPageContext("desk", await deskClientInSession());
   if (page === null) return null;
   const t = await getTranslations("desk");
   const gate = await consoleGate(page.ctx);
   if (gate.state !== "open")
     return <ConsoleUnavailable t={t} state={gate.state} />;
-  const view = await deskConsole(page.ctx);
+  const home = await deskConsole(page.ctx);
   const ct = await getTranslations("console");
   const c = await getTranslations("common");
-  const target = targetWords(t, view.service.target);
+  const target = targetWords(t, home.service.target);
 
   const listView = await deskViewFor(page.ctx);
+  /* The console home's views (brief 7.1), with the console's definitions and words (consoleHomeForOfficer). */
+  const asked = (await searchParams).view;
+  const view: View = (CONSOLE_QUEUE_VIEWS as readonly string[]).includes(
+    String(asked),
+  )
+    ? (asked as ConsoleQueueView)
+    : "all";
+  const items: Record<Exclude<View, "waiting_on_client">, QueueItem[]> = {
+    all: home.queue,
+    today: home.today,
+    this_week: home.thisWeek,
+  };
+  const count = (value: View) =>
+    value === "waiting_on_client"
+      ? home.waitingOnClient.length
+      : items[value].length;
+  const href = (value: View) =>
+    value === "all"
+      ? "/desk/console#queue"
+      : `/desk/console?view=${value}#queue`;
   return (
     <DenseModeProvider
       initialView={listView}
@@ -207,14 +240,28 @@ export default async function DeskConsoleHome() {
     >
       <div className="flex flex-col gap-12" data-testid="desk-console">
         <div className="flex flex-col gap-6">
-          <Banner t={t} client={view.client} />
+          <Banner t={t} client={home.client} />
           <DenseHeader
-            title={t("console.title", { name: view.client.name })}
+            title={t("console.title", { name: home.client.name })}
             subtitle={t("console.subtitle")}
+            action={
+              /* Brief 5: our managed officer creates deals for the client. Brief 7.1 and 6.5: the header's primary action. */
+              <Button asChild data-testid="header-new-deal">
+                <NextLink href="/desk/console/deals/new">
+                  <Plus
+                    aria-hidden
+                    size={20}
+                    strokeWidth={1.75}
+                    className="shrink-0"
+                  />
+                  {t("console.newDeal")}
+                </NextLink>
+              </Button>
+            }
             toggleLabel={ct("dense.toggle")}
             saveFailed={ct("dense.notSaved")}
           />
-          {view.officerApproved ? null : (
+          {home.officerApproved ? null : (
             <Note
               icon={<CircleSlash size={20} strokeWidth={1.75} />}
               tone="hold"
@@ -234,17 +281,17 @@ export default async function DeskConsoleHome() {
             className="md:col-span-6"
             tone="lagoon"
             label={t("console.summaryOpen")}
-            figure={plural(view.service.open).n}
-            note={`${t("console.summaryOpenNote", plural(view.service.urgent))}. ${view.service.lastActivityAt === null ? t("console.noActivity") : t("console.lastActivity", { when: formatDateTime(view.service.lastActivityAt) })}.`}
+            figure={plural(home.service.open).n}
+            note={`${t("console.summaryOpenNote", plural(home.service.urgent))}. ${home.service.lastActivityAt === null ? t("console.noActivity") : t("console.lastActivity", { when: formatDateTime(home.service.lastActivityAt) })}.`}
           />
           <SummaryCard
             className="md:col-span-3"
-            tone={view.service.overdue > 0 ? "declined" : "cleared"}
+            tone={home.service.overdue > 0 ? "declined" : "cleared"}
             label={t("console.summaryOverdue")}
-            figure={plural(view.service.overdue).n}
+            figure={plural(home.service.overdue).n}
             note={t(
               "console.summaryOverdueNote",
-              plural(view.service.notConfirmed),
+              plural(home.service.notConfirmed),
             )}
           />
           <SummaryCard
@@ -252,7 +299,7 @@ export default async function DeskConsoleHome() {
             tone={target.tone}
             label={t("console.summaryTarget")}
             data-testid="console-target"
-            data-state={view.service.target.state}
+            data-state={home.service.target.state}
           >
             <p className="text-card">{target.value}</p>
             {target.note === null ? null : (
@@ -265,23 +312,78 @@ export default async function DeskConsoleHome() {
           <Section
             id="queue"
             title={t("console.queueTitle")}
-            description={t("console.queueBody")}
+            description={
+              view === "all"
+                ? t("console.queueBody")
+                : ct(`home.views.${view}.definition`)
+            }
             className="min-w-0 lg:col-span-8"
           >
-            {view.queue.length === 0 ? (
-              <EmptyState
-                illustration={<FilesIllustration />}
-                message={t("console.queueEmpty")}
-              />
-            ) : (
-              <DenseSwitch
-                view={listView}
-                cards={<ConsoleQueue t={t} ct={ct} c={c} items={view.queue} />}
-                table={
-                  <ConsoleQueueTable t={t} ct={ct} c={c} items={view.queue} />
-                }
-              />
-            )}
+            <FilterLinks
+              label={ct("home.views.label")}
+              items={(["all", ...CONSOLE_QUEUE_VIEWS] as const).map(
+                (value) => ({
+                  href: href(value),
+                  label: ct(`home.views.${value}.label`),
+                  count: count(value),
+                  current: view === value,
+                }),
+              )}
+            />
+            <div data-testid="home-view" data-view={view}>
+              {view === "waiting_on_client" ? (
+                home.waitingOnClient.length === 0 ? (
+                  <EmptyState
+                    illustration={<FilesIllustration />}
+                    message={ct("home.views.waiting_on_client.empty")}
+                  />
+                ) : (
+                  <DenseSwitch
+                    view={listView}
+                    cards={
+                      <WaitingList
+                        t={ct}
+                        c={c}
+                        items={home.waitingOnClient}
+                        base="/desk/console"
+                      />
+                    }
+                    table={
+                      <WaitingTable
+                        t={ct}
+                        c={c}
+                        items={home.waitingOnClient}
+                        base="/desk/console"
+                      />
+                    }
+                  />
+                )
+              ) : items[view].length === 0 ? (
+                <EmptyState
+                  illustration={<FilesIllustration />}
+                  message={
+                    view === "all"
+                      ? t("console.queueEmpty")
+                      : ct(`home.views.${view}.empty`)
+                  }
+                />
+              ) : (
+                <DenseSwitch
+                  view={listView}
+                  cards={
+                    <ConsoleQueue t={t} ct={ct} c={c} items={items[view]} />
+                  }
+                  table={
+                    <ConsoleQueueTable
+                      t={t}
+                      ct={ct}
+                      c={c}
+                      items={items[view]}
+                    />
+                  }
+                />
+              )}
+            </div>
           </Section>
           <Section
             id="activity"
@@ -291,12 +393,12 @@ export default async function DeskConsoleHome() {
           >
             <ActivityList
               t={t}
-              activity={view.activity}
+              activity={home.activity}
               empty={t("client.activityEmpty")}
             />
             <Link asChild className="text-label">
               <NextLink
-                href={`/desk/clients/${encodeURIComponent(view.client.orgId)}#notes-title`}
+                href={`/desk/clients/${encodeURIComponent(home.client.orgId)}#notes-title`}
               >
                 {t("console.notesLink")}
               </NextLink>

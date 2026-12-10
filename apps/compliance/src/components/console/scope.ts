@@ -19,6 +19,7 @@
 import type { ReactNode } from 'react'
 import type { ActionResult } from '@/server/action-result'
 import type { ApprovePolicyInput, Ctx, ExportInspectionPackInput, SaveBusinessRiskDraftInput } from '@/server/usecases'
+import type { SendLinkWords } from '@/components/workspace/SendLinkPanel'
 import type { FormValues } from './OfficerForm'
 
 type Result = Promise<ActionResult<unknown>>
@@ -45,6 +46,13 @@ export interface ConsoleActions {
   /** The identity provider panel's actions. Optional: a surface without them shows the panel read-only. The console and the desk both have them. */
   copyProviderDocuments?: (partyId: string, values: FormValues) => Result
   retryOwnerLinks?: (partyId: string, values: FormValues) => Result
+  /**
+   * "Send link" or "Create link to copy" for a party on a deal (brief 5: our
+   * managed officer creates deals and sends links). Optional: the desk has it
+   * (deskIssuePartyLink); on the console an officer sends links from the
+   * workspace's deal page, so the console leaves it out.
+   */
+  sendLink?: (dealId: string, partyId: string, email: string | null) => Promise<ActionResult<{ url: string; expiresAt: string }>>
   screenReusedParty: (partyId: string, values: FormValues) => Result
   assessReusedParty: (partyId: string, dealId: string | null, values: FormValues) => Result
   rescreen: (values: FormValues) => Result
@@ -71,6 +79,8 @@ export interface ConsoleScope {
   /** Where a back link to a list this surface lacks goes instead, with its words. */
   home: { href: string; label: string }
   actions: ConsoleActions
+  /** The words of the link panel on a deal's party cards, when the surface has `actions.sendLink`. */
+  linkWords?: { words: SendLinkWords; title: string; resendTitle: string; description: string }
 }
 
 /** A link into the console, under the scope's base. `path` starts with a slash. */

@@ -49,7 +49,7 @@
       "blocked": "This cannot be recorded yet. These things stand in the way:",
       "conflict": "Someone saved a newer version since you opened the page. Reload it to see their changes, then try again.",
       "not_configured": "This is not set up for your organisation yet.",
-      "error": "This was not saved. Nothing was lost. Try again."
+      "error": "Something went wrong and this may not have been saved. Reload the page to check before you try again."
     },
     "readOnly": "You can read this. The compliance officer or their deputy keeps it up to date.",
     "back": "Back to {page}"

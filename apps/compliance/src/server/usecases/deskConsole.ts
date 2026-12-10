@@ -42,6 +42,9 @@ import { partyDocumentForOfficer, type PartyDocumentForOfficerInput } from './pa
 import { copyProviderDocuments, type CopyProviderDocumentsInput } from './providerScreening'
 import { providerDocumentForOfficer, retryOwnerLinks, type ProviderDocumentForOfficerInput, type RetryOwnerLinksInput } from './providerView'
 import { placeLegalHold, releaseLegalHold, type PlaceLegalHoldInput, type ReleaseLegalHoldInput } from './legalHolds'
+import { checkNewDealStep, startDeal, type CheckNewDealStepInput, type StartDealInput } from './agentWork'
+import { consoleHomeForOfficer, type WaitingOnClientItem } from './consoleHome'
+import { issuePartyLinkWithin, type IssuePartyLinkInput } from './issuePartyLink'
 
 /** A managed officer or deputy: the only people at the desk who work on a client's file. */
 function requireDeskOfficer(ctx: Ctx): UserActor {
@@ -108,6 +111,8 @@ export const DESK_ACTIONS = {
   provider_documents_copied: 'Documents copied from the identity provider through the desk',
   provider_document_read: 'Provider document read through the desk',
   owner_links_retried: 'Owner link tried again through the desk',
+  deal_started: 'Deal started through the desk',
+  link_issued: 'Party link created through the desk',
 } as const
 export type DeskAction = keyof typeof DESK_ACTIONS
 
@@ -230,18 +235,31 @@ export interface DeskConsoleView {
   client: DeskConsoleClient
   officerApproved: boolean
   queue: QueueItem[]
+  /**
+   * The console home's views for this client (brief 7.1), with the console's
+   * own definitions (core platform/console-views.ts, served by
+   * consoleHomeForOfficer): Today, This week and Waiting on client.
+   */
+  today: QueueItem[]
+  thisWeek: QueueItem[]
+  waitingOnClient: WaitingOnClientItem[]
   service: DeskServiceSummary
   activity: DeskActivity[]
 }
 
-/** The client console's home: the client's queue, its service at a glance, and what the desk did there. */
+/** The client console's home: the client's queue and its views, its service at a glance, and what the desk did there. */
 export async function deskConsole(ctx: Ctx): Promise<DeskConsoleView> {
   const { user, client } = await requireDeskClient(ctx)
-  const queue = await queueForOfficer(ctx)
+  /* The console's own home, so the views mean the same on the desk: same queue, same definitions, same gate (requireOfficerView) under the desk's. */
+  const home = await consoleHomeForOfficer(ctx)
+  const queue = home.queue
   return {
     client: { ...client, officerName: demoDisplayName(user.userId) },
     officerApproved: (await officerApprovalForOrg(ctx)).mayDecide,
     queue,
+    today: home.today,
+    thisWeek: home.thisWeek,
+    waitingOnClient: home.waitingOnClient,
     service: summarise(ctx, client.orgId, queue, await lastActivityAt(ctx, true)),
     activity: await activityFor(ctx, user, client.orgId, true),
   }
@@ -394,6 +412,45 @@ export async function deskBuyerFilePdf(ctx: Ctx, input: BuyerFilePdfInput) {
  */
 export async function deskPartyDocument(ctx: Ctx, input: PartyDocumentForOfficerInput) {
   return throughDesk(ctx, 'document_read', () => partyDocumentForOfficer(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+}
+
+/* Deals and links for the client -------------------------------------------- */
+
+/**
+ * "Create deal" in the client console (brief 5: our managed officer may
+ * create deals and send links for an assigned client). The workspace's own
+ * use-case (startDeal: createDeal and addParty, each with its event, in one
+ * ctx.system.atomically), run in the client in the session, behind the
+ * desk's gate (requireDeskClient: the client's named officer or approved
+ * deputy; the scoped store checks the assignment again on every write). The
+ * deal, its parties, their events and the desk's line are one write. The
+ * managed officer is recorded as the deal's agent, as an officer of a
+ * brokerage is when they start one (the database accepts an assigned managed
+ * officer there, app.deals_agent_guard).
+ */
+export async function deskStartDeal(ctx: Ctx, input: StartDealInput) {
+  return throughDesk(ctx, 'deal_started', () => startDeal(ctx, input), (done) => ({ type: 'deal', id: done.dealId }))
+}
+
+/** "Continue" on the client console's new deal wizard: the workspace's step check, behind the desk's gate. Writes nothing. */
+export async function deskCheckNewDealStep(ctx: Ctx, input: CheckNewDealStepInput) {
+  await requireDeskClient(ctx)
+  return checkNewDealStep(ctx, input)
+}
+
+/**
+ * "Send link" or "Create link to copy" for a party of the client, from the
+ * deal page of the client console. The workspace's own use-case
+ * (issuePartyLink: requireWriter, partyFor, dealFor, the brokerage's link
+ * lifetime), with the desk's line written in the link's own transaction, so
+ * the link, its event and the desk's line stand or fall together. The email
+ * goes after the write, as in the workspace, in the client's name. The link
+ * is returned once, to the officer who asked.
+ */
+export async function deskIssuePartyLink(ctx: Ctx, input: IssuePartyLinkInput) {
+  const { user, client } = await requireDeskClient(ctx)
+  const issued = await issuePartyLinkWithin(ctx, input, () => logDeskAction(ctx, user, client.orgId, 'link_issued', { type: 'party', id: idOf(input.partyId) }))
+  return { url: issued.url, expiresAt: issued.expiresAt }
 }
 
 /* The identity provider panel ----------------------------------------------- */

@@ -152,6 +152,49 @@ test.describe('every page', () => {
     await expect(page.getByRole('button', { name: 'Sectors' })).toHaveAttribute('aria-expanded', 'false')
   })
 
+  /*
+   * Docs pass: the home page body links the four sector pages, with the names
+   * and states of the Sectors list, under the "Where identlayer is today"
+   * paragraph. With HOME_SECTORS_SHOTS=1 it saves docs/screens/site-sectors/home-sectors-<width>.png
+   * at 390 and 1440, device scale factor 2, each under 1.5 MB.
+   */
+  test('the home page body links each sector page, with its state', async ({ browser }) => {
+    for (const width of [1440, 390]) {
+      const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      await page.goto('/', { waitUntil: 'networkidle' })
+      await streamed(page)
+      const list = page.getByTestId('home-sectors')
+      await expect(list.getByRole('heading', { name: 'The four kinds of business' })).toBeVisible()
+      for (const [name, href, state] of [
+        ['Real estate brokers', '/real-estate', 'Open to brokerages'],
+        ['Precious metals and stones', '/precious-metals-and-stones', 'Demo workspace, not offered yet'],
+        ['Corporate service providers', '/corporate-service-providers', 'Demo workspace, not offered yet'],
+        ['Auditors and accountants', '/auditors-and-accountants', 'Demo workspace, not offered yet'],
+      ] as const) {
+        const link = list.getByRole('link', { name: new RegExp(`^${name}`) })
+        await expect(link).toHaveAttribute('href', href)
+        await expect(link).toContainText(state)
+        const box = await link.boundingBox()
+        expect(box?.height ?? 0, name).toBeGreaterThanOrEqual(44)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      if (process.env['HOME_SECTORS_SHOTS'] === '1') {
+        const dir = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'site-sectors')
+        fs.mkdirSync(dir, { recursive: true })
+        const file = path.join(dir, `home-sectors-${width}.png`)
+        await list.scrollIntoViewIfNeeded()
+        await page.locator('#now').screenshot({ path: file })
+        expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+      }
+      await list.getByRole('link', { name: /^Corporate service providers/ }).click()
+      await expect(page).toHaveURL(/\/corporate-service-providers$/)
+      await streamed(page)
+      await expect(page.locator('h1')).toHaveCount(1)
+      await context.close()
+    }
+  })
+
   test('an unknown address answers 404 inside the site', async ({ page }) => {
     const response = await page.goto(MISSING)
     await streamed(page)

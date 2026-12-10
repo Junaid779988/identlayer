@@ -63,8 +63,10 @@ export interface TeamView {
   canManage: boolean
 }
 
-function changeable(row: MembershipRow, you: string): boolean {
-  return row.userId !== you && (ASSIGNABLE_ROLES as readonly string[]).includes(row.role)
+function changeable(row: MembershipRow, you: string, yourRole: Role): boolean {
+  if (row.userId === you || !(ASSIGNABLE_ROLES as readonly string[]).includes(row.role)) return false
+  /* Only the owner appoints or changes admins (memberships policies, 20261208100400_hardening.sql section 3). */
+  return yourRole === 'owner' || row.role !== 'admin'
 }
 
 const ROLE_ORDER: readonly Role[] = ['owner', 'officer', 'deputy_officer', 'admin', 'agent', 'viewer']
@@ -109,7 +111,7 @@ export async function teamForOrg(ctx: Ctx): Promise<TeamView> {
       name: names.get(row.userId) ?? null,
       role: row.role,
       isYou: row.userId === user.userId,
-      roleChangeable: managesTeam(ctx) && changeable(row, user.userId),
+      roleChangeable: managesTeam(ctx) && changeable(row, user.userId, user.role),
       joinedAt: row.createdAt,
     }))
   /* One card per kind: an upload and the platform's acceptance of it are one officer (currentOfficerApprovals in core). */
@@ -149,7 +151,8 @@ export async function changeRole(ctx: Ctx, input: ChangeRoleInput): Promise<{ ro
   const data = parse(changeRoleInput, input)
   const row = await ctx.store.memberships.get(ctx.orgId, data.membershipId)
   if (row === null) throw new UseCaseError('not_found', 'Not found')
-  if (!changeable(row, user.userId)) throw notPermitted()
+  if (!changeable(row, user.userId, user.role)) throw notPermitted()
+  if (user.role !== 'owner' && data.role === 'admin') throw notPermitted()
   if (row.role === data.role) return { role: data.role }
   /* The new role and its event are one write. */
   await ctx.system.atomically(async () => {

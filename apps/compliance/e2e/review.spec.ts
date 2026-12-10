@@ -30,7 +30,7 @@ function paths(): string[] {
     `/app/deals/${deals['creekVista']}`, `/app/deals/${deals['declined']}`, `/app/deals/${deals['estates']}`,
     `/console/reports/${deals['creekVista']}`, `/developer/files/${deals['creekVista']}`, `/desk/clients/org-demo-realty`,
     /* Added by the integration of M7 to M15: the reuse page, API settings and the desk's client console. */
-    '/console/reused', '/app/settings/api', '/app/settings/api/reference', '/desk/console', '/desk/console/reused',
+    '/console/reused', '/app/settings/api', '/app/settings/api/reference', '/desk/console', '/desk/console/reused', '/desk/console/deals/new',
     `/desk/console/decisions/${deals['creekVista']}`,
     /* Added with the desk's shared console screens (M9): the client console's party, monitoring, audit, inspection and programme pages. */
     '/desk/console/parties', `/desk/console/parties/${parties['creekVistaBuyer']}`, '/desk/console/monitoring', '/desk/console/audit',

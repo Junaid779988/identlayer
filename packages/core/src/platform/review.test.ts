@@ -704,8 +704,14 @@ describe('review: one organisation reading another', () => {
     await expect(asAgent.matchDecisions.append(ORG_A, { partyId: 'party-a', listEntryReference: 'DEMO-1', screeningId: null, decision: 'false_positive', reason: 'r', decidedBy: 'officer-a', decidedAt: '2026-12-08T10:00:00.000Z', listEntryHash: null })).rejects.toBeInstanceOf(OrgAccessError)
     const call = await scopeStoreToCaller(store, officerA).matchDecisions.append(ORG_A, { partyId: 'party-a', listEntryReference: 'DEMO-1', screeningId: null, decision: 'false_positive', reason: 'r', decidedBy: 'someone-else', decidedAt: '2026-12-08T10:00:00.000Z', listEntryHash: null })
     expect(call.decidedBy).toBe(officerA.userId)
-    const added = await scopeStoreToCaller(store, adminA).memberships.insert(ORG_A, { userId: 'new-agent', role: 'agent', mfaRequired: false })
-    expect(added.orgId).toBe(ORG_A)
+    /*
+     * Changed by the review of the team polish pass: an admin no longer inserts
+     * an agent directly. People join by invitation (open question 153), as the
+     * database's memberships_insert policy has said since
+     * 20261210281000_team_invitations_polish.sql. An admin still changes an agent.
+     */
+    await expect(scopeStoreToCaller(store, adminA).memberships.insert(ORG_A, { userId: 'new-agent', role: 'agent', mfaRequired: false })).rejects.toBeInstanceOf(OrgAccessError)
+    expect((await scopeStoreToCaller(store, adminA).memberships.update(ORG_A, own?.id ?? '', { role: 'viewer' })).role).toBe('viewer')
   })
 
   it('lets a managed officer into an assigned client only, and a developer into a shared file only', async () => {

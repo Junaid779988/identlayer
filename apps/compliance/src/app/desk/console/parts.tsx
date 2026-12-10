@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ClientBanner, type DeskT } from '@/components/desk/parts'
+import { formErrors } from '@/components/workspace/parts'
 import { deskConsoleClient, UseCaseError, type Ctx, type DeskConsoleClient } from '@/server/usecases'
 import {
   closeDeskClientAction,
@@ -33,6 +34,7 @@ import {
   deskSignOffBraAction,
   deskVerifySourceOfFundsAction,
   deskWithdrawShareAction,
+  deskSendLinkAction,
 } from './actions'
 
 export type ConsoleGate = { state: 'open'; client: DeskConsoleClient } | { state: 'none' | 'closed' }
@@ -85,6 +87,7 @@ export async function openDeskConsole(ctx: Ctx): Promise<{ scope: ConsoleScope; 
   const t = await getTranslations('desk')
   const gate = await consoleGate(ctx)
   if (gate.state !== 'open') return { scope: null, unavailable: <ConsoleUnavailable t={t} state={gate.state} /> }
+  const w = await getTranslations('workspace')
   return {
     client: gate.client,
     scope: {
@@ -94,7 +97,32 @@ export async function openDeskConsole(ctx: Ctx): Promise<{ scope: ConsoleScope; 
       banner: <Banner t={t} client={gate.client} />,
       lists: ['matches', 'parties', 'decisions', 'reports', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'],
       home: { href: '/desk/console', label: t('console.home') },
+      /* The workspace's link words, sent in the client's name. */
+      linkWords: {
+        words: {
+          email: w('link.email'),
+          emailHint: t('console.linksEmailHint'),
+          emailRequired: w('link.emailRequired'),
+          emailInvalid: w('link.emailInvalid'),
+          send: w('link.send'),
+          sending: w('link.sending'),
+          sent: w('link.sent'),
+          create: w('link.create'),
+          creating: w('link.creating'),
+          created: w('link.created'),
+          copy: w('link.copy'),
+          copied: w('link.copied'),
+          copyFailed: w('link.copyFailed'),
+          ready: w('link.ready'),
+          readyHint: w('link.readyHint'),
+          errors: formErrors(w),
+        },
+        title: t('console.linksTitle'),
+        resendTitle: t('console.resendTitle'),
+        description: t('console.linksDescription'),
+      },
       actions: {
+        sendLink: deskSendLinkAction,
         recordDecision: deskRecordDecisionAction,
         recordMatchDecision: deskRecordMatchDecisionAction,
         raiseReport: deskRaiseReportAction,

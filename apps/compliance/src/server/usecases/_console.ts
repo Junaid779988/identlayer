@@ -2,7 +2,7 @@
  * Small helpers shared by the console's read use-cases. Everything here is
  * for officers: the callers check `requireOfficerView` first.
  */
-import { businessDaysBetween, DEMO_LIST_ID, type DealRow, type ReportRow, type RuleSource, type SectorPack } from '@identlayer/core'
+import { businessDaysBetween, DEMO_LIST_ID, dubaiDateOfInstant, type DealRow, type ReportRow, type RuleSource, type SectorPack } from '@identlayer/core'
 import { demoDisplayName } from '../personas'
 import { notFound, notPermitted, requireNamedOfficer, requireOfficer, requireUser, seesOfficerOnly, UseCaseError, type Ctx, type UserActor } from './_ctx'
 
@@ -115,7 +115,7 @@ export function reportDeadline(report: ReportRow, pack: SectorPack, asOf: string
   if (report.status === 'filed') return { kind: 'none' }
   if (report.payload['withoutDelay'] === true) return { kind: 'without_delay' }
   if (report.dueAt !== null) {
-    const dueOn = report.dueAt.slice(0, 10)
+    const dueOn = dubaiDateOfInstant(report.dueAt)
     return {
       kind: 'due',
       dueOn,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aeRealEstate } from '../sectors/ae-real-estate'
 import { getSectorPack } from '../sectors'
-import { comparePaymentMethods, normalisePaymentMethods } from './payment-methods'
+import { comparePaymentMethods, expectsEveryMethod, normalisePaymentMethods, PAYMENT_METHODS } from './payment-methods'
 
 describe('expected and recorded payment methods', () => {
   it('the real estate pack carries the rule, citing RE-076 with RE-031 behind it', () => {
@@ -45,5 +45,17 @@ describe('expected and recorded payment methods', () => {
 
   it('keeps known methods once, in the screens order', () => {
     expect(normalisePaymentMethods(['cash', 'bogus', 'bank_transfer', 'cash', 3])).toEqual(['bank_transfer', 'cash'])
+  })
+
+  it('says when every method was expected, so no method is excluded and nothing can read as changed', () => {
+    const all = [...PAYMENT_METHODS]
+    expect(expectsEveryMethod(all)).toBe(true)
+    expect(expectsEveryMethod(all.slice(1))).toBe(false)
+    const none = comparePaymentMethods(aeRealEstate, all, [])
+    expect(none).toMatchObject({ state: 'no_payments', excludesNone: true })
+    const paid = comparePaymentMethods(aeRealEstate, all, [{ method: 'cash', amountAed: 1 }, { method: 'virtual_asset', amountAed: 2 }])
+    expect(paid).toMatchObject({ state: 'as_expected', excludesNone: true })
+    /* Nothing is refused or flagged: no cited source limits how many methods may be expected (open question 184). */
+    expect(comparePaymentMethods(aeRealEstate, ['cash'], [{ method: 'cash', amountAed: 1 }])).toMatchObject({ state: 'as_expected', excludesNone: false })
   })
 })

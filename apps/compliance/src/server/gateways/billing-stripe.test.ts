@@ -236,3 +236,57 @@ describe('webhooks', () => {
     expect(() => gateway.readWebhook('{}', 't=1,v1=00')).toThrow(NotConfiguredError)
   })
 })
+
+describe('cancelling a checkout (team polish pass, open question 162)', () => {
+  const ORG_ID = 'org-demo-checkout'
+  const openedAt = new Date(1_796_083_200_000)
+  const session = (id: string, over: { client_reference_id?: string | null; checkoutKey?: string } = {}) => ({
+    id,
+    object: 'checkout.session',
+    client_reference_id: over.client_reference_id ?? 'org-someone-else',
+    metadata: over.checkoutKey === undefined ? {} : { checkoutKey: over.checkoutKey },
+  })
+  /** Pages of a list at one path, chosen by `starting_after` the way the SDK's auto-pagination asks for them. */
+  const paged = (status: string, pages: Array<Array<ReturnType<typeof session>>>) => (request: { method: string; path: string; query: URLSearchParams }) => {
+    if (request.method !== 'GET' || request.path !== '/v1/checkout/sessions' || request.query.get('status') !== status) return null
+    const after = request.query.get('starting_after')
+    const index = after === null ? 0 : pages.findIndex((page) => page[page.length - 1]?.id === after) + 1
+    const data = pages[index] ?? []
+    return { body: { object: 'list', data, has_more: index < pages.length - 1, url: '/v1/checkout/sessions' } }
+  }
+  const filler = (from: number) => Array.from({ length: 100 }, (_, n) => session(`cs_other_${String(from + n)}`))
+
+  it('reads every page of open sessions, not only the first 100, and expires ours', async () => {
+    const { fake, gateway } = setup()
+    fake.on(paged('open', [filler(0), filler(100), [session('cs_ours', { client_reference_id: ORG_ID, checkoutKey: 'key-1' })]]))
+    fake.on(answer('POST', '/v1/checkout/sessions/cs_ours/expire', { id: 'cs_ours', object: 'checkout.session', status: 'expired' }))
+    expect(await gateway.expireCheckout({ orgId: ORG_ID, checkoutKey: 'key-1', openedAt })).toBe('expired')
+    const lists = fake.requests.filter((request) => request.method === 'GET')
+    expect(lists.map((request) => request.query.get('starting_after'))).toEqual([null, 'cs_other_99', 'cs_other_199'])
+    expect(lists.every((request) => request.query.get('limit') === '100' && request.query.get('created[gte]') === String(Math.floor(openedAt.getTime() / 1000) - 60))).toBe(true)
+    expect(fake.requests.filter((request) => request.method === 'POST').map((request) => request.path)).toEqual(['/v1/checkout/sessions/cs_ours/expire'])
+  })
+
+  it('prefers the session with our key over an older one without a key, wherever it is', async () => {
+    const { fake, gateway } = setup()
+    fake.on(paged('open', [[session('cs_keyless', { client_reference_id: ORG_ID }), ...filler(0).slice(1)], [session('cs_keyed', { client_reference_id: ORG_ID, checkoutKey: 'key-2' })]]))
+    fake.on(answer('POST', '/v1/checkout/sessions/cs_keyed/expire', { id: 'cs_keyed', object: 'checkout.session', status: 'expired' }))
+    expect(await gateway.expireCheckout({ orgId: ORG_ID, checkoutKey: 'key-2', openedAt })).toBe('expired')
+  })
+
+  it('finds a session paid a moment ago on a later page of complete sessions, and keeps the lock', async () => {
+    const { fake, gateway } = setup()
+    fake.on(paged('open', [filler(0), filler(100)]))
+    fake.on(paged('complete', [filler(500), [session('cs_paid', { client_reference_id: ORG_ID, checkoutKey: 'key-3' })]]))
+    expect(await gateway.expireCheckout({ orgId: ORG_ID, checkoutKey: 'key-3', openedAt })).toBe('completed')
+    expect(fake.requests.some((request) => request.method === 'POST')).toBe(false)
+  })
+
+  it('answers none open after the last page', async () => {
+    const { fake, gateway } = setup()
+    fake.on(paged('open', [filler(0), filler(100)]))
+    fake.on(paged('complete', [filler(500)]))
+    expect(await gateway.expireCheckout({ orgId: ORG_ID, checkoutKey: 'key-4', openedAt })).toBe('none_open')
+    expect(fake.requests.filter((request) => request.method === 'GET').length).toBe(3)
+  })
+})

@@ -2,7 +2,7 @@ import { IndexCard, PageHeader, StatusPill, type Status } from '@identlayer/ui'
 import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
-import { CUSTODY_DOCUMENT_KINDS, GOLD_FORMS, SUPPLIER_CHECK_OUTCOMES } from '@identlayer/core'
+import { CUSTODY_DOCUMENT_KINDS, GOLD_FORMS, SUPPLIER_CHECK_OUTCOMES, dubaiDate } from '@identlayer/core'
 import { formatDate, formatNumber, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { supplierFileForOfficer, type SupplierFileView } from '@/server/usecases'
@@ -40,7 +40,7 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
         const file: SupplierFileView = loaded.data
         const path = supplierHref(supplierId)
         const errors = dealerFormErrors(k)
-        const today = page.ctx.now.toISOString().slice(0, 10)
+        const today = dubaiDate(page.ctx.now)
 
         return (
           <div className="flex flex-col gap-12" data-testid="dealer-supplier">

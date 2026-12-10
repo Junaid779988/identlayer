@@ -122,6 +122,8 @@ export interface DealForDecision extends DecisionCase {
     state: 'no_expectation' | 'no_payments' | 'as_expected' | 'changed'
     expected: PaymentMethod[]
     unexpected: UnexpectedMethod[]
+    /** Every method was expected, so the comparison excludes none and can never read as changed (core expectsEveryMethod, open question 184). */
+    excludesNone: boolean
     rule: { id: string; text: string; source: SourceView }
   } | null
   history: RecordedDecision[]
@@ -190,6 +192,7 @@ function paymentMethodsView(result: ReturnType<typeof comparePaymentMethods>): D
     state: result.state,
     expected: result.state === 'no_expectation' ? [] : result.expected,
     unexpected: result.state === 'changed' ? result.unexpected : [],
+    excludesNone: result.state === 'no_payments' || result.state === 'as_expected' ? result.excludesNone : false,
     rule: { id: result.rule.id, text: result.rule.text, source: sourceView(result.rule.source) },
   }
 }

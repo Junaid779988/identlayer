@@ -11,7 +11,9 @@
  *   node_modules/.bin/playwright test --project=console-views
  *
  * With CONSOLE_VIEWS_SHOTS=1 it saves the new screens to docs/screens/console
- * at 390 and 1440, device scale factor 2, each under 1.5 MB.
+ * at 390 and 1440, device scale factor 2, each under 1.5 MB. Two are phone
+ * only (decision-parties, dense-more-columns); docs/screens/console/PAIRS.md
+ * names their 1440 counterparts.
  */
 import fs from 'node:fs'
 import path from 'node:path'

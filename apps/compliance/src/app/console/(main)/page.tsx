@@ -1,16 +1,21 @@
 import { CONSOLE_QUEUE_VIEWS, type ConsoleQueueView } from '@identlayer/core'
-import { EmptyState, FilesIllustration, Link, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import { Button, EmptyState, FilesIllustration, Link, SummaryCard } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
+import { Plus } from 'lucide-react'
 import { OfficerApprovalNotice } from '@/components/account/OfficerApprovalNotice'
-import { dealTitle, FilterLinks, QueueList, Section, type CommonT, type ConsoleT } from '@/components/console/parts'
-import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
-import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
+import { FilterLinks, QueueList, Section } from '@/components/console/parts'
+import { DenseHeader, DenseModeProvider } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView } from '@/components/console/dense'
 import { QueueTable } from '@/components/console/queueTable'
+import { WaitingList, WaitingTable } from '@/components/console/WaitingOnClient'
 import { consoleScope } from '@/app/console/scope'
-import { formatDate, plural } from '@/i18n/format'
+import { plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { consoleHomeForOfficer, officerApprovalForOrg, type QueueItem, type WaitingOnClientItem } from '@/server/usecases'
+import { consoleHomeForOfficer, officerApprovalForOrg, type QueueItem } from '@/server/usecases'
+
+/** Who sees "New deal" on the console home: the console's people who may start a deal (brief 5). */
+const NEW_DEAL_ROLES: ReadonlySet<string> = new Set(['officer', 'deputy_officer', 'owner'])
 
 /** How many queue items the home page shows before it points to the full queue. */
 const HOME_QUEUE_LENGTH = 6
@@ -47,7 +52,23 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
       <div className="flex flex-col gap-8">
-        <DenseHeader title={t('home.greeting', { name: page.user.displayName })} subtitle={t('home.subtitle', plural(queue.length))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
+        <DenseHeader
+          title={t('home.greeting', { name: page.user.displayName })}
+          subtitle={t('home.subtitle', plural(queue.length))}
+          action={
+            /* Brief 7.1 and 6.5: "New deal" is the header's primary action, on the trailing side. Brief 5: officers, deputies and the owner of a brokerage create deals; it opens the workspace's new deal wizard, with its own gates. */
+            NEW_DEAL_ROLES.has(page.user.role) && page.user.orgType === 'brokerage' ? (
+              <Button asChild data-testid="header-new-deal">
+                <NextLink href="/app/deals/new">
+                  <Plus aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
+                  {t('home.newDeal')}
+                </NextLink>
+              </Button>
+            ) : undefined
+          }
+          toggleLabel={t('dense.toggle')}
+          saveFailed={t('dense.notSaved')}
+        />
         <OfficerApprovalNotice status={approval?.status ?? null} />
         {page.user.role === 'owner' ? <p className="text-body text-ink-2">{t('home.readOnly')}</p> : null}
         {/* 8 + 2 + 2 of twelve columns on a wide screen (brief 7.1), 6 + 3 + 3 below it: never identical tiles (brief 6.5). */}
@@ -87,8 +108,8 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
               ) : (
                 <DenseSwitch
                   view={listView}
-                  cards={<WaitingList t={t} c={c} items={home.waitingOnClient} />}
-                  table={<WaitingTable t={t} c={c} items={home.waitingOnClient} />}
+                  cards={<WaitingList t={t} c={c} items={home.waitingOnClient} base={scope.base} />}
+                  table={<WaitingTable t={t} c={c} items={home.waitingOnClient} base={scope.base} />}
                 />
               )
             ) : items[view].length === 0 ? (
@@ -104,80 +125,5 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
         </Section>
       </div>
     </DenseModeProvider>
-  )
-}
-
-function waitingStatus(t: ConsoleT, item: WaitingOnClientItem) {
-  return item.started ? t('home.waiting.started') : t('home.waiting.notStarted')
-}
-
-/** Buyers and sellers with their link out, as row cards. Nothing here waits on the officer. */
-function WaitingList({ t, c, items }: { t: ConsoleT; c: CommonT; items: readonly WaitingOnClientItem[] }) {
-  return (
-    <ul className="flex flex-col gap-3" data-testid="waiting-on-client">
-      {items.map((item) => (
-        <li key={item.id}>
-          <RowCard className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6" data-party={item.partyId}>
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="text-body font-medium text-ink">{dealTitle(t, c, item)}</p>
-              <p className="text-label font-normal text-ink-2">{t(`home.waiting.side.${item.side === 'seller' ? 'seller' : 'buyer'}`, { name: item.partyName })}</p>
-              <p className="text-caption font-normal text-ink-2">
-                {item.linkSentAt === null ? t('home.waiting.noLink') : t('home.waiting.sent', { date: formatDate(item.linkSentAt) })}
-                {item.linkExpiresAt === null ? '' : ` ${t('home.waiting.expires', { date: formatDate(item.linkExpiresAt) })}`}
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-3 md:justify-end">
-              <StatusPill size="sm" status="progress" label={waitingStatus(t, item)} />
-              <Link asChild className="text-label">
-                <NextLink href={`/console/decisions/${encodeURIComponent(item.dealId)}`}>
-                  {t('action.open')}
-                  <span className="sr-only">{t('action.about', { what: item.partyName })}</span>
-                </NextLink>
-              </Link>
-            </div>
-          </RowCard>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function WaitingTable({ t, c, items }: { t: ConsoleT; c: CommonT; items: readonly WaitingOnClientItem[] }) {
-  const rows: ConsoleRow[] = items.map((item) => ({
-    id: item.id,
-    cells: {
-      deal: { node: <span className="font-medium">{dealTitle(t, c, item)}</span>, sort: dealTitle(t, c, item) },
-      party: { node: item.partyName, sort: item.partyName },
-      side: { node: t(`home.waiting.sideName.${item.side === 'seller' ? 'seller' : 'buyer'}`), sort: item.side },
-      sent: { node: item.linkSentAt === null ? <span className="text-ink-2">{t('dense.none')}</span> : formatDate(item.linkSentAt), sort: item.linkSentAt ?? '' },
-      expires: { node: item.linkExpiresAt === null ? <span className="text-ink-2">{t('dense.none')}</span> : formatDate(item.linkExpiresAt), sort: item.linkExpiresAt ?? '' },
-      status: { node: <StatusPill size="sm" status="progress" label={waitingStatus(t, item)} />, sort: waitingStatus(t, item) },
-      open: {
-        node: (
-          <Link asChild className="text-label">
-            <NextLink href={`/console/decisions/${encodeURIComponent(item.dealId)}`}>
-              {t('action.open')}
-              <span className="sr-only">{t('action.about', { what: item.partyName })}</span>
-            </NextLink>
-          </Link>
-        ),
-      },
-    },
-  }))
-  return (
-    <ConsoleTable
-      testId="waiting-table"
-      words={tableWords(t, t('home.views.waiting_on_client.caption'))}
-      columns={[
-        { id: 'deal', header: t('dense.queue.deal') },
-        { id: 'party', header: t('home.waiting.columns.party') },
-        { id: 'side', header: t('home.waiting.columns.side') },
-        { id: 'sent', header: t('home.waiting.columns.sent'), mono: true },
-        { id: 'expires', header: t('home.waiting.columns.expires'), mono: true },
-        { id: 'status', header: t('home.waiting.columns.status') },
-        { id: 'open', header: t('dense.queue.open'), sortable: false },
-      ]}
-      rows={rows}
-    />
   )
 }

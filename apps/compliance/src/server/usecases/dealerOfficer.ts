@@ -20,7 +20,7 @@ import {
   type StoredRiskFactor,
 } from '@identlayer/core'
 import { z } from 'zod'
-import { emit, notFound, parse, requireOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
+import { emit, notFound, parse, requireOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireOfficerView, sourceView, storedSourceView, type ActorView, type DeadlineView, type SourceView } from './_console'
 import { isSale, requireDealerOrg, saleFacts, saleStatus, type SaleFacts } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision } from './_facts'
@@ -101,7 +101,7 @@ export interface DealerQueue {
 export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
   await requireOfficerView(ctx)
   const pack = await requireDealerOrg(ctx)
-  const asOf = ctx.now.toISOString().slice(0, 10)
+  const asOf = today(ctx)
   const sales = (await ctx.store.deals.list(ctx.orgId)).filter(isSale)
   const byId = new Map(sales.map((deal) => [deal.id, deal]))
   const dealParties = await ctx.store.dealParties.list(ctx.orgId)
@@ -198,7 +198,7 @@ export async function dealerSaleForOfficer(ctx: Ctx, input: DealerSaleForOfficer
   const data = parse(dealerSaleForOfficerInput, input)
   const deal = await ctx.store.deals.get(ctx.orgId, data.saleId)
   if (deal === null || !isSale(deal)) throw notFound()
-  const asOf = ctx.now.toISOString().slice(0, 10)
+  const asOf = today(ctx)
 
   const customers: DealerSaleForOfficer['customers'] = []
   for (const onDeal of await ctx.store.dealParties.list(ctx.orgId, { dealId: deal.id })) {

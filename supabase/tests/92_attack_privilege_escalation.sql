@@ -63,17 +63,30 @@ begin
   perform tests.ok(
     tests.affected(format('delete from public.memberships where org_id = %L and role in (''owner'', ''admin'', ''officer'', ''deputy_officer'')', a)) = 0,
     'an admin cannot remove the owner, an officer or another admin');
-  perform tests.ok(
-    tests.outcome(format('insert into public.memberships (org_id, user_id, role, mfa_required) values (%L, %L, ''viewer'', false)', a, tests.id('nobody'))) = 'ok',
-    'an admin still adds a viewer');
+  -- Changed by the team polish pass (20261210281000_team_invitations_polish.sql,
+  -- open question 153): an admin used to add a viewer or agent straight
+  -- through the Data API, which skipped the invitation and the seat count.
+  -- Members now join only by accepting an invitation, written by the server.
+  foreach role_ in array array['agent', 'viewer'] loop
+    perform tests.throws(
+      format('insert into public.memberships (org_id, user_id, role, mfa_required) values (%L, %L, %L, false)', a, tests.id('nobody'), role_),
+      format('an admin cannot add a %s straight through the Data API (invitations only)', role_), '42501');
+  end loop;
   perform tests.ok(
     tests.outcome(format('update public.memberships set role = ''viewer'' where id = %L', tests.id('a_agent2.m'))) = 'ok',
     'an admin still moves an agent to viewer');
   perform tests.ok(tests.rows('select 1 from public.reports') = 0, 'and the admin still reads no reports');
   perform tests.logout();
 
-  -- The owner appoints officers.
+  -- The owner appoints officers (onboarding names the officer this way), and
+  -- adds nobody else directly: admins, agents and viewers join by invitation
+  -- (team polish pass, open question 153).
   perform tests.login('a_owner');
+  foreach role_ in array array['owner', 'admin', 'agent', 'viewer'] loop
+    perform tests.throws(
+      format('insert into public.memberships (org_id, user_id, role, mfa_required) values (%L, %L, %L, true)', a, tests.id('nobody'), role_),
+      format('the owner cannot add a %s straight through the Data API (invitations only)', role_), '42501');
+  end loop;
   perform tests.ok(
     tests.outcome(format('insert into public.memberships (org_id, user_id, role) values (%L, %L, ''deputy_officer'')', a, tests.id('nobody'))) = 'ok',
     'the owner appoints a deputy officer');

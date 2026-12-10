@@ -99,10 +99,6 @@ export function homePathFor(user: Pick<SessionUser, 'role' | 'orgType'> & { orgI
   return decides ? '/console' : '/app'
 }
 
-/**
- * Parse the `aal` claim of a session token. Anything but `aal2` counts as a
- * single factor, so a missing or odd claim never unlocks a privileged role.
- */
 /** Where the second factor is asked for: sign-in sends a person there when their role needs it and this session has not passed it. */
 export const SECOND_FACTOR_PATH = '/auth/second-factor'
 
@@ -112,6 +108,10 @@ export function pathAfterSignIn(user: (Pick<SessionUser, 'role' | 'orgType' | 'a
   return mfaSatisfied(user) ? homePathFor(user) : SECOND_FACTOR_PATH
 }
 
+/**
+ * Parse the `aal` claim of a session token. Anything but `aal2` counts as a
+ * single factor, so a missing or odd claim never unlocks a privileged role.
+ */
 export function aalFromClaim(claim: unknown): 'aal1' | 'aal2' {
   return claim === 'aal2' ? 'aal2' : 'aal1'
 }

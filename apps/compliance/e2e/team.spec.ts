@@ -9,7 +9,11 @@
  *   - a second invitation is withdrawn: its row says so and its link stops;
  *   - joining with another address is refused, in the page's own words;
  *   - the billing page shows an open checkout and offers to cancel it;
- *   - the platform team lists Stripe events that named no organisation.
+ *   - the platform team lists Stripe events that named no organisation;
+ *   - team polish pass: "Resend" asks for the address again and sends a new
+ *     link, the old one then reads as withdrawn; a deal started with every
+ *     payment method ticked shows them on the agent's deal page, and the
+ *     officer's decision screen says plainly that no method is excluded.
  *
  * Seats under concurrency, the database locks and Stripe calls are covered by
  * the unit and database tests (packages/core/src/platform/invitations.test.ts,
@@ -20,7 +24,9 @@
  *   node_modules/.bin/playwright test --project=team
  *
  * With TEAM_SHOTS=1 it also saves the screens to docs/screens/team at 390 and
- * 1440, device scale factor 2, each under 1.5 MB.
+ * 1440, device scale factor 2, each under 1.5 MB (the deal page with its
+ * expected methods to docs/screens/workspace, the officer's note to
+ * docs/screens/console).
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -51,8 +57,10 @@ async function invite(page: Page, email: string, role: 'Agent' | 'Viewer' = 'Age
   await expect(page.getByText('Invitation sent').first()).toBeVisible()
 }
 
-async function shot(browser: Browser, route: string, name: string, setUp?: (page: Page) => Promise<void>) {
+async function shot(browser: Browser, route: string, name: string, setUp?: (page: Page) => Promise<void>, options: { folder?: string; open?: (page: Page) => Promise<void> } = {}) {
   if (process.env['TEAM_SHOTS'] !== '1') return
+  const folder = options.folder === undefined ? SHOTS : path.resolve(SHOTS, '..', options.folder)
+  fs.mkdirSync(folder, { recursive: true })
   for (const width of [390, 1440] as const) {
     const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
     const page = await context.newPage()
@@ -60,7 +68,8 @@ async function shot(browser: Browser, route: string, name: string, setUp?: (page
     await page.goto(route)
     await streamed(page)
     await expect(page.locator('h1').first()).toBeVisible()
-    const file = path.join(SHOTS, `${name}-${width}.png`)
+    if (options.open !== undefined) await options.open(page)
+    const file = path.join(folder, `${name}-${width}.png`)
     await page.screenshot({ path: file, fullPage: true })
     expect(fs.statSync(file).size, `${file} is under 1.5 MB`).toBeLessThan(MAX_BYTES)
     await context.close()
@@ -198,4 +207,84 @@ test('the platform team lists billing events that named no organisation', async 
   await expect(table).toContainText('evt_DEMO_unmatched_1')
   await expect(table).toContainText('Organisation not here')
   await shot(browser, '/admin/billing-events', 'admin-billing-events', (p) => signInAs(p, 'platform-admin'))
+})
+
+test('resending an invitation sends a new link and the old one stops working (team polish pass)', async ({ page, browser }) => {
+  await signInAs(page, 'owner')
+  await invite(page, 'demo.resend@example.test')
+  const oldLink = inviteLink('demo.resend@example.test')
+  const row = page.getByTestId('invitation').filter({ hasText: 'Waiting' }).first()
+  await row.getByText('Resend', { exact: true }).click()
+  const form = row.locator('[data-testid^="resend-invitation-"]').first()
+  /* The address is kept only as a fingerprint, so it is typed again; another address is refused. */
+  await form.getByLabel('Their email address').fill('demo.someone.else@example.test')
+  await form.getByRole('button', { name: 'Send a new link' }).click()
+  await expect(page.getByText('This is not the address the invitation was sent to.').first()).toBeVisible()
+  await form.getByLabel('Their email address').fill('demo.resend@example.test')
+  await form.getByRole('button', { name: 'Send a new link' }).click()
+  await expect(page.getByText('New link sent. The old link no longer works.').first()).toBeVisible()
+  const newLink = inviteLink('demo.resend@example.test')
+  expect(newLink).not.toBe(oldLink)
+
+  const visitor = await browser.newContext()
+  const guest = await visitor.newPage()
+  await guest.goto(oldLink)
+  await streamed(guest)
+  await expect(guest.getByTestId('invite-closed')).toHaveAttribute('data-state', 'withdrawn')
+  await guest.goto(newLink)
+  await streamed(guest)
+  await expect(guest.getByRole('heading', { name: 'Join Demo Realty' })).toBeVisible()
+  await visitor.close()
+
+  await shot(browser, '/app/team', 'team-resend', (p) => signInAs(p, 'owner'), {
+    open: async (p) => {
+      const waiting = p.getByTestId('invitation').filter({ hasText: 'Waiting' }).first()
+      await waiting.getByText('Resend', { exact: true }).click()
+      await expect(waiting.getByLabel('Their email address')).toBeVisible()
+    },
+  })
+})
+
+test('every payment method ticked: the agent sees them, the officer is told no method is excluded (team polish pass)', async ({ page, browser }) => {
+  await signInAs(page, 'agent')
+  await page.goto('/app/deals/new')
+  await streamed(page)
+  await page.getByRole('combobox', { name: 'Emirate' }).click()
+  await page.getByRole('option', { name: 'Dubai' }).click()
+  await page.getByLabel('Community or building').fill('Demo Every Method Gardens')
+  await page.getByLabel('Unit', { exact: true }).fill('M-6')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('new-deal-step-title')).toHaveText('Payment')
+  await page.getByLabel('Price in AED').fill('1,250,000')
+  for (const method of ['Bank transfer', 'Mortgage', 'Cheque', 'Cash', 'Virtual asset', 'Something else']) await page.getByRole('checkbox', { name: method, exact: true }).check()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('new-deal-step-title')).toHaveText('Parties')
+  await page.getByLabel('Full name or company name').fill('Demo Every Method Buyer')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('new-deal-step-title')).toHaveText('Check and create')
+  await page.getByRole('button', { name: 'Create deal' }).click()
+  await page.waitForURL((url) => /^\/app\/deals\/[^/]+$/.test(url.pathname) && url.pathname !== '/app/deals/new')
+  await streamed(page)
+  const dealPath = new URL(page.url()).pathname
+  const dealId = dealPath.split('/').at(-1) ?? ''
+  await expect(page.getByTestId('expected-methods')).toHaveText('Expected when the deal was started: Bank transfer, Mortgage, Cheque, Cash, Virtual asset, Something else. These cannot be changed.')
+  /* The agent never sees the officer's comparison. */
+  await expect(page.locator('#main-content')).not.toContainText('no method is excluded')
+  await expect(page.locator('#main-content')).not.toContainText('cannot show a change of method')
+  await shot(browser, dealPath, 'deal-expected-methods', (p) => signInAs(p, 'agent'), { folder: 'workspace' })
+
+  const officer = await browser.newContext()
+  const desk = await officer.newPage()
+  await signInAs(desk, 'officer')
+  await desk.goto(`/console/decisions/${dealId}`)
+  await streamed(desk)
+  const methods = desk.getByTestId('payment-methods')
+  await expect(methods).toHaveAttribute('data-state', 'no_payments')
+  await expect(desk.getByTestId('payment-methods-none-excluded')).toHaveText(
+    'Every payment method was ticked as expected when the deal was started, so this comparison cannot show a change of method. Look at the payments themselves.',
+  )
+  await officer.close()
+  await shot(browser, `/console/decisions/${dealId}`, 'decision-methods-none-excluded', (p) => signInAs(p, 'officer'), {
+    folder: 'console',
+  })
 })

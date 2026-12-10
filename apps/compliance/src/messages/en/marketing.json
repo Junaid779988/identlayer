@@ -307,7 +307,8 @@
       "footer": "This file shows which checks were done and who decided. It does not show what any check found."
     },
     "now": {
-      "body": "identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, and demo workspaces exist for each of them, but they are not offered yet. In each of them, the decision on a buyer and the filing of a report stay with your compliance officer."
+      "body": "identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, and demo workspaces exist for each of them, but they are not offered yet. In each of them, the decision on a buyer and the filing of a report stay with your compliance officer.",
+      "sectorsTitle": "The four kinds of business"
     }
   },
   "realEstate": {

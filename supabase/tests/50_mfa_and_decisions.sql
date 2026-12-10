@@ -213,15 +213,22 @@ begin
   perform tests.throws(
     format('insert into public.memberships (org_id, user_id, role) values (%L, %L, ''owner'')', org, tests.id('nobody')),
     'an admin cannot add an owner', '42501');
-  perform tests.lives(
+  -- Team polish pass (open question 153): an agent joins by accepting an
+  -- invitation, never by a membership row written through the Data API.
+  perform tests.throws(
     format('insert into public.memberships (id, org_id, user_id, role, mfa_required) values (%L, %L, %L, ''agent'', false)', tests.id('nobody.m'), org, tests.id('nobody')),
-    'an admin adds an agent');
+    'an admin cannot add an agent directly', '42501');
   perform tests.throws(
     format('insert into public.memberships (org_id, user_id, role) values (%L, %L, ''agent'')', tests.id('b'), tests.id('a_admin')),
     'an admin cannot add themselves to another organisation', '42501');
+  perform tests.logout();
+  perform tests.login('a_owner');
+  perform tests.lives(
+    format('insert into public.memberships (id, org_id, user_id, role, mfa_required) values (%L, %L, %L, ''deputy_officer'', true)', tests.id('nobody.m'), org, tests.id('nobody')),
+    'the owner names a deputy officer');
   perform tests.lives(
     format('delete from public.memberships where id = %L', tests.id('nobody.m')),
-    'an admin removes the agent again');
+    'the owner removes them again');
   perform tests.logout();
 
   perform tests.login('a_officer');

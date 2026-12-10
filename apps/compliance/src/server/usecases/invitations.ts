@@ -61,20 +61,12 @@ export async function sendInvitation(ctx: Ctx, input: { email: string; role: Inv
     at: ctx.now,
   })
   if (made.result !== 'created') {
+    /* Only the owner appoints admins; a sender demoted at this moment sends nothing (maySendInvitation in core). */
+    if (made.result === 'not_inviter') throw notPermitted()
     if (made.result === 'seats_full') throw new UseCaseError('blocked', 'Every seat on the plan is taken', [billingWords.errors.seatsFull])
     throw new UseCaseError('conflict', 'This address already has an invitation waiting', ['email'])
   }
-  try {
-    const org = await organisation(ctx)
-    const branding = await ctx.system.publicOrganisation(ctx.orgId)
-    const values = { organisation: org.name, role: workspace.team.role[input.role], url: `${ctx.baseUrl}/invite/${token}`, date: dubaiDate(new Date(made.expiresAt)) }
-    const email = memberInviteEmail({ organisation: org.name, accent: branding?.accentColour ?? null, subject: fill(workspace.email.invite.subject, values), text: fill(workspace.email.invite.text, values), url: values.url })
-    /* One email per invitation: a retry of the same send is one message. */
-    await sendTemplated(ctx.gateways.email, { to: input.email, email, sentAt: ctx.now.toISOString(), idempotencyKey: `member-invite:${made.invitationId}` })
-  } catch (error) {
-    await ctx.system.withdrawInvitation({ orgId: ctx.orgId, invitationId: made.invitationId, actorUserId: user.userId, at: ctx.now }).catch(() => undefined)
-    throw error
-  }
+  await emailInvitation(ctx, { email: input.email, role: input.role, token, invitationId: made.invitationId, expiresAt: made.expiresAt, userId: user.userId })
   return { invitationId: made.invitationId, expiresAt: made.expiresAt }
 }
 
@@ -95,6 +87,57 @@ export async function withdrawInvitation(ctx: Ctx, input: WithdrawInvitationInpu
   if (outcome === 'not_found') throw new UseCaseError('not_found', 'Not found')
   if (outcome === 'not_pending') throw new UseCaseError('conflict', 'This invitation is no longer waiting')
   return { withdrawn: true }
+}
+
+export const resendInvitationInput = z.object({ invitationId: z.string().min(1).max(200), email: z.string().trim().pipe(z.email().max(254)) })
+export type ResendInvitationInput = z.input<typeof resendInvitationInput>
+
+/**
+ * "Resend" (team polish pass): the owner or admin types the address again
+ * (it is kept only as a hash, question 160), and a pending invitation gets a
+ * new single-use token and a fresh lifetime. The old link stops working in
+ * the same write (system.resendInvitation). Then one email to the new link,
+ * keyed by the new invitation, so a retry of the same send is one message; a
+ * second press finds the old invitation closed and sends nothing. If the
+ * email cannot be sent the new invitation is withdrawn, as for a first send.
+ * Whoever resends becomes its sender.
+ */
+export async function resendInvitation(ctx: Ctx, input: ResendInvitationInput): Promise<{ invitationId: string; expiresAt: string }> {
+  const user = requireInviter(ctx)
+  const data = parse(resendInvitationInput, input)
+  const limit = seatLimit(currentSubscription(await ctx.gateways.billingRecords.list(ctx.orgId)))
+  const token = newInvitationToken()
+  const made = await ctx.system.resendInvitation({
+    orgId: ctx.orgId,
+    invitationId: data.invitationId,
+    emailHash: invitationEmailHash(data.email),
+    tokenHash: invitationTokenHash(token),
+    actorUserId: user.userId,
+    seatLimit: limit,
+    at: ctx.now,
+  })
+  if (made.result === 'not_found') throw new UseCaseError('not_found', 'Not found')
+  if (made.result === 'not_pending') throw new UseCaseError('conflict', 'This invitation is no longer waiting')
+  if (made.result === 'not_inviter') throw notPermitted()
+  if (made.result === 'wrong_email') throw new UseCaseError('invalid_input', 'This is not the address the invitation was sent to', ['email'])
+  if (made.result !== 'resent') throw new UseCaseError('blocked', 'Every seat on the plan is taken', [billingWords.errors.seatsFull])
+  await emailInvitation(ctx, { email: data.email, role: made.role, token, invitationId: made.invitationId, expiresAt: made.expiresAt, userId: user.userId })
+  return { invitationId: made.invitationId, expiresAt: made.expiresAt }
+}
+
+/** The invitation email, keyed by the invitation so one invitation is one message. If it cannot be sent the invitation is withdrawn, so it holds no seat nobody can use. */
+async function emailInvitation(ctx: Ctx, input: { email: string; role: InvitableRole; token: string; invitationId: string; expiresAt: string; userId: string }): Promise<void> {
+  try {
+    const org = await organisation(ctx)
+    const branding = await ctx.system.publicOrganisation(ctx.orgId)
+    const values = { organisation: org.name, role: workspace.team.role[input.role], url: `${ctx.baseUrl}/invite/${input.token}`, date: dubaiDate(new Date(input.expiresAt)) }
+    const email = memberInviteEmail({ organisation: org.name, accent: branding?.accentColour ?? null, subject: fill(workspace.email.invite.subject, values), text: fill(workspace.email.invite.text, values), url: values.url })
+    /* One email per invitation: a retry of the same send is one message. */
+    await sendTemplated(ctx.gateways.email, { to: input.email, email, sentAt: ctx.now.toISOString(), idempotencyKey: `member-invite:${input.invitationId}` })
+  } catch (error) {
+    await ctx.system.withdrawInvitation({ orgId: ctx.orgId, invitationId: input.invitationId, actorUserId: input.userId, at: ctx.now }).catch(() => undefined)
+    throw error
+  }
 }
 
 /* Accepting ------------------------------------------------------------------ */

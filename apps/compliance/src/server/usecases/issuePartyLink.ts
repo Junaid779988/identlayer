@@ -25,10 +25,19 @@ export type IssuePartyLinkInput = z.input<typeof issuePartyLinkInput>
  * (An owner added through a company's link gets a link from addOwner.)
  */
 export async function issuePartyLink(ctx: Ctx, input: IssuePartyLinkInput) {
+  return issuePartyLinkWithin(ctx, input, undefined)
+}
+
+/**
+ * issuePartyLink with more writes in the link's own transaction (createPartyLink's
+ * `within`): the desk's line when a managed officer issues the link
+ * (deskIssuePartyLink). The same checks, the same link, event and email.
+ */
+export async function issuePartyLinkWithin(ctx: Ctx, input: IssuePartyLinkInput, within: ((linkId: string) => Promise<void>) | undefined) {
   requireWriter(ctx)
   const data = parse(issuePartyLinkInput, input)
   const party = await partyFor(ctx, data.partyId)
   if (data.dealId !== null) await dealFor(ctx, data.dealId)
   const ttlHours = data.ttlHours ?? (await defaultLinkLifetimeHours(ctx))
-  return createPartyLink(ctx, { partyId: party.id, dealId: data.dealId, ttlHours, email: data.email })
+  return createPartyLink(ctx, { partyId: party.id, dealId: data.dealId, ttlHours, email: data.email, within })
 }

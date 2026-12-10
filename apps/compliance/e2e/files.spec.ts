@@ -242,6 +242,59 @@ test('the portal pages work at phone and desktop widths, with keyboard focus vis
   }
 })
 
+/*
+ * Docs pass (brief 7.4): the portal home has a card per project with its files
+ * this month, and /developer/projects shows this month beside all time. With
+ * DEVELOPER_PROJECT_SHOTS=1 it saves docs/screens/developer/home-projects-<width>.png
+ * and projects-counts-<width>.png at 390 and 1440, device scale factor 2, each under 1.5 MB.
+ */
+test('the portal home has a card per project with its files this month, and the projects page shows this month and all time', async ({ browser }) => {
+  for (const width of [1440, 390]) {
+    const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'en-AE', timezoneId: 'Asia/Dubai', viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2 })
+    const developer = await context.newPage()
+    await signInAs(developer, 'developer-owner')
+    await developer.goto('/developer')
+    await streamed(developer)
+    const cards = developer.getByTestId('developer-project-card')
+    await expect(cards.first()).toBeVisible()
+    expect(await cards.count()).toBeGreaterThan(0)
+    for (const card of await cards.all()) await expect(card.getByTestId('project-this-month')).toHaveText(/^(No files|One file|\d+ files) this month$/)
+    await expect(developer.getByRole('link', { name: 'All projects' })).toHaveAttribute('href', '/developer/projects')
+    expect(await developer.content()).not.toMatch(REPORT_WORDS)
+    expect(await developer.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    /* Docs review: the phone shot is one screen, so it shows the project cards, not only the figures above them. */
+    await developer.getByTestId('developer-projects').scrollIntoViewIfNeeded()
+    await expect(developer.getByTestId('developer-projects')).toBeInViewport()
+    await shot(developer, 'home-projects', width)
+
+    await developer.goto('/developer?q=creek')
+    await streamed(developer)
+    await expect(developer.getByTestId('developer-projects')).toHaveCount(0)
+
+    await developer.goto('/developer/projects')
+    await streamed(developer)
+    const counts = developer.getByTestId('project-counts')
+    await expect(counts.first()).toBeVisible()
+    for (const row of await counts.all()) {
+      await expect(row.getByText('This month')).toBeVisible()
+      await expect(row.getByText('All time')).toBeVisible()
+      await expect(row.getByTestId('project-all-time')).toHaveText(/^(One buyer file|\d+ buyer files)$/)
+    }
+    expect(await developer.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await shot(developer, 'projects-counts', width)
+    await context.close()
+  }
+})
+
+async function shot(page: Page, name: string, width: number): Promise<void> {
+  if (process.env['DEVELOPER_PROJECT_SHOTS'] !== '1') return
+  const dir = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'developer')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `${name}-${width}.png`)
+  await page.screenshot({ path: file, fullPage: width >= 1000 })
+  expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+}
+
 test('an agent and a developer are kept out of each other\'s file pages', async ({ browser }) => {
   const agent = await as(browser, 'agent')
   const pdf = await agent.request.get(`/developer/files/${encodeURIComponent(issued.fileId)}/pdf`, { maxRedirects: 0 })

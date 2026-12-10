@@ -165,12 +165,12 @@ describe('exportInspectionPack', () => {
 })
 
 describe('who may export, open and download a pack', () => {
-  it('is the named officer or the deputy, and nobody else', async () => {
+  it('is the named officer, the deputy or the owner (brief 5), and nobody else', async () => {
     const exported = await exportInspectionPack(h.as('officer'), { ...PERIOD, scope: 'all' })
     expect(await code(() => exportInspectionPack(h.as('deputy'), { ...PERIOD, scope: 'all' }))).toBe('no error')
+    expect(await code(() => exportInspectionPack(h.as('owner'), { ...PERIOD, scope: 'all' }))).toBe('no error')
 
     const outsiders: Array<[string, Ctx]> = [
-      ['owner', h.as('owner')],
       ['agent', h.as('agent')],
       ['agent-2', h.as('agent-2')],
       ['viewer', h.as('viewer')],
@@ -188,10 +188,14 @@ describe('who may export, open and download a pack', () => {
     }
   })
 
-  it('shows the owner the page and its reason, with no packs and no choices', async () => {
-    await exportInspectionPack(h.as('officer'), { ...PERIOD, scope: 'all' })
+  it('shows the owner the packs and the choices, and an officer who only assists the reason, with none', async () => {
+    const exported = await exportInspectionPack(h.as('officer'), { ...PERIOD, scope: 'all' })
     const view = await inspectionPageForOfficer(h.as('owner'))
-    expect(view).toMatchObject({ canExport: false, refusal: 'not_named_officer', packs: [], deals: [], parties: [] })
+    expect(view).toMatchObject({ canExport: true, refusal: null })
+    expect(view.packs.map((pack) => pack.packId)).toEqual([exported.packId])
+    expect(view.deals.length).toBeGreaterThan(0)
+    const assisting = await inspectionPageForOfficer(h.as('managed-officer', REALTY)).catch(() => null)
+    if (assisting !== null) expect(assisting).toMatchObject({ canExport: false, refusal: 'not_named_officer', packs: [], deals: [], parties: [] })
     expect(await code(() => inspectionPageForOfficer(h.as('agent')))).toBe('not_permitted')
     expect(await code(() => inspectionPageForOfficer(h.as('developer-owner')))).toBe('not_permitted')
   })
@@ -287,7 +291,7 @@ describe('review: people who are close to compliance but not the named officer',
   it('writes nothing for a refused download: no access log row and no event', async () => {
     const exported = await exportInspectionPack(h.as('officer'), { ...PERIOD, scope: 'all' })
     const before = (await h.host.store.accessLog.list(REALTY, { fileId: exported.packId })).length
-    for (const persona of ['owner', 'agent', 'viewer'] as const) {
+    for (const persona of ['agent', 'viewer'] as const) {
       await code(() => downloadInspectionPack(h.as(persona), { packId: exported.packId, format: 'zip' }))
     }
     expect((await h.host.store.accessLog.list(REALTY, { fileId: exported.packId })).length).toBe(before)
@@ -343,5 +347,50 @@ describe('review: the compliance programme (M8) goes into the pack once identlay
     expect(entries.some((entry) => entry.path === `programme/policies/documents/${sha256Hex(pdf)}.pdf` && sha256Hex(entry.bytes) === sha256Hex(pdf))).toBe(true)
     expect(read('programme/training.json')).toMatchObject({ completions: [{ person: 'Demo Agent', completedOn: '2026-12-08', evidence: 'Attendance sheet DEMO-ATT-1' }] })
     expect(read('record/not-held.json')).toEqual([{ record: 'independent_audit', heldInIdentlayer: false, requirementIds: ['ER-086'] }])
+  })
+})
+
+describe('the owner exports the inspection pack (brief 5)', () => {
+  it('exports, opens and downloads a pack, each written to the access log and the event chain in the owner\'s name', async () => {
+    const owner = h.as('owner')
+    const exported = await exportInspectionPack(owner, { ...PERIOD, scope: 'all' })
+    expect(exported.reports).toBeGreaterThan(0)
+    const view = await inspectionPackForOfficer(owner, { packId: exported.packId })
+    expect(view.intact).toBe(true)
+    expect(view.index?.exportedBy.name).toBe('Omar Demo')
+    const zip = await downloadInspectionPack(owner, { packId: exported.packId, format: 'zip' })
+    expect((await verifyInspectionZip(zip.bytes, { expectedRootHash: exported.rootHash })).ok).toBe(true)
+
+    const log = await h.host.store.accessLog.list(REALTY, { fileId: exported.packId })
+    expect(log.map((row) => row.viewerUserId)).toEqual(['user-demo-owner', 'user-demo-owner'])
+    const events = (await h.host.store.events.list(storeCaller(h.as('officer')), REALTY, { subjectType: 'inspection_pack', subjectId: exported.packId })) as EventRecord[]
+    expect(events.map((event) => [event.kind, event.actor, event.officerOnly])).toEqual([
+      ['inspection.exported', 'user-demo-owner', true],
+      ['inspection.downloaded', 'user-demo-owner', true],
+    ])
+    /* The officer sees the owner's export among the packs. */
+    expect((await inspectionPageForOfficer(h.as('officer'))).packs.map((pack) => pack.packId)).toEqual([exported.packId])
+  })
+
+  it('needs no officer approval on record: exporting records no judgement', async () => {
+    const officerApprovals = h.host.store.officerApprovals
+    const original = officerApprovals.list.bind(officerApprovals)
+    officerApprovals.list = async () => []
+    try {
+      expect(await code(() => exportInspectionPack(h.as('officer'), { ...PERIOD, scope: 'all' }))).toBe('blocked')
+      expect(await code(() => exportInspectionPack(h.as('owner'), { ...PERIOD, scope: 'all' }))).toBe('no error')
+    } finally {
+      officerApprovals.list = original
+    }
+  })
+
+  it('is refused to the owner of another brokerage, who learns nothing', async () => {
+    const exported = await exportInspectionPack(h.as('owner'), { ...PERIOD, scope: 'all' })
+    const otherOwner = h.asUser('user-demo-estates-owner')
+    expect(await code(() => inspectionPackForOfficer(otherOwner, { packId: exported.packId }))).toBe('not_found')
+    expect(await code(() => downloadInspectionPack(otherOwner, { packId: exported.packId, format: 'zip' }))).toBe('not_found')
+    /* Their own export holds their own brokerage only. */
+    const own = await exportInspectionPack(otherOwner, { ...PERIOD, scope: 'all' })
+    expect((await h.host.store.files.get(REALTY, own.packId))).toBeNull()
   })
 })

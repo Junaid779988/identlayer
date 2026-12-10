@@ -113,6 +113,32 @@ function rules(open: () => Promise<{ store: ApiStore; clock: { now: Date } }>) {
     expect(await store.deliveries.lease(ORG, 'not-a-uuid', { now, until, due: false })).toBeNull()
   })
 
+  it('deliveries: an attempt is recorded only under the lease it was given, in one statement, and two records at once write once (dates and webhooks pass)', async () => {
+    const { store } = await open()
+    const on = await store.endpoints.insert(endpoint())
+    const delivery = await store.deliveries.insert({ orgId: ORG, endpointId: on.id, eventId: randomUUID(), eventType: 'deal.created', body: '{}', state: 'pending', attempts: [], nextAttemptAt: later(0) })
+    const held = new Date(later(2))
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(1)), until: held, due: true })).not.toBeNull()
+    /* The lease ran out and another dispatch took it: the first one's record matches nothing. */
+    const again = new Date(later(4))
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(3)), until: again, due: true })).not.toBeNull()
+    const patch = (at: string) => ({ state: 'delivered' as const, attempts: [attempt(204, at)], nextAttemptAt: null })
+    const both = await Promise.all([
+      store.deliveries.recordAttempt(ORG, delivery.id, { held, patch: patch(later(1)) }),
+      store.deliveries.recordAttempt(ORG, delivery.id, { held: again, patch: patch(later(3)) }),
+      store.deliveries.recordAttempt(ORG, delivery.id, { held: again, patch: patch(later(3)) }),
+    ])
+    expect(both[0]).toBeNull()
+    expect(both.filter((row) => row !== null)).toHaveLength(1)
+    expect(both.find((row) => row !== null)).toMatchObject({ id: delivery.id, state: 'delivered', nextAttemptAt: null, attempts: [{ at: later(3) }] })
+    /* The record ended the lease: a manual send may take it now, and no renewal of the old lease works. */
+    expect(await store.deliveries.renewLease(ORG, delivery.id, { held: again, until: new Date(later(6)) })).toBe(false)
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(3)), until: new Date(later(5)), due: false })).not.toBeNull()
+    expect(await store.deliveries.recordAttempt(OTHER_ORG, delivery.id, { held: new Date(later(5)), patch: patch(later(4)) })).toBeNull()
+    expect(await store.deliveries.recordAttempt(ORG, 'not-a-uuid', { held, patch: patch(later(4)) })).toBeNull()
+    expect((await store.deliveries.get(ORG, delivery.id))?.attempts).toHaveLength(1)
+  })
+
   it('deliveries: a lease is renewed only from the end it was given, and never after it was taken again (console pass)', async () => {
     const { store } = await open()
     const on = await store.endpoints.insert(endpoint())

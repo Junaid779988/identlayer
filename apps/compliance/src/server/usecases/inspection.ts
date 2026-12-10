@@ -203,15 +203,30 @@ const NO_PROGRAMME: InspectionProgrammeIndex = { businessRiskAssessment: null, p
 
 /* Who may */
 
-/** The named officer or deputy of the organisation in hand: the only people who export, preview or download a pack. */
+/**
+ * The owner of the brokerage in hand (brief 5: "Export the inspection pack":
+ * officer and deputy Yes, owner Yes). Exporting records no judgement, so the
+ * owner needs neither to be named nor the officer approval on record; their
+ * export, preview and download are written to the access log and the event
+ * chain with them as the actor, as an officer's are. The database lets the
+ * owner insert the pack and its ZIP (files_insert,
+ * 20261210270000_owner_inspection_pack.sql).
+ */
+function ownerHere(ctx: Ctx, user: UserActor): boolean {
+  return user.role === 'owner' && user.orgType === 'brokerage' && user.orgId === ctx.orgId
+}
+
+/** The named officer or deputy of the organisation in hand, or its owner: the only people who export, preview or download a pack. */
 async function requirePackOfficer(ctx: Ctx): Promise<UserActor> {
-  await requireOfficerView(ctx)
+  const user = await requireOfficerView(ctx)
+  if (ownerHere(ctx, user)) return user
   return requireNamedOfficer(ctx)
 }
 
 /** Whether the person may export here, and if not, why, in a word a screen can show. Never throws. */
 async function exportAccess(ctx: Ctx): Promise<{ canExport: boolean; reason: 'not_named_officer' | 'officer_not_approved' | null }> {
   try {
+    if (ctx.caller.kind === 'user' && ownerHere(ctx, ctx.caller)) return { canExport: true, reason: null }
     await requireNamedOfficer(ctx)
     return { canExport: true, reason: null }
   } catch (error) {
@@ -1042,7 +1057,7 @@ export interface ExportedInspectionPack {
 }
 
 /**
- * "Export inspection pack". The named officer or deputy only. Builds the pack
+ * "Export inspection pack". The named officer or deputy, or the owner. Builds the pack
  * for the period and scope, stores its entries and its ZIP, records both as
  * issued files, appends an officer-only event and an access log row.
  */
@@ -1170,8 +1185,8 @@ export interface InspectionPageView {
 
 /**
  * The inspection page. Officers, deputies, owners and assigned managed
- * officers may open it; only the named officer or deputy gets the choices,
- * the past packs and the export. Everyone else is refused before anything is read.
+ * officers may open it; only the named officer or deputy, and the owner, get
+ * the choices, the past packs and the export. Everyone else is refused before anything is read.
  */
 export async function inspectionPageForOfficer(ctx: Ctx): Promise<InspectionPageView> {
   await requireOfficerView(ctx)

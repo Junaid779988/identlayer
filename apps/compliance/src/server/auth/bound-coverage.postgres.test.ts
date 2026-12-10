@@ -456,6 +456,10 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         expect(await code(downloadInspectionPack(as(who), { packId: pack.packId, format: 'zip' })), who.role).not.toBe('ok')
       }
       expect(await code(exportInspectionPack(as(C.officer, undefined, 'aal1'), { ...PERIOD, scope: 'all' }))).not.toBe('ok')
+      /* The owner exports too (brief 5): the pack and its ZIP on the owner's own store (20261210270000_owner_inspection_pack.sql). */
+      const byOwner = await exportInspectionPack(asAt(C.owner, stamped), { from: PERIOD.from, to: stamped.toISOString().slice(0, 10), scope: 'all' })
+      expect(await code(downloadInspectionPack(as(C.owner), { packId: byOwner.packId, format: 'zip' }))).toBe('ok')
+      expect(await code(exportInspectionPack(as(C.owner, undefined, 'aal1'), { ...PERIOD, scope: 'all' }))).not.toBe('ok')
 
       /* In the database: the pack and its ZIP are read only by those who read reports, and a ZIP cannot pose as a buyer file's PDF. */
       const client = (db as TestDatabase).client

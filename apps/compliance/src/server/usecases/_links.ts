@@ -22,6 +22,13 @@ export interface NewPartyLink {
   dealId: string | null
   ttlHours: number
   email?: string | undefined
+  /**
+   * More writes that stand or fall with the link and its event, run inside the
+   * same ctx.system.atomically after them: the desk's own line when a managed
+   * officer issues the link (deskIssuePartyLink). Never an outside call; the
+   * email still goes after the write.
+   */
+  within?: ((linkId: string) => Promise<void>) | undefined
 }
 
 /**
@@ -53,6 +60,7 @@ export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
       summary: data.email !== undefined ? 'Link sent by email' : 'Link created',
       payload: { linkId: row.id, dealId: data.dealId, expiresAt: row.expiresAt },
     })
+    if (data.within !== undefined) await data.within(row.id)
     return row
   })
   const url = partyLinkUrl(ctx.baseUrl, issued.token)

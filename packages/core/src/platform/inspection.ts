@@ -18,6 +18,7 @@
  *
  * Everything here is pure. Words come from the app's message files.
  */
+import { dubaiDateOfInstant } from './dubai-date'
 import { buildManifest, MANIFEST_VERSION, verifyManifest, type Manifest, type ManifestCheck } from './manifest'
 import { A4, renderPdf, textWidth, wrapText, type PdfColour, type PdfFont, type PdfOp } from './pdf'
 import { readZip, writeZip, ZipError, type ZipEntry } from './inspection-zip'
@@ -123,9 +124,13 @@ export function inspectionPeriodProblems(period: { from: unknown; to: unknown },
   return problems
 }
 
-/** True when an ISO instant falls on a day of the period. Days are read in UTC, the way every record stores its time. */
+/**
+ * True when an ISO instant falls on a day of the period. The period's days are
+ * Dubai calendar days, so the instant is read as its Dubai date (./dubai-date.ts):
+ * an event at 21:00 UTC on 31 March is on 1 April in Dubai.
+ */
 export function withinPeriod(iso: string, period: InspectionPeriod): boolean {
-  const day = iso.slice(0, 10)
+  const day = dubaiDateOfInstant(iso)
   return day >= period.from && day <= period.to
 }
 

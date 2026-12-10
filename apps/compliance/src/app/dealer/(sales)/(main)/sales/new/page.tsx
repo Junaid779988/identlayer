@@ -1,3 +1,4 @@
+import { dubaiDate } from '@identlayer/core'
 import { PageHeader } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { getPageContext } from '@/server/context'
@@ -58,7 +59,7 @@ export default async function RecordSalePage() {
         <PageHeader title={t('sales.new.title')} subtitle={t('sales.new.subtitle')} />
       </div>
       {home.canWrite ? (
-        <RecordSaleForm words={words} customers={home.customers.map((item) => ({ value: item.customerId, label: item.displayName }))} action={recordSaleAction} today={page.ctx.now.toISOString().slice(0, 10)} />
+        <RecordSaleForm words={words} customers={home.customers.map((item) => ({ value: item.customerId, label: item.displayName }))} action={recordSaleAction} today={dubaiDate(page.ctx.now)} />
       ) : (
         <ReadOnlyNote>{t('sales.new.readOnly')}</ReadOnlyNote>
       )}

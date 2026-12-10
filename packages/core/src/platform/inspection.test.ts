@@ -76,12 +76,12 @@ describe('period', () => {
     expect(inspectionPeriodProblems({ from: '2026-12-09', to: '2026-12-01' }, '2026-12-09')).toEqual(['ends_before_it_starts'])
     expect(inspectionPeriodProblems({ from: '2026-12-01', to: '2026-12-10' }, '2026-12-09')).toEqual(['ends_in_the_future'])
   })
-  it('includes both ends', () => {
+  it('includes both ends, as Dubai days (UTC+4; dates and webhooks pass)', () => {
     const period = { from: '2026-12-01', to: '2026-12-09' }
-    expect(withinPeriod('2026-12-01T00:00:00.000Z', period)).toBe(true)
-    expect(withinPeriod('2026-12-09T23:59:59.000Z', period)).toBe(true)
-    expect(withinPeriod('2026-11-30T23:59:59.000Z', period)).toBe(false)
-    expect(withinPeriod('2026-12-10T00:00:00.000Z', period)).toBe(false)
+    expect(withinPeriod('2026-11-30T20:00:00.000Z', period)).toBe(true)
+    expect(withinPeriod('2026-12-09T19:59:59.000Z', period)).toBe(true)
+    expect(withinPeriod('2026-11-30T19:59:59.000Z', period)).toBe(false)
+    expect(withinPeriod('2026-12-09T20:00:00.000Z', period)).toBe(false)
   })
 })
 

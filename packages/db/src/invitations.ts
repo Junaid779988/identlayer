@@ -63,6 +63,8 @@ export function createPostgresInvitations(client: () => SqlClient | Promise<SqlC
       } catch (error) {
         const state = sqlState(error)
         if (state === 'ILT01') return { result: 'seats_full' }
+        /* app.invitations_sender_may_invite (20261210284000_team_polish_review.sql): the sender may not send it now. */
+        if (state === '42501' && /sender may not send/.test(error instanceof Error ? error.message : '')) return { result: 'not_inviter' }
         /* invitations_one_pending: the address already has a pending invitation here (or one written at the same moment). */
         if (state === '23505' && /invitations_one_pending/.test(error instanceof Error ? error.message : '')) return { result: 'already_invited' }
         throw error

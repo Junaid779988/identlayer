@@ -1,3 +1,4 @@
+import { dubaiDate } from '@identlayer/core'
 import { FileSpine, IndexCard, PageHeader, RowCard, SummaryCard } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
@@ -135,7 +136,7 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
                         fields={[
                           { kind: 'radio', name: 'method', label: t('sales.new.method'), defaultValue: 'cash', options: DEALER_PAYMENT_METHODS.map((method) => ({ value: method, label: t(`method.${method}`) })) },
                           { kind: 'text', name: 'amountAed', label: t('sales.new.amount'), required: t('sales.new.amountRequired'), mono: true, maxLength: 24 },
-                          { kind: 'date', name: 'paidOn', label: t('sales.new.paidOn'), max: page.ctx.now.toISOString().slice(0, 10) },
+                          { kind: 'date', name: 'paidOn', label: t('sales.new.paidOn'), max: dubaiDate(page.ctx.now) },
                           { kind: 'checkboxes', name: 'thirdPartyPayer', label: t('sales.new.thirdParty'), options: [{ value: 'yes', label: t('sales.new.thirdParty') }] },
                         ]}
                         submit={t('sales.sale.addPayment')}

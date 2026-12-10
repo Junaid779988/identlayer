@@ -10,9 +10,11 @@
 import {
   createApiStore,
   createSlidingWindowRateLimiter,
+  PAYMENT_METHODS,
   verifyWebhookSignature,
   type ApiStore,
   type RateLimiter,
+  type WebhookDeliveryRow,
 } from '@identlayer/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { callerOf, seededHarness, type Harness } from '../../test/harness'
@@ -241,6 +243,21 @@ describe('the API as an agent-level client', () => {
     expect(read.body.status).toBe('with_party')
     const events = await w.h.host.store.events.list(callerOf('user-demo-officer'), ORG)
     expect(events.filter((event) => event.actor === API_CLIENT_USER_ID).map((event) => event.kind)).toEqual(expect.arrayContaining(['deal.created', 'party.added', 'link.issued', 'payment.recorded']))
+    /*
+     * Team polish pass: CreateDeal takes the expected payment methods, written
+     * once, and the answer keeps the agent's view (the Deal schema is unchanged).
+     * In this test rather than its own, so the Postgres run opens no extra database.
+     */
+    const expecting = await w.call('createDeal', { key: token, body: { ...newDeal, expectedPaymentMethods: ['mortgage', 'bank_transfer'] } })
+    expect(expecting.status).toBe(201)
+    expect((await w.h.host.store.deals.get(ORG, expecting.body.id))?.expectedPaymentMethods).toEqual(['bank_transfer', 'mortgage'])
+    expect(expecting.body).not.toHaveProperty('expectedPaymentMethods')
+    const twice = await w.call('createDeal', { key: token, body: { ...newDeal, expectedPaymentMethods: ['cash', 'cash'] } })
+    expect(twice.status).toBe(400)
+    const unknown = await w.call('createDeal', { key: token, body: { ...newDeal, expectedPaymentMethods: ['gold'] } })
+    expect(unknown.status).toBe(400)
+    const none = await w.call('createDeal', { key: token, body: newDeal })
+    expect((await w.h.host.store.deals.get(ORG, none.body.id))?.expectedPaymentMethods).toEqual([])
   })
 
   it('runs two requests sent at once with the same idempotency key only once', async () => {
@@ -596,6 +613,85 @@ describe('webhooks', () => {
     expect(await w.store.deliveries.lease(ORG, queued.id, { now: later, until: new Date(later.getTime() + 1000), due: false })).toBeNull()
   }, 30_000)
 
+  it('never records a send whose lease is lost between its check and its write: one atomic record, one stable delivery id (dates and webhooks pass)', async () => {
+    const w = await world()
+    const created = await createWebhookEndpoint(w.h.as('owner'), { url: 'http://localhost:4999/race', events: ['deal.created'] }, w.deps)
+    const start = w.h.now
+    const at = start.toISOString()
+    const queued = await w.store.deliveries.insert({ orgId: ORG, endpointId: created.endpoint.id, eventId: 'evt_demo_race', eventType: 'deal.created', body: '{"demo":true}', createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
+    const { deliverDueWebhooks } = await import('../usecases')
+    let clock = start
+    const received: Array<string | undefined> = []
+    const send: ApiDeps['send'] = async (request) => {
+      received.push(request.headers['identlayer-delivery-id'])
+      return { status: 204, durationMs: 1 }
+    }
+    const others: ApiDeps = { ...w.deps, clock: () => clock, send }
+    /*
+     * The first dispatch sends and then pauses (no renewals) just as it comes
+     * to record: at that moment, past its lease, two other dispatches start
+     * at once, one takes the delivery, sends it and records it. The pause is
+     * placed at whatever the dispatch calls after the send: the record itself
+     * now, before this pass the lease check that came before a second write.
+     */
+    const deliveries = w.store.deliveries
+    const { renewLease, recordAttempt } = deliveries
+    let othersRan: number[] | null = null
+    const interleave = async (): Promise<void> => {
+      if (othersRan !== null) return
+      clock = new Date(start.getTime() + 31_000)
+      othersRan = (await Promise.all([deliverDueWebhooks(ORG, others, clock), deliverDueWebhooks(ORG, others, clock)])).sort()
+    }
+    let firstRecord: WebhookDeliveryRow | null | undefined
+    deliveries.renewLease = async (orgId, id, options) => {
+      const kept = await renewLease.call(deliveries, orgId, id, options)
+      if (options.held.getTime() === options.until.getTime()) await interleave()
+      return kept
+    }
+    deliveries.recordAttempt = async (orgId, id, options) => {
+      if (othersRan === null) {
+        await interleave()
+        firstRecord = await recordAttempt.call(deliveries, orgId, id, options)
+        return firstRecord
+      }
+      return recordAttempt.call(deliveries, orgId, id, options)
+    }
+    const first = await deliverDueWebhooks(ORG, { ...w.deps, clock: () => clock, leaseRenewMs: 1_000_000, send }, start)
+    deliveries.renewLease = renewLease
+    deliveries.recordAttempt = recordAttempt
+    expect(othersRan).toEqual([0, 1])
+    expect(first).toBe(0)
+    expect(firstRecord).toBeNull()
+    /* The record is the second dispatch's alone: one attempt, at 31 seconds. */
+    const after = await w.store.deliveries.get(ORG, queued.id)
+    expect(after?.attempts).toHaveLength(1)
+    expect(after?.attempts[0]?.at).toBe(new Date(start.getTime() + 31_000).toISOString())
+    expect(after?.state).toBe('delivered')
+    /* The receiver saw two requests for one delivery, both under the same delivery id, so it keeps one. */
+    expect(received).toEqual([queued.id, queued.id])
+  }, 30_000)
+
+  it('refuses a record whose lease was taken again in between, in the store itself (dates and webhooks pass)', async () => {
+    const w = await world()
+    const created = await createWebhookEndpoint(w.h.as('owner'), { url: 'http://localhost:4999/cas', events: ['deal.created'] }, w.deps)
+    const now = w.h.now
+    const at = now.toISOString()
+    const queued = await w.store.deliveries.insert({ orgId: ORG, endpointId: created.endpoint.id, eventId: 'evt_demo_cas', eventType: 'deal.created', body: '{"demo":true}', createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
+    const held = new Date(now.getTime() + 30_000)
+    expect(await w.store.deliveries.lease(ORG, queued.id, { now, until: held, due: true })).not.toBeNull()
+    const later = new Date(now.getTime() + 31_000)
+    const again = new Date(later.getTime() + 30_000)
+    expect(await w.store.deliveries.lease(ORG, queued.id, { now: later, until: again, due: true })).not.toBeNull()
+    const attempt = { at, responseStatus: 204, error: null, durationMs: 1, manual: false }
+    const patch = { attempts: [attempt], state: 'delivered' as const, nextAttemptAt: null }
+    /* Both records at once: only the one holding the current lease writes, and it ends the lease. */
+    const both = await Promise.all([w.store.deliveries.recordAttempt(ORG, queued.id, { held, patch }), w.store.deliveries.recordAttempt(ORG, queued.id, { held: again, patch })])
+    expect(both[0]).toBeNull()
+    expect(both[1]?.attempts).toHaveLength(1)
+    expect(await w.store.deliveries.recordAttempt(ORG, queued.id, { held: again, patch })).toBeNull()
+    expect(await w.store.deliveries.lease(ORG, queued.id, { now: later, until: again, due: false })).not.toBeNull()
+  }, 30_000)
+
   it('send only the events an endpoint asked for, and a party finishing their steps', async () => {
     const w = await world()
     const { token } = await w.makeKey(ALL)
@@ -681,7 +777,8 @@ describe('the OpenAPI document', () => {
     expect(Object.keys(deal.body).sort()).toEqual(Object.keys(doc.components.schemas.Deal.properties).sort())
     expect(Object.keys(party.body).sort()).toEqual(Object.keys(doc.components.schemas.Party.properties).sort())
     const bodyKeys = (name: string) => Object.keys(doc.components.schemas[name].properties).sort()
-    expect(bodyKeys('CreateDeal')).toEqual(['community', 'emirate', 'priceAed', 'reference', 'tenure', 'type', 'unit'])
+    expect(bodyKeys('CreateDeal')).toEqual(['community', 'emirate', 'expectedPaymentMethods', 'priceAed', 'reference', 'tenure', 'type', 'unit'])
+    expect(doc.components.schemas.CreateDeal.properties.expectedPaymentMethods.items.enum.sort()).toEqual([...PAYMENT_METHODS].sort())
     expect(bodyKeys('RecordPayment')).toEqual(['amountAed', 'anonymityEnhanced', 'method', 'paidOn', 'payerPartyId', 'thirdPartyPayer', 'virtualAssetConversion'])
   })
 })

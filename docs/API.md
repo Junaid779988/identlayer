@@ -42,6 +42,8 @@ Send the key as `Authorization: Bearer <key>`.
 | `DELETE /api/v1/webhook-endpoints/{endpointId}` | `webhooks:manage` | `disableWebhookEndpoint` |
 | `GET /api/v1/openapi.json` | none | the document |
 
+`POST /api/v1/deals` takes an optional `expectedPaymentMethods`: up to six distinct values from `bank_transfer`, `mortgage`, `cheque`, `cash`, `virtual_asset`, `other` (the enum in the OpenAPI document). They are written once, when the deal starts, and the deal answer does not return them (team polish pass, question 184).
+
 Any other path under `/api/v1` answers `404 not_found` in the error shape. The scheduled jobs under `/api/v1/jobs/<job>` are the scheduler's calls, not part of the public contract.
 
 ## Scheduled jobs

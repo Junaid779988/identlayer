@@ -4,6 +4,7 @@
  * @identlayer/core.
  */
 import {
+  dubaiDateOfInstant,
   canProceed,
   cddCompleteness,
   type CandidateMatch,
@@ -155,7 +156,7 @@ export function sanctionsDecision(open: OpenMatch): SanctionsMatchDecision {
     partyId: open.partyId,
     decision: open.decision.decision,
     officerUserId: open.decision.decidedBy,
-    decidedOn: open.decision.decidedAt.slice(0, 10),
+    decidedOn: dubaiDateOfInstant(open.decision.decidedAt),
   }
 }
 
@@ -216,7 +217,7 @@ export async function proceedFacts(
     const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { dealId: subject.deal.id })
     for (const report of reports) {
       if (report.type !== 'HRC' && report.type !== 'HRCA') continue
-      if (report.status === 'filed' && report.filedAt !== null) holds.push({ reportType: report.type, reportedOn: report.filedAt.slice(0, 10) })
+      if (report.status === 'filed' && report.filedAt !== null) holds.push({ reportType: report.type, reportedOn: dubaiDateOfInstant(report.filedAt) })
       else reportsNotYetMade.push(report.type)
     }
   }

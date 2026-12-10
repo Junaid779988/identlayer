@@ -94,6 +94,8 @@ export default defineConfig({
     { name: 'hardening-desk', testMatch: /hardening-desk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the new deal wizard, the buyer's status page, the developer's file spine and the desk's dense queues (flows pass), on its own server. See the top of e2e/flows.spec.ts. */
     { name: 'flows', testMatch: /\/flows\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: desk parity with the console (desk pass): the client console's views, deals and links through the desk, "New deal" on the console home, the owner's inspection export. See the top of e2e/desk-parity.spec.ts. */
+    { name: 'desk-parity', testMatch: /\/desk-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: team invitations, the open checkout and unmatched billing events (team pass), on its own server. See the top of e2e/team.spec.ts. */
     { name: 'team', testMatch: /\/team\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */

@@ -28,7 +28,7 @@ export { canSubmitLink, latestVerification, LINK_FLOW_STEPS, linkFlowSteps, link
 export type { LinkFlowProgress, LinkFlowRole, LinkFlowShape, LinkFlowStepId, LinkIdentityState, LinkVerification, OwnershipNeed, OwnershipToDeclare } from './linkFlow'
 export { agentDealNext, agentPartyStage, waitingOnForStage } from './agentProgress'
 export type { AgentDealFacts, AgentDealNext, AgentPartyFacts, AgentPartyStage, AgentStepValue, AgentWaitingOn } from './agentProgress'
-export { comparePaymentMethods, isPaymentMethod, normalisePaymentMethods, PAYMENT_METHODS } from './payment-methods'
+export { comparePaymentMethods, expectsEveryMethod, isPaymentMethod, normalisePaymentMethods, PAYMENT_METHODS } from './payment-methods'
 export type { PaymentMethodComparison, UnexpectedMethod } from './payment-methods'
 export { isLinkStatusView, linkStatusView, ownerLinkProgress } from './linkStatus'
 export type { LinkStatusInput, LinkStatusOwner, LinkStatusStep, LinkStatusView, OwnerLinkFacts, OwnerLinkProgress } from './linkStatus'

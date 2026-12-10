@@ -17,8 +17,11 @@ declare
     tests.id('a.zip1'), a, pack, tests.hash('zip1'), tests.id('a_officer'));
   who text;
 begin
-  -- Everyone but an officer here, and an officer before the second factor, is refused.
-  foreach who in array array['a_owner', 'a_admin', 'a_agent1', 'a_viewer', 'b_officer', 'd_owner', 'p_admin'] loop
+  -- Everyone but an officer or the owner here (the owner since
+  -- 20261210270000_owner_inspection_pack.sql, tested in
+  -- 99_owner_inspection_pack.sql), and an officer before the second factor,
+  -- is refused.
+  foreach who in array array['a_admin', 'a_agent1', 'a_viewer', 'b_officer', 'd_owner', 'p_admin'] loop
     perform tests.login(who, 'aal2');
     perform tests.throws(replace(zip_sql, tests.id('a_officer')::text, tests.id(who)::text), who || ' cannot write a pack ZIP', '42501');
   end loop;

@@ -41,11 +41,26 @@ export type PaymentMethodComparison =
   /** The deal records no expected methods (started before they were kept, or left empty). */
   | { state: 'no_expectation'; rule: PaymentMonitoringRule }
   /** No payment is recorded yet. */
-  | { state: 'no_payments'; rule: PaymentMonitoringRule; expected: PaymentMethod[] }
+  | { state: 'no_payments'; rule: PaymentMonitoringRule; expected: PaymentMethod[]; excludesNone: boolean }
   /** Every recorded method was expected. */
-  | { state: 'as_expected'; rule: PaymentMonitoringRule; expected: PaymentMethod[] }
+  | { state: 'as_expected'; rule: PaymentMonitoringRule; expected: PaymentMethod[]; excludesNone: boolean }
   /** At least one recorded method was not expected: a change from the original structure for the officer to look at. */
   | { state: 'changed'; rule: PaymentMonitoringRule; expected: PaymentMethod[]; unexpected: UnexpectedMethod[] }
+
+/**
+ * Whether the expectation leaves out no method at all. Then no recorded
+ * method can be unexpected and the comparison can never read "changed".
+ * Neither cited source sets a limit on how many methods a deal may expect,
+ * or says what an expectation of every method means: RE-076 asks for a
+ * review of "payment methods and funding arrangements to identify changes
+ * from the original transaction structure", RE-031 to remain "alert to
+ * unusual changes in ... payment methods" (docs/regulatory/requirements.json).
+ * So nothing is refused and nothing is flagged; the officer is told plainly
+ * that the comparison excludes no method (open question 184).
+ */
+export function expectsEveryMethod(expected: readonly PaymentMethod[]): boolean {
+  return PAYMENT_METHODS.every((method) => expected.includes(method))
+}
 
 export function comparePaymentMethods(
   pack: Pick<SectorPack, 'paymentMonitoring'>,
@@ -56,7 +71,8 @@ export function comparePaymentMethods(
   if (rule === undefined) return { state: 'no_rule' }
   const expected = normalisePaymentMethods(expectedMethods)
   if (expected.length === 0) return { state: 'no_expectation', rule }
-  if (payments.length === 0) return { state: 'no_payments', rule, expected }
+  const excludesNone = expectsEveryMethod(expected)
+  if (payments.length === 0) return { state: 'no_payments', rule, expected, excludesNone }
   const unexpected: UnexpectedMethod[] = []
   for (const method of PAYMENT_METHODS) {
     if (expected.includes(method)) continue
@@ -64,5 +80,5 @@ export function comparePaymentMethods(
     if (used.length === 0) continue
     unexpected.push({ method, payments: used.length, amountAed: used.reduce((sum, payment) => sum + payment.amountAed, 0) })
   }
-  return unexpected.length === 0 ? { state: 'as_expected', rule, expected } : { state: 'changed', rule, expected, unexpected }
+  return unexpected.length === 0 ? { state: 'as_expected', rule, expected, excludesNone } : { state: 'changed', rule, expected, unexpected }
 }

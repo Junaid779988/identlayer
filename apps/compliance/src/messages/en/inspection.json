@@ -11,8 +11,8 @@
     "notHeldNote": "Listed in every pack"
   },
   "refusal": {
-    "title": "Only the named officer or deputy exports a pack",
-    "not_named_officer": "A pack holds report material, so only the compliance officer named for this organisation, or the deputy, can export it, open it or download it.",
+    "title": "Only the named officer, the deputy or the owner exports a pack",
+    "not_named_officer": "A pack holds report material, so only the compliance officer named for this organisation, the deputy or the owner can export it, open it or download it.",
     "officer_not_approved": "Exports open once your compliance officer's approval is on record and checked. The owner uploads the supervisor's approval in onboarding."
   },
   "export": {
@@ -42,7 +42,7 @@
   },
   "errors": {
     "invalid_input": "Check the period: the last day cannot come before the first, or after today.",
-    "not_permitted": "Only the named officer or deputy can export a pack.",
+    "not_permitted": "Only the named officer, the deputy or the owner can export a pack.",
     "not_found": "One of the chosen deals or parties is no longer there. Refresh the page and choose again.",
     "blocked": "Exports are closed for now.",
     "conflict": "Something changed while the pack was being made. Try again.",

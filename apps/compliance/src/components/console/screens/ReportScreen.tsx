@@ -1,3 +1,4 @@
+import { dubaiDate } from '@identlayer/core'
 import { Link, PageHeader, StatusPill } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -31,7 +32,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
       return amount === null ? c('money.notSet') : c('money.aed', { amount })
     }
     const method = (value: string): string => ((METHODS as readonly string[]).includes(value) ? t(`report.method.${value as (typeof METHODS)[number]}`) : t('report.method.other'))
-    const today = scope.ctx.now.toISOString().slice(0, 10)
+    const today = dubaiDate(scope.ctx.now)
     const country = (code: string | null): string | null => (code ? `${countryName(code)} (${code})` : null)
     const copyWords = { button: t('copy.button'), buttonLabel: t('copy.buttonLabel', { field: '{field}' }), copied: t('copy.copied'), failed: t('copy.failed') }
     type CopyRow = { label: string; value: string | null; mono?: boolean }
