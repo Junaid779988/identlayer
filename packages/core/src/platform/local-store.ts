@@ -226,7 +226,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     const { id, ...rest } = copy(input) as AnyRow
     const rowId = typeof id === 'string' && id.length > 0 ? id : newId()
     if (rows(name).some((row) => row['id'] === rowId)) throw new Error(`A row with this id already exists in ${name}`)
-    const row: AnyRow = { ...rest, ...forced, id: rowId, orgId, createdAt: now().toISOString() }
+    /* forced is set by this store only, never by the caller's input, so it may fix createdAt to an instant already read (one clock reading per row). */
+    const row: AnyRow = { ...rest, createdAt: now().toISOString(), ...forced, id: rowId, orgId }
     rows(name).push(row)
     return row
   }
@@ -737,7 +738,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         if (goamlFiledOn !== null && (!isIsoDate(goamlFiledOn) || goamlFiledOn > dubaiDateOfInstant(filedAt))) {
           throw new ReportFiledError('The day it was filed in goAML cannot be after the day the filing is recorded')
         }
-        const filing = insertNow('reportFilings', orgId, row, { filedBy: caller.userId, filedAt, goamlFiledOn }) as unknown as ReportFilingRow
+        const filing = insertNow('reportFilings', orgId, row, { filedBy: caller.userId, filedAt, goamlFiledOn, createdAt: filedAt }) as unknown as ReportFilingRow
         report['status'] = 'filed'
         report['filedBy'] = filing.filedBy
         report['filedAt'] = filing.filedAt
