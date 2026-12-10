@@ -3,7 +3,8 @@ import type { DecisionView, RiskView, dealerRiskOptions } from '@/server/usecase
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
 import { actorName, SourceCite, type ConsoleT } from '@/components/console/parts'
 import { factorAnchor, meterReasons, type EvidenceTargets } from '@/components/console/riskEvidence'
-import { RiskMeter } from '@identlayer/ui'
+import { ICON_SIZE, ICON_STROKE, RiskMeter } from '@identlayer/ui'
+import { CircleCheck, CircleDot } from 'lucide-react'
 import type { FormValues } from '@/components/console/OfficerForm'
 import type { ActionResult } from '@/server/action-result'
 import { officerSaleHref, type DealerT } from './parts'
@@ -11,6 +12,17 @@ import { officerSaleHref, type DealerT } from './parts'
 const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline', 'exit_relationship'] as const
 
 /** The decisions on a record, newest first, each with the officer's name and reason. */
+/** A screening match's state on a dealer file: icon plus label, never the words alone (CLAUDE.md design rules). Officer pages only. */
+export function MatchState({ decided, label }: { decided: boolean; label: string }) {
+  const Icon = decided ? CircleCheck : CircleDot
+  return (
+    <span className="inline-flex items-center gap-1 text-label font-normal text-ink-2">
+      <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={ICON_STROKE} className="shrink-0" />
+      {label}
+    </span>
+  )
+}
+
 export function DecisionList({ t, k, decisions, empty }: { t: DealerT; k: ConsoleT; decisions: readonly DecisionView[]; empty: string }) {
   if (decisions.length === 0) return <p className="text-body text-ink-2">{empty}</p>
   return (

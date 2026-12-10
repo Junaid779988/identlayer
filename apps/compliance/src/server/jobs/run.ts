@@ -227,8 +227,10 @@ async function brokerages(deps: JobDeps, options: { activeOnly: boolean }) {
  * not of the brokerage. A desk officer who only assists gets none, as they
  * may not decide (requireNamedOfficer; question 101). Hardening, 10 December
  * 2026: a desk client with no officer of its own got no reminders at all.
+ * Also the reader of the Sumsub companyStructureChanged webhook (context.ts,
+ * sumsub pass).
  */
-async function officersOf(deps: JobDeps, orgId: string): Promise<Caller[]> {
+export async function officersOf(deps: Pick<JobDeps, 'store'>, orgId: string): Promise<Caller[]> {
   const own: Caller[] = (await deps.store.memberships.list(orgId))
     .filter((row) => row.role === 'officer' || row.role === 'deputy_officer')
     .map((row) => ({ userId: row.userId, orgId, role: row.role, orgType: 'brokerage' as const }))

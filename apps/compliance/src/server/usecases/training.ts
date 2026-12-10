@@ -32,15 +32,16 @@ import { z } from 'zod'
 import { actorView, type ActorView, type SourceView } from './_console'
 import { notFound, parse, today, UseCaseError, type Ctx } from './_ctx'
 import { appendProgramme, isoDay, membersHere, programmeAbilities, readProgramme, requireProgrammeReader, requireProgrammeWriter, sourceViews, type MemberView } from './_programme'
+import { WORDS } from './_words'
 
 /* Input ------------------------------------------------------------------- */
 
 export const saveCourseInput = z.object({
   /** Null for a new course. */
   courseId: z.string().min(1).nullable(),
-  title: z.string().trim().min(1, 'Give the course a title').max(160),
+  title: z.string().trim().min(1, WORDS.training.title).max(160),
   content: z.array(z.enum(TRAINING_CONTENT_IDS)).max(TRAINING_CONTENT_IDS.length),
-  roles: z.array(z.enum(ROLES)).min(1, 'Choose who must take the course'),
+  roles: z.array(z.enum(ROLES)).min(1, WORDS.training.roles),
   dueBy: isoDay.nullable(),
   repeatMonths: z.number().int().min(1).max(60).nullable(),
 })
@@ -51,9 +52,9 @@ export type CourseForOfficerInput = z.input<typeof courseForOfficerInput>
 
 export const recordTrainingCompletionInput = z.object({
   courseId: z.string().min(1),
-  userIds: z.array(z.string().min(1)).min(1, 'Choose who completed the course'),
+  userIds: z.array(z.string().min(1)).min(1, WORDS.training.people),
   completedOn: isoDay,
-  evidence: z.string().trim().min(1, 'Say what shows the training happened').max(1000),
+  evidence: z.string().trim().min(1, WORDS.training.evidence).max(1000),
 })
 export type RecordTrainingCompletionInput = z.input<typeof recordTrainingCompletionInput>
 
@@ -230,12 +231,12 @@ export async function saveCourse(ctx: Ctx, input: SaveCourseInput): Promise<{ co
 export async function recordTrainingCompletion(ctx: Ctx, input: RecordTrainingCompletionInput): Promise<{ recorded: number }> {
   const user = await requireProgrammeWriter(ctx)
   const data = parse(recordTrainingCompletionInput, input)
-  if (data.completedOn > today(ctx)) throw new UseCaseError('invalid_input', 'The completion date cannot be in the future', ['completedOn: Use today or an earlier date'])
+  if (data.completedOn > today(ctx)) throw new UseCaseError('invalid_input', WORDS.training.futureDate, [`completedOn: ${WORDS.training.futureDateField}`])
   const { courses } = await records(ctx)
   if (!courses.some((course) => course.courseId === data.courseId)) throw notFound()
   const members = new Set((await membersHere(ctx)).map((member) => member.userId))
   const userIds = [...new Set(data.userIds)]
-  if (userIds.some((id) => !members.has(id))) throw new UseCaseError('invalid_input', 'Choose people from your team', ['userIds: Choose people from your team'])
+  if (userIds.some((id) => !members.has(id))) throw new UseCaseError('invalid_input', WORDS.training.fromTeam, [`userIds: ${WORDS.training.fromTeam}`])
   for (const userId of userIds) {
     await appendProgramme(
       ctx,

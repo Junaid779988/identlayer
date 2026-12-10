@@ -1,4 +1,4 @@
-import { IndexCard, Link, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, Link, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
 import { ChevronDown, CircleCheck, CircleDashed, CircleHelp, Flag, Lock } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -31,7 +31,7 @@ import { RecordSuspense } from '@/components/shell/RecordSuspense'
 export const dynamic = 'force-dynamic'
 
 const DECISION_STATUS = { proceed: 'cleared', proceed_after_enhanced_checks: 'cleared', decline: 'declined', exit_relationship: 'declined', hold: 'hold' } as const
-const icon16 = { 'aria-hidden': true, size: 16, strokeWidth: 1.75, className: 'shrink-0' } as const
+const icon16 = { 'aria-hidden': true, size: ICON_SIZE.inline, strokeWidth: 1.75, className: 'shrink-0' } as const
 
 type Route = OfficerEngagementView['reporting']['officerRaised'][number]
 
@@ -65,7 +65,7 @@ function RouteCard({ t, route }: { t: SectorT; route: Route }) {
       {route.otherDeadlines.length === 0 ? null : (
         <details className="group">
           <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-label text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
-            <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
+            <ChevronDown aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
             {t('officer.deadline.others')}
           </summary>
           <ul className="mt-3 flex flex-col gap-3">
@@ -253,7 +253,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                   ) : null}
                   <details className="group">
                     <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-label text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
-                  <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
+                  <ChevronDown aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
                   {t('officer.allFlags')}</summary>
                     <div className="mt-4 flex flex-col gap-6">
                       {view.redFlags.groups.map((group) => (
@@ -339,7 +339,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                   </div>
                   <details className="group">
                     <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-label text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:min-h-10 [&::-webkit-details-marker]:hidden">
-                  <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
+                  <ChevronDown aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180" />
                   {t('officer.factorsTitle')}</summary>
                     <ul className="mt-4 flex flex-col gap-3">
                       {view.risk.factors.map((factor) => (

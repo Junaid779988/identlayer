@@ -1,6 +1,7 @@
 import { CircleAlert, Clock, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
+import { ICON_SIZE } from './icons'
 
 export type DeadlineTone = 'calm' | 'hold' | 'declined'
 
@@ -38,7 +39,7 @@ export function DeadlineChip({ businessDaysRemaining, label, className }: Deadli
         className,
       )}
     >
-      <Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
       {label}
     </span>
   )

@@ -1,4 +1,4 @@
-import { Button, EmptyState, Link, OverlapIllustration, StatusPill, cx, type Sector, type Status } from '@identlayer/ui'
+import { ICON_SIZE, Button, EmptyState, Link, OverlapIllustration, StatusPill, cx, type Sector, type Status } from '@identlayer/ui'
 import { BookOpenText, CircleCheck, CircleDashed, CircleHelp, CircleX, RotateCcw, ScanSearch } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -90,7 +90,7 @@ export function Tag({ icon, children, tone = 'plain', className, ...rest }: { ic
   )
 }
 
-const icon = (Icon: typeof CircleCheck) => <Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+const icon = (Icon: typeof CircleCheck) => <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
 
 /** One step of the client's checks. */
 export function StepTag({ t, label, step }: { t: SectorT; label: string; step: 'done' | 'open' | 'try_again' | 'not_needed' }) {

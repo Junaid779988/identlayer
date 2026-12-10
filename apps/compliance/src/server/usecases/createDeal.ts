@@ -2,6 +2,7 @@ import { PAYMENT_METHODS, type PaymentMethod } from '@identlayer/core'
 import { z } from 'zod'
 import { savedName } from './_names'
 import { emit, organisation, packFor, parse, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { WORDS } from './_words'
 
 export const createDealInput = z.object({
   type: z.enum(['sale', 'purchase']),
@@ -27,7 +28,7 @@ export function expectedPaymentMethodsSchema() {
     .array(z.enum(PAYMENT_METHODS as unknown as [PaymentMethod, ...PaymentMethod[]]))
     .max(PAYMENT_METHODS.length)
     .default([])
-    .refine((methods) => new Set(methods).size === methods.length, { message: 'Name each payment method once' })
+    .refine((methods) => new Set(methods).size === methods.length, { message: WORDS.deals.paymentMethodOnce })
     .transform((methods) => PAYMENT_METHODS.filter((method) => methods.includes(method)))
 }
 export type CreateDealInput = z.input<typeof createDealInput>

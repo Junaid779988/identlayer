@@ -142,6 +142,14 @@
   --rail: 248px;
   --rail-collapsed: 72px;
 
+  /* Icons (brief 6.9): Lucide at a 1.75 stroke, 20 px in the product and 24 px in empty states.
+     One exception, 16 px, only beside dense text: a tag, a chip, a small button, a table header, a checklist line.
+     Mirrored for React props in packages/ui/src/icons.ts; src/test/icons.test.ts in the app holds every icon to these. */
+  --icon-stroke: 1.75;
+  --icon-size-ui: 20px;
+  --icon-size-empty: 24px;
+  --icon-size-inline: 16px;
+
   /* Radius follows the card's role */
   --radius-evidence: 12px;
   --radius-row: 14px;

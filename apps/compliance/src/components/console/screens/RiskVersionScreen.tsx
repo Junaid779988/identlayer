@@ -1,4 +1,4 @@
-import { IndexCard, Link, PageHeader, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, Link, PageHeader, StatusPill } from '@identlayer/ui'
 import { ArrowRight, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -62,7 +62,7 @@ export async function RiskVersionScreen({ scope, params }: { scope: ConsoleScope
                 <Link asChild>
                   <NextLink href={`${scope.base}/risk/versions/${view.latestVersion}`}>
                     {t('risk.version.openLatest', { version: String(view.latestVersion) })}
-                    <ArrowRight aria-hidden size={16} strokeWidth={1.75} />
+                    <ArrowRight aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                   </NextLink>
                 </Link>
               ) : undefined

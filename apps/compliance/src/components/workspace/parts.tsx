@@ -1,4 +1,4 @@
-import { CHECKLIST_ORDER, Link, ProgressRing, StatusPill, cx, type Status } from '@identlayer/ui'
+import { ICON_SIZE, CHECKLIST_ORDER, Link, ProgressRing, StatusPill, cx, type Status } from '@identlayer/ui'
 import { ChevronDown, CircleUser, Clock, Eye, Inbox, Plus, Send } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -30,6 +30,7 @@ export function formErrors(t: WorkspaceT): FormErrorWords {
     conflict: t('formError.conflict'),
     not_configured: t('formError.not_configured'),
     error: t('formError.error'),
+    name_refused: t('formError.name_refused'),
   }
 }
 
@@ -87,7 +88,7 @@ export function WaitingTag({ t, waitingOn, className }: { t: WorkspaceT; waiting
         className,
       )}
     >
-      <Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
       <span className="truncate">{t(`waiting.${waitingOn}`)}</span>
     </span>
   )

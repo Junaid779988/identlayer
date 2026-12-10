@@ -11,6 +11,7 @@
  * (../graphics/record.ts) and arrives as props; nothing here is typed by hand.
  * `?p=` freezes the moment; reduced motion and the server render show the end.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { useRef, useState, type CSSProperties } from 'react'
 import { useScrollMoment } from '../motion/useScrollMoment'
 import type { Check, Entry, Link } from '../graphics/record'
@@ -84,7 +85,7 @@ export function Slips({ entries, written, now, checks, words }: { entries: reado
                   ) : null}
                   <p className="ed-slip-check">
                     {shown ? (
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                         <path d={ICON[check]} />
                       </svg>
                     ) : null}

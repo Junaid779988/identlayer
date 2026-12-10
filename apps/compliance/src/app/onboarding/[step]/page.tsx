@@ -1,5 +1,5 @@
 import { ONBOARDING_STEPS, type OnboardingStep } from '@identlayer/core'
-import { Button, IndexCard, Link, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, Button, IndexCard, Link, StatusPill } from '@identlayer/ui'
 import { ArrowLeft, CircleCheck, Info, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -30,6 +30,7 @@ function errorWords(t: T): AccountErrorWords {
     conflict: t('common.errors.conflict'),
     not_configured: t('common.errors.not_configured'),
     error: t('common.errors.error'),
+    name_refused: t('common.errors.name_refused'),
   }
 }
 
@@ -87,7 +88,7 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
             </div>
             <StepBody step={step} view={view} t={t} back={back} plans={step === 'plan' ? await planChoices(page.ctx) : []} />
             <p className="flex items-center gap-2 text-caption text-ink-2">
-              <Info aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+              <Info aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
               {t('frame.resume')}
             </p>
           </div>

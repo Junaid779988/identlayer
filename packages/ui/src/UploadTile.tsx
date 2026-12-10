@@ -3,6 +3,7 @@
 import { CircleAlert, FileText, Upload, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { cx, focusRing } from './cx'
+import { ICON_SIZE } from './icons'
 import { IconButton } from './Button'
 
 /** True when a file matches an accept list such as "image/*,.pdf". An empty list accepts everything. */
@@ -156,7 +157,7 @@ export function UploadTile({
           focusRing,
         )}
       >
-        <Upload aria-hidden size={24} strokeWidth={1.75} className={disabled ? 'text-ink-3' : 'text-cobalt-600'} />
+        <Upload aria-hidden size={ICON_SIZE.empty} strokeWidth={1.75} className={disabled ? 'text-ink-3' : 'text-cobalt-600'} />
         <span className={cx('text-label', disabled ? 'text-ink-3' : 'text-ink')}>{title}</span>
         <span id={hintId} className={cx('text-caption font-normal', disabled ? 'text-ink-3' : 'text-ink-2')}>
           {hint}

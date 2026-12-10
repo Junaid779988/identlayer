@@ -7,6 +7,7 @@ import {
   Stepper,
   UploadTile,
   type BrandAccentResult,
+  ICON_SIZE,
 } from '@identlayer/ui'
 import { RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -91,7 +92,7 @@ export function BuyerFlowDemo() {
               <CompletionCheck key={run} label={b.submitted} />
               <h4 className="text-card text-ink">{b.submittedTitle}</h4>
               <p className="text-label font-normal text-ink-2">{b.submittedBody}</p>
-              <Button variant="quiet" size="sm" icon={<RotateCcw aria-hidden size={16} strokeWidth={1.75} />} onClick={() => setRun((n) => n + 1)}>
+              <Button variant="quiet" size="sm" icon={<RotateCcw aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />} onClick={() => setRun((n) => n + 1)}>
                 {b.replay}
               </Button>
             </div>

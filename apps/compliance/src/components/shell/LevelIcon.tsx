@@ -1,7 +1,10 @@
+import { ICON_SIZE, ICON_STROKE } from '@identlayer/ui'
+
 /**
  * A rating as three rising bars: low fills the first, medium two, high all
  * three. The bars that are not reached are drawn as outlines, so every level
- * keeps the same shape and low still reads as a level at 16px. (Lucide's
+ * keeps the same shape and low still reads as a level at 16px. The outlines
+ * use the icon stroke (brief 6.9), like every Lucide icon beside them. (Lucide's
  * SignalLow is a dot and one short bar, which reads as a comma at that size.)
  *
  * Always shown beside the rating's words: the icon never carries the level alone.
@@ -13,7 +16,7 @@ const BARS = [
 ] as const
 const FILLED = { low: 1, medium: 2, high: 3 } as const
 
-export function LevelIcon({ level, size = 16, className }: { level: 'low' | 'medium' | 'high'; size?: number; className?: string }) {
+export function LevelIcon({ level, size = ICON_SIZE.inline, className }: { level: 'low' | 'medium' | 'high'; size?: number; className?: string }) {
   const filled = FILLED[level]
   return (
     <svg
@@ -33,14 +36,14 @@ export function LevelIcon({ level, size = 16, className }: { level: 'low' | 'med
         ) : (
           <rect
             key={bar.x}
-            x={bar.x + 0.75}
-            y={21 - bar.height + 0.75}
-            width={2.5}
-            height={bar.height - 1.5}
+            x={bar.x + 0.875}
+            y={21 - bar.height + 0.875}
+            width={2.25}
+            height={bar.height - 1.75}
             rx={0.5}
             fill="none"
             stroke="currentColor"
-            strokeWidth={1.5}
+            strokeWidth={ICON_STROKE}
           />
         )
       })}

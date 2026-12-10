@@ -12,6 +12,7 @@
  * (graphics/cash.ts). `?p=` freezes it; reduced motion shows the end state;
  * the server renders the end state.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { useRef, useState, type CSSProperties } from 'react'
 import { cashAt, type CashPhase } from '../graphics/cash'
 import { useScrollMoment } from '../motion/useScrollMoment'
@@ -33,7 +34,7 @@ const fmt = new Intl.NumberFormat('en-AE-u-nu-latn')
 function Crossed({ word }: { word: string }) {
   return (
     <span className="ed-rline-crossed">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
         <path d="M5 12h14M13 6l6 6-6 6" />
       </svg>
       {word}

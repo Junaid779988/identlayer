@@ -24,6 +24,12 @@
  * Webhooks are built with `signedWebhook`, shaped as the examples on
  * https://docs.sumsub.com/docs/user-verification-webhooks and signed as
  * https://docs.sumsub.com/docs/webhook-manager ("Verify webhook sender") says.
+ *
+ * `addBeneficiary` and `removeBeneficiary` change a company's beneficiaries as
+ * an operator in the dashboard would, and return the `companyStructureChanged`
+ * webhook Sumsub sends for that change ("List of beneficiaries for a company
+ * applicant changes ... Each beneficiary change triggers the webhook once",
+ * same page, read 10 December 2026). The fake does not send it: the test does.
  */
 import { createHash, createHmac } from 'node:crypto'
 import http from 'node:http'
@@ -72,6 +78,14 @@ export interface FakeSumsub {
   failNext(method: string, path: RegExp, status: number, times?: number): void
   /** Hold every answer back by this many milliseconds (0 to stop): to test two requests that overlap. */
   delayNext(method: string, path: RegExp, ms: number, times?: number): void
+  /**
+   * An operator links an existing applicant to a company in the dashboard:
+   * the beneficiary is added (fields as link-beneficiary-to-company-kyb-20's
+   * response) and the `companyStructureChanged` payload for it is returned.
+   */
+  addBeneficiary(companyApplicantId: string, beneficiaryApplicantId: string, types?: string[]): Record<string, unknown>
+  /** An operator removes a beneficiary: it leaves the list and the `companyStructureChanged` payload is returned. */
+  removeBeneficiary(companyApplicantId: string, beneficiaryApplicantId: string): Record<string, unknown>
   close(): Promise<void>
 }
 
@@ -89,6 +103,8 @@ export async function startFakeSumsub(options: { now?: () => number } = {}): Pro
   const requests: FakeSumsubRequest[] = []
   const failures: Array<{ method: string; path: RegExp; status: number; left: number }> = []
   const delays: Array<{ method: string; path: RegExp; ms: number; left: number }> = []
+  /* Each structure change is its own operation: its own correlationId, so two changes never share a body. */
+  let structureChanges = 0
 
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -250,6 +266,19 @@ export async function startFakeSumsub(options: { now?: () => number } = {}): Pro
     },
     delayNext(method, path, ms, times = 1) {
       delays.push({ method, path, ms, left: times })
+    },
+    addBeneficiary(companyApplicantId, beneficiaryApplicantId, types = ['ubo']) {
+      const company = applicants.get(companyApplicantId)
+      if (!company) throw new Error('No such fake applicant')
+      const beneficiary = { id: `ben-${hexId(`${companyApplicantId}:${beneficiaryApplicantId}:${company.beneficiaries.length}`).slice(0, 8)}`, applicantId: beneficiaryApplicantId, types }
+      company.beneficiaries.push(beneficiary)
+      return webhookFor(company, 'companyStructureChanged', { correlationId: `req-${hexId(`add:${beneficiary.id}:${(structureChanges += 1)}`).slice(0, 12)}` })
+    },
+    removeBeneficiary(companyApplicantId, beneficiaryApplicantId) {
+      const company = applicants.get(companyApplicantId)
+      if (!company) throw new Error('No such fake applicant')
+      company.beneficiaries = company.beneficiaries.filter((item) => item['applicantId'] !== beneficiaryApplicantId)
+      return webhookFor(company, 'companyStructureChanged', { correlationId: `req-${hexId(`remove:${beneficiaryApplicantId}:${(structureChanges += 1)}`).slice(0, 12)}` })
     },
     close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
   }

@@ -11,12 +11,14 @@
  */
 import { nameRefusal } from '@identlayer/core'
 import { z } from 'zod'
+import { NAME_REFUSALS } from '../../config/name-refusals'
 
-/** Plain words for the form; the screens show their own for `invalid_input`. */
-export const NAME_REFUSALS = {
-  address: 'Use a name without a web or email address',
-  word: 'Use a name without words such as report, hold, freeze or investigation',
-} as const
+/*
+ * Plain words for the refusal, which name no refused word: the API passes
+ * them to its client as they are, and agents and sales staff type these
+ * names (words pass). The screens show their own words for a refused name.
+ */
+export { NAME_REFUSALS }
 
 /** A trimmed name of `min` to `max` characters that nameRefusal accepts. */
 export function savedName(min: number, max: number) {

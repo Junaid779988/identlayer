@@ -10,6 +10,7 @@
  * script (scripts/site/export-hero.cjs), which also seeks frame by frame with
  * the `edfilm:seek` event. With reduced motion the film shows its last frame.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { frozenParam, prefersReducedMotion } from '../motion/useScrollMoment'
 import { chapterTime, FILM, frame } from './film'
@@ -132,7 +133,7 @@ export function FilmPlayer({
       {children}
       <div className="ed-film-foot">
         <button type="button" className="ed-pp" aria-label={label} title={label} onClick={toggle}>
-          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+          <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 14 14" aria-hidden>
             {running ? <path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor" /> : <path d="M3 1.5l9 5.5-9 5.5z" fill="currentColor" />}
           </svg>
         </button>

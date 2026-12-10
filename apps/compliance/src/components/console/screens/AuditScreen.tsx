@@ -1,4 +1,4 @@
-import { ArcsIllustration, EmptyState, Hash, Link, StatusPill, SummaryCard } from '@identlayer/ui'
+import { ICON_SIZE, ArcsIllustration, EmptyState, Hash, Link, StatusPill, SummaryCard } from '@identlayer/ui'
 import { Lock, LockOpen } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -68,7 +68,7 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
       subject: { node: subjectName(event.subjectType), sort: subjectName(event.subjectType) },
       kind: { node: event.kind, sort: event.kind },
       visibility: {
-        node: event.officerOnly ? <Tag icon={<Lock aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('audit.officerOnly')}</Tag> : <span className="text-ink-2">{t('audit.visibility.everyone')}</span>,
+        node: event.officerOnly ? <Tag icon={<Lock aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('audit.officerOnly')}</Tag> : <span className="text-ink-2">{t('audit.visibility.everyone')}</span>,
         sort: event.officerOnly ? 0 : 1,
       },
       hash: { node: <Hash hash={event.hash} expandLabel={t('spine.expandHash')} collapseLabel={t('spine.collapseHash')} /> },
@@ -116,7 +116,7 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
                 <div className="flex flex-col gap-1">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="inline-flex items-center gap-2 text-label text-ink">
-                      <LockOpen aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                      <LockOpen aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
                       {t('audit.emergency.by', { name: grant.holderName ?? t('audit.emergency.someone') })}
                     </p>
                     <StatusPill status={GRANT_STATUS[grant.status]} label={t(`audit.emergency.status.${grant.status}`)} />
@@ -199,7 +199,7 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
                     <span className="font-mono">{t('audit.seq', { number: String(event.seq) })}</span> <time dateTime={event.at}>{formatDateTime(event.at)}</time>
                   </p>
                   {event.officerOnly ? (
-                    <Tag icon={<Lock aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('audit.officerOnly')}</Tag>
+                    <Tag icon={<Lock aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('audit.officerOnly')}</Tag>
                   ) : null}
                 </div>
                 <p className="text-body break-words text-ink">{event.summary}</p>

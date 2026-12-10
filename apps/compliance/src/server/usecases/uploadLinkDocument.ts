@@ -2,10 +2,11 @@ import { z } from 'zod'
 import { notPermitted, parse, UseCaseError, type Ctx } from './_ctx'
 import { linkFlowView, requireLinkConsent } from './linkFlowView'
 import { UPLOAD_TYPES, uploadPartyDocument, type UploadContentType } from './uploadPartyDocument'
+import { WORDS } from './_words'
 
 export const uploadLinkDocumentInput = z.object({
   contentType: z.enum(Object.keys(UPLOAD_TYPES) as [UploadContentType, ...UploadContentType[]]),
-  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, 'Send the file as bytes'),
+  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, WORDS.shared.bytes),
 })
 export type UploadLinkDocumentInput = z.input<typeof uploadLinkDocumentInput>
 

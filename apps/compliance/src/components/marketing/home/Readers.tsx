@@ -1,11 +1,12 @@
 /** "Two people will ask to see it." The inspector's whole file against the developer's one sheet. */
+import { ICON_SIZE } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { DEMO } from '../graphics/demo'
 import { plain, say } from '../site/rich'
 import { Body, Head, Notes, Section } from '../site/type'
 
 const TICK = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+  <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
     <path d="M4 12l5 5L20 6" />
   </svg>
 )

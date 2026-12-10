@@ -1,4 +1,4 @@
-import { EmptyState, IndexCard, Link, OverlapIllustration, StatusPill, SummaryCard } from '@identlayer/ui'
+import { ICON_SIZE, EmptyState, IndexCard, Link, OverlapIllustration, StatusPill, SummaryCard } from '@identlayer/ui'
 import { BadgeCheck, CircleCheck, CircleDot, Info } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
@@ -92,7 +92,7 @@ function ReusedCard({ item, mayPrepare, t, ct, c, decisionHref, screenAction, as
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-3 md:justify-end">
           <StatusPill size="sm" status="cleared" label={t('officer.identityPassed')} />
-          {item.simulated ? <Tag icon={<BadgeCheck aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('officer.simulated')}</Tag> : null}
+          {item.simulated ? <Tag icon={<BadgeCheck aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('officer.simulated')}</Tag> : null}
         </div>
       </div>
 

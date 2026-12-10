@@ -9,6 +9,7 @@ import { demoDisplayName } from '../personas'
 import { mayManageApi, requireApiAdmin, type ApiDeps } from './_api'
 import { emit, notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { deliveryView, endpointView, type WebhookDeliveryView, type WebhookEndpointView } from './apiWebhooks'
+import { fill, WORDS } from './_words'
 
 export interface ApiKeyView {
   id: string
@@ -86,8 +87,8 @@ export async function apiSettings(ctx: Ctx, deps: ApiDeps): Promise<ApiSettings>
 }
 
 export const createApiKeyInput = z.object({
-  name: z.string().trim().min(1, 'Give the key a name').max(80, 'Keep the name under 80 characters'),
-  scopes: z.array(z.enum(API_SCOPES)).min(1, 'Choose at least one scope').max(API_SCOPES.length),
+  name: z.string().trim().min(1, WORDS.apiKeys.name).max(80, fill(WORDS.apiKeys.nameTooLong, { max: 80 })),
+  scopes: z.array(z.enum(API_SCOPES)).min(1, WORDS.apiKeys.scopes).max(API_SCOPES.length),
 })
 export type CreateApiKeyInput = z.input<typeof createApiKeyInput>
 
@@ -97,7 +98,7 @@ export async function createApiKey(ctx: Ctx, input: CreateApiKeyInput, deps: Api
   const data = parse(createApiKeyInput, input)
   const existing = await deps.store.keys.list(ctx.orgId)
   if (existing.some((row) => row.revokedAt === null && row.name.toLowerCase() === data.name.toLowerCase())) {
-    throw new UseCaseError('conflict', 'A key with this name is already active', ['name'])
+    throw new UseCaseError('conflict', WORDS.apiKeys.nameTaken, ['name'])
   }
   const generated = generateApiKey({ mode: deps.mode, ...(deps.random ? { random: deps.random } : {}) })
   /* One write with its event. The API's own store is a file of its own in local mode, outside the local store's transaction (open question 75 for supabase mode). */

@@ -8,6 +8,7 @@
  * edits one row, and the check shows where the chain breaks. `?tamper=1`
  * opens the page with the row changed.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { useEffect, useState } from 'react'
 import { chain, compare, groups, type Check, type Entry, type Link } from './record'
 
@@ -95,7 +96,7 @@ export function Ledger({ entries, written, tamper, words }: { entries: readonly 
                 <td>{written[index]?.hash.slice(0, 8)}</td>
                 <td>
                   <span className="ed-ck" data-check={check}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+                    <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
                       <path d={ICON[check]} />
                     </svg>
                     {words.checks[check]}

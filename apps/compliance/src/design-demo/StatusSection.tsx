@@ -1,4 +1,4 @@
-import { DeadlineChip, ProgressRing, RiskMeter, STATUSES, StatusPill, type RiskLevel } from '@identlayer/ui'
+import { ICON_SIZE, DeadlineChip, ProgressRing, RiskMeter, STATUSES, StatusPill, type RiskLevel } from '@identlayer/ui'
 import { LevelIcon } from '@/components/shell/LevelIcon'
 import { checklist, riskReasons } from './data'
 import { fill, type Messages } from './messages'
@@ -89,7 +89,7 @@ export function StatusSection({ t }: { t: Messages }) {
           {LEVELS.map((level) => (
             <Specimen key={level} label={<Mono>{s.level.sizes}</Mono>}>
               <span className="flex items-center gap-3 text-label text-ink">
-                <LevelIcon level={level} size={16} className="shrink-0" />
+                <LevelIcon level={level} size={ICON_SIZE.inline} className="shrink-0" />
                 <LevelIcon level={level} size={20} className="shrink-0" />
                 {s.risk[level]}
               </span>

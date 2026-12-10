@@ -1,15 +1,57 @@
-import { EmptyState, FilesIllustration, PageHeader, SummaryCard } from '@identlayer/ui'
+import { EmptyState, FilesIllustration, Hash, Link, PageHeader, StatusPill, SummaryCard } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
-import { Section } from '@/components/console/parts'
+import NextLink from 'next/link'
+import { Section, type ConsoleT } from '@/components/console/parts'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { ExportForm, type ExportFormWords } from '@/components/inspection/ExportForm'
 import { EmptyStateJump } from '@/components/shell/EmptyStateJump'
-import { dealText, HoldsSection, PackRows, periodText, RefusalCard } from '@/components/inspection/parts'
-import { formatDate, formatNumber } from '@/i18n/format'
+import { dealText, HoldsSection, PackRows, periodText, RefusalCard, type InspectionT } from '@/components/inspection/parts'
+import { formatDate, formatDateTime, formatNumber } from '@/i18n/format'
 import { INSPECTION_SOURCES } from '@identlayer/core'
-import { inspectionPageForOfficer } from '@/server/usecases'
+import { inspectionPageForOfficer, type InspectionPackSummary } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 
 const ERROR_CODES = ['invalid_input', 'not_permitted', 'not_found', 'blocked', 'conflict', 'not_configured', 'error'] as const
+
+/** The packs exported, as a dense table: the same facts as the row cards (brief 6.7). */
+function PackTable({ t, ct, base, packs }: { t: InspectionT; ct: ConsoleT; base: string; packs: readonly InspectionPackSummary[] }) {
+  const none = <span className="text-ink-2">{ct('dense.none')}</span>
+  const rows: ConsoleRow[] = packs.map((pack) => {
+    const period = pack.period ? periodText(t, pack.period) : t('history.periodUnknown')
+    const scopeText = pack.scope === null ? null : pack.scope.kind === 'selected' ? t('scope.selectedCount', { deals: formatNumber(pack.scope.deals), parties: formatNumber(pack.scope.parties) }) : t('scope.all')
+    return {
+      id: pack.packId,
+      cells: {
+        period: { node: <span className="font-medium">{period}</span>, sort: pack.period?.from ?? '' },
+        exported: { node: formatDateTime(pack.exportedAt), sort: pack.exportedAt },
+        by: { node: pack.exportedBy ?? none, sort: pack.exportedBy ?? '' },
+        scope: { node: scopeText ?? none, sort: scopeText ?? '' },
+        deals: { node: pack.deals !== null ? formatNumber(pack.deals) : none, sort: pack.deals ?? '' },
+        reports: { node: pack.reports !== null ? formatNumber(pack.reports) : none, sort: pack.reports ?? '' },
+        hash: { node: <Hash hash={pack.rootHash} expandLabel={t('detail.expandHash')} collapseLabel={t('detail.collapseHash')} /> },
+        status: { node: <StatusPill size="sm" status={pack.intact ? 'cleared' : 'declined'} label={pack.intact ? t('history.intact') : t('history.changed')} />, sort: pack.intact ? 1 : 0 },
+        open: {
+          node: (
+            <Link asChild className="text-label">
+              <NextLink href={`${base}/inspection/${encodeURIComponent(pack.packId)}`}>
+                {t('history.open')}
+                <span className="sr-only">, {t('history.openAbout', { period })}</span>
+              </NextLink>
+            </Link>
+          ),
+        },
+      },
+    }
+  })
+  const columns: ConsoleColumn[] = (['period', 'exported', 'by', 'scope', 'deals', 'reports', 'hash', 'status', 'open'] as const).map((id) => ({
+    id,
+    header: ct(`dense.inspection.${id}`),
+    sortable: id !== 'open' && id !== 'hash',
+    ...(id === 'exported' || id === 'hash' ? { mono: true } : id === 'deals' || id === 'reports' ? { mono: true, align: 'end' as const } : {}),
+  }))
+  return <ConsoleTable testId="inspection-packs-table" words={tableWords(ct, ct('dense.inspection.caption'))} columns={columns} rows={rows} />
+}
 
 export async function InspectionScreen({ scope }: { scope: ConsoleScope }) {
   const view = await inspectionPageForOfficer(scope.ctx)
@@ -58,12 +100,15 @@ export async function InspectionScreen({ scope }: { scope: ConsoleScope }) {
     errors: Object.fromEntries(ERROR_CODES.map((code) => [code, t(`errors.${code}`)])) as ExportFormWords['errors'],
   }
   const noDeal = t('pdf.noDeal')
+  const ct = await getTranslations('console')
+  const listView = await consoleViewFor(scope)
 
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
-        <PageHeader title={t('title')} subtitle={t('subtitle')} />
+        <DenseHeader title={t('title')} subtitle={t('subtitle')} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />
       </div>
       <p className="max-w-reading text-body text-ink-2">{t('intro')}</p>
 
@@ -95,10 +140,11 @@ export async function InspectionScreen({ scope }: { scope: ConsoleScope }) {
       />
 
       <Section id="packs" title={t('history.title')} description={t('history.body')}>
-        {view.packs.length === 0 ? <EmptyState illustration={<FilesIllustration />} message={t('history.empty')} action={<EmptyStateJump target="export-pack" label={t('export.title')} testId="empty-export-pack" />} /> : <PackRows t={t} packs={view.packs} base={scope.base} />}
+        {view.packs.length === 0 ? <EmptyState illustration={<FilesIllustration />} message={t('history.empty')} action={<EmptyStateJump target="export-pack" label={t('export.title')} testId="empty-export-pack" />} /> : <DenseSwitch view={listView} cards={<PackRows t={t} packs={view.packs} base={scope.base} />} table={<PackTable t={t} ct={ct} base={scope.base} packs={view.packs} />} />}
       </Section>
 
       {holds}
     </div>
+    </DenseModeProvider>
   )
 }

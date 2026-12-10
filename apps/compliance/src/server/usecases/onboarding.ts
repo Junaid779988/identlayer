@@ -37,6 +37,7 @@ import { addParty } from './addParty'
 import { officerApprovalForOrg, type OfficerApprovalView } from './officerApproval'
 import { UPLOAD_MAX_BYTES, UPLOAD_TYPES, type UploadContentType } from './uploadPartyDocument'
 import { AccountExistsError } from '../gateways/types'
+import { WORDS } from './_words'
 
 /** Onboarding is the owner's work: they sign up, and they answer for the organisation's setup. */
 function requireOwner(ctx: Ctx): UserActor {
@@ -209,7 +210,7 @@ export const submitOfficerApprovalInput = z.object({
   /** The supervisor's reference on the approval letter, when it has one. */
   supervisorReference: z.string().trim().max(80).optional(),
   contentType: z.enum(contentTypes),
-  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, 'Send the file as bytes'),
+  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, WORDS.shared.bytes),
 })
 export type SubmitOfficerApprovalInput = z.input<typeof submitOfficerApprovalInput>
 

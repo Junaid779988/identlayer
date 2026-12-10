@@ -19,6 +19,7 @@ import { z } from 'zod'
 import { requireOfficerHere, requireOfficerView, sourceView, type SourceView } from './_console'
 import { emit, organisation, requireNamedOfficer, type Ctx, type UserActor } from './_ctx'
 import { demoDisplayName } from '../personas'
+import { WORDS } from './_words'
 
 export { requireOfficerHere, requireOfficerView }
 
@@ -85,8 +86,8 @@ export function sourceViews(sources: readonly GuidanceSource[]): SourceView[] {
 /** A calendar day, `YYYY-MM-DD`, that is a real date. */
 export const isoDay = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date')
-  .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value, 'Use a real date')
+  .regex(/^\d{4}-\d{2}-\d{2}$/, WORDS.shared.date)
+  .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value, WORDS.shared.realDate)
 
 /** Senior management's approval as the officer records it (DG-158, FL-055). All three parts, or none. */
 export const seniorManagementInput = z
@@ -95,7 +96,7 @@ export const seniorManagementInput = z
   .transform((value, issue) => {
     if (value === undefined || (value.name === '' && value.role === '' && value.approvedOn === '')) return null
     if (value.name === '' || value.role === '' || !isoDay.safeParse(value.approvedOn).success) {
-      issue.addIssue({ code: 'custom', message: 'Give the name, the role and the date, or leave all three empty' })
+      issue.addIssue({ code: 'custom', message: WORDS.shared.seniorManagement })
       return z.NEVER
     }
     return value

@@ -26,7 +26,8 @@
       "blocked": "This cannot be done yet:",
       "conflict": "This has changed since the page opened. Reload it and look again.",
       "not_configured": "This is not set up on this server yet.",
-      "error": "Something went wrong, and this may not have been saved. Reload the page to check before you try again."
+      "error": "Something went wrong, and this may not have been saved. Reload the page to check before you try again.",
+      "name_refused": "The organisation name cannot hold a web or email address, or words such as report, hold or freeze. Change the name and create it again."
     },
     "cancel": "Cancel",
     "close": "Close",

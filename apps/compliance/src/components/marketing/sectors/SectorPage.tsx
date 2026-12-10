@@ -9,6 +9,7 @@
  * Static. The availability is said once, in the ledger, in words with icons.
  * Every regulatory sentence is traced to its rows in ./cite.ts.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { getSectorPack } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
@@ -53,7 +54,7 @@ const ICON: Record<LedgerStatus, ReactNode> = {
 function LedgerWord({ status, label }: { status: LedgerStatus; label: string }) {
   return (
     <span className="ed-sx-state" data-status={status}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden>
         {ICON[status]}
       </svg>
       {label}

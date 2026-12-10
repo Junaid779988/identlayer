@@ -8,6 +8,7 @@
  * the secrecy statements are read from the sector packs, so the page cannot
  * say what the rules in identlayer do not.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { aeAuditors, aeCsp, DPMSR_THRESHOLD_AED, engagementReportingPath, type RuleSource } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
@@ -35,7 +36,7 @@ function Figure({ label, alt, className, children }: { label: string; alt: strin
 function Waiting({ children }: { children: ReactNode }) {
   return (
     <span className="ed-rstatus">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
         <circle cx="12" cy="12" r="8.5" />
         <path d="M12 7.5V12l3 2" />
       </svg>

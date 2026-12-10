@@ -1,4 +1,4 @@
-import { IndexCard, Link, PageHeader } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, Link, PageHeader } from '@identlayer/ui'
 import { FileText, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { ConfirmAction } from '@/components/account/ConfirmAction'
@@ -47,7 +47,7 @@ export default async function AdminApprovals() {
                 <div className="flex flex-wrap items-center gap-3">
                   {approval.submissionId !== null && approval.documentPath !== null ? (
                     <Link href={`/admin/approvals/document/${encodeURIComponent(orgId)}/${encodeURIComponent(approval.submissionId)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2">
-                      <FileText aria-hidden size={16} strokeWidth={1.75} />
+                      <FileText aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                       {t('approvals.open')}
                     </Link>
                   ) : null}

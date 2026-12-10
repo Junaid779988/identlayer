@@ -33,7 +33,7 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
             <div className="flex flex-col gap-8">
               <BackLink href="/developer">{t('file.back')}</BackLink>
               <PageHeader title={t('file.title', { fileNumber: file.fileNumber })} subtitle={subtitle} />
-              <Notice tone="declined" icon={<ShieldAlert aria-hidden size={24} strokeWidth={1.75} />} title={t('file.refusedTitle')} testId="file-refused">
+              <Notice tone="declined" icon={<ShieldAlert aria-hidden size={20} strokeWidth={1.75} />} title={t('file.refusedTitle')} testId="file-refused">
                 {t('file.refused', { brokerage: file.brokerage })}
               </Notice>
             </div>
@@ -72,7 +72,7 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
             </div>
 
             {downloadRefused ? (
-              <Notice tone="declined" icon={<CircleAlert aria-hidden size={24} strokeWidth={1.75} />} title={t('file.refusedTitle')} testId="download-refused">
+              <Notice tone="declined" icon={<CircleAlert aria-hidden size={20} strokeWidth={1.75} />} title={t('file.refusedTitle')} testId="download-refused">
                 {t('file.refused', { brokerage: file.brokerage })}
               </Notice>
             ) : null}

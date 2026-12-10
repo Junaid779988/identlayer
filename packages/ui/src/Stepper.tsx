@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
+import { ICON_SIZE } from './icons'
 
 export type StepperStep = { id: string; label: ReactNode }
 
@@ -42,7 +43,7 @@ export function Stepper({ steps, current, label, positionLabel, doneLabel, class
                   state === 'current' ? 'text-ink' : state === 'done' ? 'text-ink-2' : 'font-normal text-ink-3',
                 )}
               >
-                {state === 'done' ? <Check aria-hidden size={16} strokeWidth={2} className="shrink-0" /> : null}
+                {state === 'done' ? <Check aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" /> : null}
                 <span className="truncate">{step.label}</span>
               </span>
               {/* In a narrow container only the bars show, so keep the names for screen readers. */}

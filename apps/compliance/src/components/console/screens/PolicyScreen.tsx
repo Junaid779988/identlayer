@@ -1,4 +1,4 @@
-import { cx, EmptyState, focusRing, IndexCard, Link, PageHeader, RowCard, StatusPill, TabsIllustration, formatFileSize } from '@identlayer/ui'
+import { ICON_SIZE, cx, EmptyState, focusRing, IndexCard, Link, PageHeader, RowCard, StatusPill, TabsIllustration, formatFileSize } from '@identlayer/ui'
 import { Download } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -73,7 +73,7 @@ function VersionRow({ t, base, topicId, version }: { t: ProgrammeT; base: string
         <div className="flex flex-col gap-1">
           <Link asChild>
             <a href={`${base}/policies/${topicId}/document/${version.version}`} download>
-              <Download aria-hidden size={16} strokeWidth={1.75} />
+              <Download aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
               {t('policies.detail.download')}
               <span className="sr-only"> {t('policies.detail.downloadAbout', { version: String(version.version) })}</span>
             </a>

@@ -1,9 +1,11 @@
-import { EmptyState, Link, PageHeader, RowCard, StatusPill, SummaryCard, TabsIllustration, type Status } from '@identlayer/ui'
+import { EmptyState, Link, RowCard, StatusPill, SummaryCard, TabsIllustration, type Status } from '@identlayer/ui'
 import { CircleAlert, CircleDashed } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { countryName, Section } from '@/components/console/parts'
+import { countryName, Section, type ConsoleT } from '@/components/console/parts'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { BraBuilder, type BraBuilderWords, type BraSuggestionLine } from '@/components/programme/BraBuilder'
 import { LevelHeadline, LevelTag, personName, programmeErrors, Sources, type ProgrammeT } from '@/components/programme/parts'
 import { formatDate, plural } from '@/i18n/format'
@@ -110,6 +112,48 @@ function VersionRow({ t, base, version }: { t: ProgrammeT; base: string; version
   )
 }
 
+const LEVEL_ORDER = { low: 0, medium: 1, high: 2 } as const
+
+/** The versions as a dense table, newest first: the same facts as the row cards (brief 6.7). */
+function VersionTable({ t, ct, base, versions }: { t: ProgrammeT; ct: ConsoleT; base: string; versions: readonly BraVersionSummary[] }) {
+  const none = <span className="text-ink-2">{ct('dense.none')}</span>
+  const rows: ConsoleRow[] = versions.map((version) => {
+    const signed = version.status === 'signed'
+    const label = t('risk.versions.label', { version: String(version.version) })
+    const who = signed && version.signedAt !== null ? personName(t, version.signedBy) : personName(t, version.savedBy)
+    const when = signed && version.signedAt !== null ? version.signedAt : version.savedAt
+    return {
+      id: String(version.version),
+      cells: {
+        version: { node: <span className="font-medium">{label}</span>, sort: version.version },
+        status: { node: <StatusPill size="sm" status={signed ? 'cleared' : 'progress'} label={signed ? t('risk.versions.signed') : t('risk.versions.draft')} />, sort: signed ? 1 : 0 },
+        who: { node: who, sort: who },
+        when: { node: formatDate(when), sort: when },
+        saves: { node: plural(version.saves).n, sort: version.saves },
+        review: { node: version.reviewDue !== null ? formatDate(version.reviewDue) : none, sort: version.reviewDue ?? '' },
+        rating: { node: signed ? <LevelTag t={t} level={version.overall} /> : none, sort: signed && version.overall !== null ? LEVEL_ORDER[version.overall] : '' },
+        open: {
+          node: (
+            <Link asChild className="text-label">
+              <NextLink href={`${base}/risk/versions/${version.version}`}>
+                {t('risk.versions.open')}
+                <span className="sr-only"> {t('risk.versions.openAbout', { version: String(version.version) })}</span>
+              </NextLink>
+            </Link>
+          ),
+        },
+      },
+    }
+  })
+  const columns: ConsoleColumn[] = (['version', 'status', 'who', 'when', 'saves', 'review', 'rating', 'open'] as const).map((id) => ({
+    id,
+    header: ct(`dense.riskVersions.${id}`),
+    sortable: id !== 'open',
+    ...(id === 'when' || id === 'review' ? { mono: true } : id === 'saves' ? { mono: true, align: 'end' as const } : {}),
+  }))
+  return <ConsoleTable testId="bra-versions-table" words={tableWords(ct, ct('dense.riskVersions.caption'))} columns={columns} rows={rows} />
+}
+
 export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
   const view = await businessRiskForOfficer(scope.ctx)
   const t = await getTranslations('programme')
@@ -143,12 +187,15 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
   const gapText = gaps.map((gap) => (gap.kind === 'dimension' ? t('risk.gap.dimension', { factor: factorTitle(gap.dimension), field: t(`risk.gapField.${gap.field}`) }) : t(`risk.gap.${gap.kind}`)))
   const builderVersion = view.nextDraftVersion
   const revisingFrom = view.draft === null && view.current !== null ? view.current.version : null
+  const listView = await consoleViewFor(scope)
+  const newestFirst = [...view.versions].reverse()
 
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
-        <PageHeader title={t('risk.title')} subtitle={subtitle} />
+        <DenseHeader title={t('risk.title')} subtitle={subtitle} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />
       </div>
 
       {/* 6 + 3 + 3 of twelve columns (brief 6.5). */}
@@ -267,15 +314,22 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
         {view.versions.length === 0 ? (
           <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('risk.versions.empty')} />
         ) : (
-          <ul className="flex flex-col gap-3" data-testid="bra-versions">
-            {[...view.versions].reverse().map((version) => (
-              <li key={version.version}>
-                <VersionRow t={t} base={scope.base} version={version} />
-              </li>
-            ))}
-          </ul>
+          <DenseSwitch
+            view={listView}
+            cards={
+              <ul className="flex flex-col gap-3" data-testid="bra-versions">
+                {newestFirst.map((version) => (
+                  <li key={version.version}>
+                    <VersionRow t={t} base={scope.base} version={version} />
+                  </li>
+                ))}
+              </ul>
+            }
+            table={<VersionTable t={t} ct={ct} base={scope.base} versions={newestFirst} />}
+          />
         )}
       </Section>
     </div>
+    </DenseModeProvider>
   )
 }

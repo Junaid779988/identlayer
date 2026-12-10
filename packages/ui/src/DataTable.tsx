@@ -11,6 +11,7 @@ import {
 import { ArrowDown, ArrowRight, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx, focusRing } from './cx'
+import { ICON_SIZE } from './icons'
 
 /** Put this in a column's meta to control its look. */
 export type DataTableColumnMeta = {
@@ -168,7 +169,7 @@ export function DataTable<T>({
                         )}
                       >
                         {content}
-                        <Icon aria-hidden size={16} strokeWidth={1.75} className={sorted ? 'text-cobalt-600' : 'text-ink-3'} />
+                        <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className={sorted ? 'text-cobalt-600' : 'text-ink-3'} />
                         <span className="sr-only">
                           {sorted === 'asc' ? labels.sortedAscending : sorted === 'desc' ? labels.sortedDescending : labels.sort}
                         </span>
@@ -224,7 +225,7 @@ export function DataTable<T>({
       {/* Kept in the layout while the box overflows, so scrolling to the end does not move the table. */}
       {overflows ? (
         <p data-testid="more-columns" className={cx('flex items-center gap-2 text-caption text-ink-2', !hidden && 'invisible')} aria-hidden={!hidden}>
-          <ArrowRight aria-hidden size={16} strokeWidth={1.75} className="text-cobalt-600" />
+          <ArrowRight aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="text-cobalt-600" />
           {labels.moreColumns}
         </p>
       ) : null}

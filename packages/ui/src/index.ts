@@ -1,6 +1,7 @@
 /* identlayer design system (build brief, section 6). */
 
 export { cx, focusRing, touchTarget } from './cx'
+export { ICON_SIZE, ICON_STROKE } from './icons'
 export * from './sectors'
 export * from './contrast'
 export * from './BrandScope'

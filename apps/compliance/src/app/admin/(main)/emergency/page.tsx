@@ -1,4 +1,4 @@
-import { Link, PageHeader, type Status } from '@identlayer/ui'
+import { ICON_SIZE, Link, PageHeader, type Status } from '@identlayer/ui'
 import { LockOpen, TriangleAlert } from 'lucide-react'
 import NextLink from 'next/link'
 import { AccountForm } from '@/components/account/AccountForm'
@@ -104,7 +104,7 @@ export default async function AdminEmergency() {
                 {grant.mine && grant.status === 'live' ? (
                   <Link asChild className="text-label">
                     <NextLink href={`/admin/emergency/${encodeURIComponent(grant.id)}`} className="inline-flex items-center gap-2" data-testid="open-emergency-record">
-                      <LockOpen aria-hidden size={16} strokeWidth={1.75} />
+                      <LockOpen aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                       {t('emergencyAccess.open')}
                     </NextLink>
                   </Link>

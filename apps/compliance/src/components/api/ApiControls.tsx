@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Checkbox, Dialog, DialogClose, Field, Input, useToast } from '@identlayer/ui'
+import { ICON_SIZE, Button, Checkbox, Dialog, DialogClose, Field, Input, useToast } from '@identlayer/ui'
 import { CircleAlert, Copy, KeyRound, RefreshCw, Send, Webhook } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
@@ -369,7 +369,7 @@ export function RedeliverButton({ words, failed, sent, action }: { words: RunWor
     }
   }
   return (
-    <Button type="button" variant="secondary" size="sm" icon={<Send aria-hidden size={16} strokeWidth={1.75} />} loading={pending} loadingLabel={words.pending} onClick={() => void run()} data-testid="redeliver">
+    <Button type="button" variant="secondary" size="sm" icon={<Send aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />} loading={pending} loadingLabel={words.pending} onClick={() => void run()} data-testid="redeliver">
       {words.label}
     </Button>
   )

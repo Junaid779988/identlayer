@@ -14,12 +14,15 @@
  *   node_modules/.bin/playwright test --project=risk-meter
  *
  * With RISK_SHOTS=1 it saves the new screens to docs/screens/<surface> at 390
- * and 1440, device scale factor 2, each under 1.5 MB.
+ * and 1440, device scale factor 2, each under 1.5 MB: each page as a key
+ * screen with the meter in view, and the meter's card alone as `-detail`
+ * (polish pass).
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect as baseExpect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { signInAs, streamed } from './helpers'
+import { keyScreenWithDetail } from './key-screen'
 
 const expect = baseExpect.configure({ timeout: 20_000 })
 const SCREENS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens')
@@ -52,8 +55,17 @@ async function signedIn(browser: Browser, persona: Parameters<typeof signInAs>[1
   return { context, page }
 }
 
+/**
+ * The page as a key screen with the meter's card in view, and the card alone as
+ * `<name>-detail` (polish pass; e2e/key-screen.ts). The /design states are a
+ * style guide section, not a screen, and stay a section shot.
+ */
 async function shot(page: Page, surface: string, name: string, width: number, target: Locator): Promise<void> {
   if (!SHOTS) return
+  if (surface !== 'm1') {
+    await keyScreenWithDetail(target, surface, name, width)
+    return
+  }
   const dir = path.join(SCREENS, surface)
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `${name}-${width}.png`)

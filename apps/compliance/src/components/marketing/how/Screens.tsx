@@ -7,6 +7,7 @@
  * tints. Each screen is one image with an accessible name; its parts are
  * hidden from assistive technology.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { aed, DEMO } from '../graphics/demo'
 import { plain } from '../site/rich'
@@ -74,7 +75,7 @@ export async function NewDealScreen() {
                 <span className="ed-hw-wiz-bar" />
                 <span className="ed-hw-wiz-name">
                   {step === 'review' ? null : (
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                       <path d="M4 12l5 5L20 6" />
                     </svg>
                   )}
@@ -144,7 +145,7 @@ export async function BuyerScreens() {
               <span>{t(step.key)}</span>
               <span className="ed-hw-ph-state">
                 {step.done ? (
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                     <path d="M4 12l5 5L20 6" />
                   </svg>
                 ) : null}

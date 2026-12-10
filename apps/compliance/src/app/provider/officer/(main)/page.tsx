@@ -1,4 +1,4 @@
-import { EmptyState, Link, OverlapIllustration, RowCard, SummaryCard } from '@identlayer/ui'
+import { ICON_SIZE, EmptyState, Link, OverlapIllustration, RowCard, SummaryCard } from '@identlayer/ui'
 import { Flag, ScanSearch } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -97,10 +97,10 @@ export default async function OfficerEngagementsPage() {
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <Tag tone={row.redFlags > 0 ? 'declined' : 'plain'} icon={<Flag aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+                      <Tag tone={row.redFlags > 0 ? 'declined' : 'plain'} icon={<Flag aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>
                         {t('officer.redFlags', plural(row.redFlags))}
                       </Tag>
-                      <Tag tone={row.undecidedMatches > 0 ? 'hold' : 'plain'} icon={<ScanSearch aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+                      <Tag tone={row.undecidedMatches > 0 ? 'hold' : 'plain'} icon={<ScanSearch aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>
                         {t('officer.undecided', plural(row.undecidedMatches))}
                       </Tag>
                       <RatingTag t={c} rating={row.rating === 'low' || row.rating === 'medium' || row.rating === 'high' ? row.rating : null} />

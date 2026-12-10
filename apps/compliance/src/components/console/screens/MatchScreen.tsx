@@ -1,4 +1,4 @@
-import { Hash, IndexCard, PageHeader, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, Hash, IndexCard, PageHeader, StatusPill } from '@identlayer/ui'
 import { CircleCheck, CircleHelp, CircleMinus, CircleX } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -94,7 +94,7 @@ export async function MatchScreen({ scope, params }: { scope: ConsoleScope; para
                       </p>
                     ))}
                   </div>
-                  <Tag tone={look.tone} className="shrink-0 self-start" icon={<Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+                  <Tag tone={look.tone} className="shrink-0 self-start" icon={<Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>
                     {t(`review.outcome.${row.outcome}`)}
                   </Tag>
                 </li>

@@ -1,4 +1,4 @@
-import { Button, CHECKLIST_ORDER, IndexCard, Link, PageHeader, ProgressRing, RiskMeter, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import { ICON_SIZE, Button, CHECKLIST_ORDER, IndexCard, Link, PageHeader, ProgressRing, RiskMeter, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
 import { Ban, FileText, Gavel, Info, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -126,7 +126,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                           <span className="flex flex-wrap items-center gap-3 sm:justify-end">
                             <span className="font-mono text-body text-ink tabular-nums">{c('money.aed', { amount: formatAmount(payment.amountAed) ?? '0' })}</span>
                             {payment.reports.map((type) => (
-                              <Tag key={type} tone="hold" icon={<FileText aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />} data-testid="payment-report-marker">
+                              <Tag key={type} tone="hold" icon={<FileText aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />} data-testid="payment-report-marker">
                                 <span aria-hidden>{type}</span>
                                 <span className="sr-only">{t('decision.paymentsCard.calls', { type })}</span>
                               </Tag>
@@ -198,7 +198,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                     <li key={`${blocker.ruleId}:${blocker.text}`} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-blocker={blocker.kind}>
                       <p className="text-body text-ink">{blocker.text}</p>
                       {blocker.absolute ? (
-                        <Tag tone="declined" className="self-start" icon={<Ban aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+                        <Tag tone="declined" className="self-start" icon={<Ban aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>
                           {t('decision.absolute')}
                         </Tag>
                       ) : null}

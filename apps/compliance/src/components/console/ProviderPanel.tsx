@@ -1,4 +1,4 @@
-import { IndexCard, Link, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, Link, StatusPill } from '@identlayer/ui'
 import { FileText, FlaskConical, Radar } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -36,7 +36,7 @@ export async function ProviderPanel({ scope, partyId }: { scope: ConsoleScope; p
           {view.simulated ? (
             /* A sentence, not a chip: a Tag keeps to one line and would cut it short on a phone. */
             <p className="flex items-start gap-2 text-caption font-normal text-ink-2" data-testid="provider-simulated">
-              <FlaskConical aria-hidden size={16} strokeWidth={1.75} className="mt-1 shrink-0" />
+              <FlaskConical aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="mt-1 shrink-0" />
               <span className="min-w-0">{t('provider.simulatedNote')}</span>
             </p>
           ) : null}
@@ -85,7 +85,7 @@ export async function ProviderPanel({ scope, partyId }: { scope: ConsoleScope; p
                     {match.provider.riskLabels.length > 0 ? <p className="text-caption font-normal text-ink-2">{t('provider.riskLabels', { labels: match.provider.riskLabels.join(', ') })}</p> : null}
                     {match.provider.sourceNames.length > 0 ? <p className="text-caption font-normal break-words text-ink-2">{t('provider.sources', { sources: match.provider.sourceNames.join(', ') })}</p> : null}
                     {match.provider.fromOngoingMonitoring ? (
-                      <Tag className="self-start" icon={<Radar aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+                      <Tag className="self-start" icon={<Radar aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>
                         {t('provider.fromMonitoring')}
                       </Tag>
                     ) : null}
@@ -157,7 +157,7 @@ export async function ProviderPanel({ scope, partyId }: { scope: ConsoleScope; p
                 <li key={`${document.sha256}:${document.copiedAt}`} className="flex flex-col gap-2 border-t border-line py-4 last:border-b md:flex-row md:items-start md:justify-between md:gap-6">
                   <div className="flex min-w-0 flex-col gap-1">
                     <p className="flex items-center gap-2 text-body text-ink">
-                      <FileText aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                      <FileText aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
                       {t('provider.document', { type: [document.idDocType, document.idDocSubType, document.country].filter(Boolean).join(', ') || t('provider.documentTypeNone'), date: formatDateTime(document.copiedAt) })}
                     </p>
                     {document.intact ? null : <p className="text-caption font-normal text-ink-2">{t('provider.documentChanged')}</p>}
@@ -223,7 +223,7 @@ export async function ProviderMatchSection({ scope, partyId, listEntryReference 
       <IndexCard tab={t('provider.tab')} sector="lagoon" className="flex flex-col gap-4" data-testid="provider-match">
         <Facts items={items} />
         {detail.fromOngoingMonitoring ? (
-          <Tag className="self-start" icon={<Radar aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>
+          <Tag className="self-start" icon={<Radar aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>
             {t('provider.fromMonitoring')}
           </Tag>
         ) : null}

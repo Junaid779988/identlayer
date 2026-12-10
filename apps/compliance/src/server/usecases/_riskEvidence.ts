@@ -14,7 +14,7 @@
  * Officers only: the callers check `requireOfficerView` (or the dealer and
  * provider officer gates) first. A report link is never built for anyone else.
  */
-import { riskEvidenceOf, type EventRecord, type StoredRiskFactor } from '@identlayer/core'
+import { readEngagementRecords, riskEvidenceOf, type EventRecord, type StoredRiskFactor } from '@identlayer/core'
 import { storeCaller, type Ctx } from './_ctx'
 import { matchesFor } from './_facts'
 
@@ -23,7 +23,7 @@ export type RiskEvidenceView =
   | { kind: 'screening'; partyId: string; listEntryReference: string }
   | { kind: 'answer'; partyId: string }
   | { kind: 'ownership'; linkId: string }
-  | { kind: 'record'; entryId: string }
+  | { kind: 'record'; entryId: string; engagementId: string }
   | { kind: 'report'; reportId: string }
   | { kind: 'event'; hash: string; subjectId: string }
 
@@ -73,8 +73,17 @@ export function riskEvidenceFinder(ctx: Ctx): (factor: StoredRiskFactor) => Prom
         const link = await ctx.store.partyLinks.get(ctx.orgId, evidence.id)
         return link === null ? null : { kind: 'ownership', linkId: link.id }
       }
-      case 'record':
-        return { kind: 'record', entryId: evidence.id }
+      case 'record': {
+        /*
+         * A recorded entry: a red flag an officer recorded on an engagement (engagementReview.ts writes `record:<row id>`).
+         * The reference is text (an officer's observation can carry any), so it links only to such an entry this
+         * organisation holds, read here once for every page that renders the meter (words pass; it was checked on the
+         * provider page only).
+         */
+        const row = await ctx.store.riskAssessments.get(ctx.orgId, evidence.id)
+        const entry = row === null ? undefined : readEngagementRecords([row])[0]
+        return entry === undefined || entry.record.type !== 'engagement.red_flag' ? null : { kind: 'record', entryId: entry.id, engagementId: entry.record.engagementId }
+      }
       case 'report': {
         /* Read through the caller's store: a report this organisation does not hold, or one the reader may not see, gives null (the factor row). */
         const report = await ctx.store.reports.get(storeCaller(ctx), ctx.orgId, evidence.id).catch(() => null)

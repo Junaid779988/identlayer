@@ -14,6 +14,24 @@
  * 10 December 2026). A new or changed candidate becomes an officer-only
  * monitoring alert. The answer to Sumsub is the same either way.
  *
+ * `companyStructureChanged` is sent when the "List of beneficiaries for a
+ * company applicant changes": an operator adds or removes one, an API call
+ * links or removes one, the applicant does in the WebSDK, or a beneficiary's
+ * cleanup unlinks it, "once for each affected company"; it "applies only to
+ * company applicants", and "Each beneficiary change triggers the webhook
+ * once" (https://docs.sumsub.com/docs/user-verification-webhooks, overview
+ * table and the companyStructureChanged payload example, read 10 December
+ * 2026). Its payload carries no beneficiaries (the example's fields are those
+ * of every user verification webhook), so the company's
+ * `info.companyInfo.beneficiaries` is read again from the API through the
+ * owner-link reconcile for that one company (reconcileOwnerLinks): a link
+ * Sumsub holds that the record does not is recorded once, as an officer-only
+ * event, and a replay finds it recorded and writes nothing. It does not run
+ * applyVerificationResult: the review is not what changed. A beneficiary
+ * removed at Sumsub is not recorded (open question 203). The docs' example
+ * gives `applicantType` "individual" for this company-only webhook, so the
+ * party's kind is taken from our record, not from the body.
+ *
  * Status codes follow the "Timing" section of
  * https://docs.sumsub.com/docs/webhook-manager as quoted in core's sumsub.ts:
  * 401, 403 and 404 are treated as permanent and not retried, every other
@@ -23,6 +41,7 @@
 import { receiveSumsubWebhook, sumsubWebhookPurpose, type WebhookHeaders, type WebhookSeenStore } from '@identlayer/core'
 import type { SystemPort } from '../system'
 import { applyVerificationResult, refreshProviderScreening, type Ctx } from '../usecases'
+import { reconcileOwnerLinks, type OwnerLinkReader } from '../usecases/_providerOwners'
 
 export const SUMSUB_WEBHOOK_ACTOR = 'webhook:sumsub'
 
@@ -52,7 +71,22 @@ export interface SumsubWebhookDeps {
    * read 10 December 2026). The better fix is to edit the webhook.
    */
   allowLegacySha1?: boolean
+  /**
+   * Who reads the record's owner link events for `companyStructureChanged`:
+   * the organisation's officer, through the server's store, as the daily job
+   * reads them (jobs/run.ts, rescreenJob). A system actor reads no event, so
+   * without a reader every delivery would record the same link again.
+   * Undefined, or no officer: the webhook records nothing and the next run
+   * with an officer does it.
+   */
+  ownerLinkReader?: (orgId: string) => Promise<OwnerLinkReader | undefined>
 }
+
+/** The webhook type, as written in the overview table and payload example of https://docs.sumsub.com/docs/user-verification-webhooks. */
+export const SUMSUB_COMPANY_STRUCTURE_CHANGED = 'companyStructureChanged'
+
+/** The summary of an owner link found after the webhook. No names, no numbers. */
+export const COMPANY_STRUCTURE_LINK_SUMMARY = "Owner link found at the identity provider after it reported a change to the company's owners"
 
 export type SumsubWebhookAnswer = { status: 200 | 400 | 401 | 503; body: { received: boolean; outcome: string } }
 
@@ -81,6 +115,17 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
       return { status: 503, body: { received: false, outcome: 'unknown_applicant' } }
     }
     const ctx = await deps.contextFor(found.orgId)
+    if (payload.type === SUMSUB_COMPANY_STRUCTURE_CHANGED) {
+      const reader = deps.ownerLinkReader === undefined ? undefined : await deps.ownerLinkReader(found.orgId)
+      if (reader === undefined) return { status: 200, body: { received: true, outcome: 'ignored_no_officer' } }
+      const links = await reconcileOwnerLinks(ctx, { reader, companyId: found.verification.partyId, officerOnly: true, summary: COMPANY_STRUCTURE_LINK_SUMMARY })
+      /* Sumsub could not be read: give the key back and ask for a retry. */
+      if (links.unreadable > 0) {
+        await deps.seenStore.forget?.(dedupeKey)
+        return { status: 503, body: { received: false, outcome: 'failed' } }
+      }
+      return { status: 200, body: { received: true, outcome: 'owners_reconciled' } }
+    }
     await applyVerificationResult(ctx, { verificationId: found.verification.id })
     const purpose = sumsubWebhookPurpose(payload)
     if (purpose !== 'other') await refreshProviderScreening(ctx, { partyId: found.verification.partyId, reason: purpose })

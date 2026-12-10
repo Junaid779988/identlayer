@@ -13,7 +13,8 @@ import {
 } from './api-keys'
 import { API_PAGE_MAX_LIMIT, decodeCursor, encodeCursor, InvalidCursorError, pageLimit, paginate, type Page } from './api-pagination'
 import { IDEMPOTENCY_LOCK_MS, IDEMPOTENCY_TTL_MS, idempotencyDecision, isValidIdempotencyKey, requestFingerprint, shouldKeepIdempotentAnswer } from './api-idempotency'
-import { API_ERROR_CODES, API_ERROR_STATUS, apiCodeForUseCase, apiErrorBody } from './api-errors'
+import { API_ERROR_CODES, API_ERROR_MESSAGE, API_ERROR_STATUS, API_NEUTRAL_DETAIL, apiCodeForUseCase, apiErrorBody } from './api-errors'
+import { tippingOffWords } from './email'
 import { API_DEAL_KEYS, API_PARTY_KEYS, toApiDeal, toApiLink, toApiParty, toApiPayment, type AgentDealSource, type AgentPartySource } from './api-resources'
 import { createApiStore } from './api-store'
 
@@ -144,6 +145,17 @@ describe('API errors', () => {
     expect(apiCodeForUseCase('invalid_input')).toBe('invalid_request')
     expect(apiCodeForUseCase('blocked')).toBe('blocked')
     expect(apiCodeForUseCase('something else')).toBe('internal_error')
+  })
+
+  it('never carries a refused word: every message passes, and a detail or message that would carry one is replaced (words pass)', () => {
+    for (const code of API_ERROR_CODES) expect(tippingOffWords(API_ERROR_MESSAGE[code]), code).toEqual([])
+    const body = apiErrorBody('invalid_request', 'r', { details: ['community: Use a name without words such as report or hold', 'unit: required', 'the deal is on hold', 'report: required'] })
+    expect(body.error.details).toEqual([`community: ${API_NEUTRAL_DETAIL}`, 'unit: required', API_NEUTRAL_DETAIL, API_NEUTRAL_DETAIL])
+    expect(apiErrorBody('blocked', 'r', { message: 'A report is due' }).error.message).toBe(API_ERROR_MESSAGE.blocked)
+    expect(apiErrorBody('blocked', 'r', { message: 'Wait a minute' }).error.message).toBe('Wait a minute')
+    /* Disguised words too (word-normalise.ts). */
+    expect(apiErrorBody('invalid_request', 'r', { details: ['community: r e p o r t'] }).error.details).toEqual([`community: ${API_NEUTRAL_DETAIL}`])
+    expect(tippingOffWords(API_NEUTRAL_DETAIL)).toEqual([])
   })
 })
 

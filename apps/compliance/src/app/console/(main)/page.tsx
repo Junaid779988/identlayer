@@ -57,7 +57,8 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
       <div className="flex flex-col gap-8">
         <DenseHeader
           title={greeting.name === null ? t(`home.greetingPlain.${greeting.part}`) : t(`home.greeting.${greeting.part}`, { name: greeting.name })}
-          subtitle={t('home.subtitle', plural(queue.length))}
+          /* Brief 7.1: "Four things need you today". The count is the Today view's (reports to file without delay, and anything due today or past its date in Dubai), the figure on the "Due today" card; up to nine is written as a word. */
+          subtitle={t('home.subtitle', plural(home.today.length))}
           action={
             /* Brief 7.1 and 6.5: "New deal" is the header's primary action, on the trailing side. Brief 5: officers, deputies and the owner of a brokerage create deals; it opens the workspace's new deal wizard, with its own gates. */
             NEW_DEAL_ROLES.has(page.user.role) && page.user.orgType === 'brokerage' ? (

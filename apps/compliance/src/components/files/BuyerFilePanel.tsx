@@ -1,4 +1,4 @@
-import { IndexCard, Link } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, Link } from '@identlayer/ui'
 import { Download, FileClock, UserCheck, UserX } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
@@ -100,7 +100,7 @@ export async function BuyerFilePanel({ scope, partyId }: { scope: ConsoleScope; 
                         {version.hasPdf && version.intact ? (
                           <Link href={scope.surface === 'desk' ? `${scope.base}/files/${encodeURIComponent(version.fileId)}/pdf` : `/app/files/${encodeURIComponent(version.fileId)}/pdf`} download={`${version.fileNumber}.pdf`} className="text-label" data-testid="officer-download">
                             <span className="inline-flex items-center gap-1">
-                              <Download aria-hidden size={16} strokeWidth={1.75} />
+                              <Download aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                               {t('panel.download')}
                             </span>
                           </Link>

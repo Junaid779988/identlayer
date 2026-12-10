@@ -7,6 +7,9 @@
  *  - numbers are formatted in code (./format.ts) and passed in as `{n}`; a
  *    message never uses `#` or `{x, number}` so digits always come out the same
  *  - plurals use `{count, plural, ...}` with the preformatted `{n}` inside
+ *
+ * `usecases` is not a surface: it holds the words the use cases answer with
+ * (form field messages and error fallbacks), read by src/server/usecases/_words.ts.
  */
 import admin from '../messages/en/admin.json'
 import api from '../messages/en/api.json'
@@ -28,12 +31,13 @@ import reuse from '../messages/en/reuse.json'
 import csp from '../messages/en/csp.json'
 import auditors from '../messages/en/auditors.json'
 import system from '../messages/en/system.json'
+import usecases from '../messages/en/usecases.json'
 import workspace from '../messages/en/workspace.json'
 
-export const MESSAGE_SURFACES = ['marketing', 'link', 'workspace', 'console', 'developer', 'files', 'desk', 'admin', 'billing', 'auth', 'onboarding', 'system', 'common', 'inspection', 'programme', 'api', 'reuse', 'dealer', 'csp', 'auditors', 'email'] as const
+export const MESSAGE_SURFACES = ['marketing', 'link', 'workspace', 'console', 'developer', 'files', 'desk', 'admin', 'billing', 'auth', 'onboarding', 'system', 'common', 'inspection', 'programme', 'api', 'reuse', 'dealer', 'csp', 'auditors', 'email', 'usecases'] as const
 export type MessageSurface = (typeof MESSAGE_SURFACES)[number]
 
-export const messages = { marketing, link, workspace, console: consoleMessages, developer, files, desk, admin, billing, auth, onboarding, system, common, inspection, programme, api, reuse, dealer, csp, auditors, email } satisfies Record<MessageSurface, unknown>
+export const messages = { marketing, link, workspace, console: consoleMessages, developer, files, desk, admin, billing, auth, onboarding, system, common, inspection, programme, api, reuse, dealer, csp, auditors, email, usecases } satisfies Record<MessageSurface, unknown>
 export type Messages = typeof messages
 
 export const LOCALE = 'en'

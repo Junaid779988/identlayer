@@ -352,6 +352,8 @@
         "step_2_3_3_items": "The items under step 2.3.3 of the guidance"
       },
       "notConfirmedQuestion": "Not confirmed, open question {number}",
+      "matchesTitle": "Screening",
+      "matchesEmpty": "No possible matches.",
       "riskTitle": "Supplier risk",
       "decisionsTitle": "Decisions",
       "decisionsEmpty": "No decision yet.",

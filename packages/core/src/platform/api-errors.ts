@@ -9,6 +9,8 @@
  * client reads as `not_found`, exactly like a deal that does not exist.
  */
 
+import { tippingOffWords } from './email'
+
 export const API_ERROR_CODES = [
   'invalid_request',
   'unauthorized',
@@ -68,8 +70,28 @@ export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string; details: string[]; requestId: string }
 }
 
+/** Said in place of a detail that would carry a refused word: the field, if it is named, and nothing more. */
+export const API_NEUTRAL_DETAIL = 'this value is not accepted'
+
+/**
+ * A detail as an API client may read it. An API client is the brokerage's
+ * own system, read by its agents, so no answer may carry a word the
+ * tipping-off check refuses (CLAUDE.md rule 3; tippingOffWords, the same
+ * check every email passes). A detail that carries one is replaced by its
+ * field and API_NEUTRAL_DETAIL (words pass, 10 December 2026). The use-cases
+ * write their refusals without such words; this is the last line.
+ */
+export function apiSafeDetail(detail: string): string {
+  if (tippingOffWords(detail).length === 0) return detail
+  const colon = detail.indexOf(': ')
+  const field = colon > 0 ? detail.slice(0, colon) : ''
+  return field !== '' && tippingOffWords(field).length === 0 ? `${field}: ${API_NEUTRAL_DETAIL}` : API_NEUTRAL_DETAIL
+}
+
+/** Every API error answer. Its message and details pass the tipping-off word check (apiSafeDetail). */
 export function apiErrorBody(code: ApiErrorCode, requestId: string, options: { message?: string; details?: readonly string[] } = {}): ApiErrorBody {
-  return { error: { code, message: options.message ?? API_ERROR_MESSAGE[code], details: [...(options.details ?? [])], requestId } }
+  const message = options.message !== undefined && tippingOffWords(options.message).length === 0 ? options.message : API_ERROR_MESSAGE[code]
+  return { error: { code, message, details: (options.details ?? []).map(apiSafeDetail), requestId } }
 }
 
 /** The API code for a use-case error code (apps/compliance, UseCaseError). Unknown codes are an internal error. */

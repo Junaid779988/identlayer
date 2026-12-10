@@ -16,6 +16,8 @@
  * apps/compliance/src/messages/en/email.json.
  */
 
+import { decodePunycode, wordCheckReadings } from './word-normalise'
+
 /** Values from packages/ui/tokens.css. Checked against the file by email.test.ts. */
 export const EMAIL_TOKENS = {
   canvas: '#ffffff',
@@ -220,11 +222,23 @@ const TIPPING_OFF_EMAIL_WORDS: readonly RegExp[] = [
   /\bcomplian\w* concern\b/i,
 ]
 
-/** The tipping-off words found in a text, empty when it is clean. */
+/**
+ * The tipping-off words found in a text, empty when it is clean. The text is
+ * read as written and as a reader sees it (normaliseForWordCheck: Unicode
+ * NFKC, no combining marks or zero-width characters, look-alike letters read
+ * as Latin, split single letters joined, punycode decoded; words pass), so a
+ * disguised word is found and every word found before is still found.
+ */
 export function tippingOffWords(text: string): string[] {
+  return wordsAsWritten(text, wordCheckReadings(text))
+}
+
+/** The refused words in any of the texts: the text as written, and each reading of it (wordCheckReadings). */
+function wordsAsWritten(text: string, readings: readonly string[]): string[] {
   const found: string[] = []
   for (const pattern of TIPPING_OFF_EMAIL_WORDS) {
-    const match = pattern.exec(text)
+    let match = pattern.exec(text)
+    for (const reading of readings) if (match === null && reading !== text) match = pattern.exec(reading)
     if (match) found.push(match[0])
   }
   return found
@@ -282,7 +296,12 @@ export function isAllowedEmailLink(link: string): boolean {
   if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') return false
   /* The host is ours (IDENTLAYER_BASE_URL) but is still read: a host such as "reports.example" would put the word in front of the reader. */
   /* Read in capitals too: the URL parser writes a host in small letters, and report codes are matched in capitals only ("str.example" names an STR). */
-  const host = url.hostname.replace(/[.-]/g, ' ')
+  /* A punycode label ("xn--...") is decoded first, so its words are read in the letters a browser shows (RFC 3492; words pass). */
+  const host = url.hostname
+    .split('.')
+    .map((label) => (/^xn--/i.test(label) ? (decodePunycode(label.slice(4)) ?? label) : label))
+    .join(' ')
+    .replace(/-/g, ' ')
   if (tippingOffWords(`${host} ${host.toUpperCase()}`).length > 0) return false
   return EMAIL_LINK_PATHS.some((path) => path.test(url.pathname))
 }
@@ -339,7 +358,8 @@ const ADDRESS_IN_NAME: readonly RegExp[] = [/[a-z][a-z0-9+.-]*:\/\//i, /\bwww\./
  */
 export function nameRefusal(name: string): 'address' | 'word' | null {
   if (ADDRESS_IN_NAME.some((pattern) => pattern.test(name))) return 'address'
-  if (tippingOffWords(name.replace(ORDINARY_IN_NAMES, ' ')).length > 0) return 'word'
+  /* Read as a reader sees it before the ordinary words are taken out, so "H0lding" is still the ordinary "Holding" and "H0ld" is refused (words pass). */
+  if (wordsAsWritten(name.replace(ORDINARY_IN_NAMES, ' '), wordCheckReadings(name).map((reading) => reading.replace(ORDINARY_IN_NAMES, ' '))).length > 0) return 'word'
   return null
 }
 

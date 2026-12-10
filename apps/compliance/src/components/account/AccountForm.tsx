@@ -4,6 +4,7 @@ import { Button, Field, Input, RadioGroup, Select, Textarea, useToast } from '@i
 import { CircleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { refusedNameFields } from '@/config/name-refusals'
 import type { ActionResult } from '@/server/action-result'
 
 type Base = {
@@ -30,7 +31,10 @@ export type AccountFieldSpec =
 export type AccountValues = Record<string, string>
 
 /** The words for each refusal a use-case can give. A screen shows its own words for a code, never the server's. */
-export type AccountErrorWords = Record<'invalid_input' | 'not_permitted' | 'not_found' | 'blocked' | 'conflict' | 'not_configured' | 'error', string>
+export type AccountErrorWords = Record<'invalid_input' | 'not_permitted' | 'not_found' | 'blocked' | 'conflict' | 'not_configured' | 'error', string> & {
+  /** Shown, in place of invalid_input and under the field, when a name was refused (config/name-refusals; words pass). */
+  name_refused?: string
+}
 
 export type AccountFormProps = {
   action: (values: AccountValues) => Promise<ActionResult<unknown>>
@@ -72,11 +76,18 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
   const { toast } = useToast()
   const [values, setValues] = useState<AccountValues>(() => initial(fields))
   const [missing, setMissing] = useState<Record<string, string>>({})
+  /* Fields the server refused as names, with the screen's words for it (words pass). */
+  const [refusedNames, setRefusedNames] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState<{ message: string; details: readonly string[] } | null>(null)
   const [pending, setPending] = useState(false)
 
   const set = (name: string, value: string) => {
     setValues((current) => ({ ...current, [name]: value }))
+    setRefusedNames((current) => {
+      if (!(name in current)) return current
+      const { [name]: _dropped, ...rest } = current
+      return rest
+    })
     setMissing((current) => {
       if (!(name in current)) return current
       const { [name]: _dropped, ...rest } = current
@@ -93,6 +104,7 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
       if (required !== undefined && (values[field.name] ?? '').trim() === '') problems[field.name] = required
     }
     setMissing(problems)
+    setRefusedNames({})
     setFailure(null)
     if (Object.keys(problems).length > 0) return
     setPending(true)
@@ -106,7 +118,12 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
         else if (next !== undefined) router.push(next)
         else router.refresh()
       } else {
-        setFailure({ message: errors[result.code as keyof AccountErrorWords] ?? errors.error, details: result.code === 'blocked' ? result.details : [] })
+        const refused = result.code === 'invalid_input' && errors.name_refused !== undefined ? refusedNameFields(result.details).filter((name) => fields.some((field) => field.name === name)) : []
+        if (refused.length > 0 && errors.name_refused !== undefined) {
+          const message = errors.name_refused
+          setRefusedNames(Object.fromEntries(refused.map((name) => [name, message])))
+          setFailure({ message, details: [] })
+        } else setFailure({ message: errors[result.code as keyof AccountErrorWords] ?? errors.error, details: result.code === 'blocked' ? result.details : [] })
       }
     } catch {
       setFailure({ message: errors.error, details: [] })
@@ -119,7 +136,7 @@ export function AccountForm({ action, fields, submit, submitting, done, errors, 
     <form id={formId} onSubmit={onSubmit} noValidate className={className ?? 'flex max-w-reading flex-col gap-6'} data-testid={testId}>
       {fields.map((field) => {
         const words = wordsFor(field, values)
-        const shared = { label: words.label, hint: words.hint, error: missing[field.name] === undefined ? undefined : (words.required ?? missing[field.name]), required: words.required !== undefined, optionalLabel: field.optionalLabel }
+        const shared = { label: words.label, hint: words.hint, error: refusedNames[field.name] ?? (missing[field.name] === undefined ? undefined : (words.required ?? missing[field.name])), required: words.required !== undefined, optionalLabel: field.optionalLabel }
         const value = values[field.name] ?? ''
         switch (field.kind) {
           case 'text':

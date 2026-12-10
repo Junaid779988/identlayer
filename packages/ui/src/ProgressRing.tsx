@@ -1,6 +1,7 @@
 import { Check, Circle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
+import { ICON_SIZE } from './icons'
 
 export type ChecklistKey = 'identity' | 'owners' | 'sourceOfFunds' | 'screening'
 export const CHECKLIST_ORDER: readonly ChecklistKey[] = ['identity', 'owners', 'sourceOfFunds', 'screening']
@@ -64,9 +65,9 @@ export function ProgressRing({ parts, summary, size = 48, showList = false, cent
               className={cx('flex items-center gap-2 text-label font-normal', part.done ? 'text-ink' : 'text-ink-2')}
             >
               {part.done ? (
-                <Check aria-hidden size={16} strokeWidth={2} className="shrink-0 text-cobalt-600" />
+                <Check aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 text-cobalt-600" />
               ) : (
-                <Circle aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
+                <Circle aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 text-ink-3" />
               )}
               {part.label}
             </li>

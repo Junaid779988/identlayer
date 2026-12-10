@@ -38,6 +38,7 @@ import { CONSENT_EVENT_KIND } from './recordConsent'
 import { retentionOf } from './recomputeRetention'
 import { brandingLogo, brandingLogoOf } from './workspaceSettings'
 import { LOGO_ZLIB } from '../logo-zlib'
+import { WORDS } from './_words'
 
 /**
  * Buyer files (brief, sections 8 and 15; milestone M5).
@@ -624,7 +625,7 @@ export type FileCheckResult =
 
 export const verifyBuyerFileInput = z.union([
   z.object({ rootHash: z.string().min(1).max(200) }),
-  z.object({ pdf: z.custom<Uint8Array>((value) => value instanceof Uint8Array, 'Expected the bytes of a file') }),
+  z.object({ pdf: z.custom<Uint8Array>((value) => value instanceof Uint8Array, WORDS.shared.bytes) }),
 ])
 export type VerifyBuyerFileInput = z.input<typeof verifyBuyerFileInput>
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { Input, RadioGroup } from '@identlayer/ui'
+import { ICON_SIZE, Input, RadioGroup } from '@identlayer/ui'
 import { Search } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { filterOptions, type PickOption } from './pick-filter'
@@ -26,7 +26,7 @@ export function Pick({ name, value, options, words, onValueChange }: { name: str
           {words.search}
         </label>
         <div className="relative">
-          <Search aria-hidden size={16} strokeWidth={1.75} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-3" />
+          <Search aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <Input
             id={searchId}
             type="search"

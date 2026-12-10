@@ -12,15 +12,13 @@
  * Which empty states carry a button, and why the rest do not, is listed in
  * src/test/empty-states.test.ts. With EMPTY_SHOTS=1 it saves the screens to
  * docs/screens/<surface> at 390 and 1440, device scale factor 2, each under
- * 1.5 MB.
+ * 1.5 MB: the page as a key screen with the section in view, and the section
+ * alone as `-detail` (polish pass).
  */
-import fs from 'node:fs'
-import path from 'node:path'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { seedInfo, signInAs, streamed } from './helpers'
+import { keyScreenWithDetail } from './key-screen'
 
-const SCREENS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens')
-const MAX_BYTES = 1.5 * 1024 * 1024
 const SHOTS = process.env['EMPTY_SHOTS'] === '1'
 const WIDTHS = [390, 1440] as const
 
@@ -36,22 +34,10 @@ async function signedIn(browser: Browser, persona: Parameters<typeof signInAs>[1
   return { context, page }
 }
 
-/** One section of the page, as it reads on the screen. */
+/** The page as a key screen with the section in view, and the section alone as `<name>-detail` (polish pass; e2e/key-screen.ts). */
 async function shot(target: Locator, surface: string, name: string, width: number): Promise<void> {
   if (!SHOTS) return
-  const dir = path.join(SCREENS, surface)
-  fs.mkdirSync(dir, { recursive: true })
-  const file = path.join(dir, `${name}-${width}.png`)
-  /* A section shot: the phone's sticky top bar would sit over it, so sticky and fixed bars stay in the flow for the picture. */
-  await target.page().evaluate(() => {
-    for (const element of document.querySelectorAll<HTMLElement>('body *')) {
-      const position = getComputedStyle(element).position
-      if (position === 'sticky' || position === 'fixed') element.style.position = 'static'
-    }
-  })
-  await target.scrollIntoViewIfNeeded()
-  await target.screenshot({ path: file })
-  expect(fs.statSync(file).size, file).toBeLessThan(MAX_BYTES)
+  await keyScreenWithDetail(target, surface, name, width)
 }
 
 test.describe.configure({ mode: 'serial' })

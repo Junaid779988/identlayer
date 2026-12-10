@@ -1,4 +1,4 @@
-import { Button, EmptyState, FilesIllustration, IndexCard, Input, Link, PageHeader, StatusPill, SummaryCard, TabsIllustration } from '@identlayer/ui'
+import { ICON_SIZE, Button, EmptyState, FilesIllustration, IndexCard, Input, Link, PageHeader, StatusPill, SummaryCard, TabsIllustration } from '@identlayer/ui'
 import { ArrowRight, Building2, Search, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -139,7 +139,7 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
                           <NextLink href={`/developer/files/${encodeURIComponent(file.fileId)}`} aria-label={t('home.openNamed', { buyer: file.summary.buyer })}>
                             <span className="inline-flex items-center gap-1">
                               {t('home.open')}
-                              <ArrowRight aria-hidden size={16} strokeWidth={1.75} />
+                              <ArrowRight aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                             </span>
                           </NextLink>
                         </Link>

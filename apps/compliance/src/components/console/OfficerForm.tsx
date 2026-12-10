@@ -4,6 +4,7 @@ import { Button, Checkbox, DecisionCard, Field, Input, RadioGroup, Select, Texta
 import { CircleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { refusedNameFields } from '@/config/name-refusals'
 import type { ActionResult } from '@/server/action-result'
 import { Pick } from './Pick'
 import type { PickOption } from './pick-filter'
@@ -25,7 +26,10 @@ export type PickWords = { search: string; searchHint: string; shown: string; noM
 export type FormValues = Record<string, string | string[]>
 
 /** The words for each refusal a use-case can give. A screen shows its own words for a code, never the server's. */
-export type FormErrorWords = Record<'invalid_input' | 'not_permitted' | 'not_found' | 'blocked' | 'conflict' | 'not_configured' | 'error', string>
+export type FormErrorWords = Record<'invalid_input' | 'not_permitted' | 'not_found' | 'blocked' | 'conflict' | 'not_configured' | 'error', string> & {
+  /** Shown, in place of invalid_input and under the field, when a name was refused (config/name-refusals; words pass). */
+  name_refused?: string
+}
 
 export type OfficerFormProps = {
   /** A server action, already bound to the record it is about. */
@@ -98,8 +102,15 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
         setValues(initial(fields))
         router.refresh()
       } else {
-        const known = (errors as Record<string, string>)[result.code] ?? errors.error
-        setFailure({ message: known, details: result.code === 'blocked' ? result.details : [] })
+        const refused = result.code === 'invalid_input' && errors.name_refused !== undefined ? refusedNameFields(result.details).filter((name) => fields.some((field) => field.name === name)) : []
+        if (refused.length > 0 && errors.name_refused !== undefined) {
+          const message = errors.name_refused
+          setMissing(Object.fromEntries(refused.map((name) => [name, message])))
+          setFailure({ message, details: [] })
+        } else {
+          const known = (errors as Record<string, string>)[result.code] ?? errors.error
+          setFailure({ message: known, details: result.code === 'blocked' ? result.details : [] })
+        }
       }
     } catch {
       setFailure({ message: errors.error, details: [] })

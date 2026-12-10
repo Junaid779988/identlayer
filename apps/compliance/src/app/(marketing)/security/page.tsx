@@ -14,6 +14,7 @@
  * is processed"; no certification, audit, encryption standard, uptime or
  * hosting region is named until DATA.md records it as decided.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { ROUTES } from '@/components/marketing/site/links'
@@ -78,7 +79,7 @@ const ICON: Record<Status, ReactNode> = {
 function StatusWord({ status, label }: { status: Status; label: string }) {
   return (
     <span className="ed-doc-state" data-status={status}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+      <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
         {ICON[status]}
       </svg>
       {label}

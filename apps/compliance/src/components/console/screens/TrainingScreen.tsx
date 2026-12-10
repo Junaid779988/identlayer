@@ -1,9 +1,11 @@
-import { EmptyState, Link, PageHeader, RowCard, SummaryCard, TabsIllustration, type Status } from '@identlayer/ui'
+import { EmptyState, Link, RowCard, SummaryCard, TabsIllustration, type Status } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { EmptyStateJump } from '@/components/shell/EmptyStateJump'
-import { Section } from '@/components/console/parts'
+import { Section, type ConsoleT } from '@/components/console/parts'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { NotConfirmed, programmeErrors, Sources, TrainingStatus, type ProgrammeT } from '@/components/programme/parts'
 import { formatDate, plural } from '@/i18n/format'
 import { trainingForOfficer, type CourseView, type TeamMemberTraining, type TrainingView } from '@/server/usecases'
@@ -82,6 +84,90 @@ function CourseRow({ t, base, course }: { t: ProgrammeT; base: string; course: C
   )
 }
 
+/* The order a status sorts in: what needs the officer first; a role not confirmed as needing training last. */
+const STATUS_ORDER: Record<TeamMemberTraining['status'], number> = { overdue: 0, outstanding: 1, complete: 2, not_required: 3 }
+
+function courseStatus(course: CourseView): 'overdue' | 'outstanding' | 'complete' {
+  return course.overdue > 0 ? 'overdue' : course.complete < course.required ? 'outstanding' : 'complete'
+}
+
+/** The team as a dense table: the same facts as the row cards (brief 6.7). */
+function MemberTable({ t, ct, team, courses }: { t: ProgrammeT; ct: ConsoleT; team: readonly TeamMemberTraining[]; courses: ReadonlyMap<string, string> }) {
+  const none = <span className="text-ink-2">{ct('dense.none')}</span>
+  const rows: ConsoleRow[] = team.map((member) => {
+    const name = member.name ?? t('shared.unnamed')
+    const role = t(`shared.role.${member.role}`)
+    const theirs = member.courses.filter((course) => course.status !== 'not_required')
+    const audience = member.audience !== null ? t(`training.audience.${member.audience}`) : null
+    return {
+      id: member.userId,
+      cells: {
+        name: { node: <span className="font-medium">{name}</span>, sort: name },
+        role: { node: role, sort: role },
+        required: {
+          node: member.requirement === 'not_confirmed' ? <NotConfirmed>{t('training.team.notConfirmed')}</NotConfirmed> : (audience ?? none),
+          sort: member.requirement === 'not_confirmed' ? '' : (audience ?? ''),
+        },
+        courses: {
+          node:
+            theirs.length === 0 ? (
+              none
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {theirs.map((course) => (
+                  <li key={course.courseId}>{t('training.team.course', { course: courses.get(course.courseId) ?? course.courseId, status: t(`training.status.${course.status}`) })}</li>
+                ))}
+              </ul>
+            ),
+          sort: theirs.length,
+        },
+        status: { node: <TrainingStatus t={t} status={member.status} />, sort: STATUS_ORDER[member.status] },
+      },
+    }
+  })
+  const columns: ConsoleColumn[] = (['name', 'role', 'required', 'courses', 'status'] as const).map((id) => ({ id, header: ct(`dense.training.${id}`) }))
+  return <ConsoleTable testId="training-team-table" words={tableWords(ct, ct('dense.training.teamCaption'))} columns={columns} rows={rows} />
+}
+
+/** The courses as a dense table: the same facts as the row cards (brief 6.7). */
+function CourseTable({ t, ct, base, courses }: { t: ProgrammeT; ct: ConsoleT; base: string; courses: readonly CourseView[] }) {
+  const none = <span className="text-ink-2">{ct('dense.none')}</span>
+  const rows: ConsoleRow[] = courses.map((course) => {
+    const roles = course.roles.map((role) => t(`shared.role.${role}`)).join(', ')
+    const status = courseStatus(course)
+    const repeat = course.repeatMonths !== null ? t('training.courses.repeat', plural(course.repeatMonths)) : t('training.courses.once')
+    return {
+      id: course.courseId,
+      cells: {
+        course: { node: <span className="font-medium">{course.title}</span>, sort: course.title },
+        roles: { node: roles, sort: roles },
+        due: { node: course.dueBy !== null ? formatDate(course.dueBy) : none, sort: course.dueBy ?? '' },
+        repeat: { node: repeat, sort: course.repeatMonths ?? '' },
+        complete: { node: ct('dense.training.of', { done: plural(course.complete).n, total: plural(course.required).n }), sort: course.required === 0 ? '' : course.complete / course.required },
+        overdue: { node: plural(course.overdue).n, sort: course.overdue },
+        status: { node: <TrainingStatus t={t} status={status} />, sort: STATUS_ORDER[status] },
+        open: {
+          node: (
+            <Link asChild className="text-label">
+              <NextLink href={`${base}/training/${course.courseId}`}>
+                {t('training.courses.open')}
+                <span className="sr-only"> {t('training.courses.about', { course: course.title })}</span>
+              </NextLink>
+            </Link>
+          ),
+        },
+      },
+    }
+  })
+  const columns: ConsoleColumn[] = (['course', 'roles', 'due', 'repeat', 'complete', 'overdue', 'status', 'open'] as const).map((id) => ({
+    id,
+    header: ct(`dense.training.${id}`),
+    sortable: id !== 'open',
+    ...(id === 'due' ? { mono: true } : id === 'complete' || id === 'overdue' ? { mono: true, align: 'end' as const } : {}),
+  }))
+  return <ConsoleTable testId="training-courses-table" words={tableWords(ct, ct('dense.training.coursesCaption'))} columns={columns} rows={rows} />
+}
+
 function courseFields(t: ProgrammeT, view: TrainingView) {
   return [
     { kind: 'text' as const, name: 'title', label: t('training.courseForm.name'), maxLength: 160, required: t('training.courseForm.nameRequired') },
@@ -98,12 +184,14 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
   const ct = await getTranslations('console')
   const attention = view.counts.overdue + view.counts.outstanding
   const courseTitles = new Map(view.courses.map((course) => [course.courseId, course.title]))
+  const listView = await consoleViewFor(scope)
 
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
-        <PageHeader title={t('training.title')} subtitle={t('training.subtitle')} />
+        <DenseHeader title={t('training.title')} subtitle={t('training.subtitle')} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />
       </div>
 
       {/* 6 + 3 + 3 of twelve columns (brief 6.5). */}
@@ -125,13 +213,19 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
         {view.team.length === 0 ? (
           <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('training.team.empty')} />
         ) : (
-          <ul className="flex flex-col gap-3" data-testid="training-team">
-            {view.team.map((member) => (
-              <li key={member.userId}>
-                <MemberRow t={t} member={member} courses={courseTitles} />
-              </li>
-            ))}
-          </ul>
+          <DenseSwitch
+            view={listView}
+            cards={
+              <ul className="flex flex-col gap-3" data-testid="training-team">
+                {view.team.map((member) => (
+                  <li key={member.userId}>
+                    <MemberRow t={t} member={member} courses={courseTitles} />
+                  </li>
+                ))}
+              </ul>
+            }
+            table={<MemberTable t={t} ct={ct} team={view.team} courses={courseTitles} />}
+          />
         )}
       </Section>
 
@@ -139,13 +233,19 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
         {view.courses.length === 0 ? (
           <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('training.courses.empty')} action={view.canPrepare ? <EmptyStateJump target="add-course" label={t('training.courseForm.titleNew')} testId="empty-add-course" /> : undefined} />
         ) : (
-          <ul className="flex flex-col gap-3" data-testid="training-courses">
-            {view.courses.map((course) => (
-              <li key={course.courseId}>
-                <CourseRow t={t} base={scope.base} course={course} />
-              </li>
-            ))}
-          </ul>
+          <DenseSwitch
+            view={listView}
+            cards={
+              <ul className="flex flex-col gap-3" data-testid="training-courses">
+                {view.courses.map((course) => (
+                  <li key={course.courseId}>
+                    <CourseRow t={t} base={scope.base} course={course} />
+                  </li>
+                ))}
+              </ul>
+            }
+            table={<CourseTable t={t} ct={ct} base={scope.base} courses={view.courses} />}
+          />
         )}
       </Section>
 
@@ -169,5 +269,6 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
         </p>
       )}
     </div>
+    </DenseModeProvider>
   )
 }

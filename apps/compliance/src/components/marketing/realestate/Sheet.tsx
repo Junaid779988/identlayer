@@ -4,6 +4,7 @@
  * place the film gives it (Identity first, Funds third, Screening fourth), so
  * each sheet on this page reads as one page of the same file.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import type { ReactNode } from 'react'
 
 /** The order of the tabs down the edge of the file, as in the hero film. */
@@ -28,7 +29,7 @@ export function Sheet({ tab, slot, title, meta, className, children }: { tab: st
 export function Status({ kind, children }: { kind: 'ok' | 'none'; children: ReactNode }) {
   return (
     <span className="ed-rstatus">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
         {kind === 'ok' ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <><circle cx="12" cy="12" r="8.5" /><path d="M8 12h8" /></>}
       </svg>
       {children}

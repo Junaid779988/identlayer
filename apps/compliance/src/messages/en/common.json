@@ -65,5 +65,9 @@
     "title": "This page did not load",
     "body": "The steps you finished before this are kept on this link. If you were sending something when it happened, it may not have arrived, so check that step after you try again.",
     "retry": "Try again"
+  },
+  "nameRefusal": {
+    "address": "Use a name without a web or email address",
+    "word": "Use a different name. This one has a word that names cannot carry"
   }
 }

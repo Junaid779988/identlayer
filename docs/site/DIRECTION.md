@@ -84,7 +84,7 @@ Layout rules:
 - Status is always icon plus label. "Coming next" is a clock icon plus the words in `ink-2`; it is not a status pill, because it is not a product status.
 - All demo data is fake and says so: Demo Holdings Ltd, Demo Offshore Ltd, Demo Owner One, Demo Owner Two, Demo Seller, Demo Agent, Sara Demo, Demo Realty; identifiers start `DEMO-`. The one property is "Marina Gate 2, unit 1804", freehold sale, AED 3,450,000: bank transfer AED 3,390,000 and cash AED 60,000. Use this one deal everywhere so the site tells one story.
 - Any view that shows a report, a risk reason, a match or a decision is captioned as the officer's view ("What your compliance officer sees"). Agent and buyer views never show them. No graphic anywhere shows or names a suspicious transaction report; the only report drawn is the Real Estate Activity Report, which is a threshold report.
-- Icons: Lucide, 1.75 stroke, 20 px in UI, 16 to 18 inside pills.
+- Icons: Lucide, 1.75 stroke, 20 px in UI, 16 px (`ICON_SIZE.inline`) beside dense text such as a pill; no other size (`apps/compliance/src/test/icons.test.ts`, polish pass).
 - Before finishing any section, remove one element.
 
 ## 5. Motion system

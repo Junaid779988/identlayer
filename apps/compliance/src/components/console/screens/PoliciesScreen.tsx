@@ -1,7 +1,10 @@
-import { Link, PageHeader, RowCard, SummaryCard, type Status } from '@identlayer/ui'
+import { Link, RowCard, SummaryCard, type Status } from '@identlayer/ui'
+import type { DealView } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
-import { Section } from '@/components/console/parts'
+import { Section, type ConsoleT } from '@/components/console/parts'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { personName, PolicyStatus, Sources, type ProgrammeT } from '@/components/programme/parts'
 import { formatDate, plural } from '@/i18n/format'
 import { policiesForOfficer, type PolicyRowView } from '@/server/usecases'
@@ -44,17 +47,73 @@ function PolicyRow({ t, base, row }: { t: ProgrammeT; base: string; row: PolicyR
   )
 }
 
+/* The order a status sorts in: what needs the officer first. */
+const STATUS_ORDER: Record<PolicyRowView['status'], number> = { missing: 0, review_overdue: 1, awaiting_approval: 2, review_due_soon: 3, approved: 4 }
+
+function PolicyCards({ t, base, rows }: { t: ProgrammeT; base: string; rows: readonly PolicyRowView[] }) {
+  return (
+    <ul className="flex flex-col gap-3" data-testid="policy-register">
+      {rows.map((row) => (
+        <li key={row.topicId}>
+          <PolicyRow t={t} base={base} row={row} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The register as a dense table: the same facts as the row cards (brief 6.7). */
+function PolicyTable({ t, ct, base, rows }: { t: ProgrammeT; ct: ConsoleT; base: string; rows: readonly PolicyRowView[] }) {
+  const none = <span className="text-ink-2">{ct('dense.none')}</span>
+  const tableRows: ConsoleRow[] = rows.map((row) => {
+    const topic = t(`policies.topic.${row.topicId}.title`)
+    const owner = row.owner !== null ? personName(t, row.owner) : null
+    const overdue = row.daysToReview !== null && row.daysToReview < 0 ? `, ${t('policies.row.overdueDays', plural(-row.daysToReview))}` : ''
+    return {
+      id: row.topicId,
+      cells: {
+        topic: { node: <span className="font-medium">{topic}</span>, sort: topic },
+        title: { node: row.title ?? none, sort: row.title ?? '' },
+        needed: { node: row.always ? ct('dense.policies.always') : ct('dense.policies.ifUsed'), sort: row.always ? 0 : 1 },
+        version: { node: row.approvedVersion !== null ? String(row.approvedVersion) : none, sort: row.approvedVersion ?? '' },
+        owner: { node: owner ?? none, sort: owner ?? '' },
+        review: { node: row.reviewDue !== null ? `${formatDate(row.reviewDue)}${overdue}` : none, sort: row.reviewDue ?? '' },
+        status: { node: <PolicyStatus t={t} status={row.status} />, sort: STATUS_ORDER[row.status] },
+        open: {
+          node: (
+            <Link asChild className="text-label">
+              <NextLink href={`${base}/policies/${row.topicId}`}>
+                {row.status === 'missing' ? t('policies.row.start') : t('policies.row.open')}
+                <span className="sr-only"> {t('policies.row.about', { topic })}</span>
+              </NextLink>
+            </Link>
+          ),
+        },
+      },
+    }
+  })
+  const columns: ConsoleColumn[] = (['topic', 'title', 'needed', 'version', 'owner', 'review', 'status', 'open'] as const).map((id) => ({
+    id,
+    header: ct(`dense.policies.${id}`),
+    sortable: id !== 'open',
+    ...(id === 'version' ? { mono: true, align: 'end' as const } : id === 'review' ? { mono: true } : {}),
+  }))
+  return <ConsoleTable testId="policy-register-table" words={tableWords(ct, ct('dense.policies.caption'))} columns={columns} rows={tableRows} />
+}
+
 export async function PoliciesScreen({ scope }: { scope: ConsoleScope }) {
   const view = await policiesForOfficer(scope.ctx)
   const t = await getTranslations('programme')
   const ct = await getTranslations('console')
   const attention = view.counts.missing + view.counts.overdue + view.counts.awaiting
+  const listView: DealView = await consoleViewFor(scope)
 
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
-        <PageHeader title={t('policies.title')} subtitle={t('policies.subtitle')} />
+        <DenseHeader title={t('policies.title')} subtitle={t('policies.subtitle')} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />
       </div>
 
       {/* 6 + 3 + 3 of twelve columns (brief 6.5). */}
@@ -70,14 +129,9 @@ export async function PoliciesScreen({ scope }: { scope: ConsoleScope }) {
       </div>
 
       <Section id="register" title={t('policies.register')} description={t('policies.registerBody')}>
-        <ul className="flex flex-col gap-3" data-testid="policy-register">
-          {view.rows.map((row) => (
-            <li key={row.topicId}>
-              <PolicyRow t={t} base={scope.base} row={row} />
-            </li>
-          ))}
-        </ul>
+        <DenseSwitch view={listView} cards={<PolicyCards t={t} base={scope.base} rows={view.rows} />} table={<PolicyTable t={t} ct={ct} base={scope.base} rows={view.rows} />} />
       </Section>
     </div>
+    </DenseModeProvider>
   )
 }

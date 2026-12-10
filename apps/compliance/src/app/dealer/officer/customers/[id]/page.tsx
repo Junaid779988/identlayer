@@ -6,7 +6,7 @@ import { formatNumber } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { dealerCustomerForOfficer } from '@/server/usecases'
 import { BackLink, countryName, Facts, RecordSpine, Section, SourceCite } from '@/components/console/parts'
-import { AssessForm, dealerEvidenceTargets, DecisionForm, DecisionList, flagTextFor, RiskPanel } from '@/components/dealer/officer'
+import { AssessForm, dealerEvidenceTargets, DecisionForm, DecisionList, flagTextFor, MatchState, RiskPanel } from '@/components/dealer/officer'
 import { FormDisclosure } from '@/components/workspace/parts'
 import { dealerFormErrors, IdentityPill, load, NotAvailable, officerCustomerHref, officerSaleHref, SaleStatusPill } from '@/components/dealer/parts'
 import { assessAction, decideAction } from '@/app/dealer/officer/actions'
@@ -104,9 +104,9 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                   ) : (
                     <ul className="flex flex-col gap-2">
                       {view.matches.map((match) => (
-                        <li key={match.listEntryReference} id={`match-${encodeURIComponent(match.listEntryReference)}`} className="scroll-mt-24 flex items-center justify-between gap-4 rounded-evidence border border-line bg-canvas p-4">
-                          <span className="font-mono text-label text-ink">{match.listEntryReference}</span>
-                          <span className="text-label font-normal text-ink-2">{match.decided ? t('officer.customer.matchDecided') : t('officer.customer.matchOpen')}</span>
+                        <li key={match.listEntryReference} id={`match-${encodeURIComponent(match.listEntryReference)}`} className="scroll-mt-24 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-evidence border border-line bg-canvas p-4">
+                          <span className="min-w-0 break-all font-mono text-label text-ink">{match.listEntryReference}</span>
+                          <MatchState decided={match.decided} label={match.decided ? t('officer.customer.matchDecided') : t('officer.customer.matchOpen')} />
                         </li>
                       ))}
                     </ul>

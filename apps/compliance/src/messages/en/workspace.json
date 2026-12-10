@@ -519,7 +519,8 @@
     "blocked": "This cannot be done yet.",
     "conflict": "Someone changed this at the same time. Reload the page and try again.",
     "not_configured": "This is not set up yet for your organisation. Contact us.",
-    "error": "That did not work. Try again in a moment."
+    "error": "That did not work. Try again in a moment.",
+    "name_refused": "This name cannot be saved. Use plain words, without a web or email address or compliance words."
   },
   "toast": {
     "close": "Close",

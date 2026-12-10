@@ -1,0 +1,85 @@
+{
+  "shared": {
+    "date": "Use a date",
+    "realDate": "Use a real date",
+    "keepUnder": "Keep it under {max} characters",
+    "seniorManagement": "Give the name, the role and the date, or leave all three empty",
+    "bytes": "Send the file as bytes"
+  },
+  "apiKeys": {
+    "name": "Give the key a name",
+    "nameTooLong": "Keep the name under {max} characters",
+    "scopes": "Choose at least one scope",
+    "nameTaken": "A key with this name is already active"
+  },
+  "webhooks": {
+    "address": "Enter the address",
+    "events": "Choose at least one event",
+    "urlProblem": {
+      "invalid": "enter a full address that starts with https://",
+      "not_https": "use an address that starts with https://",
+      "private_address": "use a public address, not a private or local one",
+      "credentials": "leave the user name and password out of the address",
+      "too_long": "use an address under 2,048 characters"
+    }
+  },
+  "policies": {
+    "title": "Give the policy a title",
+    "owner": "Choose who owns the policy",
+    "textTooLong": "Keep the text under {max} characters",
+    "pdf": "Upload a PDF",
+    "writeOrUpload": "Write the policy or upload it, not both",
+    "ownerFromTeam": "Choose an owner from your team",
+    "ownerFromTeamField": "Choose someone on your team",
+    "newerVersion": "A newer version was saved since you opened this policy. Reload the page to see it.",
+    "noEarlierDocument": "There is no earlier document to keep. Upload a PDF.",
+    "fileEmpty": "This file is empty. Choose the document again.",
+    "fileTooLarge": "This file is larger than {size} MB. Upload a smaller copy.",
+    "notPdf": "This file is not a PDF. Upload a PDF.",
+    "storedDiffers": "The stored file does not match what was sent. Upload it again.",
+    "newerToApprove": "A newer version was saved. Reload the page and approve that one.",
+    "alreadyApproved": "This version is already approved.",
+    "documentChanged": "This document no longer matches its record",
+    "documentChangedDetail": "The stored file differs from the one approved. It is not served."
+  },
+  "training": {
+    "title": "Give the course a title",
+    "roles": "Choose who must take the course",
+    "people": "Choose who completed the course",
+    "evidence": "Say what shows the training happened",
+    "futureDate": "The completion date cannot be in the future",
+    "futureDateField": "Use today or an earlier date",
+    "fromTeam": "Choose people from your team"
+  },
+  "businessRisk": {
+    "savedByOther": "The assessment was saved by someone else since you opened it. Reload the page to see the latest draft.",
+    "reviewAfterToday": "Choose a review date after today",
+    "reviewAfterTodayField": "Choose a date after today",
+    "noDraft": "There is no draft to sign off. Save a draft first.",
+    "draftChanged": "The draft changed since you opened it. Reload the page and check it again.",
+    "notComplete": "The assessment is not complete",
+    "gap": {
+      "methodology": "Describe the method.",
+      "appetite": "Choose the risk appetite.",
+      "national_assessment": "Say how the national and sector risk assessments were taken into account.",
+      "overall": "Set the overall residual rating.",
+      "overall_rationale": "Explain why the overall rating differs from the suggestion.",
+      "dimension": "Finish every risk factor: likelihood, impact, controls, their strength and the residual rating."
+    }
+  },
+  "deals": {
+    "paymentMethodOnce": "Name each payment method once"
+  },
+  "owners": {
+    "percentage": "Enter the percentage this owner holds"
+  },
+  "dealerSales": {
+    "customer": "Choose a customer or add a new one"
+  },
+  "reports": {
+    "subject": "Name a deal or a party"
+  },
+  "workspaceSettings": {
+    "lifetime": "Choose one of the lifetimes"
+  }
+}

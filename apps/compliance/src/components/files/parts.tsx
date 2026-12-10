@@ -1,4 +1,4 @@
-import { cx, Link, StatusPill, type Status } from '@identlayer/ui'
+import { ICON_SIZE, cx, Link, StatusPill, type Status } from '@identlayer/ui'
 import { CircleCheck, CircleMinus, ShieldAlert, ShieldCheck } from 'lucide-react'
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
@@ -82,7 +82,7 @@ export function Hash({ value, small = false, testId }: { value: string; small?: 
 export function IntactTag({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex h-6 items-center gap-1 rounded-full bg-cleared-50 ps-2 pe-3 text-caption whitespace-nowrap text-cleared-700">
-      <ShieldCheck aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      <ShieldCheck aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
       {children}
     </span>
   )
@@ -92,7 +92,7 @@ export function IntactTag({ children }: { children: ReactNode }) {
 export function RefusedTag({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex h-6 items-center gap-1 rounded-full bg-declined-50 ps-2 pe-3 text-caption whitespace-nowrap text-declined-700">
-      <ShieldAlert aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      <ShieldAlert aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
       {children}
     </span>
   )

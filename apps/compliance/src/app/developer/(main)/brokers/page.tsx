@@ -1,4 +1,4 @@
-import { ArcsIllustration, EmptyState, PageHeader, RowCard } from '@identlayer/ui'
+import { ICON_SIZE, ArcsIllustration, EmptyState, PageHeader, RowCard } from '@identlayer/ui'
 import { Handshake } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { formatDate, plural } from '@/i18n/format'
@@ -28,7 +28,7 @@ export default async function BrokersPage() {
                     </p>
                   </div>
                   <span className="inline-flex h-6 shrink-0 items-center gap-1 self-start rounded-full bg-mist ps-2 pe-3 text-caption text-ink-2 md:self-center">
-                    <Handshake aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                    <Handshake aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
                     {t('brokers.status')}
                   </span>
                 </RowCard>

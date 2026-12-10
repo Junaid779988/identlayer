@@ -11,5 +11,6 @@ export function adminErrors(t: Awaited<ReturnType<typeof getTranslations<'admin'
     conflict: t('common.errors.conflict'),
     not_configured: t('common.errors.not_configured'),
     error: t('common.errors.error'),
+    name_refused: t('common.errors.name_refused'),
   }
 }

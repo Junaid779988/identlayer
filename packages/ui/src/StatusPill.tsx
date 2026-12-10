@@ -1,6 +1,7 @@
 import { CircleCheck, CirclePause, CircleX, Loader, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
+import { ICON_SIZE } from './icons'
 import { statusTint, type Status } from './sectors'
 
 export const statusIcon: Record<Status, LucideIcon> = {
@@ -34,7 +35,7 @@ export function StatusPill({ status, label, size = 'md', className }: StatusPill
         className,
       )}
     >
-      <Icon aria-hidden size={size === 'sm' ? 16 : 20} strokeWidth={1.75} className="shrink-0" />
+      <Icon aria-hidden size={size === 'sm' ? ICON_SIZE.inline : ICON_SIZE.ui} strokeWidth={1.75} className="shrink-0" />
       <span className="truncate">{label}</span>
     </span>
   )

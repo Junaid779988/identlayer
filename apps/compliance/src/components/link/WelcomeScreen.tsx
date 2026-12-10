@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, IndexCard, StatusPill, type Status } from '@identlayer/ui'
+import { ICON_SIZE, Button, IndexCard, StatusPill, type Status } from '@identlayer/ui'
 import { Circle, Clock } from 'lucide-react'
 import type { LinkFlowView } from '@/server/usecases'
 import { fill, type LinkCopy } from './copy'
@@ -53,7 +53,7 @@ export function WelcomeScreen({ view, copy, expires, onContinue }: { view: LinkF
                 <span className="min-w-0 text-body">{label}</span>
                 {state.status === 'open' ? (
                   <span className="inline-flex h-6 shrink-0 items-center gap-1 px-2 text-caption text-ink-2" data-status="open">
-                    <Circle aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                    <Circle aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
                     <span>{state.label}</span>
                   </span>
                 ) : (

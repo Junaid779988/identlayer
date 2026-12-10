@@ -18,6 +18,8 @@
  * it, focus stays inside it, and the page behind does not scroll.
  * Words arrive as props from the server layout.
  */
+import { ICON_SIZE } from '@identlayer/ui'
+import { ChevronDown } from 'lucide-react'
 import NextLink from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -162,9 +164,7 @@ export function Nav({
               onClick={() => setListOpen((value) => !value)}
             >
               {sectors.label}
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
-                <path d="M1.5 3.5L5 7l3.5-3.5" />
-              </svg>
+              <ChevronDown aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
             </button>
             <div id="ed-sectors" ref={list} className="ed-sectors-panel" hidden={!listOpen}>
               <ul>

@@ -1,6 +1,6 @@
 'use client'
 
-import { cx, focusRing } from '@identlayer/ui'
+import { ICON_SIZE, cx, focusRing } from '@identlayer/ui'
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -50,7 +50,7 @@ export function CopyField({ label, value, words, mono = false }: { label: string
             focusRing,
           )}
         >
-          {state === 'copied' ? <Check aria-hidden size={16} strokeWidth={1.75} className="text-cleared-700" /> : <Copy aria-hidden size={16} strokeWidth={1.75} />}
+          {state === 'copied' ? <Check aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="text-cleared-700" /> : <Copy aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />}
           {state === 'copied' ? words.copied : words.button}
         </button>
         <p role="status" aria-live="polite" className="text-caption font-normal text-ink-2">

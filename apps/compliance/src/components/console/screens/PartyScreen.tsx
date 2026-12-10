@@ -1,4 +1,4 @@
-import { IndexCard, Link, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, Link, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
 import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
 import { CircleCheck, CircleDashed, FlaskConical, Lock, UserRoundCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
@@ -53,7 +53,7 @@ function OwnerTree({ t, base, node, top = false }: { t: ConsoleT; base: string; 
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {node.beneficialOwner ? <Tag icon={<UserRoundCheck aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('ownership.beneficialOwner')}</Tag> : null}
+          {node.beneficialOwner ? <Tag icon={<UserRoundCheck aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('ownership.beneficialOwner')}</Tag> : null}
           {node.isNominee ? <Tag tone="hold">{t('ownership.nominee')}</Tag> : null}
           <StatusPill size="sm" status={node.identityVerified ? 'cleared' : 'progress'} label={t(node.identityVerified ? 'ownership.verified' : 'ownership.notVerified')} />
         </div>
@@ -117,7 +117,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                         <li key={check.id} className="flex flex-col gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-label text-ink">{formatDateTime(check.at)}</span>
-                            {check.simulated ? <Tag icon={<FlaskConical aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{c('simulated')}</Tag> : null}
+                            {check.simulated ? <Tag icon={<FlaskConical aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{c('simulated')}</Tag> : null}
                           </div>
                           <p className="text-label font-normal text-ink-2">
                             {check.status === 'completed' ? t(check.reviewAnswer === 'GREEN' ? 'identity.answerPassed' : 'identity.answerFailed') : t('identity.answerPending')}
@@ -217,7 +217,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                         <p className="text-caption font-normal text-ink-2">
                           {formatDateTime(row.at)}. {row.byProvider ? t('screening.byProvider') : t('screening.ownList')}
                         </p>
-                        {row.simulated ? <Tag className="self-start" icon={<FlaskConical aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{c('simulated')}</Tag> : null}
+                        {row.simulated ? <Tag className="self-start" icon={<FlaskConical aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{c('simulated')}</Tag> : null}
                       </div>
                       <StatusPill size="sm" className="shrink-0 self-start" status={row.result === 'clear' ? 'cleared' : 'hold'} label={row.result === 'clear' ? t('screening.clear') : t('screening.possible', plural(row.matches))} />
                     </li>
@@ -288,7 +288,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                                   {t('risk.weight', { weight: formatNumber(factor.weight) })}
                                 </span>
                               </div>
-                              {factor.officerOnly ? <Tag className="self-start" icon={<Lock aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('risk.officerOnly')}</Tag> : null}
+                              {factor.officerOnly ? <Tag className="self-start" icon={<Lock aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('risk.officerOnly')}</Tag> : null}
                               {factor.source ? <SourceCite t={t} source={factor.source} /> : <p className="text-caption font-normal text-ink-2">{t('source.missing')}</p>}
                             </li>
                           ))}

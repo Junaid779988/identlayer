@@ -36,6 +36,7 @@ import { actorView, mayDecide, mayPrepare, newestFirst, requireOfficerHere, requ
 import { dealerSpine, requireDealerOrg, type SpineEntry } from './_dealer'
 import { dealerRiskOptions, dealerRiskView, type DecisionView, type RiskView } from './dealerOfficer'
 import { riskEvidenceFinder } from './_riskEvidence'
+import { matchesFor, partyGraph } from './_facts'
 
 async function supplierRecords(ctx: Ctx, partyId?: string) {
   const rows = await ctx.store.riskAssessments.list(ctx.orgId, partyId === undefined ? { subjectType: SUPPLIER_SUBJECT } : { subjectType: SUPPLIER_SUBJECT, subjectId: supplierSubjectId(partyId) })
@@ -229,6 +230,14 @@ export interface SupplierFileView {
   /** Parts the sources name that no row of the map holds, each with its open question. Shown as not confirmed. */
   notConfirmed: { id: (typeof SUPPLIER_NOT_CONFIRMED)[number]['id']; openQuestion: number }[]
   progress: { settled: number; open: number; total: number; couldNotComplete: string[] }
+  /**
+   * Possible matches from the latest screening of each list, for the supplier
+   * and anyone recorded beneath it, with whether the officer decided each
+   * (sumsub pass, as the customer file). Officer only: the use case starts
+   * with requireOfficerView. Each is on the page as `#match-<reference>`, so a
+   * risk reason resting on one match links to it.
+   */
+  matches: { partyId: string; listEntryReference: string; decided: boolean }[]
   risk: RiskView | null
   riskOptions: ReturnType<typeof dealerRiskOptions>
   decisions: DecisionView[]
@@ -249,6 +258,9 @@ export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOff
   const { party, records } = await supplierFor(ctx, data.supplierId)
   const state = supplierFileState(records)
   const latestRisk = newestFirst((await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id })).filter((row) => row.subjectType === 'party'))[0]
+  /* The same parties the risk assessment reads its sanctions decisions from (assessDealerRisk: partyGraph, then matchesFor). */
+  const graph = await partyGraph(ctx, party.id)
+  const matches = await matchesFor(ctx, graph.parties.map((node) => node.id))
   return {
     supplier: { supplierId: party.id, name: party.displayName, kind: party.kind, country: party.residenceCountry },
     opened: state.opened === null ? null : { by: actorView(state.opened.by), at: state.opened.at },
@@ -268,6 +280,7 @@ export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOff
     })),
     notConfirmed: SUPPLIER_NOT_CONFIRMED.map((item) => ({ id: item.id, openQuestion: item.openQuestion })),
     progress: { settled: state.settled, open: state.open, total: state.checks.length, couldNotComplete: state.couldNotComplete },
+    matches: matches.map((item) => ({ partyId: item.partyId, listEntryReference: item.match.listEntryRef, decided: item.decision !== null })),
     risk: latestRisk === undefined ? null : dealerRiskView(latestRisk, await Promise.all(latestRisk.factors.map(riskEvidenceFinder(ctx)))),
     riskOptions: dealerRiskOptions('supplier'),
     decisions: newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: party.id })).map((row) => ({ decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),

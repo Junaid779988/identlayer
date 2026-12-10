@@ -105,6 +105,10 @@ export default defineConfig({
     { name: 'empty-states', testMatch: /\/empty-states\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the risk meter to brief 6.7 on the console, dealer and provider officer files, each reason linking to its evidence, and its states on /design (risk pass), on its own server. See the top of e2e/risk-meter.spec.ts. */
     { name: 'risk-meter', testMatch: /\/risk-meter\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the supplier file's screening matches, each a risk reason's evidence (sumsub pass), on its own server with scripts/supplier-match-fixtures.ts. See the top of e2e/supplier-matches.spec.ts. */
+    { name: 'supplier-matches', testMatch: /\/supplier-matches\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: dense mode on the programme lists, the console home's subtitle and three empty states in a browser (lists pass), on its own server with scripts/lists-empty-fixtures.ts. See the top of e2e/dense-lists.spec.ts. */
+    { name: 'dense-lists', testMatch: /\/dense-lists\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: console, desk and site parity (parity pass): the greeting and "Reports ready" on both console homes, the provider staff spine, setup without the Stepper, the wizard drawing and the report chapter's guides, on its own server. See the top of e2e/surface-parity.spec.ts. */
     { name: 'surface-parity', testMatch: /\/surface-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: team invitations, the open checkout and unmatched billing events (team pass), on its own server. See the top of e2e/team.spec.ts. */

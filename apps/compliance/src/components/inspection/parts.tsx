@@ -1,4 +1,4 @@
-import { Hash, IndexCard, Link, RowCard, StatusPill, type Status } from '@identlayer/ui'
+import { ICON_SIZE, Hash, IndexCard, Link, RowCard, StatusPill, type Status } from '@identlayer/ui'
 import { CircleCheck, CircleDashed, FileText, Gauge, Lock } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -12,7 +12,7 @@ export type CommonT = Awaited<ReturnType<typeof getTranslations<'common'>>>
 export type ProgrammeT = Awaited<ReturnType<typeof getTranslations<'programme'>>>
 
 const ICON = { 'aria-hidden': true, size: 20, strokeWidth: 1.75, className: 'shrink-0' } as const
-const SMALL_ICON = { 'aria-hidden': true, size: 16, strokeWidth: 1.75, className: 'shrink-0' } as const
+const SMALL_ICON = { 'aria-hidden': true, size: ICON_SIZE.inline, strokeWidth: 1.75, className: 'shrink-0' } as const
 
 /* Words ------------------------------------------------------------------- */
 

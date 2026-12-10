@@ -113,7 +113,7 @@ export function VerifyForm({ action, words }: { action: (form: FormData) => Prom
 
       <div aria-live="polite">
         {result === null ? null : result.state === 'verified' ? (
-          <Answer tone="cleared" icon={<ShieldCheck aria-hidden size={24} strokeWidth={1.75} />} title={words.verifiedTitle} state="verified">
+          <Answer tone="cleared" icon={<ShieldCheck aria-hidden size={20} strokeWidth={1.75} />} title={words.verifiedTitle} state="verified">
             <p>{fill(words.verified, { fileNumber: result.fileNumber, brokerage: result.brokerage, date: formatDate(result.issuedAt) })}</p>
             {result.sharedFileId !== null ? (
               <Link asChild className="text-label">
@@ -124,15 +124,15 @@ export function VerifyForm({ action, words }: { action: (form: FormData) => Prom
             )}
           </Answer>
         ) : result.state === 'changed' ? (
-          <Answer tone="declined" icon={<ShieldAlert aria-hidden size={24} strokeWidth={1.75} />} title={words.changedTitle} state="changed">
+          <Answer tone="declined" icon={<ShieldAlert aria-hidden size={20} strokeWidth={1.75} />} title={words.changedTitle} state="changed">
             <p>{fill(words.changed, { fileNumber: result.fileNumber })}</p>
           </Answer>
         ) : result.state === 'record_broken' ? (
-          <Answer tone="declined" icon={<ShieldAlert aria-hidden size={24} strokeWidth={1.75} />} title={words.brokenTitle} state="record_broken">
+          <Answer tone="declined" icon={<ShieldAlert aria-hidden size={20} strokeWidth={1.75} />} title={words.brokenTitle} state="record_broken">
             <p>{fill(words.broken, { fileNumber: result.fileNumber })}</p>
           </Answer>
         ) : (
-          <Answer tone="hold" icon={<ShieldQuestion aria-hidden size={24} strokeWidth={1.75} />} title={words.unknownTitle} state="unknown">
+          <Answer tone="hold" icon={<ShieldQuestion aria-hidden size={20} strokeWidth={1.75} />} title={words.unknownTitle} state="unknown">
             <p>{words.unknown}</p>
           </Answer>
         )}

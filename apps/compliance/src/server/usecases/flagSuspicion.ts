@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
 import { dealFile } from './_facts'
 import { draftSpec } from './_reports'
+import { WORDS } from './_words'
 
 export const flagSuspicionInput = z
   .object({
@@ -13,7 +14,7 @@ export const flagSuspicionInput = z
     /** The officer's grounds, in their own words. */
     reason: z.string().trim().min(1).max(8000),
   })
-  .refine((value) => value.dealId !== null || value.partyId !== null, { message: 'Name a deal or a party', path: ['dealId'] })
+  .refine((value) => value.dealId !== null || value.partyId !== null, { message: WORDS.reports.subject, path: ['dealId'] })
 export type FlagSuspicionInput = z.input<typeof flagSuspicionInput>
 
 /**

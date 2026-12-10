@@ -1,4 +1,4 @@
-import { IndexCard, PageHeader, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, PageHeader, StatusPill } from '@identlayer/ui'
 import { ChevronDown, CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { Facts } from '@/components/account/parts'
@@ -42,7 +42,7 @@ export default async function AdminPacks() {
                   <ul className="flex flex-col gap-1">
                     {pack.unconfirmedRules.map((rule) => (
                       <li key={rule.id} className="flex items-start gap-2 text-caption text-ink-2">
-                        <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                        <CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
                         <span>
                           <span className="font-mono">{rule.id}</span>
                           {rule.openQuestion !== null ? `. ${t('packs.openQuestion', { number: String(rule.openQuestion) })}` : ''}
@@ -59,13 +59,13 @@ export default async function AdminPacks() {
                 ) : (
                   <details className="group" data-testid="pack-gaps">
                     <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-control text-label text-cobalt-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 [&::-webkit-details-marker]:hidden">
-                      <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                      <ChevronDown aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                       {t('packs.gapsShow', plural(pack.gaps.length))}
                     </summary>
                     <ul className="mt-3 flex flex-col gap-2">
                       {pack.gaps.map((gap) => (
                         <li key={`${gap.openQuestion}-${gap.text}`} className="flex items-start gap-2 text-caption text-ink-2">
-                          <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                          <CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
                           <span>
                             {gap.text} {t('packs.openQuestion', { number: String(gap.openQuestion) })}
                           </span>

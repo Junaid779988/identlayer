@@ -13,6 +13,7 @@ import { savedName } from './_names'
 import { dealFor, emit, parse, partyFor, requireUser, requireWriter, today, UseCaseError, type Ctx } from './_ctx'
 import { isSale, requireDealerOrg, saleFacts, saleStatus, syncSaleReports, type SaleFacts } from './_dealer'
 import { dealFileForAgent, partiesForAgent, partyForAgent, type AgentDealFile, type AgentPartyListItem, type AgentPartyPage } from './agentWork'
+import { WORDS } from './_words'
 
 /** The payment methods a dealer records. A wire transfer is the engine's bank transfer (DP-227). */
 export const DEALER_PAYMENT_METHODS = ['cash', 'bank_transfer', 'cheque', 'virtual_asset', 'other'] as const
@@ -56,7 +57,7 @@ export const recordDealerSaleInput = z
     /** Someone other than the customer pays. */
     thirdPartyPayer: z.boolean().default(false),
   })
-  .refine((value) => (value.customerId === null) !== (value.newCustomer === null), { message: 'Choose a customer or add a new one', path: ['customerId'] })
+  .refine((value) => (value.customerId === null) !== (value.newCustomer === null), { message: WORDS.dealerSales.customer, path: ['customerId'] })
 export type RecordDealerSaleInput = z.input<typeof recordDealerSaleInput>
 
 /**

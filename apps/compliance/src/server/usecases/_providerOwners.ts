@@ -58,7 +58,14 @@ export interface OwnerLinkReader {
 /** The company's `verification.owner_linked` payload hashes, read once, as the caller or as `reader`. */
 async function recordedLinks(ctx: Ctx, companyId: string, reader: OwnerLinkReader = { caller: storeCaller(ctx), store: ctx.store }): Promise<Set<string>> {
   const events = await reader.store.events.list(reader.caller, ctx.orgId, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked' })
-  return new Set(events.flatMap((event) => ('payloadHash' in event && typeof event.payloadHash === 'string' ? [event.payloadHash] : [])))
+  const seen = new Set(events.flatMap((event) => ('payloadHash' in event && typeof event.payloadHash === 'string' ? [event.payloadHash] : [])))
+  /*
+   * Officer-only links too, which a link holder or an agent cannot read (review of the sumsub pass): the
+   * companyStructureChanged webhook writes its links officer-only and can land between our own link call
+   * and its write. Hashes only, never shown.
+   */
+  for (const hash of await ctx.system.ownerLinkHashes(ctx.orgId, companyId)) seen.add(hash)
+  return seen
 }
 
 /** Whether the company's record already holds this owner's link. */
@@ -75,11 +82,11 @@ export function ownerLinkRecorded(recorded: ReadonlySet<string>, about: OwnerLin
  * without the lock each wrote its own event. The provider is never called in
  * here. Returns whether it wrote.
  */
-async function recordOwnerLinkOnce(ctx: Ctx, companyId: string, about: OwnerLinkAbout, summary: string, reader?: OwnerLinkReader): Promise<boolean> {
+async function recordOwnerLinkOnce(ctx: Ctx, companyId: string, about: OwnerLinkAbout, summary: string, reader?: OwnerLinkReader, officerOnly = false): Promise<boolean> {
   return ctx.system.atomically(async () => {
     await ctx.system.lockOrganisation(ctx.orgId)
     if (ownerLinkRecorded(await recordedLinks(ctx, companyId, reader), about)) return false
-    await emit(ctx, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked', summary, payload: ownerLinkedPayload(about) })
+    await emit(ctx, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked', summary, payload: ownerLinkedPayload(about), officerOnly })
     return true
   })
 }
@@ -215,13 +222,30 @@ export async function linkProviderOwners(ctx: Ctx, party: Pick<PartyRow, 'id' | 
  * passes `reader`, the organisation's officer and the store they read
  * through, for that one read. It writes one
  * event per link and no row.
+ *
+ * Also run for one company (`companyId`) by the Sumsub `companyStructureChanged`
+ * webhook, "List of beneficiaries for a company applicant changes"
+ * (https://docs.sumsub.com/docs/user-verification-webhooks, read 10 December
+ * 2026), with officer-only events (sumsub pass).
  */
-export async function reconcileOwnerLinks(ctx: Ctx, options: { reader?: OwnerLinkReader } = {}): Promise<{ recorded: number; unreadable: number }> {
+export interface ReconcileOwnerLinksOptions {
+  reader?: OwnerLinkReader
+  /** Only this company (the companyStructureChanged webhook). Every company when left out. */
+  companyId?: string
+  /** Write each found link as officer-only (the webhook's events are officer-only). */
+  officerOnly?: boolean
+  /** The summary of each found link. */
+  summary?: string
+}
+
+export async function reconcileOwnerLinks(ctx: Ctx, options: ReconcileOwnerLinksOptions = {}): Promise<{ recorded: number; unreadable: number }> {
   const identity = ctx.gateways.identity
   if (identity.linkOwner === undefined || identity.linkedOwners === undefined) return { recorded: 0, unreadable: 0 }
   let recorded = 0
   let unreadable = 0
-  const companies = (await ctx.store.parties.list(ctx.orgId)).filter((party) => party.kind === 'company' && party.sumsubApplicantId !== null)
+  const companies = (await ctx.store.parties.list(ctx.orgId)).filter(
+    (party) => party.kind === 'company' && party.sumsubApplicantId !== null && (options.companyId === undefined || party.id === options.companyId),
+  )
   for (const company of companies) {
     const checks = await ctx.store.verifications.list(ctx.orgId, { partyId: company.id })
     const latest = checks.reduce<(typeof checks)[number] | null>((newest, row) => (newest === null || row.createdAt > newest.createdAt ? row : newest), null)
@@ -243,7 +267,7 @@ export async function reconcileOwnerLinks(ctx: Ctx, options: { reader?: OwnerLin
       if (!known.includes(pair.ownerReference)) continue
       const about: OwnerLinkAbout = { ownerPartyId: pair.owner, partyLinkId: pair.link.id, provider: identity.provider }
       /* Another run may have recorded it since the read above: checked again under the lock. */
-      if (await recordOwnerLinkOnce(ctx, company.id, about, 'Owner link found at the identity provider and recorded', options.reader)) recorded += 1
+      if (await recordOwnerLinkOnce(ctx, company.id, about, options.summary ?? 'Owner link found at the identity provider and recorded', options.reader, options.officerOnly === true)) recorded += 1
     }
   }
   return { recorded, unreadable }

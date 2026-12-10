@@ -38,9 +38,12 @@ import {
   sourceViews,
   type MemberView,
 } from './_programme'
+import { fill, WORDS } from './_words'
 
 /** The largest policy document. Our own limit, the same as for party documents, not a rule. */
 export const POLICY_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+/** The longest policy written in the editor, in characters. */
+const POLICY_TEXT_MAX = 60_000
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]
 
 const topicId = z.enum(POLICY_TOPIC_IDS)
@@ -51,19 +54,19 @@ export type PolicyForOfficerInput = z.input<typeof policyForOfficerInput>
 export const savePolicyVersionInput = z
   .object({
     topicId,
-    title: z.string().trim().min(1, 'Give the policy a title').max(160),
-    ownerUserId: z.string().min(1, 'Choose who owns the policy'),
+    title: z.string().trim().min(1, WORDS.policies.title).max(160),
+    ownerUserId: z.string().min(1, WORDS.policies.owner),
     reviewDue: isoDay,
     /** Written in the editor. */
-    body: z.string().max(60_000, 'Keep the text under 60,000 characters').optional(),
+    body: z.string().max(POLICY_TEXT_MAX, fill(WORDS.policies.textTooLong, { max: POLICY_TEXT_MAX })).optional(),
     /** An uploaded PDF, or "keep" to carry the previous version's document forward. */
     document: z
-      .union([z.literal('keep'), z.object({ contentType: z.literal('application/pdf', 'Upload a PDF'), bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, 'Send the file as bytes') })])
+      .union([z.literal('keep'), z.object({ contentType: z.literal('application/pdf', WORDS.policies.pdf), bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, WORDS.shared.bytes) })])
       .optional(),
     /** The version the officer started from, so a second officer's save is not lost. Null for the first version. */
     basedOnVersionId: z.string().min(1).nullable(),
   })
-  .refine((value) => (value.body !== undefined && value.body.trim() !== '') !== (value.document !== undefined), { message: 'Write the policy or upload it, not both', path: ['body'] })
+  .refine((value) => (value.body !== undefined && value.body.trim() !== '') !== (value.document !== undefined), { message: WORDS.policies.writeOrUpload, path: ['body'] })
 export type SavePolicyVersionInput = z.input<typeof savePolicyVersionInput>
 
 export const approvePolicyInput = z.object({ topicId, versionId: z.string().min(1), seniorManagement: seniorManagementInput })
@@ -216,24 +219,24 @@ export async function savePolicyVersion(ctx: Ctx, input: SavePolicyVersionInput)
   const user = await requireProgrammeWriter(ctx)
   const data = parse(savePolicyVersionInput, input)
   const members = await membersHere(ctx)
-  if (!members.some((member) => member.userId === data.ownerUserId)) throw new UseCaseError('invalid_input', 'Choose an owner from your team', ['ownerUserId: Choose someone on your team'])
+  if (!members.some((member) => member.userId === data.ownerUserId)) throw new UseCaseError('invalid_input', WORDS.policies.ownerFromTeam, [`ownerUserId: ${WORDS.policies.ownerFromTeamField}`])
   const { versions } = await register(ctx)
   const own = versions.filter((row) => row.topicId === data.topicId).sort((a, b) => a.version - b.version)
   const latest = own[own.length - 1] ?? null
-  if ((latest?.id ?? null) !== data.basedOnVersionId) throw new UseCaseError('conflict', 'A newer version was saved since you opened this policy. Reload the page to see it.')
+  if ((latest?.id ?? null) !== data.basedOnVersionId) throw new UseCaseError('conflict', WORDS.policies.newerVersion)
 
   let document = null
   if (data.document === 'keep') {
-    if (latest?.document === null || latest?.document === undefined) throw new UseCaseError('invalid_input', 'There is no earlier document to keep. Upload a PDF.', ['document'])
+    if (latest?.document === null || latest?.document === undefined) throw new UseCaseError('invalid_input', WORDS.policies.noEarlierDocument, ['document'])
     document = latest.document
   } else if (data.document !== undefined) {
     const { bytes } = data.document
-    if (bytes.byteLength === 0) throw new UseCaseError('invalid_input', 'This file is empty. Choose the document again.', ['document'])
-    if (bytes.byteLength > POLICY_UPLOAD_MAX_BYTES) throw new UseCaseError('invalid_input', 'This file is larger than 10 MB. Upload a smaller copy.', ['document'])
-    if (!PDF_MAGIC.every((byte, index) => bytes[index] === byte)) throw new UseCaseError('invalid_input', 'This file is not a PDF. Upload a PDF.', ['document'])
+    if (bytes.byteLength === 0) throw new UseCaseError('invalid_input', WORDS.policies.fileEmpty, ['document'])
+    if (bytes.byteLength > POLICY_UPLOAD_MAX_BYTES) throw new UseCaseError('invalid_input', fill(WORDS.policies.fileTooLarge, { size: POLICY_UPLOAD_MAX_BYTES / (1024 * 1024) }), ['document'])
+    if (!PDF_MAGIC.every((byte, index) => bytes[index] === byte)) throw new UseCaseError('invalid_input', WORDS.policies.notPdf, ['document'])
     const sha256 = sha256Hex(bytes)
     const stored = await ctx.gateways.storage.put({ path: policyDocumentPath(ctx.orgId, sha256), bytes, contentType: 'application/pdf' })
-    if (stored.sha256 !== sha256) throw new UseCaseError('conflict', 'The stored file does not match what was sent. Upload it again.')
+    if (stored.sha256 !== sha256) throw new UseCaseError('conflict', WORDS.policies.storedDiffers)
     document = { path: stored.path, sha256, size: stored.size, contentType: 'application/pdf' as const }
   }
 
@@ -265,8 +268,8 @@ export async function approvePolicy(ctx: Ctx, input: ApprovePolicyInput): Promis
   const own = versions.filter((row) => row.topicId === data.topicId).sort((a, b) => a.version - b.version)
   const target = own.find((row) => row.id === data.versionId)
   if (target === undefined) throw notFound()
-  if (own[own.length - 1]?.id !== target.id) throw new UseCaseError('conflict', 'A newer version was saved. Reload the page and approve that one.')
-  if (approvals.some((row) => row.versionId === target.id)) throw new UseCaseError('conflict', 'This version is already approved.')
+  if (own[own.length - 1]?.id !== target.id) throw new UseCaseError('conflict', WORDS.policies.newerToApprove)
+  if (approvals.some((row) => row.versionId === target.id)) throw new UseCaseError('conflict', WORDS.policies.alreadyApproved)
   await appendProgramme(
     ctx,
     { type: 'policy.approval', topicId: data.topicId, versionId: target.id, version: target.version, seniorManagement: data.seniorManagement, approvedBy: user.userId, at: ctx.now.toISOString() },
@@ -289,6 +292,6 @@ export async function policyDocumentForOfficer(ctx: Ctx, input: PolicyDocumentIn
   if (record.document.path !== policyDocumentPath(ctx.orgId, record.document.sha256)) throw notFound()
   const bytes = await ctx.gateways.storage.get(record.document.path)
   if (bytes === null) throw notFound()
-  if (sha256Hex(bytes) !== record.document.sha256) throw new UseCaseError('blocked', 'This document no longer matches its record', ['The stored file differs from the one approved. It is not served.'])
+  if (sha256Hex(bytes) !== record.document.sha256) throw new UseCaseError('blocked', WORDS.policies.documentChanged, [WORDS.policies.documentChangedDetail])
   return { bytes, fileName: `policy-${data.topicId.replace(/_/g, '-')}-v${record.version}.pdf` }
 }

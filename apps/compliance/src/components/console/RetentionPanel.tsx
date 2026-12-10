@@ -1,4 +1,4 @@
-import { IndexCard, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, StatusPill } from '@identlayer/ui'
 import { Archive, Lock } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -70,7 +70,7 @@ export async function RetentionPanel({ scope, subjectType, subjectId }: { scope:
                 <li key={hold.id} className="flex flex-col gap-3 border-t border-line py-4 last:border-b" data-released={hold.releasedAt !== null}>
                   <div className="flex flex-col gap-1">
                     <span className="flex items-center gap-2 text-body text-ink">
-                      <Lock aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+                      <Lock aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
                       {hold.releasedAt === null ? t('retention.holdLive') : t('retention.holdReleased')}
                     </span>
                     <span className="max-w-reading text-body break-words text-ink-2">{hold.reason}</span>

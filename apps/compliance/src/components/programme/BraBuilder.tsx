@@ -2,7 +2,7 @@
 
 import type { BraContent, BraDimensionEntry, BraDimensionId, ControlStrength, RiskLevel } from '@identlayer/core/platform/programme-matrix'
 import { braGaps, isOverride, outsideAppetite, suggestInherent, suggestOverall, suggestResidual } from '@identlayer/core/platform/programme-matrix'
-import { Button, Field, RadioGroup, Textarea, cx, useToast } from '@identlayer/ui'
+import { ICON_SIZE, Button, Field, RadioGroup, Textarea, cx, useToast } from '@identlayer/ui'
 import { Check, CircleAlert, Lightbulb, TriangleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
@@ -76,7 +76,7 @@ function SuggestedLevel({ words, level, label }: { words: BraBuilderWords; level
   if (level === null) return <p className="text-caption font-normal text-ink-2">{words.factor.suggestedNone}</p>
   return (
     <p className="flex items-center gap-1 text-caption text-ink-2" data-suggested={level}>
-      <LevelIcon level={level} size={16} className="shrink-0" />
+      <LevelIcon level={level} size={ICON_SIZE.inline} className="shrink-0" />
       <span>{label}</span>
     </p>
   )
@@ -232,7 +232,7 @@ export function BraBuilder({
                           disabled={added}
                           onClick={() => setEntry(factor.id, { evidence: entry.evidence.trim() === '' ? item.evidence : `${entry.evidence.trimEnd()}\n${item.evidence}` })}
                         >
-                          {added ? <Check aria-hidden size={16} strokeWidth={1.75} /> : null}
+                          {added ? <Check aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} /> : null}
                           {added ? words.factor.added : words.factor.addEvidence}
                         </Button>
                       </li>

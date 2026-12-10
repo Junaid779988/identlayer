@@ -49,10 +49,13 @@ export async function acceptInvitationAction(token: string): Promise<ActionResul
   return toActionResult(async () => {
     const deps = await getInvitationDeps()
     let person: { userId: string; email: string | null }
+    /* The session's assurance level in supabase mode (the token's `aal` claim). */
+    let supabaseAal: 'aal1' | 'aal2' | null = null
     if (dataMode() === 'supabase') {
       const user = await (await getAuthProvider()).currentUser()
       if (user === null) throw new UseCaseError('not_permitted', 'Sign in first')
       person = { userId: user.userId, email: user.email }
+      supabaseAal = user.aal
     } else {
       const caller = await getCaller()
       if (caller === null) throw new UseCaseError('not_permitted', 'Sign in first')
@@ -66,6 +69,13 @@ export async function acceptInvitationAction(token: string): Promise<ActionResul
      * being sent to the new organisation's home (hardening pass).
      */
     ;(await cookies()).set(ORG_COOKIE, accepted.orgId, { httpOnly: true, sameSite: 'lax', path: '/', secure: secure() })
+    /*
+     * Supabase mode (sumsub pass): a role that needs a second factor (brief section 5) and a session at
+     * aal1 goes to the second-factor screens first, which set one up or ask for its code in that order.
+     * Before, it went to the new home, where the gate showed "Enter your code" to someone who may never
+     * have set an authenticator app up.
+     */
+    if (supabaseAal !== null && roleRequiresMfa(accepted.role) && supabaseAal !== 'aal2') return { next: SECOND_FACTOR_PATH }
     /*
      * Test only (IDENTLAYER_TEST_LOCAL_SECOND_FACTOR): a role that needs a second factor (brief section 5)
      * and a session that has not given one sets it up first. Does nothing with the switch off.

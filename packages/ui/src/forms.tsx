@@ -8,6 +8,7 @@ import { Check, ChevronDown, CircleAlert, Minus } from 'lucide-react'
 import { createContext, useContext, useId, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { cx, focusRing, hitArea, hitAreaBox } from './cx'
 import { floatingSurface } from './cards'
+import { ICON_SIZE } from './icons'
 
 /* Field ----------------------------------------------------------------- */
 
@@ -319,9 +320,9 @@ export function Checkbox({ label, hint, invalid, id, className, disabled, ...res
       >
         <CheckboxPrimitive.Indicator>
           {rest.checked === 'indeterminate' ? (
-            <Minus aria-hidden size={16} strokeWidth={2.5} />
+            <Minus aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
           ) : (
-            <Check aria-hidden size={16} strokeWidth={2.5} />
+            <Check aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
           )}
         </CheckboxPrimitive.Indicator>
       </CheckboxPrimitive.Root>

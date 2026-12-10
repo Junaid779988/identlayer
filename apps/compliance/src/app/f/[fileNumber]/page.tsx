@@ -1,4 +1,4 @@
-import { Button, Field, Input, Link, PageHeader } from '@identlayer/ui'
+import { ICON_SIZE, Button, Field, Input, Link, PageHeader } from '@identlayer/ui'
 import { CircleCheck, CircleX, Lock, ShieldAlert, ShieldCheck, ShieldQuestion, Timer } from 'lucide-react'
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
@@ -43,19 +43,19 @@ export default async function PublicFileCheckPage({ params, searchParams }: { pa
             <p className="font-mono text-label text-ink-2">{t('public.fileNumber', { fileNumber: result.fileNumber })}</p>
           ) : null}
           {result.state === 'verified' ? (
-            <Notice tone="cleared" icon={<ShieldCheck aria-hidden size={24} strokeWidth={1.75} />} title={t('public.validTitle')}>
+            <Notice tone="cleared" icon={<ShieldCheck aria-hidden size={20} strokeWidth={1.75} />} title={t('public.validTitle')}>
               {t('public.valid', { brokerage: result.brokerage, date: formatDate(result.issuedAt) })}
             </Notice>
           ) : result.state === 'record_broken' ? (
-            <Notice tone="declined" icon={<ShieldAlert aria-hidden size={24} strokeWidth={1.75} />} title={t('public.refusedTitle')}>
+            <Notice tone="declined" icon={<ShieldAlert aria-hidden size={20} strokeWidth={1.75} />} title={t('public.refusedTitle')}>
               {t('public.refused')}
             </Notice>
           ) : result.state === 'rate_limited' ? (
-            <Notice tone="hold" icon={<Timer aria-hidden size={24} strokeWidth={1.75} />} title={t('public.rateLimitedTitle')}>
+            <Notice tone="hold" icon={<Timer aria-hidden size={20} strokeWidth={1.75} />} title={t('public.rateLimitedTitle')}>
               {t('public.rateLimited')}
             </Notice>
           ) : (
-            <Notice tone="hold" icon={<ShieldQuestion aria-hidden size={24} strokeWidth={1.75} />} title={t('public.unknownTitle')}>
+            <Notice tone="hold" icon={<ShieldQuestion aria-hidden size={20} strokeWidth={1.75} />} title={t('public.unknownTitle')}>
               {t('public.unknown')}
             </Notice>
           )}
@@ -90,7 +90,7 @@ export default async function PublicFileCheckPage({ params, searchParams }: { pa
         </section>
 
         <p className="flex max-w-reading items-start gap-2 text-label font-normal text-ink-2">
-          <Lock aria-hidden size={16} strokeWidth={1.75} className="mt-1 shrink-0" />
+          <Lock aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="mt-1 shrink-0" />
           {t('public.privacy')}
         </p>
         <Link asChild className="self-start text-label">

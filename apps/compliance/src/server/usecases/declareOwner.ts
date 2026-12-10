@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { notFound, notPermitted, packFor, parse, partyFor, UseCaseError, type Ctx } from './_ctx'
 import { addOwner } from './addOwner'
 import { linkFlowRules, linkFlowView, requireLinkConsent } from './linkFlowView'
+import { WORDS } from './_words'
 
 export const declareOwnerInput = z
   .object({
@@ -15,7 +16,7 @@ export const declareOwnerInput = z
     /** Where to send a person their own link. Without it the link is shown once, to pass on. */
     email: z.email().max(254).optional(),
   })
-  .refine((data) => data.type === 'managing_official' || data.ownershipPercent !== undefined, { path: ['ownershipPercent'], message: 'Enter the percentage this owner holds' })
+  .refine((data) => data.type === 'managing_official' || data.ownershipPercent !== undefined, { path: ['ownershipPercent'], message: WORDS.owners.percentage })
 export type DeclareOwnerInput = z.input<typeof declareOwnerInput>
 
 /**

@@ -21,6 +21,7 @@ import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-
 import { getStore } from './data'
 import { baseUrl, dataMode } from './env'
 import { getGateways, getOutbox, type StoredEmail } from './gateways'
+import { officersOf } from './jobs/run'
 import { requireRole } from './session'
 import { createSystemPort, type SystemPort } from './system'
 import { createPostgresSeenStore } from './webhooks/seen-store'
@@ -236,6 +237,11 @@ export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env)
     refuseTestEvents: env['NODE_ENV'] === 'production' && dataMode() !== 'local',
     sandboxOnly: sumsubSandboxOnly(env),
     allowLegacySha1: env['SUMSUB_WEBHOOK_ALLOW_LEGACY_SHA1'] === 'true',
+    /* companyStructureChanged: the record's events are read as the officer, through the server's store, as the daily job reads them. */
+    ownerLinkReader: async (orgId) => {
+      const officer = (await officersOf({ store: shared.store }, orgId))[0]
+      return officer === undefined ? undefined : { caller: officer, store: shared.store }
+    },
   }
 }
 

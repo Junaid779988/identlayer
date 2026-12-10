@@ -1,4 +1,4 @@
-import { StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
+import { ICON_SIZE, StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
 import { ChevronDown, CircleHelp } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
@@ -43,7 +43,7 @@ export function Sources({ t, ct, sources: given, className }: { t: ProgrammeT; c
   return (
     <details className={cx('group flex flex-col gap-2', className)} data-sources={sources.map((source) => (source.kind === 'confirmed' ? source.requirementId : 'unconfirmed')).join(' ')}>
       <summary className={cx('inline-flex w-fit cursor-pointer list-none items-center gap-1 rounded-control text-caption text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden', focusRing)}>
-        <ChevronDown aria-hidden size={16} strokeWidth={1.75} className="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" />
+        <ChevronDown aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" />
         {t('shared.sources')}
         <span className="font-normal">({t('shared.sourcesCount', plural(sources.length))})</span>
       </summary>
@@ -58,7 +58,7 @@ export function Sources({ t, ct, sources: given, className }: { t: ProgrammeT; c
 
 export function NotConfirmed({ children, ...rest }: { children: ReactNode; 'data-testid'?: string }) {
   return (
-    <Tag icon={<CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />} {...rest}>
+    <Tag icon={<CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />} {...rest}>
       {children}
     </Tag>
   )
@@ -70,9 +70,9 @@ const LEVEL_TONE = { low: 'cleared', medium: 'hold', high: 'declined' } as const
 
 /** A business risk rating, icon plus words. */
 export function LevelTag({ t, level }: { t: ProgrammeT; level: 'low' | 'medium' | 'high' | null }) {
-  if (level === null) return <Tag icon={<CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('shared.notRated')}</Tag>
+  if (level === null) return <Tag icon={<CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('shared.notRated')}</Tag>
   return (
-    <Tag tone={LEVEL_TONE[level]} data-testid={`level-${level}`} icon={<LevelIcon level={level} size={16} className="shrink-0" />}>
+    <Tag tone={LEVEL_TONE[level]} data-testid={`level-${level}`} icon={<LevelIcon level={level} size={ICON_SIZE.inline} className="shrink-0" />}>
       {t('shared.levelTag', { level: t(`shared.level.${level}`) })}
     </Tag>
   )
@@ -82,7 +82,7 @@ export function LevelTag({ t, level }: { t: ProgrammeT; level: 'low' | 'medium' 
 export function LevelHeadline({ t, level }: { t: ProgrammeT; level: 'low' | 'medium' | 'high' }) {
   return (
     <p className="flex items-center gap-2 text-card" data-testid={`level-${level}`}>
-      <LevelIcon level={level} size={24} className="shrink-0" />
+      <LevelIcon level={level} size={20} className="shrink-0" />
       {t('shared.levelTag', { level: t(`shared.level.${level}`) })}
     </p>
   )

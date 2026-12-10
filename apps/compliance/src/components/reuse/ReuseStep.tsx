@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Checkbox, IndexCard } from '@identlayer/ui'
+import { ICON_SIZE, Button, Checkbox, IndexCard } from '@identlayer/ui'
 import { BadgeCheck, Check, Minus } from 'lucide-react'
 import { useParams } from 'next/navigation'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -224,7 +224,7 @@ export function ReuseStep({ view, copy, dates, children }: { view: Exclude<Reuse
         <p className="text-label font-normal text-ink-2">{fill(copy.offer.still, { organisation })}</p>
         {view.simulated ? (
           <p className="flex items-center gap-2 text-caption font-normal text-ink-2" data-testid="reuse-simulated">
-            <BadgeCheck aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+            <BadgeCheck aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
             {copy.offer.simulated}
           </p>
         ) : null}

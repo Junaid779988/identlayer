@@ -35,6 +35,7 @@ import { z } from 'zod'
 import type { StorageGateway } from '../gateways/types'
 import { LOGO_ZLIB } from '../logo-zlib'
 import { emit, notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { WORDS } from './_words'
 
 /** Which emails each kind of organisation can turn off. A developer gets only the note about shared files. */
 export const NOTIFICATIONS_FOR: Readonly<Record<'brokerage' | 'developer', readonly NotificationKind[]>> = {
@@ -107,7 +108,7 @@ export async function workspaceSettings(ctx: Ctx): Promise<WorkspaceSettingsView
 /* Link defaults ------------------------------------------------------------ */
 
 export const updateLinkDefaultsInput = z.object({
-  linkLifetimeHours: z.number().int().refine((value) => (LINK_LIFETIME_CHOICES_HOURS as readonly number[]).includes(value), { message: 'Choose one of the lifetimes' }),
+  linkLifetimeHours: z.number().int().refine((value) => (LINK_LIFETIME_CHOICES_HOURS as readonly number[]).includes(value), { message: WORDS.workspaceSettings.lifetime }),
 })
 export type UpdateLinkDefaultsInput = z.input<typeof updateLinkDefaultsInput>
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Field, IconButton, Input, Select, Textarea, UploadTile, formatFileSize } from '@identlayer/ui'
+import { ICON_SIZE, Button, Field, IconButton, Input, Select, Textarea, UploadTile, formatFileSize } from '@identlayer/ui'
 import { CircleAlert, CircleCheck, FileText, LoaderCircle, X } from 'lucide-react'
 import { useState } from 'react'
 import type { DeclareSourceOfFundsInput, LinkFlowView } from '@/server/usecases'
@@ -31,19 +31,19 @@ function UploadRow({ item, t, onRetry, onRemove }: { item: UploadItem; t: LinkCo
           <div className="flex items-center gap-1 text-caption font-normal text-ink-2" aria-live="polite">
             {item.status === 'uploading' ? (
               <>
-                <LoaderCircle aria-hidden size={16} strokeWidth={1.75} className="shrink-0 animate-spin motion-reduce:animate-none" />
+                <LoaderCircle aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 animate-spin motion-reduce:animate-none" />
                 <span className="tabular-nums">{fill(t.uploading, { percent: item.percent })}</span>
               </>
             ) : item.status === 'done' ? (
               <>
-                <CircleCheck aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-cleared-700" />
+                <CircleCheck aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 text-cleared-700" />
                 <span className="text-cleared-700">{t.uploaded}</span>
                 <span aria-hidden>·</span>
                 <span className="tabular-nums">{formatFileSize(item.size)}</span>
               </>
             ) : (
               <>
-                <CircleAlert aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-declined-700" />
+                <CircleAlert aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0 text-declined-700" />
                 <span className="text-declined-700">{t.failed}</span>
               </>
             )}

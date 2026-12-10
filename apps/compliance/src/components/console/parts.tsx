@@ -1,4 +1,4 @@
-import { DeadlineChip, FileSpine, Link, RowCard, StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
+import { ICON_SIZE, DeadlineChip, FileSpine, Link, RowCard, StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -117,9 +117,9 @@ const RATING_TONE = { low: 'cleared', medium: 'hold', high: 'declined' } as cons
 
 /** A risk rating as icon plus words. It is the engine's recommendation, not a decision. */
 export function RatingTag({ t, rating }: { t: ConsoleT; rating: 'low' | 'medium' | 'high' | null }) {
-  if (rating === null) return <Tag icon={<CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('rating.notAssessed')}</Tag>
+  if (rating === null) return <Tag icon={<CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('rating.notAssessed')}</Tag>
   return (
-    <Tag tone={RATING_TONE[rating]} data-testid={`rating-${rating}`} icon={<LevelIcon level={rating} size={16} className="shrink-0" />}>
+    <Tag tone={RATING_TONE[rating]} data-testid={`rating-${rating}`} icon={<LevelIcon level={rating} size={ICON_SIZE.inline} className="shrink-0" />}>
       {t('rating.tag', { rating: t(`rating.${rating}`) })}
     </Tag>
   )
@@ -150,7 +150,7 @@ export function DeadlineBadge({ t, deadline, align = 'end' }: { t: ConsoleT; dea
   if (deadline.kind === 'not_confirmed') {
     return (
       <span className="inline-flex h-6 items-center gap-1 rounded-full bg-mist ps-2 pe-3 text-caption whitespace-nowrap text-ink-2" data-deadline="not-confirmed">
-        <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+        <CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
         {deadline.openQuestion === null ? t('deadline.not_confirmed') : t('deadline.not_confirmed_question', { number: String(deadline.openQuestion) })}
       </span>
     )
@@ -174,14 +174,14 @@ export function SourceCite({ t, source, className }: { t: ConsoleT; source: Sour
   if (source.kind === 'not_confirmed') {
     return (
       <p className={cx('flex items-start gap-1 text-caption font-normal text-ink-2', className)} data-source="not-confirmed">
-        <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+        <CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
         <span>{t('source.notConfirmed', { number: String(source.openQuestion) })}</span>
       </p>
     )
   }
   return (
     <p className={cx('flex items-start gap-1 text-caption font-normal text-ink-2', className)} data-source={source.requirementId}>
-      <BookOpenText aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+      <BookOpenText aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
       <span className="min-w-0 break-words">
         {t('source.label')}{' '}
         <Link href={source.url} inline target="_blank" rel="noreferrer">

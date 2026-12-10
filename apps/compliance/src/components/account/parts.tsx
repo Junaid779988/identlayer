@@ -1,4 +1,4 @@
-import { cx, Link, StatusPill, type Status } from '@identlayer/ui'
+import { ICON_SIZE, cx, Link, StatusPill, type Status } from '@identlayer/ui'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { SourceView } from '@/server/usecases'
@@ -64,12 +64,12 @@ export function SourceList({ sources, words }: { sources: readonly SourceView[];
       {sources.map((source, index) =>
         source.kind === 'not_confirmed' ? (
           <li key={`unconfirmed-${index}`} className="flex items-start gap-2 text-caption font-normal text-ink-2" data-source="not-confirmed">
-            <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+            <CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="mt-0.5 shrink-0" />
             <span>{words.notConfirmed(String(source.openQuestion))}</span>
           </li>
         ) : (
           <li key={source.requirementId} className="flex items-start gap-2 text-caption font-normal text-ink-2" data-source={source.requirementId}>
-            <BookOpenText aria-hidden size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+            <BookOpenText aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="mt-0.5 shrink-0" />
             <span className="min-w-0 break-words">
               {words.label}{' '}
               <Link href={source.url} inline target="_blank" rel="noreferrer">

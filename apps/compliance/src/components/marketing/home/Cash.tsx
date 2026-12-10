@@ -2,6 +2,7 @@
  * "AED 55,000 in cash is a line." The copy, its two footnotes, then the
  * page's one scroll moment. The line comes from the real estate pack.
  */
+import { ICON_SIZE } from '@identlayer/ui'
 import { REAR_CASH_THRESHOLD_AED } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import { CashMoment } from '../graphics/CashMoment'
@@ -81,7 +82,7 @@ export async function Cash() {
                 <small>{DEMO.buyer}</small>
               </div>
               <span className="ed-st">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <svg width={ICON_SIZE.inline} height={ICON_SIZE.inline} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
                   <circle cx="12" cy="12" r="9" />
                   <path d="M12 7v5l3 2" />
                 </svg>

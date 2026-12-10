@@ -1,4 +1,4 @@
-import { FilesIllustration } from '@identlayer/ui'
+import { FilesIllustration, ICON_SIZE } from '@identlayer/ui'
 import { Check } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -32,7 +32,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
             {points.map((point) => (
               <li key={point} className="flex items-start gap-3 text-body text-ink">
                 <span aria-hidden className="mt-1 flex size-5 shrink-0 items-center justify-center rounded-full bg-lagoon-100 text-lagoon-700">
-                  <Check size={14} strokeWidth={2} />
+                  <Check aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                 </span>
                 <span>{t(`aside.points.${point}`)}</span>
               </li>

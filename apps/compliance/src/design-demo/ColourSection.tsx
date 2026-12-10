@@ -1,4 +1,4 @@
-import { contrastRatio, cx } from '@identlayer/ui'
+import { ICON_SIZE, contrastRatio, cx } from '@identlayer/ui'
 import { Check, X } from 'lucide-react'
 import type { Messages } from './messages'
 import { Filled, Mono, Section } from './parts'
@@ -74,7 +74,7 @@ function CheckLine({ t, token, check }: { t: Messages; token: ColourToken; check
     <li className="flex items-start gap-1 text-caption font-normal text-ink-2">
       <Icon
         aria-hidden
-        size={16}
+        size={ICON_SIZE.inline}
         strokeWidth={1.75}
         className={cx('mt-px shrink-0', check.kind === 'hint' ? 'text-ink-3' : ok ? 'text-cleared-700' : 'text-declined-700')}
       />

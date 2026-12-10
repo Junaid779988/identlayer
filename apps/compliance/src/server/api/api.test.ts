@@ -13,6 +13,7 @@ import {
   createSlidingWindowRateLimiter,
   dubaiDate,
   PAYMENT_METHODS,
+  tippingOffWords,
   verifyWebhookSignature,
   type ApiStore,
   type RateLimiter,
@@ -21,6 +22,7 @@ import {
 import { beforeEach, describe, expect, it } from 'vitest'
 import { callerOf, seededHarness, type Harness } from '../../test/harness'
 import { API_CLIENT_USER_ID, createApiKey, createWebhookEndpoint, revokeApiKey, type ApiDeps, type WebhookRequest } from '../usecases'
+import { NAME_REFUSALS } from '../../config/name-refusals'
 import { buildApiCtx } from './ctx'
 import { handleApiRequest, type ApiEnvironment } from './handler'
 import { OPERATIONS, openApiDocument, type OperationId } from './openapi'
@@ -905,5 +907,54 @@ describe('review: field problems are in plain words', () => {
     expect(answer.status).toBe(400)
     expect(answer.body.error.details.join(' ')).toMatch(/^limit: use a whole number from 1 to 100$/)
     expect(JSON.stringify(answer.body)).not.toMatch(/NaN|expected number|Invalid input/)
+  })
+})
+
+describe('every API error body passes the word check (words pass)', () => {
+  it('refused names, bad bodies, unknown records, missing scopes and revoked keys: no answer names a refused word', async () => {
+    const w = await world()
+    const { token } = await w.makeKey(ALL)
+    const { token: readOnly } = await w.makeKey(['deals:read'])
+    const bodies: Array<{ label: string; status: number; body: any }> = []
+    const keep = (label: string, answer: { status: number; body: any }) => bodies.push({ label, status: answer.status, body: answer.body })
+
+    /* A name refused for its words, plainly and in disguise; and one refused for an address. */
+    const refusedNames = ['Demo Report Court', 'Demo On Hold Tower', 'Demo STR Heights', 'Demo Frozen Heights', 'Demo r e p o r t Court', 'Demo H-O-L-D Tower', 'Demo S​T​R Heights', 'Demo rеpоrt Court', 'Demo ＳＴＲ Court', 'Demo rep0rt Court', 'demo-court.ae']
+    for (const name of refusedNames) {
+      const community = await w.call('createDeal', { key: token, body: { ...newDeal, community: name } })
+      expect(community.status, name).toBe(400)
+      /* The use-case's own reason reaches the client as written: it names no refused word, so the API's last-line check does not need to replace it. */
+      expect(community.body.error.details, name).toEqual([`community: ${name.endsWith('.ae') ? NAME_REFUSALS.address : NAME_REFUSALS.word}`])
+      keep(`community ${name}`, community)
+      keep(`unit ${name}`, await w.call('createDeal', { key: token, body: { ...newDeal, unit: name } }))
+    }
+
+    /* Every operation: no key, a key without the scope, an empty or wrong body, and records that do not exist. */
+    const params = { dealId: 'nope', partyId: 'nope', endpointId: 'nope' }
+    for (const id of Object.keys(API_ROUTES) as OperationId[]) {
+      const write = API_ROUTES[id].operation.method !== 'GET'
+      const body = (value: unknown) => (write ? { body: value } : { query: '?limit=report&cursor=hold' })
+      keep(`${id} no key`, await w.call(id, { key: null, params }))
+      keep(`${id} read-only key`, await w.call(id, { key: readOnly, params, ...body({}) }))
+      keep(`${id} empty body`, await w.call(id, { key: token, params, ...body({}) }))
+      keep(`${id} wrong body`, await w.call(id, { key: token, params, ...body({ type: 'report', community: 7, side: 'hold', method: 'freeze', url: 'not an address', events: ['report.filed'] }) }))
+      if (write) keep(`${id} bad idempotency key`, await w.call(id, { key: token, params, body: {}, idempotencyKey: 'has spaces in it' }))
+    }
+    const deal = await w.call('createDeal', { key: token, body: newDeal })
+    keep('party on hold side', await w.call('addParty', { key: token, params: { dealId: deal.body.id }, body: { side: 'hold', kind: 'individual', displayName: 'Demo Party' } }))
+    keep('payment unknown payer', await w.call('recordPayment', { key: token, params: { dealId: deal.body.id }, body: { method: 'cash', amountAed: 1, paidOn: '2026-12-09', payerPartyId: 'nope' } }))
+    keep('idempotency reused', await (async () => {
+      await w.call('createDeal', { key: token, body: { ...newDeal, unit: 'WORDS-1' }, idempotencyKey: 'demo-words-key' })
+      return w.call('createDeal', { key: token, body: { ...newDeal, unit: 'WORDS-2' }, idempotencyKey: 'demo-words-key' })
+    })())
+
+    const errors = bodies.filter((entry) => entry.status >= 400)
+    expect(errors.length).toBeGreaterThan(60)
+    for (const { label, body } of errors) {
+      const text = JSON.stringify(body)
+      expect(body.error.code, label).toEqual(expect.any(String))
+      expect(tippingOffWords(text), `${label}: ${text}`).toEqual([])
+      expect(OFFICER_WORDS.exec(text.replace(/"requestId":"[^"]*"/, '')), `${label}: ${text}`).toBeNull()
+    }
   })
 })

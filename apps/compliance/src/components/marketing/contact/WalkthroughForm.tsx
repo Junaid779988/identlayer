@@ -14,6 +14,7 @@
 import { CircleAlert } from 'lucide-react'
 import { useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { checkWalkthrough, FIELD_ORDER, LICENCES, LIMITS, type Licence, type WalkthroughField, type WalkthroughProblem, type WalkthroughState } from './walkthrough'
+import { ICON_SIZE } from '@identlayer/ui'
 
 export type WalkthroughWords = {
   label: string
@@ -55,7 +56,7 @@ function wordFor(words: WalkthroughWords, field: WalkthroughField, problem: Walk
 function Problem({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p id={id} className="ed-ct-error">
-      <CircleAlert aria-hidden size={16} strokeWidth={1.75} />
+      <CircleAlert aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
       <span>{children}</span>
     </p>
   )
@@ -169,7 +170,7 @@ export function WalkthroughForm({ words, action }: { words: WalkthroughWords; ac
     >
       {notice !== null ? (
         <p role="alert" className="ed-ct-notice">
-          <CircleAlert aria-hidden size={18} strokeWidth={1.75} />
+          <CircleAlert aria-hidden size={20} strokeWidth={1.75} />
           <span>{notice}</span>
         </p>
       ) : null}

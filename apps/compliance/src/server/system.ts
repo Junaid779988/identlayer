@@ -100,6 +100,18 @@ export interface SystemPort extends AccountSystemPort {
   /** The name and accent colour a buyer sees on a link page. Nothing else about the organisation. */
   publicOrganisation(orgId: string): Promise<PublicOrganisation | null>
   /** Whether a party gave this consent through its own link. Yes or no only: the link flow reads it, and the event history stays closed to link holders. */
+  /**
+   * The payload hashes of the `verification.owner_linked` events on a company,
+   * officer-only ones included, read as the organisation's officer
+   * (reportWriter). Only hashes: the owner-link write checks it under the
+   * organisation's lock so a link is recorded once whoever writes it, a link
+   * holder who reads no events included (review of the sumsub pass, 10
+   * December 2026: Sumsub's companyStructureChanged webhook for our own link
+   * call could land between the call and the link holder's write, and the
+   * link holder could not see the webhook's officer-only event). Nobody is
+   * told what it found.
+   */
+  ownerLinkHashes(orgId: string, companyId: string): Promise<string[]>
   consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
   /** What kind of organisation an id names, or null when there is none. Used to check who a file may be shared with. */
   organisationType(orgId: string): Promise<OrganisationRow['type'] | null>
@@ -414,6 +426,13 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
       if (reader === null) return false
       const events = await store.events.list(reader, orgId, { subjectType: 'party', subjectId: partyId, kind: `consent.${kind}` })
       return events.length > 0
+    },
+
+    async ownerLinkHashes(orgId, companyId) {
+      const reader = await reportWriter(orgId)
+      if (reader === null) return []
+      const events = await store.events.list(reader, orgId, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked' })
+      return events.flatMap((event) => ('payloadHash' in event && typeof event.payloadHash === 'string' ? [event.payloadHash] : []))
     },
 
     async organisationType(orgId) {

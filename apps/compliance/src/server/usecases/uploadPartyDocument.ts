@@ -1,6 +1,7 @@
 import { sha256Hex } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { WORDS } from './_words'
 
 /**
  * The largest document a party may upload. Our own limit, not a rule from any
@@ -22,7 +23,7 @@ export const uploadPartyDocumentInput = z.object({
   /** The name the file had on the party's device. Kept out of the path and out of the record. */
   fileName: z.string().max(255).optional(),
   contentType: z.enum(Object.keys(UPLOAD_TYPES) as [UploadContentType, ...UploadContentType[]]),
-  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, 'Send the file as bytes'),
+  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, WORDS.shared.bytes),
 })
 export type UploadPartyDocumentInput = z.input<typeof uploadPartyDocumentInput>
 

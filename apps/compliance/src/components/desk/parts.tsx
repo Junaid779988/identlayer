@@ -1,4 +1,4 @@
-import { DeadlineChip, Link, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, DeadlineChip, Link, StatusPill } from '@identlayer/ui'
 import { ArrowLeft, Building2, CircleCheck, CircleHelp, CircleMinus, Clock } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -31,7 +31,7 @@ export function DeskDeadline({ t, deadline }: { t: DeskT; deadline: QueueItem['d
   if (deadline.kind === 'not_confirmed') {
     return (
       <span className="inline-flex h-6 items-center gap-1 rounded-full bg-mist ps-2 pe-3 text-caption whitespace-nowrap text-ink-2" data-deadline="not-confirmed">
-        <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+        <CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
         {t('deadline.not_confirmed')}
       </span>
     )
@@ -39,7 +39,7 @@ export function DeskDeadline({ t, deadline }: { t: DeskT; deadline: QueueItem['d
   if (deadline.kind === 'none') {
     return (
       <span className="inline-flex h-6 items-center gap-1 text-caption whitespace-nowrap text-ink-2" data-deadline="none">
-        <CircleMinus aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+        <CircleMinus aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />
         {t('deadline.none')}
       </span>
     )
@@ -74,7 +74,7 @@ export function ClientBanner({ t, client, backAction }: { t: DeskT; client: Desk
   return (
     <section aria-label={t('console.bannerLabel')} className="flex flex-col gap-4 rounded-index bg-lagoon-50 p-6 text-lagoon-700 md:flex-row md:items-center md:justify-between md:gap-6" data-testid="client-banner" data-client={client.orgId}>
       <div className="flex min-w-0 items-start gap-3">
-        <Building2 aria-hidden size={24} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+        <Building2 aria-hidden size={20} strokeWidth={1.75} className="mt-0.5 shrink-0" />
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-card break-words">{t('console.banner', { client: client.name })}</p>
           <p className="max-w-reading text-label font-normal">
@@ -94,7 +94,7 @@ export function DeskBackLink({ href, children }: { href: string; children: React
   return (
     <Link asChild quiet className="text-label">
       <NextLink href={href} className="inline-flex items-center gap-2 self-start">
-        <ArrowLeft aria-hidden size={16} strokeWidth={1.75} />
+        <ArrowLeft aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
         {children}
       </NextLink>
     </Link>

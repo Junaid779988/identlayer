@@ -1,6 +1,7 @@
 import { Check, Circle, Loader } from 'lucide-react'
 import type { LinkStatusView } from '@/server/usecases'
 import { fill, type LinkCopy } from './copy'
+import { ICON_SIZE } from '@identlayer/ui'
 
 const PROGRESS_ICON = { waiting: Circle, started: Loader, sent: Check } as const
 
@@ -24,7 +25,7 @@ export function StatusPanel({ status, copy }: { status: LinkStatusView; copy: Li
             <li key={step} className="flex items-center justify-between gap-4" data-step={step}>
               <span className="text-body text-ink">{copy.stepNames[step]}</span>
               <span className="inline-flex items-center gap-1 rounded-full bg-mist px-2 py-1 text-caption text-ink-2">
-                <Check aria-hidden size={16} strokeWidth={1.75} />
+                <Check aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                 {t.stepSent}
               </span>
             </li>
@@ -53,7 +54,7 @@ export function StatusPanel({ status, copy }: { status: LinkStatusView; copy: Li
                     {owner.forEntity !== null ? <span className="text-caption font-normal text-ink-2">{fill(t.forEntity, { entity: owner.forEntity })}</span> : null}
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-mist px-2 py-1 text-caption text-ink-2">
-                    <Icon aria-hidden size={16} strokeWidth={1.75} />
+                    <Icon aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                     {t.progress[owner.progress]}
                   </span>
                 </li>

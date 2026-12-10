@@ -4,6 +4,7 @@ import { Button, Checkbox, Field, Input, RadioGroup, Select, useToast } from '@i
 import { CircleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
+import { refusedNameFields } from '@/config/name-refusals'
 import type { ActionResult } from '@/server/action-result'
 import { parseAmount } from '@/components/workspace/amount'
 
@@ -110,7 +111,12 @@ export function RecordSaleForm({ words, customers, action, today }: { words: Rec
         router.push(`/dealer/sales/${encodeURIComponent(result.data.saleId)}`)
         return
       }
-      setFailure(words.errors[result.code] ?? words.errors['error'] ?? '')
+      /* A goods description refused as a name (it is kept as the sale's community): say so, under the field too (words pass). */
+      const refusedName = words.errors['name_refused']
+      if (result.code === 'invalid_input' && refusedName !== undefined && refusedNameFields(result.details).includes('goods')) {
+        setProblems({ goods: refusedName })
+        setFailure(refusedName)
+      } else setFailure(words.errors[result.code] ?? words.errors['error'] ?? '')
     } catch {
       setFailure(words.errors['error'] ?? '')
     }

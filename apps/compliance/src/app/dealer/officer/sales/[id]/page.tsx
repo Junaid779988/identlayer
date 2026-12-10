@@ -1,5 +1,5 @@
 import { dubaiDate } from '@identlayer/core'
-import { IndexCard, PageHeader, RowCard } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, PageHeader, RowCard } from '@identlayer/ui'
 import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
@@ -81,7 +81,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
                                 <ul className="flex flex-col gap-2">
                                   {report.gaps.map((gap) => (
                                     <li key={gap.text} className="flex items-start gap-1 text-label font-normal text-ink-2">
-                                      <CircleHelp aria-hidden size={16} strokeWidth={1.75} className="mt-1 shrink-0" />
+                                      <CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="mt-1 shrink-0" />
                                       <span>{gap.openQuestion === null ? gap.text : `${gap.text} ${t('officer.supplier.notConfirmedQuestion', { number: String(gap.openQuestion) })}`}</span>
                                     </li>
                                   ))}

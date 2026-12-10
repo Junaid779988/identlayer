@@ -1,4 +1,4 @@
-import { ArcsIllustration, EmptyState, Link, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import { ICON_SIZE, ArcsIllustration, EmptyState, Link, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
 import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -119,7 +119,7 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
                     {t('monitoring.notWatchedBody')} {list.openQuestion === null ? t('monitoring.notWatchedNoQuestion') : t('monitoring.notWatchedQuestion', { number: String(list.openQuestion) })}
                   </p>
                 </div>
-                <Tag icon={<CircleHelp aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('monitoring.notWatched')}</Tag>
+                <Tag icon={<CircleHelp aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="shrink-0" />}>{t('monitoring.notWatched')}</Tag>
               </li>
             ))}
           </ul>

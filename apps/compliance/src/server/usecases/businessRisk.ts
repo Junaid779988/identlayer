@@ -46,11 +46,12 @@ import { z } from 'zod'
 import { actorView, type ActorView, type SourceView } from './_console'
 import { notFound, parse, today, UseCaseError, type Ctx } from './_ctx'
 import { appendProgramme, isoDay, programmeAbilities, readProgramme, requireProgrammeReader, requireProgrammeSigner, requireProgrammeWriter, seniorManagementInput, sourceViews } from './_programme'
+import { fill, WORDS } from './_words'
 
 /* Input ------------------------------------------------------------------- */
 
 const level = z.enum(RISK_LEVELS).nullable()
-const text = (max: number) => z.string().max(max, `Keep it under ${max} characters`)
+const text = (max: number) => z.string().max(max, fill(WORDS.shared.keepUnder, { max }))
 
 const dimensionInput = z.object({
   likelihood: level,
@@ -276,7 +277,7 @@ export async function saveBusinessRiskDraft(ctx: Ctx, input: SaveBusinessRiskDra
   const state = await stateOf(ctx)
   const base = state.draft ?? state.current
   if ((base?.revision.id ?? null) !== data.basedOnRevisionId) {
-    throw new UseCaseError('conflict', 'The assessment was saved by someone else since you opened it. Reload the page to see the latest draft.')
+    throw new UseCaseError('conflict', WORDS.businessRisk.savedByOther)
   }
   const content = data.content as BraContent
   /* Nothing changed since the last save of this draft: keep the record as it is. */
@@ -292,26 +293,20 @@ export async function saveBusinessRiskDraft(ctx: Ctx, input: SaveBusinessRiskDra
   return { revisionId, version, saved: true }
 }
 
-const GAP_WORDS: Record<BraGap['kind'], string> = {
-  methodology: 'Describe the method.',
-  appetite: 'Choose the risk appetite.',
-  national_assessment: 'Say how the national and sector risk assessments were taken into account.',
-  overall: 'Set the overall residual rating.',
-  overall_rationale: 'Explain why the overall rating differs from the suggestion.',
-  dimension: 'Finish every risk factor: likelihood, impact, controls, their strength and the residual rating.',
-}
+/* What each gap asks for is WORDS.businessRisk.gap, one line per BraGap kind; tsc holds the two together. */
+WORDS.businessRisk.gap satisfies Record<BraGap['kind'], string>
 
 /** "Sign off". The named officer signs the latest draft save, with a review date. */
 export async function signOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRiskInput): Promise<{ version: number; reviewDue: string }> {
   const user = await requireProgrammeSigner(ctx)
   const data = parse(signOffBusinessRiskInput, input)
-  if (data.reviewDue <= today(ctx)) throw new UseCaseError('invalid_input', 'Choose a review date after today', ['reviewDue: Choose a date after today'])
+  if (data.reviewDue <= today(ctx)) throw new UseCaseError('invalid_input', WORDS.businessRisk.reviewAfterToday, [`reviewDue: ${WORDS.businessRisk.reviewAfterTodayField}`])
   const state = await stateOf(ctx)
   const draft = state.draft
-  if (draft === null) throw new UseCaseError('conflict', 'There is no draft to sign off. Save a draft first.')
-  if (draft.revision.id !== data.revisionId) throw new UseCaseError('conflict', 'The draft changed since you opened it. Reload the page and check it again.')
+  if (draft === null) throw new UseCaseError('conflict', WORDS.businessRisk.noDraft)
+  if (draft.revision.id !== data.revisionId) throw new UseCaseError('conflict', WORDS.businessRisk.draftChanged)
   const gaps = braGaps(draft.revision.content)
-  if (gaps.length > 0) throw new UseCaseError('blocked', 'The assessment is not complete', [...new Set(gaps.map((gap) => GAP_WORDS[gap.kind]))])
+  if (gaps.length > 0) throw new UseCaseError('blocked', WORDS.businessRisk.notComplete, [...new Set(gaps.map((gap) => WORDS.businessRisk.gap[gap.kind]))])
   const overall = draft.revision.content.overall as RiskLevel
   await appendProgramme(
     ctx,

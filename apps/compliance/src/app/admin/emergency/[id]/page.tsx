@@ -1,4 +1,4 @@
-import { Link, PageHeader } from '@identlayer/ui'
+import { ICON_SIZE, Link, PageHeader } from '@identlayer/ui'
 import { ArrowLeft, Lock, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -35,7 +35,7 @@ export default async function EmergencyRecord({ params }: { params: Promise<{ id
             <div className="flex flex-col gap-4">
               <Link asChild quiet>
                 <NextLink href="/admin/emergency" className="inline-flex items-center gap-2">
-                  <ArrowLeft aria-hidden size={16} strokeWidth={1.75} />
+                  <ArrowLeft aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                   {t('emergencyAccess.record.back')}
                 </NextLink>
               </Link>
@@ -92,7 +92,7 @@ export default async function EmergencyRecord({ params }: { params: Promise<{ id
                         <span className="text-body break-words text-ink">{event.summary}</span>
                         {event.officerOnly ? (
                           <span className="inline-flex items-center gap-1 text-caption text-ink-2">
-                            <Lock aria-hidden size={16} strokeWidth={1.75} />
+                            <Lock aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                             {t('emergencyAccess.record.officerOnly')}
                           </span>
                         ) : null}

@@ -37,6 +37,7 @@ import { demoDisplayName } from '../personas'
 import { isApiClient, PAGE_LIMIT_WORDS, requireApiAdmin, requireApiClient, type ApiDeps } from './_api'
 import { actorId, emit, notFound, notPermitted, parse, UseCaseError, type Ctx } from './_ctx'
 import { apiDealsWithPayments } from './apiDeals'
+import { WORDS } from './_words'
 
 /* Views ------------------------------------------------------------------- */
 
@@ -106,18 +107,13 @@ async function requireWebhookManager(ctx: Ctx): Promise<void> {
 
 /* Endpoints --------------------------------------------------------------- */
 
-const URL_PROBLEM_WORDS: Record<string, string> = {
-  invalid: 'url: enter a full address that starts with https://',
-  not_https: 'url: use an address that starts with https://',
-  private_address: 'url: use a public address, not a private or local one',
-  credentials: 'url: leave the user name and password out of the address',
-  too_long: 'url: use an address under 2,048 characters',
-}
+/* What each address problem asks for: WORDS.webhooks.urlProblem, in src/messages/en/usecases.json (lists review). */
+const URL_PROBLEM_WORDS: Readonly<Record<NonNullable<ReturnType<typeof webhookUrlProblem>>, string>> = WORDS.webhooks.urlProblem
 
 export const createWebhookEndpointInput = z
   .object({
-    url: z.string().trim().min(1, 'Enter the address').max(2048),
-    events: z.array(z.enum(WEBHOOK_EVENT_TYPES)).min(1, 'Choose at least one event').max(WEBHOOK_EVENT_TYPES.length),
+    url: z.string().trim().min(1, WORDS.webhooks.address).max(2048),
+    events: z.array(z.enum(WEBHOOK_EVENT_TYPES)).min(1, WORDS.webhooks.events).max(WEBHOOK_EVENT_TYPES.length),
     description: z.string().trim().max(200).nullable().default(null),
   })
   .strict()
@@ -128,7 +124,7 @@ export async function createWebhookEndpoint(ctx: Ctx, input: CreateWebhookEndpoi
   await requireWebhookManager(ctx)
   const data = parse(createWebhookEndpointInput, input)
   const problem = webhookUrlProblem(data.url, { allowLocal: deps.allowLocalWebhooks })
-  if (problem !== null) throw new UseCaseError('invalid_input', 'The address cannot receive webhooks', [URL_PROBLEM_WORDS[problem] ?? 'url: not valid'])
+  if (problem !== null) throw new UseCaseError('invalid_input', 'The address cannot receive webhooks', [`url: ${URL_PROBLEM_WORDS[problem]}`])
   const secret = generateWebhookSecret(deps.random)
   const events = WEBHOOK_EVENT_TYPES.filter((type) => data.events.includes(type))
   /* One write with its event. The API's own store is a file of its own in local mode, outside the local store's transaction (open question 75 for supabase mode). */

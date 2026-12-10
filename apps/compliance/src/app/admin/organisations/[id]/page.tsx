@@ -1,4 +1,4 @@
-import { Link, PageHeader } from '@identlayer/ui'
+import { ICON_SIZE, Link, PageHeader } from '@identlayer/ui'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -70,7 +70,7 @@ export default async function AdminOrganisation({ params }: { params: Promise<{ 
             <div className="flex flex-col gap-4">
               <Link asChild quiet>
                 <NextLink href="/admin" className="inline-flex items-center gap-2">
-                  <ArrowLeft aria-hidden size={16} strokeWidth={1.75} />
+                  <ArrowLeft aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} />
                   {t('common.back')}
                 </NextLink>
               </Link>

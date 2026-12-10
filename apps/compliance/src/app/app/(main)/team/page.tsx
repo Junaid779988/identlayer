@@ -79,7 +79,7 @@ export default async function TeamPage() {
                   <div className="flex items-center gap-3">
                     <ShieldCheck
                       aria-hidden
-                      size={24}
+                      size={20}
                       strokeWidth={1.75}
                       className="shrink-0 text-lagoon-700"
                     />
