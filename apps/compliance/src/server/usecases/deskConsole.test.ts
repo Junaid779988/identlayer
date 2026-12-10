@@ -647,3 +647,43 @@ describe('legal holds through the desk (hardening)', () => {
     expect((await eventsOf(h, DESK)).length).toBe(deskBefore)
   })
 })
+
+describe('the identity provider panel through the desk', () => {
+  it('runs the console use-cases behind the desk gate, and leaves no desk line when the console use-case refuses', async () => {
+    const { deskCopyProviderDocuments, deskRetryOwnerLinks, deskProviderDocument } = await import('./index')
+    const [party] = await h.host.store.parties.list(ESTATES)
+    if (party === undefined) throw new Error('Demo Estates has no party')
+    const deskBefore = (await eventsOf(h, DESK)).length
+    const ctx = () => h.as('managed-officer', ESTATES)
+    /* The named officer reaches the console's own checks: no report by that id, no provider check to link, no such copy. */
+    expect(await code(deskCopyProviderDocuments(ctx(), { partyId: party.id, reportId: 'DEMO-NO-REPORT' }))).toBe('not_found')
+    expect(await code(deskRetryOwnerLinks(ctx(), { partyId: party.id }))).toBe('blocked')
+    expect(await code(deskProviderDocument(ctx(), { partyId: party.id, sha256: '0'.repeat(64) }))).toBe('not_found')
+    /* A refusal takes the desk's line back with it. */
+    expect((await eventsOf(h, DESK)).length).toBe(deskBefore)
+  })
+
+  it('refuses an officer who only assists, the desk owner and a client not open', async () => {
+    const { deskCopyProviderDocuments, deskRetryOwnerLinks, deskProviderDocument } = await import('./index')
+    const [party] = await h.host.store.parties.list(REALTY)
+    if (party === undefined) throw new Error('Demo Realty has no party')
+    const sha256 = '0'.repeat(64)
+    for (const [who, ctx, expected] of [
+      ['assisting officer', () => h.as('managed-officer', REALTY), 'not_permitted'],
+      ['desk owner', () => h.asUser('user-demo-desk-owner', ESTATES), 'not_permitted'],
+      ['no client open', () => h.as('managed-officer'), 'not_found'],
+    ] as const) {
+      expect(await code(deskCopyProviderDocuments(ctx(), { partyId: party.id, reportId: 'DEMO-NO-REPORT' })), who).toBe(expected)
+      expect(await code(deskRetryOwnerLinks(ctx(), { partyId: party.id })), who).toBe(expected)
+      expect(await code(deskProviderDocument(ctx(), { partyId: party.id, sha256 })), who).toBe(expected)
+    }
+  })
+
+  it('keeps the provider document lines with the report lines, and names them in the activity words', async () => {
+    const { DESK_REPORT_ACTIONS, DESK_ACTIONS } = await import('./deskConsole')
+    expect(DESK_REPORT_ACTIONS.has('provider_documents_copied') && DESK_REPORT_ACTIONS.has('provider_document_read')).toBe(true)
+    expect(DESK_REPORT_ACTIONS.has('owner_links_retried')).toBe(false)
+    const words = (await import('../../messages/en/desk.json')).default.activity as Record<string, string>
+    for (const action of Object.keys(DESK_ACTIONS)) expect(words[action], action).toBeTruthy()
+  })
+})

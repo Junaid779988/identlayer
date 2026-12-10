@@ -112,7 +112,7 @@
   },
   "dealNew": {
     "title": "New deal",
-    "subtitle": "The property, the price and the people on it.",
+    "subtitle": "The property, how it is paid and who is on it.",
     "back": "Back to deals",
     "propertyTitle": "Property",
     "type": "Type of deal",
@@ -152,7 +152,36 @@
       "community": "Enter the community or building name.",
       "unit": "Enter the unit, villa or plot number."
     },
-    "invalidPrice": "Enter the price in digits, for example 1,850,000."
+    "invalidPrice": "Enter the price in digits, for example 1,850,000.",
+    "paymentTitle": "Payment",
+    "methods": "How do you expect it to be paid",
+    "methodsHint": "Tick every way you expect money to arrive. Your compliance officer compares this with the payments you record later.",
+    "methodsNone": "Not given",
+    "method": {
+      "bank_transfer": "Bank transfer",
+      "mortgage": "Mortgage",
+      "cheque": "Cheque",
+      "cash": "Cash",
+      "virtual_asset": "Virtual asset",
+      "other": "Something else"
+    },
+    "reviewTitle": "Check and create",
+    "reviewDescription": "Check the deal before you create it. You can change any part.",
+    "reviewNoParties": "None yet. You can add them on the deal page.",
+    "change": "Change {step}",
+    "steps": {
+      "property": "Property",
+      "payment": "Payment",
+      "parties": "Parties",
+      "review": "Check and create"
+    },
+    "progress": "Steps for a new deal",
+    "position": "Step {n} of {total}",
+    "stepDone": "done",
+    "next": "Continue",
+    "previous": "Back",
+    "checking": "Checking",
+    "checkField": "Check this answer."
   },
   "emirates": {
     "dubai": "Dubai",
@@ -349,6 +378,18 @@
     "invited": "Invitation sent",
     "invitationsTitle": "Invitations sent",
     "invitation": "{role}, sent {date}",
+    "invitationUntil": "Works until {date}",
+    "invitationClosed": "Closed on {date}",
+    "invitationState": {
+      "pending": "Waiting",
+      "accepted": "Accepted",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired"
+    },
+    "withdraw": "Withdraw",
+    "withdrawing": "Withdrawing",
+    "withdrawn": "Invitation withdrawn. Its link no longer works and its seat is free.",
+    "withdrawConflict": "This invitation is no longer waiting.",
     "readOnly": "Only the owner or an admin can invite people and change roles.",
     "resets": {
       "title": "Second factor resets",
@@ -472,7 +513,7 @@
   "email": {
     "invite": {
       "subject": "Join {organisation} on identlayer",
-      "text": "You are invited to join {organisation} on identlayer with the role {role}.\n\nCreate your account here: {url}\n\nIf you did not expect this email, you can ignore it."
+      "text": "You are invited to join {organisation} on identlayer with the role {role}.\n\nAccept the invitation here: {url}\n\nThe link works once, for this email address, until {date}. If you did not expect this email, you can ignore it."
     }
   }
 }

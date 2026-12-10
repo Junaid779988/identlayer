@@ -9,7 +9,8 @@ import { NotificationsForm } from '@/components/workspace/SettingsForms'
 import { formatAmount, formatDate, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { developerBilling, developerSettings, developerTeam, workspaceSettings } from '@/server/usecases'
-import { inviteDeveloperMemberAction, openDeveloperPortalAction, startDeveloperCheckoutAction, updateDeveloperNotificationsAction } from './actions'
+import { InvitationList } from '@/components/workspace/InvitationList'
+import { cancelDeveloperCheckoutAction, inviteDeveloperMemberAction, openDeveloperPortalAction, withdrawDeveloperInvitationAction, startDeveloperCheckoutAction, updateDeveloperNotificationsAction } from './actions'
 
 export default async function DeveloperSettingsPage() {
   const page = await getPageContext('developer')
@@ -78,7 +79,6 @@ export default async function DeveloperSettingsPage() {
                   errors={errors}
                   buttonVariant="secondary"
                   fields={[
-                    { kind: 'text', name: 'name', label: t('settings.inviteName'), required: t('settings.inviteNameRequired'), maxLength: 120 },
                     { kind: 'text', name: 'email', label: t('settings.inviteEmail'), hint: t('settings.inviteEmailHint'), required: t('settings.inviteEmailRequired'), maxLength: 254 },
                     {
                       kind: 'radio',
@@ -91,6 +91,20 @@ export default async function DeveloperSettingsPage() {
                       ],
                     },
                   ]}
+                />
+                <InvitationList
+                  invitations={team.invitations}
+                  withdraw={(id) => withdrawDeveloperInvitationAction.bind(null, id)}
+                  words={{
+                    title: t('settings.invitationsTitle'),
+                    line: (invitation) => t('settings.invitation', { role: t(`settings.role.${invitation.role === 'agent' ? 'viewer' : invitation.role}`), date: formatDate(invitation.sentAt) }),
+                    when: (invitation) => (invitation.closedAt !== null ? t('settings.invitationClosed', { date: formatDate(invitation.closedAt) }) : t('settings.invitationUntil', { date: formatDate(invitation.expiresAt) })),
+                    state: { pending: t('settings.invitationState.pending'), accepted: t('settings.invitationState.accepted'), withdrawn: t('settings.invitationState.withdrawn'), expired: t('settings.invitationState.expired') },
+                    withdraw: t('settings.withdraw'),
+                    withdrawing: t('settings.withdrawing'),
+                    withdrawn: t('settings.withdrawn'),
+                    errors: { ...errors, conflict: t('settings.withdrawConflict') },
+                  }}
                 />
               </div>
             ) : null}
@@ -135,6 +149,15 @@ export default async function DeveloperSettingsPage() {
                   />
                 ) : null}
                 {billing.gateway !== 'stripe' ? <p className="text-body text-ink-2" data-testid="developer-billing-closed">{t('settings.billingClosed')}</p> : null}
+                {billing.pendingCheckout !== null ? (
+                  <div className="flex flex-col gap-3" data-testid="developer-pending-checkout">
+                    <StatusPill size="sm" status="progress" label={t('settings.pendingCheckout.label')} className="self-start" />
+                    <p className="text-body text-ink-2">{t('settings.pendingCheckout.body', { date: formatDate(billing.pendingCheckout.openedAt) })}</p>
+                    <div>
+                      <ActionButton action={cancelDeveloperCheckoutAction} label={t('settings.pendingCheckout.cancel')} working={t('settings.pendingCheckout.cancelling')} done={t('settings.pendingCheckout.cancelled')} errors={errors} variant="secondary" testId="developer-cancel-checkout" />
+                    </div>
+                  </div>
+                ) : null}
                 <div className="flex flex-wrap gap-4">
                   {billing.subscription === null || !billing.subscription.live ? (
                     <ActionButton action={startDeveloperCheckoutAction} label={t('settings.billingCheckout')} working={t('settings.billingCheckingOut')} errors={errors} variant="secondary" testId="developer-checkout" />

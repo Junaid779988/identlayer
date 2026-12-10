@@ -23,6 +23,12 @@ export interface WebhookRequest {
   headers: Record<string, string>
   body: string
   timeoutMs: number
+  /**
+   * Aborted when the dispatch loses its lease on the delivery while the send
+   * is in flight (another dispatch may now send it), so the send stops
+   * rather than run on unowned.
+   */
+  signal?: AbortSignal
 }
 
 /** What the API use-cases need beyond Ctx. Built in src/server/api/deps.ts; tests pass their own. */
@@ -40,6 +46,8 @@ export interface ApiDeps {
    * clock (review, 10 December 2026). The real clock unless a test sets it.
    */
   clock?: () => Date
+  /** How often a dispatch renews its lease while a send is in flight. WEBHOOK_LEASE_RENEW_MS unless a test sets it. */
+  leaseRenewMs?: number
   /** Random bytes for keys and secrets. Tests only. */
   random?: (size: number) => Uint8Array
   /** Ids for webhook events. Tests only. */

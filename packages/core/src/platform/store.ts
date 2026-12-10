@@ -124,6 +124,13 @@ export interface DealRow extends StoreRow {
   permitOrTitleReference: string | null
   tenure: 'freehold' | 'leasehold' | 'other' | 'unknown'
   priceAed: number | null
+  /**
+   * The payment methods the agent expected when the deal was started (brief
+   * section 8). The pack's payment monitoring rule compares them with the
+   * methods recorded (engine/payment-methods.ts). Absent on rows written
+   * before it was kept, which reads as none expected.
+   */
+  expectedPaymentMethods?: PaymentRow['method'][]
   status: string
   agentUserId: string | null
 }

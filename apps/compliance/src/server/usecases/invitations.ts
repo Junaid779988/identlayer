@@ -1,0 +1,174 @@
+/**
+ * Team invitations for brokerages and developers (open question 54, seats
+ * 129 and 153). An owner or admin invites a person by email with a role; the
+ * invitation is a record (core invitations.ts) with a hashed address and a
+ * hashed single-use token, written through the system port with its event.
+ * The token goes in the email as /invite/<token>. The person accepts it after
+ * signing up or signing in with the same address: the membership of the
+ * inviting organisation with the invited role, the invitation closed and the
+ * events are one write (system.acceptInvitation). Wrong address, run out,
+ * used and withdrawn are refused.
+ *
+ * Seats: the limit is read from the subscription on record (seatLimit in
+ * core); the count and the insert are one locked step in the store or the
+ * database, so two invitations at once never both take the last seat.
+ */
+import { randomBytes } from 'node:crypto'
+import { currentSubscription, dubaiDate, invitationEmailHash, invitationTokenHash, INVITATION_TOKEN_PATTERN, seatLimit, type InvitationStatus } from '@identlayer/core'
+import { z } from 'zod'
+import billingWords from '../../messages/en/billing.json'
+import workspace from '../../messages/en/workspace.json'
+import { memberInviteEmail, sendTemplated } from '../email/templates'
+import type { AccountsGateway } from '../gateways/types'
+import type { InvitableRole, TeamInvitation } from '../system-account'
+import type { SystemPort } from '../system'
+import { notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { takeBackAccount } from './_undo'
+
+/** A new single-use token: 32 random bytes as base64url (43 characters). */
+export function newInvitationToken(): string {
+  return randomBytes(32).toString('base64url')
+}
+
+const fill = (template: string, values: Record<string, string>): string => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '')
+
+/** Who may invite and withdraw: the owner or an admin of the brokerage or developer they are signed in to. */
+export function requireInviter(ctx: Ctx): UserActor {
+  const user = requireUser(ctx)
+  if ((user.orgType !== 'brokerage' && user.orgType !== 'developer') || user.orgId !== ctx.orgId) throw notPermitted()
+  if (user.role !== 'owner' && user.role !== 'admin') throw notPermitted()
+  return user
+}
+
+/**
+ * Send an invitation: the record and its event first (the seat is taken
+ * there), then the email. If the email cannot be sent the invitation is
+ * withdrawn again, so it holds no seat nobody can use.
+ */
+export async function sendInvitation(ctx: Ctx, input: { email: string; role: InvitableRole }): Promise<{ invitationId: string; expiresAt: string }> {
+  const user = requireInviter(ctx)
+  const subscription = currentSubscription(await ctx.gateways.billingRecords.list(ctx.orgId))
+  const limit = seatLimit(subscription)
+  if (limit === 0) throw new UseCaseError('blocked', 'Every seat on the plan is taken', [billingWords.errors.planEnded])
+  const token = newInvitationToken()
+  const made = await ctx.system.createInvitation({
+    orgId: ctx.orgId,
+    emailHash: invitationEmailHash(input.email),
+    role: input.role,
+    tokenHash: invitationTokenHash(token),
+    invitedBy: user.userId,
+    seatLimit: limit,
+    at: ctx.now,
+  })
+  if (made.result !== 'created') {
+    if (made.result === 'seats_full') throw new UseCaseError('blocked', 'Every seat on the plan is taken', [billingWords.errors.seatsFull])
+    throw new UseCaseError('conflict', 'This address already has an invitation waiting', ['email'])
+  }
+  try {
+    const org = await organisation(ctx)
+    const branding = await ctx.system.publicOrganisation(ctx.orgId)
+    const values = { organisation: org.name, role: workspace.team.role[input.role], url: `${ctx.baseUrl}/invite/${token}`, date: dubaiDate(new Date(made.expiresAt)) }
+    const email = memberInviteEmail({ organisation: org.name, accent: branding?.accentColour ?? null, subject: fill(workspace.email.invite.subject, values), text: fill(workspace.email.invite.text, values), url: values.url })
+    /* One email per invitation: a retry of the same send is one message. */
+    await sendTemplated(ctx.gateways.email, { to: input.email, email, sentAt: ctx.now.toISOString(), idempotencyKey: `member-invite:${made.invitationId}` })
+  } catch (error) {
+    await ctx.system.withdrawInvitation({ orgId: ctx.orgId, invitationId: made.invitationId, actorUserId: user.userId, at: ctx.now }).catch(() => undefined)
+    throw error
+  }
+  return { invitationId: made.invitationId, expiresAt: made.expiresAt }
+}
+
+/** The organisation's invitations for its owner and admins: role, state and dates. Nobody else sees them. */
+export async function invitationsForTeam(ctx: Ctx): Promise<TeamInvitation[]> {
+  requireInviter(ctx)
+  return ctx.system.invitationsOf(ctx.orgId, ctx.now)
+}
+
+export const withdrawInvitationInput = z.object({ invitationId: z.string().min(1).max(200) })
+export type WithdrawInvitationInput = z.input<typeof withdrawInvitationInput>
+
+/** "Withdraw invitation": it can no longer be accepted and stops holding a seat. */
+export async function withdrawInvitation(ctx: Ctx, input: WithdrawInvitationInput): Promise<{ withdrawn: true }> {
+  const user = requireInviter(ctx)
+  const data = parse(withdrawInvitationInput, input)
+  const outcome = await ctx.system.withdrawInvitation({ orgId: ctx.orgId, invitationId: data.invitationId, actorUserId: user.userId, at: ctx.now })
+  if (outcome === 'not_found') throw new UseCaseError('not_found', 'Not found')
+  if (outcome === 'not_pending') throw new UseCaseError('conflict', 'This invitation is no longer waiting')
+  return { withdrawn: true }
+}
+
+/* Accepting ------------------------------------------------------------------ */
+
+export interface InvitationView {
+  organisation: string
+  organisationKind: 'brokerage' | 'developer'
+  role: InvitableRole
+  state: InvitationStatus
+}
+
+export interface InvitationDeps {
+  system: Pick<SystemPort, 'invitationForToken' | 'acceptInvitation' | 'atomically' | 'recordOperatorTask' | 'organisationsOfPerson' | 'organisationType'>
+  accounts: AccountsGateway
+  now: Date
+}
+
+/** What the invitation page shows for a token: nothing for a token that is malformed or names no invitation. */
+export async function invitationView(deps: Pick<InvitationDeps, 'system' | 'now'>, token: string): Promise<InvitationView | null> {
+  if (!INVITATION_TOKEN_PATTERN.test(token)) return null
+  const found = await deps.system.invitationForToken(invitationTokenHash(token), deps.now)
+  if (found === null || (found.orgType !== 'brokerage' && found.orgType !== 'developer')) return null
+  return { organisation: found.orgName, organisationKind: found.orgType, role: found.role, state: found.state }
+}
+
+/** A refusal in words the invitation page maps to its own copy. */
+function refused(result: string): UseCaseError {
+  if (result === 'not_found') return new UseCaseError('not_found', 'This invitation was not found')
+  if (result === 'already_member') return new UseCaseError('conflict', 'You are already a member of this organisation', ['already_member'])
+  return new UseCaseError('blocked', 'This invitation cannot be accepted', [result])
+}
+
+/**
+ * A signed-in person accepts. Their address comes from their account (the
+ * sign-in service, or the account on this computer), never from the form.
+ */
+export async function acceptInvitation(deps: InvitationDeps, input: { token: string; userId: string; email: string | null }): Promise<{ orgId: string; role: InvitableRole }> {
+  if (!INVITATION_TOKEN_PATTERN.test(input.token)) throw refused('not_found')
+  if (input.email === null) throw refused('wrong_email')
+  const outcome = await deps.system.acceptInvitation({ tokenHash: invitationTokenHash(input.token), userId: input.userId, emailHash: invitationEmailHash(input.email), at: deps.now })
+  if (outcome.result !== 'accepted') throw refused(outcome.result)
+  return { orgId: outcome.orgId, role: outcome.role }
+}
+
+export const acceptBySignUpInput = z.object({
+  token: z.string().regex(INVITATION_TOKEN_PATTERN),
+  name: z.string().trim().min(2).max(120),
+  email: z.email().max(254),
+})
+export type AcceptBySignUpInput = z.input<typeof acceptBySignUpInput>
+
+/**
+ * Local mode: a new person signs up from the invitation. Their account on
+ * this computer is made for the inviting organisation, then the invitation
+ * is accepted; if that is refused the account is taken back.
+ */
+export async function acceptInvitationBySignUp(deps: InvitationDeps, input: AcceptBySignUpInput): Promise<{ userId: string; orgId: string; role: InvitableRole }> {
+  const data = parse(acceptBySignUpInput, input)
+  if (deps.accounts.mode !== 'local') throw new UseCaseError('not_configured', 'Sign-up is not configured')
+  const tokenHash = invitationTokenHash(data.token)
+  const found = await deps.system.invitationForToken(tokenHash, deps.now)
+  if (found === null) throw refused('not_found')
+  if (found.state !== 'pending') throw refused(found.state === 'accepted' ? 'used' : found.state)
+  /* A held organisation takes no new member: refused before any account is made. */
+  if (!found.available) throw refused('unavailable')
+  if ((await deps.accounts.findByEmail(data.email)) !== null) {
+    throw new UseCaseError('conflict', 'An account with this email already exists on this computer. Sign in instead.', ['email'])
+  }
+  const account = await deps.accounts.create({ orgId: found.orgId, displayName: data.name, email: data.email })
+  try {
+    const accepted = await acceptInvitation(deps, { token: data.token, userId: account.userId, email: data.email })
+    return { userId: account.userId, ...accepted }
+  } catch (error) {
+    await takeBackAccount({ accounts: deps.accounts, system: deps.system }, { userId: account.userId, orgId: null, at: deps.now })
+    throw error
+  }
+}

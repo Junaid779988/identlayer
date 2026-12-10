@@ -19,7 +19,7 @@ import { A4, renderPdf, textWidth, wrapText, type PdfColour, type PdfFont, type 
 import { fitInto } from './logo'
 
 /** The entries of a buyer file, in the manifest. */
-export const BUYER_FILE_ENTRIES = { summary: 'summary.json', checks: 'checks.json' } as const
+export const BUYER_FILE_ENTRIES = { summary: 'summary.json', checks: 'checks.json', spine: 'spine.json' } as const
 /** The one entry of the PDF rendition's own manifest. */
 export const BUYER_FILE_PDF_ENTRY = 'buyer-file.pdf'
 /** The kinds of issued file rows. The PDF is issued as a file of its own, about the buyer file. */
@@ -48,6 +48,118 @@ export interface BuyerFileSummary {
 /** `checks.json`: which of the four checks were done. Never what they found. */
 export interface BuyerFileChecks {
   steps: { identity: BuyerFileStepState; owners: BuyerFileStepState; sourceOfFunds: BuyerFileStepState; screening: BuyerFileStepState }
+}
+
+/* The file spine on a buyer file ------------------------------------------- */
+
+/**
+ * The summary recordDecision writes on the event of a decision that cleared
+ * its subject. The spine below takes a decision entry only from an event with
+ * exactly this summary.
+ */
+export const CLEARED_DECISION_SUMMARY = 'Decision recorded: cleared'
+
+/**
+ * The kinds of entry a developer may see on a buyer file's spine (brief 6.7:
+ * the file spine "appears ... on the buyer file"). Checks that were done and
+ * the decision that cleared the buyer. Nothing else: no upload, no match, no
+ * risk rating, no hold, no failed or repeated check, no report, no share.
+ */
+export type DeveloperSpineKind = 'identity_checked' | 'screened' | 'funds_verified' | 'buyer_cleared'
+
+export const DEVELOPER_SPINE_KINDS: readonly DeveloperSpineKind[] = ['identity_checked', 'screened', 'funds_verified', 'buyer_cleared']
+
+/** Which event kind on the buyer feeds each check entry. Read nowhere else. */
+const CHECK_EVENT_KINDS: Readonly<Record<Exclude<DeveloperSpineKind, 'buyer_cleared'>, readonly string[]>> = {
+  /* A check passed with the provider, or a verified identity received through a share (the app's IDENTITY_REUSED_EVENT): both are an identity check done. */
+  identity_checked: ['verification.passed', 'identity.reused'],
+  screened: ['screening.run'],
+  funds_verified: ['source_of_funds.verified'],
+}
+
+/** `spine.json`: one entry per check done and one for the clearing decision. Every field is something a developer may read. */
+export interface DeveloperSpineEntry {
+  kind: DeveloperSpineKind
+  /** When the event was written. */
+  at: string
+  /** The event's hash on the brokerage's chain: proof the entry is on the record. Never its position or the hash before it. */
+  hash: string
+  /** The named officer, for the decision. Null for a check, or where no name is on record. */
+  officer: string | null
+}
+
+export interface DeveloperSpineInput {
+  /** Events about the buyer and about the deal, as the brokerage's officer reads them. */
+  events: ReadonlyArray<Pick<EventRecordLike, 'subjectType' | 'subjectId' | 'kind' | 'actor' | 'summary' | 'at' | 'officerOnly' | 'hash'>>
+  buyerPartyId: string
+  /** The record the clearing decision is on: the buyer, or the deal. */
+  clearedOn: { subjectType: 'party' | 'deal'; subjectId: string }
+  /** The issue time. Nothing after it is on the file. */
+  asAt: string
+  /** The officer's name, or null where none is on record. */
+  nameOf: (userId: string) => string | null
+}
+
+interface EventRecordLike {
+  subjectType: string
+  subjectId: string
+  kind: string
+  actor: string
+  summary: string
+  at: string
+  officerOnly: boolean
+  hash: string
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+function newest<T extends { at: string }>(rows: readonly T[]): T | undefined {
+  let found: T | undefined
+  for (const row of rows) if (found === undefined || row.at >= found.at) found = row
+  return found
+}
+
+/**
+ * The spine a developer may see. Officer-only events never enter. A check
+ * shows once, at its latest time, so a check done twice reads like a check
+ * done once. The decision shows only when the newest decision event on the
+ * cleared record is the clearing one. Newest first, as the spine reads.
+ */
+export function developerSpineEntries(input: DeveloperSpineInput): DeveloperSpineEntry[] {
+  const visible = input.events.filter((event) => event.officerOnly === false && event.at <= input.asAt && SHA256_HEX.test(event.hash))
+  const entries: DeveloperSpineEntry[] = []
+  for (const kind of ['identity_checked', 'screened', 'funds_verified'] as const) {
+    const found = newest(visible.filter((event) => event.subjectType === 'party' && event.subjectId === input.buyerPartyId && CHECK_EVENT_KINDS[kind].includes(event.kind)))
+    if (found !== undefined) entries.push({ kind, at: found.at, hash: found.hash, officer: null })
+  }
+  const decisions = visible.filter((event) => event.subjectType === input.clearedOn.subjectType && event.subjectId === input.clearedOn.subjectId && event.kind === 'decision.recorded')
+  const latest = newest(decisions)
+  if (latest !== undefined && latest.summary === CLEARED_DECISION_SUMMARY) {
+    entries.push({ kind: 'buyer_cleared', at: latest.at, hash: latest.hash, officer: input.nameOf(latest.actor) })
+  }
+  return entries.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+}
+
+/**
+ * Read a stored `spine.json` back, keeping only well-formed entries of the
+ * kinds above with exactly their fields. A file issued before the spine was
+ * kept has none (null).
+ */
+export function readDeveloperSpine(value: unknown): DeveloperSpineEntry[] | null {
+  if (!Array.isArray(value)) return null
+  const keys = ['at', 'hash', 'kind', 'officer'].join()
+  return value.filter((item: unknown): item is DeveloperSpineEntry => {
+    if (typeof item !== 'object' || item === null) return false
+    const row = item as Record<string, unknown>
+    return (
+      Object.keys(row).sort().join() === keys &&
+      (DEVELOPER_SPINE_KINDS as readonly unknown[]).includes(row['kind']) &&
+      typeof row['at'] === 'string' &&
+      typeof row['hash'] === 'string' &&
+      SHA256_HEX.test(row['hash']) &&
+      (row['officer'] === null || (typeof row['officer'] === 'string' && row['kind'] === 'buyer_cleared'))
+    )
+  })
 }
 
 /* File numbers and root hashes ----------------------------------------------- */

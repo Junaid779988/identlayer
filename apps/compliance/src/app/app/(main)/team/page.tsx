@@ -6,7 +6,8 @@ import { getPageContext } from '@/server/context'
 import { ASSIGNABLE_ROLES, secondFactorResetsForOwner, teamForOrg, type SecondFactorResetView } from '@/server/usecases'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { FormDisclosure, formErrors, ReadOnlyNote, Section } from '@/components/workspace/parts'
-import { approveSecondFactorResetAction, changeRoleAction, inviteMemberAction } from './actions'
+import { InvitationList } from '@/components/workspace/InvitationList'
+import { approveSecondFactorResetAction, changeRoleAction, inviteMemberAction, withdrawInvitationAction } from './actions'
 
 export default async function TeamPage() {
   const page = await getPageContext('workspace')
@@ -129,16 +130,20 @@ export default async function TeamPage() {
             done={t('team.invited')}
             errors={errors}
           />
-          {team.invitations.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <h3 className="text-body font-medium text-ink">{t('team.invitationsTitle')}</h3>
-              <ul className="flex flex-col gap-1 text-label font-normal text-ink-2" data-testid="invitations">
-                {team.invitations.map((invitation) => (
-                  <li key={invitation.id}>{t('team.invitation', { role: t(`team.role.${invitation.role}`), date: formatDate(invitation.sentAt) })}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <InvitationList
+            invitations={team.invitations}
+            withdraw={(id) => withdrawInvitationAction.bind(null, id)}
+            words={{
+              title: t('team.invitationsTitle'),
+              line: (invitation) => t('team.invitation', { role: t(`team.role.${invitation.role}`), date: formatDate(invitation.sentAt) }),
+              when: (invitation) => (invitation.closedAt !== null ? t('team.invitationClosed', { date: formatDate(invitation.closedAt) }) : t('team.invitationUntil', { date: formatDate(invitation.expiresAt) })),
+              state: { pending: t('team.invitationState.pending'), accepted: t('team.invitationState.accepted'), withdrawn: t('team.invitationState.withdrawn'), expired: t('team.invitationState.expired') },
+              withdraw: t('team.withdraw'),
+              withdrawing: t('team.withdrawing'),
+              withdrawn: t('team.withdrawn'),
+              errors: { ...errors, conflict: t('team.withdrawConflict') },
+            }}
+          />
         </Section>
       ) : null}
     </div>

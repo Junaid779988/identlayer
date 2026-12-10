@@ -193,11 +193,13 @@ test('a person buying walks from the link to sent, and the link then closes', as
   expect(await done.innerText()).not.toMatch(/approved|accepted|passed|successful|congratulat|you are verified|will go ahead/i)
   await calmScreen(page)
 
-  /* Used: the same neutral page as any other link that does not open. */
+  /* Used: until it expires, the link opens only the person's own status page, never the flow again (open question 164). */
   await page.reload()
   await streamed(page)
-  await expect(page.getByTestId('link-unavailable')).toContainText('This link is not available')
-  await expect(page.getByTestId('link-open')).toHaveCount(0)
+  await expect(page.getByTestId('link-status-page')).toBeVisible()
+  await expect(page.getByTestId('link-flow')).toHaveCount(0)
+  await expect(page.getByTestId('status-steps')).toBeVisible()
+  await calmScreen(page)
 })
 
 test('a company buying lists one owner, sends, and the owner finishes their own link', async ({ page }) => {
@@ -310,11 +312,11 @@ test('progress is saved: a seller who leaves comes back to the right step, and a
   await onScreen(page, 'funds')
 })
 
-test('expired, used and made-up links all show the same neutral page', async ({ page }) => {
+test('expired and made-up links all show the same neutral page', async ({ page }) => {
   const { parties } = fixtures()
   const texts: string[] = []
-  /* `buyer` was used by the first test. */
-  for (const token of [parties.expired.token, parties.buyer.token, 'not-a-real-token', `${parties.seller.token.slice(0, -2)}zz`]) {
+  /* A used link that has not expired opens its holder's status page instead (the first test, open question 164). */
+  for (const token of [parties.expired.token, 'not-a-real-token', `${parties.seller.token.slice(0, -2)}zz`]) {
     const response = await page.goto(`/l/${token}`)
     await streamed(page)
     expect(response?.status()).toBe(200)

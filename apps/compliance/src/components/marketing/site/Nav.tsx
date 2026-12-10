@@ -7,8 +7,14 @@
  * the start edge over the first 400 px of scroll: the page's third and last
  * kind of motion. With reduced motion the rule is drawn in full.
  *
- * Under 760 px the bar holds the logo and "Menu". Menu opens a full-height
- * white sheet with six links, Sign in and Book a walkthrough. Escape closes
+ * The bar opens with "Sectors": a small white panel under the bar that
+ * lists the four kinds of business, each with one line on where it stands
+ * (open, or a demo workspace not offered yet), and the page that says when
+ * the others open. It is a disclosure, not a menu of commands: Escape, a
+ * click outside it, focus leaving it or a new page closes it.
+ *
+ * Under 900 px the bar holds the logo and "Menu". Menu opens a full-height
+ * white sheet with the links, Sign in and Book a walkthrough. Escape closes
  * it, focus stays inside it, and the page behind does not scroll.
  * Words arrive as props from the server layout.
  */
@@ -17,22 +23,28 @@ import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 type Item = { href: string; label: string }
+type Sector = { href: string; name: string; state: string }
 
 const RULE_SPAN = 400
 
 export function Nav({
   logo,
+  sectors,
   links,
   menu,
   words,
 }: {
   logo: ReactNode
+  sectors: { label: string; items: readonly Sector[]; all: Item }
   links: readonly Item[]
   menu: readonly Item[]
   words: { home: string; label: string; signIn: string; walkthrough: string; open: string; close: string; menu: string; signInHref: string; walkthroughHref: string }
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(false)
+  const listButton = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
@@ -66,7 +78,36 @@ export function Nav({
     button.current?.focus()
   }, [])
 
-  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    setOpen(false)
+    setListOpen(false)
+  }, [pathname])
+
+  /* The Sectors panel closes on Escape (focus back to its button), on a click outside, and when focus moves out of it. */
+  useEffect(() => {
+    if (!listOpen) return
+    const inside = (node: EventTarget | null) => node instanceof Node && (list.current?.contains(node) || listButton.current?.contains(node))
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setListOpen(false)
+      listButton.current?.focus()
+    }
+    const onPointer = (event: PointerEvent) => {
+      if (!inside(event.target)) setListOpen(false)
+    }
+    const onFocus = (event: FocusEvent) => {
+      if (!inside(event.target)) setListOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('focusin', onFocus)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('focusin', onFocus)
+    }
+  }, [listOpen])
 
   useEffect(() => {
     if (!open) return
@@ -101,6 +142,7 @@ export function Nav({
   }, [open, close])
 
   const current = (href: string) => (pathname === href || pathname.startsWith(`${href}/`) ? 'page' : undefined)
+  const onSector = sectors.items.some((item) => current(item.href))
 
   return (
     <header ref={header} className="ed-nav" data-open={open || undefined}>
@@ -109,6 +151,37 @@ export function Nav({
           {logo}
         </NextLink>
         <nav aria-label={words.label} className="ed-nav-links">
+          <div className="ed-sectors">
+            <button
+              ref={listButton}
+              type="button"
+              className="ed-sectors-button"
+              aria-expanded={listOpen}
+              aria-controls="ed-sectors"
+              data-current={onSector || undefined}
+              onClick={() => setListOpen((value) => !value)}
+            >
+              {sectors.label}
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+                <path d="M1.5 3.5L5 7l3.5-3.5" />
+              </svg>
+            </button>
+            <div id="ed-sectors" ref={list} className="ed-sectors-panel" hidden={!listOpen}>
+              <ul>
+                {sectors.items.map((item) => (
+                  <li key={item.href}>
+                    <NextLink href={item.href} aria-current={current(item.href)} onClick={() => setListOpen(false)}>
+                      <span className="ed-sectors-name">{item.name}</span>
+                      <span className="ed-sectors-state">{item.state}</span>
+                    </NextLink>
+                  </li>
+                ))}
+              </ul>
+              <NextLink href={sectors.all.href} className="ed-sectors-all" onClick={() => setListOpen(false)}>
+                {sectors.all.label}
+              </NextLink>
+            </div>
+          </div>
           {links.map((link) => (
             <NextLink key={link.href} href={link.href} aria-current={current(link.href)}>
               {link.label}

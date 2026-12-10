@@ -5,11 +5,11 @@ import { dealTitle, RatingTag, SubjectStatus } from '@/components/console/parts'
 import { plural } from '@/i18n/format'
 import { partiesForOfficer } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
-import { ConsoleTable, DenseHeader, DenseModeProvider, DenseSwitch, type ConsoleRow } from '@/components/console/DenseMode'
-import { consoleViewFor, saveConsoleView, tableWords } from '@/components/console/dense'
+import { ratingSort } from '@/components/console/sort-values'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, saveConsoleView, tableWords, DenseSwitch } from '@/components/console/dense'
 
 const IDENTITY_STATUS = { passed: 'cleared', failed: 'declined', pending: 'progress', not_started: 'progress' } as const
-const RATING_ORDER = { low: 0, medium: 1, high: 2 } as const
 
 export async function PartiesScreen({ scope }: { scope: ConsoleScope }) {
   const parties = await partiesForOfficer(scope.ctx)
@@ -29,7 +29,7 @@ export async function PartiesScreen({ scope }: { scope: ConsoleScope }) {
         side: { node: side, sort: side },
         deal: { node: deal, sort: deal },
         identity: { node: <StatusPill size="sm" status={IDENTITY_STATUS[party.identity]} label={t(`identity.listState.${party.identity}`)} />, sort: party.identity },
-        rating: { node: <RatingTag t={t} rating={party.rating} />, sort: party.rating === null ? -1 : RATING_ORDER[party.rating] },
+        rating: { node: <RatingTag t={t} rating={party.rating} />, sort: ratingSort(party.rating) },
         status: { node: <SubjectStatus t={t} status={party.status} />, sort: party.status },
         matches: { node: plural(party.matchesWaiting).n, sort: party.matchesWaiting },
         open: {
@@ -47,8 +47,9 @@ export async function PartiesScreen({ scope }: { scope: ConsoleScope }) {
   })
   const column = (id: 'name' | 'kind' | 'side' | 'deal' | 'identity' | 'rating' | 'status' | 'matches' | 'open') => ({ id, header: t(`dense.parties.${id}`), sortable: id !== 'open', ...(id === 'matches' ? { mono: true, align: 'end' as const } : {}) })
 
+  const listView = await consoleViewFor(scope)
   return (
-    <DenseModeProvider initialView={await consoleViewFor(scope)} saveView={saveConsoleView(scope)}>
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-6">
         {scope.banner}
@@ -58,6 +59,7 @@ export async function PartiesScreen({ scope }: { scope: ConsoleScope }) {
         <EmptyState illustration={<TabsIllustration />} message={t('parties.empty')} />
       ) : (
         <DenseSwitch
+          view={listView}
           table={<ConsoleTable testId="parties-table" words={tableWords(t, t('dense.parties.caption'))} columns={(['name', 'kind', 'side', 'deal', 'identity', 'rating', 'status', 'matches', 'open'] as const).map(column)} rows={rows} />}
           cards={
         <ul className="flex flex-col gap-3" data-testid="parties">

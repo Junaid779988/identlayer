@@ -13,7 +13,7 @@ import {
   submitLinkFlowAction,
 } from '@/app/l/[token]/actions'
 import type { ActionResult } from '@/server/action-result'
-import type { LinkFlowView, SimulatedIdentityOutcome } from '@/server/usecases'
+import type { LinkFlowView, LinkStatusView, SimulatedIdentityOutcome } from '@/server/usecases'
 import { ConsentScreen } from './ConsentScreen'
 import { fill, type LinkCopy } from './copy'
 import { DoneScreen } from './DoneScreen'
@@ -58,6 +58,7 @@ export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; co
   const [hostedUrl, setHostedUrl] = useState<string | null>(null)
   const [ownerTarget, setOwnerTarget] = useState<OwnerTarget | null>(null)
   const [issued, setIssued] = useState<Record<string, IssuedOwnerLink>>({})
+  const [status, setStatus] = useState<LinkStatusView | null>(null)
   /* True once the buttons answer. Before that a tap on a slow phone would do nothing, so tests and assistive tools can wait for it. */
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
@@ -136,7 +137,9 @@ export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; co
 
   const send = async () => {
     const data = await run('send', () => submitLinkFlowAction(token))
-    if (data !== null) go('done')
+    if (data === null) return
+    setStatus(data.status)
+    go('done')
   }
 
   const step = stepOf(screen)
@@ -225,7 +228,7 @@ export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; co
       {screen === 'review' ? (
         <ReviewScreen key="review" view={view} copy={copy} busy={busy === 'send'} error={text} onEdit={(target) => go(target)} onSend={() => void send()} />
       ) : null}
-      {screen === 'done' ? <DoneScreen key="done" view={view} copy={copy} /> : null}
+      {screen === 'done' ? <DoneScreen key="done" view={view} status={status} copy={copy} /> : null}
       {screen !== 'welcome' && screen !== 'done' ? <p className="mx-auto text-center text-caption font-normal text-ink-2">{copy.shell.saved}</p> : null}
     </div>
   )

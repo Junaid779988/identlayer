@@ -51,9 +51,13 @@ export const INSPECTION_SOURCES = {
 } as const
 
 /**
- * Programme records an inspector may ask for that identlayer does not hold
- * yet (milestone M8). The pack lists each one as "not held in identlayer"
- * with its requirement ids, never leaves it out silently.
+ * The programme records an inspector may ask for, each with its requirement
+ * ids. The compliance programme (milestone M8) is built: a business risk
+ * assessment, policies and training go into the pack once the organisation has
+ * saved them (programmeRecordsHeld below). An independent audit has no place
+ * in identlayer. Whatever the organisation does not hold is listed in the pack
+ * as "not held in identlayer" with its requirement ids, never left out
+ * silently.
  */
 export const INSPECTION_PROGRAMME_RECORDS = [
   { id: 'business_risk_assessment', requirementIds: ['FL-049', 'FL-050'] },

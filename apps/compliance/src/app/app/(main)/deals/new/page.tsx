@@ -5,7 +5,9 @@ import { getPageContext } from '@/server/context'
 import { organisationSettings } from '@/server/usecases'
 import { NewDealForm, type NewDealWords } from '@/components/workspace/NewDealForm'
 import { BackLink, formErrors, ReadOnlyNote } from '@/components/workspace/parts'
-import { createDealAction } from '../actions'
+import { checkNewDealStepAction, createDealAction } from '../actions'
+
+const METHODS = ['bank_transfer', 'mortgage', 'cheque', 'cash', 'virtual_asset', 'other'] as const
 
 const EMIRATES = ['dubai', 'abu_dhabi', 'sharjah', 'ajman', 'umm_al_quwain', 'ras_al_khaimah', 'fujairah'] as const
 
@@ -42,6 +44,24 @@ export default async function NewDealPage() {
     price: t('dealNew.price'),
     priceHint: t('dealNew.priceHint'),
     optional: t('dealNew.optional'),
+    paymentTitle: t('dealNew.paymentTitle'),
+    methods: t('dealNew.methods'),
+    methodsHint: t('dealNew.methodsHint'),
+    methodOptions: METHODS.map((value) => ({ value, label: t(`dealNew.method.${value}`) })),
+    methodsNone: t('dealNew.methodsNone'),
+    reviewTitle: t('dealNew.reviewTitle'),
+    reviewDescription: t('dealNew.reviewDescription'),
+    reviewNoParties: t('dealNew.reviewNoParties'),
+    /* Filled on the client with the step's name. */
+    change: t.raw('dealNew.change') as string,
+    stepNames: { property: t('dealNew.steps.property'), payment: t('dealNew.steps.payment'), parties: t('dealNew.steps.parties'), review: t('dealNew.steps.review') },
+    progress: t('dealNew.progress'),
+    position: t.raw('dealNew.position') as string,
+    stepDone: t('dealNew.stepDone'),
+    next: t('dealNew.next'),
+    back: t('dealNew.previous'),
+    checking: t('dealNew.checking'),
+    checkField: t('dealNew.checkField'),
     partiesTitle: t('dealNew.partiesTitle'),
     partiesDescription: t('dealNew.partiesDescription'),
     addParty: t('dealNew.addParty'),
@@ -74,7 +94,7 @@ export default async function NewDealPage() {
         <BackLink href="/app/deals">{t('dealNew.back')}</BackLink>
         <PageHeader title={t('dealNew.title')} subtitle={t('dealNew.subtitle')} />
       </div>
-      {canWrite ? <NewDealForm words={words} action={createDealAction} dealHrefBase="/app/deals" /> : <ReadOnlyNote>{t('deal.readOnly')}</ReadOnlyNote>}
+      {canWrite ? <NewDealForm words={words} action={createDealAction} checkStep={checkNewDealStepAction} dealHrefBase="/app/deals" /> : <ReadOnlyNote>{t('deal.readOnly')}</ReadOnlyNote>}
     </div>
   )
 }

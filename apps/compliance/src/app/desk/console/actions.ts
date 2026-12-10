@@ -7,6 +7,7 @@ import { clearDeskClientInSession, deskClientInSession } from '@/server/desk-ses
 import {
   deskApprovePolicy,
   deskAssessPartyRisk,
+  deskCopyProviderDocuments,
   deskExportInspectionPack,
   deskFlagSuspicion,
   deskIssueBuyerFile,
@@ -20,6 +21,7 @@ import {
   deskRecordTrainingCompletion,
   deskReleaseLegalHold,
   deskRescreenParties,
+  deskRetryOwnerLinks,
   deskRunScreening,
   deskSaveBusinessRiskDraft,
   deskSaveCourse,
@@ -111,7 +113,7 @@ export async function deskMarkReportReadyAction(reportId: string, _values: FormV
   return inClient([...REPORT_PATHS, `/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportReady(ctx, { reportId }))
 }
 
-/** "Record filing" in the client console. */
+/** "Mark as filed in goAML" in the client console. */
 export async function deskMarkReportFiledAction(reportId: string, values: FormValues) {
   return inClient([...REPORT_PATHS, `/desk/console/reports/${encodeURIComponent(reportId)}`], (ctx) => deskMarkReportFiled(ctx, { reportId, goamlReference: text(values['goamlReference']), filedOn: text(values['filedOn']) }))
 }
@@ -135,6 +137,22 @@ export async function deskReleaseLegalHoldAction(subjectType: 'deal' | 'party', 
   return inClient(holdPaths(subjectType, subjectId), async (ctx) => {
     await deskReleaseLegalHold(ctx, { holdId, reason: text(values['reason']) })
     return { released: true as const }
+  })
+}
+
+/** "Copy the documents from the provider" on a party in the client console. The same gates as the console, plus the desk's (deskCopyProviderDocuments). */
+export async function deskCopyProviderDocumentsAction(partyId: string, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    const copied = await deskCopyProviderDocuments(ctx, { partyId, reportId: text(values['reportId']) })
+    return { copied: copied.copied, missing: copied.missing.length }
+  })
+}
+
+/** "Try the owner link again" on a party in the client console. */
+export async function deskRetryOwnerLinksAction(partyId: string, _values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    const result = await deskRetryOwnerLinks(ctx, { partyId })
+    return { linked: result.linked, failed: result.failed }
   })
 }
 

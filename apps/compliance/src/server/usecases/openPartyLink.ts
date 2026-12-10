@@ -26,7 +26,8 @@ export interface PublicCtx {
 }
 
 export type OpenedLink =
-  | { ok: true; actor: LinkActor; expiresAt: string }
+  /** `used` is true only when the caller asked for used links too (the status page). */
+  | { ok: true; actor: LinkActor; expiresAt: string; used: boolean }
   /** One answer for every refusal, so it never says whether a link existed. */
   | { ok: false; reason: 'unavailable' | 'rate_limited' }
 
@@ -35,7 +36,7 @@ export type OpenedLink =
  * be unexpired and unused. Refusals all look the same from outside. The rate
  * limit is counted before anything is looked up.
  */
-export async function openPartyLink(ctx: PublicCtx, input: OpenPartyLinkInput): Promise<OpenedLink> {
+export async function openPartyLink(ctx: PublicCtx, input: OpenPartyLinkInput, options: { allowUsed?: boolean } = {}): Promise<OpenedLink> {
   const parsed = openPartyLinkInput.safeParse(input)
   /* The client is counted under its own key even when the token is malformed. */
   const rawKey = (input as { clientKey?: unknown } | null)?.clientKey
@@ -47,9 +48,18 @@ export async function openPartyLink(ctx: PublicCtx, input: OpenPartyLinkInput): 
   const data = parsed.data
   const found = await ctx.system.findLinkByTokenHash(hashLinkToken(data.token))
   const check = checkLink(found?.link ?? null, data.token, PARTY_LINK_PURPOSE, ctx.now.getTime())
-  if (!check.ok || found === null) return { ok: false, reason: 'unavailable' }
+  /*
+   * A used link that has not expired opens the status page only, and only
+   * when the caller asks (open question 164): every action on a link goes
+   * through getLinkContext, which never asks, so a used link still does
+   * nothing else. checkLink tests expiry before use, so an expired link is
+   * refused here whatever the option says.
+   */
+  const used = !check.ok && check.reason === 'used' && options.allowUsed === true && found !== null
+  if ((!check.ok && !used) || found === null) return { ok: false, reason: 'unavailable' }
   return {
     ok: true,
+    used,
     expiresAt: found.link.expiresAt,
     actor: { kind: 'link', orgId: found.orgId, linkId: found.link.id, partyId: found.link.partyId, dealId: found.link.dealId },
   }

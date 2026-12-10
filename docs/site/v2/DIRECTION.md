@@ -215,7 +215,7 @@ Under the film, always: "The file as Sara Demo, the compliance officer, sees it.
 
 The routes are those of `docs/site/DIRECTION.md` section 9, with two changes:
 
-1. **The three sector pages collapse into one,** `/coming-next`. Each old `/sectors/*` route redirects (308) to an anchor on it. A whole page about a pack that has no screens is a page about nothing (audit, section 9).
+1. **Each sector has its own page again, at a top-level path** (copy pass, 10 December 2026): `/precious-metals-and-stones`, `/corporate-service-providers`, `/auditors-and-accountants`. The first v2 build folded them into `/coming-next` because a page about a pack with no screens is a page about nothing (audit, section 9). Each now has a demo workspace, so each page says what is built today, from its sector pack, and what is not offered. Each old `/sectors/*` route redirects (308) to its page. `/coming-next` stays as the one list with the one form, and each of its rows links to the sector's page. See section 10.12.
 2. **`/guides` is linked only once at least one guide is published.** Until then it is not in the nav or the footer.
 
 | Route | Page |
@@ -226,7 +226,10 @@ The routes are those of `docs/site/DIRECTION.md` section 9, with two changes:
 | `/inspection` | What an inspector sees |
 | `/security` | Security and data handling |
 | `/pricing` | Pricing |
-| `/coming-next` | Precious metals and stones, corporate services, auditors and accountants |
+| `/precious-metals-and-stones` | Dealers in precious metals and stones |
+| `/corporate-service-providers` | Corporate service providers |
+| `/auditors-and-accountants` | Auditors and accountants |
+| `/coming-next` | The three, listed, with the one "Tell me when it opens" form |
 | `/guides`, `/guides/[slug]` | Guides |
 | `/about` | About |
 | `/contact` | Book a walkthrough |
@@ -237,12 +240,13 @@ The routes are those of `docs/site/DIRECTION.md` section 9, with two changes:
 
 **Nav:**
 
-- Logo, then Real estate, How it works, Inspection, Pricing; then Sign in, and "Book a walkthrough" as an outline pill.
-- Under 760 px: logo and Menu. Menu opens a full-height white sheet with the six links at 25 px, ruled, then Sign in (outline) and Book a walkthrough (filled) as full-width buttons. Escape closes it.
+- Logo, then Sectors, How it works, Inspection, Pricing; then Sign in, and "Book a walkthrough" as an outline pill.
+- Sectors is a disclosure button (`aria-expanded`), not a hover menu. It opens a ruled panel listing the four sector pages, each with one honest line on its state ("Open to brokerages" for real estate, "Demo workspace, not offered yet" for the other three), and a last line, "Hear when one opens", to `/coming-next`. Escape, a click outside or moving focus out closes it; Escape returns focus to the button.
+- Under 760 px: logo and Menu. Menu opens a full-height white sheet with the four sector pages and the other links at 25 px, ruled, then Sign in (outline) and Book a walkthrough (filled) as full-width buttons. Escape closes it.
 
 **Footer:**
 
-- Logo, then three columns: Product (Real estate, How it works, What an inspector sees, Security), Company (About, Guides when live, Pricing, Contact) and Legal (Privacy, Terms).
+- Logo, then four columns: Sectors (Real estate, Metals and stones, Corporate services, Auditors), Product (How it works, What an inspector sees, Security), Company (About, Guides when live, Pricing, Contact) and Legal (Privacy, Terms).
 - One line: "identlayer recommends and a named compliance officer decides. Nothing on this site is legal advice."
 
 "Start free" is not used anywhere until the owner confirms that starting is free.
@@ -344,7 +348,7 @@ The reference is final. In order:
    - **"The developer gets the buyer file":** Demo Holdings Ltd; Identity, Owners, Source of funds and Screening, each marked Checked; "Decided by Sara Demo, 10:42". The product's footer: "This file shows which checks were done and who decided. It does not show what any check found."
 9. **Status paragraph** (lede size, columns 5 to 11, under a rule, no head):
 
-   > identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, their screens are not built yet. In each of them, the decision on a buyer and the filing of a report stay with your compliance officer.
+   > identlayer is open to real estate brokerages in the UAE. Dealers in precious metals and stones, corporate service providers, and auditors and accountants come next: their rules are written into identlayer, and demo workspaces exist for each of them, but they are not offered yet. In each of them, the decision on a buyer and the filing of a report stay with your compliance officer.
 10. **h2 (76): Bring us a deal you closed last month.**
 
     Body: "On a call, we rebuild it in identlayer with invented names, from the buyer link to the officer's decision. You will see what your file for it would hold, and what it would be missing."
@@ -444,11 +448,11 @@ The product at real size, as flat screens on white, each named by the person who
   - who opened the file.
 - **h2: The rest of the programme.** One paragraph:
 
-  > An inspector will also ask for the business-wide risk assessment,¹ written policies, staff training records² and the compliance officer's approval.³ identlayer keeps the officer's approval today. The rest are coming next.
+  > An inspector will also ask for the business-wide risk assessment,¹ written policies, staff training records² and the compliance officer's approval.³ identlayer keeps all four. On inspection day your officer exports them with each deal file in the period as one pack: a ZIP with a PDF index and a manifest that fingerprints each part. The pack also names what identlayer does not hold, such as an independent audit.
 
   Footnotes: 1 [DG-152], 2 [DG-108], 3 [DG-083].
 
-  The inspection pack export is not built (M7). Say so once: "An export of the whole programme for inspection day is coming next."
+  The programme records (M8) and the inspection pack export (M7) are built (copy pass, 10 December 2026). The earlier line "An export of the whole programme for inspection day is coming next" is retired.
 - **Closing:** Book a walkthrough, with the line "Bring us a deal you closed last month."
 
 ### 10.5 Security `/security`
@@ -456,7 +460,8 @@ The product at real size, as flat screens on white, each named by the person who
 Set as a document. The left rail lists the section heads.
 
 - Section heads are 39 px, with numbered clauses.
-- Tables are real tables with ink rules. The status of each control is a word in a column: "In place", "Decided, not built" or "Not decided".
+- Tables are real tables with ink rules. The status of each control is a word in a column with its icon: "In place", "Built, not connected", "Decided, not built" or "Not decided".
+- "Built, not connected" is for code that is written and tested against a stand-in for an outside service whose account and keys do not exist yet: the second factor (Supabase Auth), signed storage links (Supabase Storage), and card billing (Stripe). One line under the tables says so plainly. Emergency access and legal holds are "In place".
 - No cards and no chips.
 
 Copy comes from `docs/DATA.md` only, as in `docs/site/DIRECTION.md` section 10.6, with these heads:
@@ -492,9 +497,9 @@ One screen.
 
   Lede:
 
-  > Dealers in precious metals and stones, corporate service providers, and auditors and accountants. Their rules are written into identlayer. Their screens are not built, and we do not publish a date.
+  > Their rules are written into identlayer, and demo workspaces exist for dealers, corporate service providers, and auditors and accountants. They are not offered yet, and we do not publish a date.
 
-- Three anchored h2s (`#precious-metals-and-stones`, `#corporate-service-providers`, `#auditors-and-accountants`). Each has one sentence on who the pack is for, and nothing about rules, thresholds or deadlines.
+- Three anchored h2s (`#precious-metals-and-stones`, `#corporate-service-providers`, `#auditors-and-accountants`). Each has one sentence on who the pack is for, and nothing about rules, thresholds or deadlines, then one link, "What is built today", to the sector's own page (section 10.12).
 - A one-field form: "Tell me when it is ready", with the consent line "We will email you once, when this is ready. Nothing else."
 
 ### 10.8 Guides `/guides` and `/guides/[slug]`
@@ -540,6 +545,18 @@ The six guides, and the rows each may use, are as in `docs/site/DIRECTION.md` se
 
 - **Privacy and terms:** as `docs/site/DIRECTION.md` section 10.14. The "Draft" statement is the first paragraph in lede type, not a tinted card.
 - **404:** "This file is not here." (95). Line: "The page may have moved, or the link may be mistyped." One link: "Go to the home page". No illustration.
+
+### 10.12 Sector pages `/precious-metals-and-stones`, `/corporate-service-providers`, `/auditors-and-accountants`
+
+Added in the copy pass (10 December 2026, brief 7.6). One component, `SectorPage`, in the language of `/real-estate`: the editorial hero with a contents list, then chapters, each a cited rule on the left and a drawing at real size on the right.
+
+1. **Hero.** h1 at 95, standfirst, contents list. Each h1 names what that business has to know ("What a dealer has to know about a sale." and its peers), never a promise.
+2. **What you can use today** (`#today`). The first section, before any sales argument. A ruled ledger, one row per part of the workspace, each with a status word and its icon: "In place", "Demo organisations only", "Built, not connected", "Not confirmed" or "Not offered yet". The counts (red flags, risk factors, report types) are read from the sector pack, never typed. The last row always reads "Not offered yet": no firm can sign up for these sectors yet. Identity checks always read "Built, not connected".
+3. **Who it is for** (`#who`): who supervises them, cited to the DNFBP guidelines, section 2.2. The scope chapters cite the Executive Regulations, Article 3.
+4. **Chapters**, from the sector pack only. Dealers: the cash threshold and the dealer report, the parties, who sees the report, the supplier file and gold sourcing. Corporate service providers: the five services in scope, nominees, trusts, and who sees what. Auditors: the five kinds of work in scope, professional secrecy and its carve out, and who sees what.
+5. **Closing.** "See the demo workspace on a call." with Book a walkthrough, and the line "Tell me when it opens" to the sector's anchor on `/coming-next`.
+
+Every footnote names its document and is traced to rows in `docs/regulatory/requirements.json` by `src/components/marketing/sectors/cite.ts`; `sectors.test.ts` checks the rows exist, each note names its rows' documents, the amounts match the pack, the ledger matches `src/config/availability.ts`, and the banned words of section 12 are absent. Demo names contain "Demo" and references start with `DEMO-`.
 
 ## 11. Regulatory statements on the home page and their rows
 

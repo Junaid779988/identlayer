@@ -1,16 +1,17 @@
 'use client'
 
 import { CompletionCheck } from '@identlayer/ui'
-import type { LinkFlowView } from '@/server/usecases'
+import type { LinkFlowView, LinkStatusView } from '@/server/usecases'
 import { fill, type LinkCopy } from './copy'
 import { ScreenTitle } from './parts'
+import { StatusPanel } from './StatusPanel'
 
 /**
  * After sending. It says what was sent and what happens next, and promises
  * nothing about how the checks or the sale will go. The check mark drawing
  * is the flow's one moment of motion (brief 6.8).
  */
-export function DoneScreen({ view, copy }: { view: LinkFlowView; copy: LinkCopy }) {
+export function DoneScreen({ view, status, copy }: { view: LinkFlowView; status: LinkStatusView | null; copy: LinkCopy }) {
   const t = copy.done
   const organisation = view.organisation.name
   const hasOwners = (view.owners?.entities.some((entity) => entity.owners.some((owner) => owner.kind === 'individual')) ?? false) === true
@@ -38,6 +39,11 @@ export function DoneScreen({ view, copy }: { view: LinkFlowView; copy: LinkCopy 
         </ol>
         {hasOwners ? <p className="text-label font-normal text-ink-2">{t.ownersNote}</p> : null}
       </section>
+      {status !== null ? (
+        <section aria-label={copy.status.title} className="flex flex-col gap-4">
+          <StatusPanel status={status} copy={copy} />
+        </section>
+      ) : null}
       <p className="mx-auto text-center text-label font-normal text-ink-2">{t.close}</p>
     </div>
   )

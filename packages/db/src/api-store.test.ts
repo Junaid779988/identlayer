@@ -113,6 +113,31 @@ function rules(open: () => Promise<{ store: ApiStore; clock: { now: Date } }>) {
     expect(await store.deliveries.lease(ORG, 'not-a-uuid', { now, until, due: false })).toBeNull()
   })
 
+  it('deliveries: a lease is renewed only from the end it was given, and never after it was taken again (console pass)', async () => {
+    const { store } = await open()
+    const on = await store.endpoints.insert(endpoint())
+    const delivery = await store.deliveries.insert({ orgId: ORG, endpointId: on.id, eventId: randomUUID(), eventType: 'deal.created', body: '{}', state: 'pending', attempts: [], nextAttemptAt: later(0) })
+    const held = new Date(later(2))
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(1)), until: held, due: true })).not.toBeNull()
+    /* Renewed from its own end: the lease now runs to later(5), so a dispatch at later(3) cannot take it. */
+    const renewed = new Date(later(5))
+    expect(await store.deliveries.renewLease(ORG, delivery.id, { held, until: renewed })).toBe(true)
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(3)), until: new Date(later(4)), due: true })).toBeNull()
+    /* The old end no longer matches; two renewals from the same end at once: one wins. */
+    expect(await store.deliveries.renewLease(ORG, delivery.id, { held, until: new Date(later(6)) })).toBe(false)
+    const both = await Promise.all([store.deliveries.renewLease(ORG, delivery.id, { held: renewed, until: new Date(later(7)) }), store.deliveries.renewLease(ORG, delivery.id, { held: renewed, until: new Date(later(8)) })])
+    expect(both.filter(Boolean)).toHaveLength(1)
+    const current = new Date(both[0] ? later(7) : later(8))
+    /* Once it ran out and another dispatch took it, the first cannot renew it. */
+    expect(await store.deliveries.lease(ORG, delivery.id, { now: new Date(later(9)), until: new Date(later(10)), due: true })).not.toBeNull()
+    expect(await store.deliveries.renewLease(ORG, delivery.id, { held: current, until: new Date(later(11)) })).toBe(false)
+    /* An update ends the lease, and with it any renewal. */
+    await store.deliveries.update(ORG, delivery.id, { state: 'delivered', attempts: [attempt(204, later(9))], nextAttemptAt: null })
+    expect(await store.deliveries.renewLease(ORG, delivery.id, { held: new Date(later(10)), until: new Date(later(12)) })).toBe(false)
+    expect(await store.deliveries.renewLease(OTHER_ORG, delivery.id, { held: new Date(later(10)), until: new Date(later(12)) })).toBe(false)
+    expect(await store.deliveries.renewLease(ORG, 'not-a-uuid', { held, until: renewed })).toBe(false)
+  })
+
   it('idempotency: the answer is kept byte for byte, replaced for the same key, gone after a day', async () => {
     const { store, clock } = await open()
     const body = { deal: { id: 'deal_demo', b: 1, a: 2 } }

@@ -2,7 +2,9 @@
  * What an inspector sees (docs/site/v2/DIRECTION.md, section 10.4). The
  * record as paper slips on the page's one ink section, with its one scroll
  * moment; what a fingerprint cannot do; what is in the file; the rest of the
- * programme. Static: the slips are the only client code.
+ * programme, which identlayer keeps (M8) and exports with the deal files as
+ * the inspection pack (M7, packages/core/src/platform/inspection.ts). Static:
+ * the slips are the only client code.
  *
  * Every claim about fingerprints is what packages/core does:
  * platform/events.ts (the chain, verifyChain, and why only an outside anchor

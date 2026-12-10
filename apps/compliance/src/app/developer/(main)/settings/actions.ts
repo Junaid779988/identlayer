@@ -2,14 +2,19 @@
 
 import type { FormValues } from '@/components/console/OfficerForm'
 import { runAction } from '@/server/action'
-import { inviteDeveloperMember, openDeveloperBillingPortal, startDeveloperCheckout, updateNotificationPreferences } from '@/server/usecases'
+import { cancelCheckout, inviteDeveloperMember, openDeveloperBillingPortal, withdrawInvitation, startDeveloperCheckout, updateNotificationPreferences } from '@/server/usecases'
 
 const options = { surface: 'developer' as const, revalidate: ['/developer/settings'] }
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
 /** "Send invitation": a new admin or viewer of the developer organisation. */
 export async function inviteDeveloperMemberAction(values: FormValues) {
-  return runAction(options, (ctx) => inviteDeveloperMember(ctx, { name: text(values['name']), email: text(values['email']), role: text(values['role']) as 'viewer' }))
+  return runAction(options, (ctx) => inviteDeveloperMember(ctx, { email: text(values['email']), role: text(values['role']) as 'viewer' }))
+}
+
+/** "Withdraw": the invitation's link stops working and its seat is free again. */
+export async function withdrawDeveloperInvitationAction(invitationId: string) {
+  return runAction(options, (ctx) => withdrawInvitation(ctx, { invitationId }))
 }
 
 /** "Save email preferences": the note that a buyer file was shared. */
@@ -23,4 +28,9 @@ export async function startDeveloperCheckoutAction() {
 
 export async function openDeveloperPortalAction() {
   return runAction(options, (ctx) => openDeveloperBillingPortal(ctx))
+}
+
+/** "Cancel checkout": the open Stripe checkout is expired, so it can be started again. */
+export async function cancelDeveloperCheckoutAction() {
+  return runAction(options, (ctx) => cancelCheckout(ctx))
 }

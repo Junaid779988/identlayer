@@ -5,10 +5,10 @@ import { actorName, dealTitle, RatingTag, Section, SubjectStatus } from '@/compo
 import { formatDateTime, plural } from '@/i18n/format'
 import type { ConsoleScope } from '@/components/console/scope'
 import { decisionsForOfficer } from '@/server/usecases'
-import { ConsoleTable, DenseHeader, DenseModeProvider, DenseSwitch, type ConsoleRow } from '@/components/console/DenseMode'
-import { consoleViewFor, saveConsoleView, tableWords } from '@/components/console/dense'
+import { flagSort, ratingSort } from '@/components/console/sort-values'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, saveConsoleView, tableWords, DenseSwitch } from '@/components/console/dense'
 
-const RATING_ORDER = { low: 0, medium: 1, high: 2 } as const
 
 const DECISION_STATUS = { proceed: 'cleared', proceed_after_enhanced_checks: 'cleared', decline: 'declined', exit_relationship: 'declined', hold: 'hold' } as const
 
@@ -33,8 +33,8 @@ export async function DecisionsScreen({ scope }: { scope: ConsoleScope }) {
         deal: { node: <span className="font-medium">{deal}</span>, sort: deal },
         parties: { node: names === '' ? t('decisions.noParties') : <span className="block max-w-64 truncate">{names}</span>, sort: names },
         recommendation: { node: advice, sort: advice },
-        rating: { node: <RatingTag t={t} rating={item.rating} />, sort: item.rating === null ? -1 : RATING_ORDER[item.rating] },
-        status: { node: item.onHold ? <SubjectStatus t={t} status="on_hold" /> : none, sort: item.onHold ? 0 : 1 },
+        rating: { node: <RatingTag t={t} rating={item.rating} />, sort: ratingSort(item.rating) },
+        status: { node: item.onHold ? <SubjectStatus t={t} status="on_hold" /> : none, sort: flagSort(item.onHold) },
         open: {
           node: (
             <Link asChild className="text-label">
@@ -63,8 +63,9 @@ export async function DecisionsScreen({ scope }: { scope: ConsoleScope }) {
     }
   })
 
+  const listView = await consoleViewFor(scope)
   return (
-    <DenseModeProvider initialView={await consoleViewFor(scope)} saveView={saveConsoleView(scope)}>
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
@@ -79,6 +80,7 @@ export async function DecisionsScreen({ scope }: { scope: ConsoleScope }) {
               <p className="text-body text-ink-2">{t('decisions.noneWaiting')}</p>
             ) : (
               <DenseSwitch
+                view={listView}
                 table={
                   <ConsoleTable
                     testId="decisions-waiting-table"
@@ -131,6 +133,7 @@ export async function DecisionsScreen({ scope }: { scope: ConsoleScope }) {
           {recorded.length > 0 ? (
             <Section id="recorded" title={t('decisions.recorded')} description={t('decisions.recordedBody')}>
               <DenseSwitch
+                view={listView}
                 table={
                   <ConsoleTable
                     testId="decisions-recorded-table"

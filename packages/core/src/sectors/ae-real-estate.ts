@@ -18,6 +18,7 @@ import type {
   ComplianceOfficerRule,
   DealScope,
   PackGap,
+  PaymentMonitoringRule,
   ProceedRule,
   RedFlag,
   RedFlagCategory,
@@ -1140,6 +1141,24 @@ const redFlags: RedFlag[] = [
 ]
 
 // ---------------------------------------------------------------------------
+// Payment monitoring (real estate guidance, section 4.4)
+// ---------------------------------------------------------------------------
+
+// RE-076 lists, among the practical monitoring measures, reviewing payment
+// methods "to identify changes from the original transaction structure". The
+// deal records the methods the agent expected when it was started (brief
+// section 8, "expected payment methods"); the engine compares them with the
+// methods recorded since (engine/payment-methods.ts). RE-031 is the wider duty
+// to stay alert to changes in payment methods. Neither row makes a change a
+// report trigger or a red flag on its own: the officer looks and judges.
+const paymentMonitoring: PaymentMonitoringRule = {
+  id: 're.payment_method_change',
+  text: 'Review how the deal is paid against how it was expected to be paid, and look at any change from the original structure, such as a payment method nobody expected.',
+  source: g('RE-076'),
+  supportingSources: [g('RE-031')],
+}
+
+// ---------------------------------------------------------------------------
 // Retention
 // ---------------------------------------------------------------------------
 
@@ -1304,8 +1323,8 @@ export const aeRealEstate: SectorPack = {
   },
   scope,
   complianceOfficer,
-  version: '0.2.0',
-  effectiveDate: '2026-12-09',
+  version: '0.3.0',
+  effectiveDate: '2026-12-10',
   colourToken: 'lagoon',
   sources: [
     GUIDANCE_DOCUMENTS['decree-law-10-2025'],
@@ -1349,6 +1368,7 @@ export const aeRealEstate: SectorPack = {
   proceedRules,
   riskFactors,
   redFlags,
+  paymentMonitoring,
   retention,
   gaps,
 }

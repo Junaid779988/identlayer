@@ -6,9 +6,13 @@
  *
  * Copy comes from docs/DATA.md only. Nothing is claimed as in place unless
  * DATA.md lists it under "Security measures in the build" or the code in
- * packages/core/src/platform does it (events.ts, manifest.ts, hash.ts). No
- * certification, audit, encryption standard, uptime, hosting region or
- * processor is named until DATA.md records it as decided.
+ * packages/core/src/platform does it (events.ts, manifest.ts, hash.ts). A
+ * control written against an outside service that has no account or keys yet
+ * (the sign-in service, file storage, Stripe) is "Built, not connected", the
+ * word docs/STATUS.md calls a seam, and its row says so in plain words. The
+ * services the code is written for are named as DATA.md names them, "Where it
+ * is processed"; no certification, audit, encryption standard, uptime or
+ * hosting region is named until DATA.md records it as decided.
  */
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
@@ -20,15 +24,16 @@ import '@/components/marketing/security/security.css'
 
 export const generateMetadata = () => pageMetadata('security')
 
-type Status = 'inPlace' | 'notBuilt' | 'notDecided'
+type Status = 'inPlace' | 'seam' | 'notBuilt' | 'notDecided'
 
-const KEEP = ['firm', 'team', 'deals', 'parties', 'identity', 'screening', 'funds', 'risk', 'reports', 'record'] as const
-/* docs/DATA.md, "What we do not store". Card details: billing is a seam. */
+/* docs/DATA.md, "What we store and why": logos, officer approval uploads, link uploads and documents copied from Sumsub included. */
+const KEEP = ['firm', 'team', 'approval', 'logo', 'deals', 'parties', 'identity', 'screening', 'funds', 'uploads', 'copies', 'risk', 'reports', 'record'] as const
+/* docs/DATA.md, "What we do not store". Card details: payment is on Stripe's pages, and billing waits on a Stripe account (docs/STATUS.md, "Seams"). */
 const NOT_KEEP = [
   { key: 'links', status: 'inPlace' },
   { key: 'logs', status: 'inPlace' },
   { key: 'documents', status: 'inPlace' },
-  { key: 'cards', status: 'notBuilt' },
+  { key: 'cards', status: 'seam' },
 ] as const satisfies readonly { key: string; status: Status }[]
 const ACCESS = ['agent', 'officer', 'owner', 'party', 'developer', 'managed', 'admin'] as const
 /* docs/DATA.md, "Security measures in the build", "Where it is processed" and "Retention". */
@@ -39,9 +44,13 @@ const RECORD = [
   { key: 'reads', status: 'inPlace' },
   { key: 'links', status: 'inPlace' },
   { key: 'uploads', status: 'inPlace' },
-  { key: 'mfa', status: 'notBuilt' },
-  { key: 'signed', status: 'notBuilt' },
-  { key: 'emergency', status: 'notBuilt' },
+  /* Emergency access: /admin/emergency, every read in the firm's access log (DATA.md, "Who can see what"). Legal holds: officer-only, never edited. */
+  { key: 'emergency', status: 'inPlace' },
+  { key: 'holds', status: 'inPlace' },
+  /* Supabase Auth and Supabase Storage are seams: tested against fakes only (docs/STATUS.md). */
+  { key: 'mfa', status: 'seam' },
+  { key: 'signed', status: 'seam' },
+  /* The purge is written and off until the owner approves (137); how a stored file goes is open (126). */
   { key: 'deletion', status: 'notDecided' },
 ] as const satisfies readonly { key: string; status: Status }[]
 const OPEN = ['region', 'identity', 'processors', 'transfer'] as const
@@ -49,6 +58,14 @@ const PARTS = ['keep', 'notKeep', 'access', 'record', 'open', 'questions'] as co
 
 const ICON: Record<Status, ReactNode> = {
   inPlace: <path d="M4 12l5 5L20 6" />,
+  /* A plug with its lead loose: the part is made, the socket is not there yet. */
+  seam: (
+    <>
+      <path d="M9 3v4M15 3v4" />
+      <path d="M7 7h10v4a5 5 0 0 1-10 0z" />
+      <path d="M12 16v5" strokeDasharray="2 2" />
+    </>
+  ),
   notBuilt: (
     <>
       <circle cx="12" cy="12" r="8" />
@@ -205,6 +222,7 @@ export default async function SecurityPage() {
                 ))}
               </tbody>
             </table>
+            <p className="ed-doc-p ed-doc-after">{t('statusNote')}</p>
             <p className="ed-doc-after">
               <TextLink href={ROUTES.inspection}>{t('record.more')}</TextLink>
             </p>

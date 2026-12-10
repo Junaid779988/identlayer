@@ -243,7 +243,7 @@
     "nextMore": "They may ask you for more details or documents.",
     "nextOutcome": "{organisation} will tell you what happens with the sale. This page cannot show you an outcome.",
     "ownersNote": "Each owner you listed needs to finish their own link.",
-    "close": "This link is now closed. You can close this page."
+    "close": "This link now opens only this page, until it expires. You can close it."
   },
   "errors": {
     "generic": "That did not save. Check your connection and try again.",
@@ -252,5 +252,24 @@
     "consentChanged": "The wording changed while this page was open. Reload the page and read it again.",
     "blocked": "A step is not finished yet. Go back to the overview to see which one.",
     "reload": "Reload the page"
+  },
+  "status": {
+    "title": "Your progress",
+    "revisitTitle": "Your details are sent",
+    "revisitBody": "You sent your details to {organisation} on {date}. There is nothing more for you to do through this link.",
+    "stepsTitle": "What you sent",
+    "stepSent": "Sent",
+    "ownersTitle": "Owners",
+    "ownersBody": "Each owner you listed finishes their own link. This shows how far each has got, nothing more.",
+    "ownersAllSent": "Every owner you listed has sent their details.",
+    "ownersToFinishOne": "One owner still needs to finish their link.",
+    "ownersToFinishMany": "{n} owners still need to finish their links.",
+    "forEntity": "For {entity}",
+    "progress": {
+      "waiting": "Not started",
+      "started": "Started",
+      "sent": "Sent"
+    },
+    "noOutcome": "This page shows only what you sent. {organisation} will tell you what happens with the sale."
   }
 }

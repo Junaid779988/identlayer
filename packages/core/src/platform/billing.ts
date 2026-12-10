@@ -80,9 +80,63 @@ export interface BillingCheckoutRecord {
   recordedAt: string
 }
 
-export type BillingRecord = BillingSubscriptionRecord | BillingUsageRecord | BillingCheckoutRecord
+/**
+ * A checkout that closed before it was paid: Stripe expired the session
+ * (`checkout.session.expired`, `Event.Type` in stripe 23.3.0
+ * esm/resources/Events.d.ts) or the owner cancelled it and we expired it
+ * (`checkout.sessions.expire`: "A Checkout Session can be expired when it is
+ * in one of these statuses: open", esm/resources/Checkout/Sessions.d.ts). It
+ * ends the lock of the checkout whose key it names. Its source id is
+ * `closed:<key>`, so the webhook and the owner's cancel record it once.
+ */
+export interface BillingCheckoutClosedRecord {
+  kind: 'checkout_closed'
+  id: string
+  orgId: string
+  sourceId: string
+  /** The idempotency key of the checkout it closes (BillingCheckoutRecord.sourceId). */
+  checkoutKey: string
+  reason: 'expired' | 'cancelled'
+  recordedAt: string
+}
 
-export type NewBillingRecord = Omit<BillingSubscriptionRecord, 'id' | 'recordedAt'> | Omit<BillingUsageRecord, 'id' | 'recordedAt'> | Omit<BillingCheckoutRecord, 'id' | 'recordedAt'>
+/**
+ * A verified Stripe event that named no organisation of ours, kept on the
+ * platform organisation's records so that a delivery seen twice is recorded
+ * once (source id `unmatched:<event id>`) and the platform team can list them.
+ * Nothing from the event body beyond its id, type and mode.
+ */
+export interface BillingUnmatchedRecord {
+  kind: 'webhook_unmatched'
+  id: string
+  /** The platform organisation. */
+  orgId: string
+  sourceId: string
+  eventId: string
+  eventType: string
+  livemode: boolean
+  reason: 'no_organisation' | 'unknown_organisation' | 'malformed_organisation_id'
+  recordedAt: string
+}
+
+export type BillingRecord = BillingSubscriptionRecord | BillingUsageRecord | BillingCheckoutRecord | BillingCheckoutClosedRecord | BillingUnmatchedRecord
+
+export type NewBillingRecord =
+  | Omit<BillingSubscriptionRecord, 'id' | 'recordedAt'>
+  | Omit<BillingUsageRecord, 'id' | 'recordedAt'>
+  | Omit<BillingCheckoutRecord, 'id' | 'recordedAt'>
+  | Omit<BillingCheckoutClosedRecord, 'id' | 'recordedAt'>
+  | Omit<BillingUnmatchedRecord, 'id' | 'recordedAt'>
+
+/** The source id of the record that closes a checkout. */
+export function checkoutClosedSourceId(checkoutKey: string): string {
+  return `closed:${checkoutKey}`
+}
+
+/** The source id of an unmatched webhook event's record. */
+export function unmatchedSourceId(eventId: string): string {
+  return `unmatched:${eventId}`
+}
 
 /**
  * The subscription in force for an organisation: the latest snapshot of each
@@ -191,11 +245,31 @@ export function aedFromMinorUnits(amount: number | null, currency: string | null
 export const CHECKOUT_RESEND_MARGIN_MS = 10 * 60 * 1000
 export const CHECKOUT_OPEN_MS = 30 * 60 * 1000 + CHECKOUT_RESEND_MARGIN_MS
 
-/** The checkout still open at `now`, the latest one, or null. */
+/** The checkout still open at `now`, the latest one, or null. A checkout with a `checkout_closed` record is not open. */
 export function openCheckout(records: readonly BillingRecord[], now: Date): BillingCheckoutRecord | null {
   const latest = records.filter((record): record is BillingCheckoutRecord => record.kind === 'checkout_started').at(-1)
   if (latest === undefined) return null
+  if (records.some((record) => record.kind === 'checkout_closed' && record.checkoutKey === latest.sourceId)) return null
   return Date.parse(latest.expiresAt) > now.getTime() ? latest : null
+}
+
+/**
+ * Whether a subscription is still being paid for the first time: `incomplete`
+ * ("a subscription moves into `incomplete` if the initial payment attempt
+ * fails ... If the first invoice is not paid within 23 hours, the
+ * subscription transitions to `incomplete_expired`", `Subscription.status`,
+ * stripe 23.3.0 esm/resources/Subscriptions.d.ts). While it is, no other
+ * checkout starts: paying it makes it active, and a second checkout would
+ * start a second subscription. The lock ends when Stripe reports it active or
+ * `incomplete_expired`.
+ */
+export function paymentPending(subscription: BillingSubscriptionRecord | null): boolean {
+  return subscription !== null && subscription.status === 'incomplete'
+}
+
+/** Unmatched webhook events on record, newest first. */
+export function unmatchedEvents(records: readonly BillingRecord[]): BillingUnmatchedRecord[] {
+  return records.filter((record): record is BillingUnmatchedRecord => record.kind === 'webhook_unmatched').reverse()
 }
 
 /**
@@ -206,51 +280,6 @@ export function openCheckout(records: readonly BillingRecord[], now: Date): Bill
  */
 export function checkoutKey(orgId: string, records: readonly BillingRecord[]): string {
   return `il-checkout-${orgId}-${String(records.filter((record) => record.kind === 'checkout_started').length)}`
-}
-
-/* Seats: pending invitations ------------------------------------------------ */
-
-/**
- * How long an invitation holds a seat when nobody joins from it. Our choice;
- * open question 153.
- */
-export const INVITATION_HOLDS_SEAT_DAYS = 14
-
-/**
- * Invitations still waiting: sent within the last INVITATION_HOLDS_SEAT_DAYS
- * and not yet matched by someone joining after them. Each membership made
- * after an invitation takes the oldest invitation still waiting before it.
- * The same email sent twice (one provider message id) is one invitation.
- */
-export function pendingInvitations(input: {
-  invitations: ReadonlyArray<{ at: string; messageId?: string | null }>
-  memberships: ReadonlyArray<{ createdAt: string }>
-  now: Date
-  holdDays?: number
-}): number {
-  const holdMs = (input.holdDays ?? INVITATION_HOLDS_SEAT_DAYS) * 86_400_000
-  const seen = new Set<string>()
-  const sent = [...input.invitations]
-    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-    .filter((invitation) => {
-      if (invitation.messageId === undefined || invitation.messageId === null) return true
-      if (seen.has(invitation.messageId)) return false
-      seen.add(invitation.messageId)
-      return true
-    })
-  const waiting: string[] = []
-  const joins = [...input.memberships].map((row) => row.createdAt).sort()
-  let next = 0
-  for (const invitation of sent) {
-    /* Memberships made before this invitation took earlier ones, or none. */
-    while (next < joins.length && (joins[next] ?? '') < invitation.at) {
-      if (waiting.length > 0) waiting.shift()
-      next += 1
-    }
-    waiting.push(invitation.at)
-  }
-  for (; next < joins.length; next += 1) if (waiting.length > 0) waiting.shift()
-  return waiting.filter((at) => input.now.getTime() - Date.parse(at) < holdMs).length
 }
 
 /* Overage: the tail of a period that has ended ------------------------------ */

@@ -8,12 +8,11 @@
  * officer goes with an approval (open question logged as "Naming the
  * compliance officer from the workspace").
  */
-import { currentOfficerApprovals, dubaiDate, getSectorPack, sha256Hex, type MembershipRow, type Role, type SectorPackId } from '@identlayer/core'
+import { currentOfficerApprovals, getSectorPack, type MembershipRow, type Role, type SectorPackId } from '@identlayer/core'
 import { z } from 'zod'
-import workspace from '../../messages/en/workspace.json'
-import { memberInviteEmail, sendTemplated } from '../email/templates'
 import { demoDisplayName } from '../personas'
-import { requireSeatForInvite } from './billingAccount'
+import type { TeamInvitation } from '../system-account'
+import { sendInvitation } from './invitations'
 import { emit, notPermitted, organisation, parse, requireUser, requireWriter, UseCaseError, type Ctx, type UserActor } from './_ctx'
 
 /* Who may manage ----------------------------------------------------------- */
@@ -59,7 +58,8 @@ export interface NamedOfficer {
 export interface TeamView {
   members: TeamMember[]
   officers: NamedOfficer[]
-  invitations: Array<{ id: string; role: AssignableRole; sentAt: string }>
+  /** For the owner and admins only: every invitation with its state, newest first. */
+  invitations: TeamInvitation[]
   canManage: boolean
 }
 
@@ -114,20 +114,7 @@ export async function teamForOrg(ctx: Ctx): Promise<TeamView> {
     }))
   /* One card per kind: an upload and the platform's acceptance of it are one officer (currentOfficerApprovals in core). */
   const officers = approvals.map((row) => ({ name: names.get(row.userId) ?? null, kind: row.kind, outsourced: row.outsourced, approvedAt: row.approvedAt }))
-  const invitations: TeamView['invitations'] = []
-  if (managesTeam(ctx)) {
-    const seen = new Set<string>()
-    for (const event of await ctx.store.events.list(user, ctx.orgId, { kind: 'member.invited' })) {
-      const role = ASSIGNABLE_ROLES.find((item) => event.summary.endsWith(`: ${item}`))
-      /* One email sent twice (the same provider message, from its idempotency key) is one invitation. */
-      if (event.subjectType === 'invitation') {
-        if (seen.has(event.subjectId)) continue
-        seen.add(event.subjectId)
-      }
-      if (role) invitations.push({ id: `${event.subjectId}:${event.at}`, role, sentAt: event.at })
-    }
-    invitations.sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1))
-  }
+  const invitations: TeamView['invitations'] = managesTeam(ctx) ? await ctx.system.invitationsOf(ctx.orgId, ctx.now) : []
   return { members, officers, invitations, canManage: managesTeam(ctx) }
 }
 
@@ -137,50 +124,17 @@ export const inviteMemberInput = z.object({
 })
 export type InviteMemberInput = z.input<typeof inviteMemberInput>
 
-const fill = (template: string, values: Record<string, string>): string => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '')
-
 /**
- * The idempotency key of a team invitation: the organisation and a hash of
- * the address, the role and the Dubai date, so a second click (or a retry)
- * the same day is one email, and the same person can be invited again on
- * another day. The address itself is never in the key.
+ * Invite someone to the brokerage by email: a pending invitation (role,
+ * hashed address and token) and its event, then the email with the
+ * single-use link to /invite/<token> (sendInvitation in ./invitations.ts).
+ * The membership is made when the person accepts it.
  */
-export function invitationKey(orgId: string, email: string, role: AssignableRole, now: Date): string {
-  return `member-invite:${orgId}:${sha256Hex(`${orgId}\n${email.trim().toLowerCase()}\n${role}\n${dubaiDate(now)}`).slice(0, 40)}`
-}
-
-/**
- * The subject of a `member.invited` event: a uuid-shaped id made from the
- * organisation and the provider's message id (events take a uuid subject).
- * The same email, replayed by its idempotency key, has the same message id
- * and so the same subject.
- */
-export function invitationSubject(orgId: string, messageId: string): string {
-  const hex = sha256Hex(`invitation\n${orgId}\n${messageId}`)
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
-
-/**
- * Invite someone to the brokerage by email. The membership itself is made
- * when they sign up (the Supabase seam). Here the email is sent (plain text
- * and the brand HTML, with an idempotency key) and the invitation is on
- * record, without the address: events carry no personal data. The event's
- * subject is an id made from the provider's message id (invitationSubject),
- * so one email sent twice counts as one waiting invitation (seatsUsed in
- * billingAccount.ts) and is listed once.
- */
-export async function inviteMember(ctx: Ctx, input: InviteMemberInput): Promise<{ sent: true }> {
+export async function inviteMember(ctx: Ctx, input: InviteMemberInput): Promise<{ sent: true; invitationId: string }> {
   requireTeamAdmin(ctx)
   const data = parse(inviteMemberInput, input)
-  /* Seats come from the subscription's quantity, members and waiting invitations: refused when every seat is taken (billingAccount.ts). */
-  await requireSeatForInvite(ctx)
-  const org = await organisation(ctx)
-  const branding = await ctx.system.publicOrganisation(ctx.orgId)
-  const values = { organisation: org.name, role: workspace.team.role[data.role], url: `${ctx.baseUrl}/sign-up` }
-  const email = memberInviteEmail({ organisation: org.name, accent: branding?.accentColour ?? null, subject: fill(workspace.email.invite.subject, values), text: fill(workspace.email.invite.text, values), url: values.url })
-  const sent = await sendTemplated(ctx.gateways.email, { to: data.email, email, sentAt: ctx.now.toISOString(), idempotencyKey: invitationKey(ctx.orgId, data.email, data.role, ctx.now) })
-  await emit(ctx, { subjectType: 'invitation', subjectId: invitationSubject(ctx.orgId, sent.id), kind: 'member.invited', summary: `Invitation sent: ${data.role}`, payload: { role: data.role } })
-  return { sent: true }
+  const { invitationId } = await sendInvitation(ctx, { email: data.email, role: data.role })
+  return { sent: true, invitationId }
 }
 
 export const changeRoleInput = z.object({

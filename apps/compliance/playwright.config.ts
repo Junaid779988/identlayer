@@ -86,10 +86,16 @@ export default defineConfig({
     { name: 'sumsub-screens', testMatch: /sumsub-screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: dense mode on the console lists, the report copy view and the admin usage chart (console pass), on its own server. See the top of e2e/console-dense.spec.ts. */
     { name: 'console-dense', testMatch: /console-dense\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the console home's views, the officer's deal page and dense mode on every list (console pass to brief 7.1 and 7.2), on its own server. See the top of e2e/console-views.spec.ts. */
+    { name: 'console-views', testMatch: /\/console-views\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the developer checks screen (hardening pass), on its own server. See the top of e2e/hardening.spec.ts. */
     { name: 'hardening', testMatch: /hardening\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: legal holds through the desk (hardening pass), on the desk demo seed. See the top of e2e/hardening-desk.spec.ts. */
     { name: 'hardening-desk', testMatch: /hardening-desk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the new deal wizard, the buyer's status page, the developer's file spine and the desk's dense queues (flows pass), on its own server. See the top of e2e/flows.spec.ts. */
+    { name: 'flows', testMatch: /\/flows\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: team invitations, the open checkout and unmatched billing events (team pass), on its own server. See the top of e2e/team.spec.ts. */
+    { name: 'team', testMatch: /\/team\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /\/screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */

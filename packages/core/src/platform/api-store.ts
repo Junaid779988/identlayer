@@ -114,6 +114,15 @@ export interface ApiStore {
      * 10 December 2026).
      */
     lease(orgId: string, id: string, options: { now: Date; until: Date; due: boolean }): Promise<WebhookDeliveryRow | null>
+    /**
+     * Extends a lease this dispatch still holds, in one step: moves it from
+     * `held` (the end it was given) to `until`. False when the lease is no
+     * longer `held`: it ended with an update, or another dispatch took the
+     * delivery after it ran out. A dispatch renews while its send is in
+     * flight, so a send slower than the lease is not taken by a second
+     * dispatch and sent twice (console pass, 10 December 2026).
+     */
+    renewLease(orgId: string, id: string, options: { held: Date; until: Date }): Promise<boolean>
   }
   idempotency: {
     get(orgId: string, key: string): Promise<IdempotencyRow | null>
@@ -275,6 +284,14 @@ export async function createApiStore(options: { path?: string; now?: () => Date;
         leases[id] = options.until.toISOString()
         await save()
         return copy(row)
+      },
+      async renewLease(orgId, id, options) {
+        /* Compare and extend with no await between them, so nothing else runs in the middle. */
+        if (find(data.deliveries, orgId, id) === undefined || data.leases === undefined) return false
+        if (data.leases[id] !== options.held.toISOString()) return false
+        data.leases[id] = options.until.toISOString()
+        await save()
+        return true
       },
       async orgsWithWork(at) {
         const due = data.deliveries.filter((row) => (row.state === 'pending' || row.state === 'retrying') && row.nextAttemptAt !== null && Date.parse(row.nextAttemptAt) <= at.getTime())

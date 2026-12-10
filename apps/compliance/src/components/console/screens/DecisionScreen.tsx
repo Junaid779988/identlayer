@@ -1,9 +1,9 @@
-import { Link, PageHeader, StatusPill, SummaryCard } from '@identlayer/ui'
-import { Ban } from 'lucide-react'
+import { Button, CHECKLIST_ORDER, IndexCard, Link, PageHeader, ProgressRing, RiskMeter, StatusPill, SummaryCard } from '@identlayer/ui'
+import { Ban, Gavel, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, dealTitle, formErrors, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag } from '@/components/console/parts'
+import { actorName, dealTitle, formErrors, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type CommonT, type ConsoleT } from '@/components/console/parts'
 import { formatAmount, formatDateTime, plural } from '@/i18n/format'
 import { dealForDecision, UseCaseError, type DealForDecision } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
@@ -39,7 +39,21 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
       <div className="flex flex-col gap-12">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="decisions" label={t('decisions.back')} />
-          <PageHeader title={title} subtitle={t('decision.subtitle', { type: t(`decision.dealType.${view.deal.type}`), price: price === null ? c('money.notSet') : c('money.aed', { amount: price }) })} />
+          <PageHeader
+            title={title}
+            subtitle={t('decision.subtitle', { type: t(`decision.dealType.${view.deal.type}`), price: price === null ? c('money.notSet') : c('money.aed', { amount: price }) })}
+            action={
+              view.canDecide ? (
+                /* Brief 7.2: "Record decision" on the trailing side of the header. It takes the officer to the form, which keeps the same name. */
+                <Button asChild data-testid="header-record-decision">
+                  <a href="#record-decision">
+                    <Gavel aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
+                    {t('decision.form.submit')}
+                  </a>
+                </Button>
+              ) : undefined
+            }
+          />
           <div className="flex flex-wrap items-center gap-3" data-testid="deal-status">
             <SubjectStatus t={t} status={view.deal.status} size="md" />
             <RatingTag t={t} rating={view.rating} />
@@ -70,6 +84,57 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
 
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
           <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+            <Section id="parties" title={t('decision.parties')}>
+              {view.partyDetail.length === 0 ? (
+                <p className="text-body text-ink-2">{t('decisions.noParties')}</p>
+              ) : (
+                /* Brief 7.2: one index card per party, with its progress ring and risk meter. */
+                <ul className="flex flex-col gap-6" data-testid="decision-parties">
+                  {view.partyDetail.map((party) => (
+                    <li key={party.partyId} data-party={party.partyId}>
+                      <PartyCard t={t} c={c} base={scope.base} party={party} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-caption font-normal text-ink-2">
+                {t('decision.payments', plural(view.payments.count))}
+                {view.payments.count > 0 ? ` ${t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}` : null}
+              </p>
+              {view.paymentMethods !== null ? (
+                /* Expected against recorded payment methods, where the pack asks for it (RE-076 in the real estate pack). A prompt to look, never a finding. */
+                <div className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-testid="payment-methods" data-state={view.paymentMethods.state}>
+                  <p className="text-label text-ink">{t('decision.paymentMethods.title')}</p>
+                  {view.paymentMethods.expected.length > 0 ? (
+                    <p className="text-body text-ink-2">{t('decision.paymentMethods.expected', { methods: view.paymentMethods.expected.map((method) => t(`decision.paymentMethods.methods.${method}`)).join(', ') })}</p>
+                  ) : null}
+                  <p className="flex items-start gap-2 text-body text-ink">
+                    {view.paymentMethods.state === 'changed' ? <TriangleAlert aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-hold-700" /> : null}
+                    <span>
+                      {view.paymentMethods.state === 'changed'
+                        ? t('decision.paymentMethods.changed')
+                        : view.paymentMethods.state === 'as_expected'
+                          ? t('decision.paymentMethods.asExpected')
+                          : view.paymentMethods.state === 'no_payments'
+                            ? t('decision.paymentMethods.noPayments')
+                            : t('decision.paymentMethods.noExpectation')}
+                    </span>
+                  </p>
+                  {view.paymentMethods.unexpected.length > 0 ? (
+                    <ul className="flex flex-col gap-1" data-testid="unexpected-methods">
+                      {view.paymentMethods.unexpected.map((row) => (
+                        <li key={row.method} className="text-body text-ink">
+                          {t('decision.paymentMethods.unexpectedLine', { method: t(`decision.paymentMethods.methods.${row.method}`), payments: t('decision.paymentMethods.paymentCount', plural(row.payments)), amount: formatAmount(row.amountAed) ?? '0' })}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <p className="text-caption font-normal text-ink-2">{view.paymentMethods.rule.text}</p>
+                  <SourceCite t={t} source={view.paymentMethods.rule.source} />
+                </div>
+              ) : null}
+            </Section>
+
             <Section id="blockers" title={t('decision.blockers')} description={view.blockerList.length === 0 ? undefined : t('decision.blockersBody')}>
               {view.blockerList.length === 0 ? (
                 <p className="text-body text-ink-2" data-testid="no-blockers">
@@ -92,40 +157,9 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
               )}
             </Section>
 
-            <Section id="parties" title={t('decision.parties')}>
-              {view.partyDetail.length === 0 ? (
-                <p className="text-body text-ink-2">{t('decisions.noParties')}</p>
-              ) : (
-                <ul className="flex flex-col gap-3" data-testid="decision-parties">
-                  {view.partyDetail.map((party) => (
-                    <li key={party.partyId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6">
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <p className="text-label text-ink">
-                          <Link asChild inline>
-                            <NextLink href={`${scope.base}/parties/${encodeURIComponent(party.partyId)}`}>{party.name}</NextLink>
-                          </Link>
-                        </p>
-                        <p className="text-label font-normal text-ink-2">{c(`side.${party.side}`)}</p>
-                        <p className="text-caption font-normal text-ink-2">
-                          {t('decision.partyMissing', plural(party.missing))}
-                          {party.rating === 'high' ? ` ${t('decision.partyEnhanced', plural(party.enhancedChecks))}` : ''}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-3">
-                        <RatingTag t={t} rating={party.rating} />
-                        <SubjectStatus t={t} status={party.status} />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="text-caption font-normal text-ink-2">
-                {t('decision.payments', plural(view.payments.count))}
-                {view.payments.count > 0 ? ` ${t('decision.paymentTotals', { total: formatAmount(view.payments.totalAed) ?? '0', cash: formatAmount(view.payments.cashAed) ?? '0' })}` : null}
-              </p>
-            </Section>
 
             {view.canDecide ? (
+              <div id="record-decision" className="scroll-mt-24">
               <OfficerForm
                 testId="decision-form"
                 action={scope.actions.recordDecision.bind(null, view.deal.dealId)}
@@ -149,6 +183,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                   { kind: 'textarea', name: 'reason', label: t('decision.form.reason'), hint: t('decision.form.reasonHint'), required: t('decision.form.reasonRequired'), maxLength: 8000 },
                 ]}
               />
+              </div>
             ) : (
               <p className="max-w-reading text-body text-ink-2">{t('readOnly')}</p>
             )}
@@ -174,7 +209,8 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
             {raise}
           </div>
 
-          <aside className="flex min-w-0 flex-col gap-4 lg:col-span-4" aria-labelledby="spine-title">
+          {/* Brief 7.2: the file spine is sticky beside the cards on a wide screen, and scrolls on its own when longer than the window. */}
+          <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-8 lg:col-span-4 lg:max-h-[calc(100vh-4rem)] lg:self-start lg:overflow-y-auto" aria-labelledby="spine-title" data-testid="decision-spine">
             <h2 id="spine-title" className="text-card text-ink">
               {t('spine.title')}
             </h2>
@@ -184,4 +220,50 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
       </div>
     )
   }
+}
+
+type PartyDetail = DealForDecision['partyDetail'][number]
+
+/** One party on the deal (brief 7.2): its side as the index tab, its checklist as a progress ring, its latest rating as a risk meter. */
+function PartyCard({ t, c, base, party }: { t: ConsoleT; c: CommonT; base: string; party: PartyDetail }) {
+  const href = `${base}/parties/${encodeURIComponent(party.partyId)}`
+  const needed = CHECKLIST_ORDER.filter((key) => party.checklist[key] !== 'not_needed')
+  const done = needed.filter((key) => party.checklist[key] === 'done').length
+  const parts = Object.fromEntries(
+    CHECKLIST_ORDER.map((key) => [key, { label: `${t(`decision.checklist.${key}`)}: ${t(`decision.checklist.state.${party.checklist[key]}`)}`, done: party.checklist[key] !== 'open' }]),
+  ) as Parameters<typeof ProgressRing>[0]['parts']
+  return (
+    <IndexCard tab={c(`side.${party.side}`)} sector="lagoon" className="flex flex-col gap-6" data-testid="decision-party-card">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 className="text-card break-words text-ink">
+            <Link asChild inline>
+              <NextLink href={href}>{party.name}</NextLink>
+            </Link>
+          </h3>
+          <p className="text-label font-normal text-ink-2">
+            {t('decision.partyMissing', plural(party.missing))}
+            {party.rating === 'high' ? ` ${t('decision.partyEnhanced', plural(party.enhancedChecks))}` : ''}
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <SubjectStatus t={t} status={party.status} />
+          </div>
+        </div>
+        <ProgressRing parts={parts} showList center={plural(done).n} summary={t('decision.checklist.summary', { done: plural(done).n, total: plural(needed.length).n })} />
+      </div>
+      <div className="flex max-w-reading flex-col gap-2 border-t border-line pt-6" data-testid="decision-party-risk">
+        {party.rating === null ? (
+          <p className="text-body text-ink-2">{t('decision.notRated')}</p>
+        ) : (
+          <RiskMeter
+            level={party.rating}
+            labels={{ low: t('risk.level.low'), medium: t('risk.level.medium'), high: t('risk.level.high') }}
+            summary={t('risk.summary', { rating: t(`rating.${party.rating}`) })}
+            reasonsLabel={t('risk.why')}
+            reasons={party.riskReasons.map((reason) => ({ id: reason.factorId, text: reason.reason, href: `${href}#factor-${encodeURIComponent(reason.factorId)}` }))}
+          />
+        )}
+      </div>
+    </IndexCard>
+  )
 }

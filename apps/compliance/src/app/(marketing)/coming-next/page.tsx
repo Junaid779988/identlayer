@@ -1,8 +1,11 @@
 /**
  * /coming-next (docs/site/v2/DIRECTION.md, sections 9 and 10.7): the three
  * kinds of business whose rules are written into identlayer, each with a
- * demo-only workspace and none offered yet. Replaces the three /sectors/* pages, which redirect (308) to
- * the anchors here (next.config.ts). What is coming next is read from
+ * demo-only workspace and none offered yet. Each row links to that
+ * sector's own page (/precious-metals-and-stones, /corporate-service-providers,
+ * /auditors-and-accountants), which says what is built today; this page keeps
+ * the one form. The old /sectors/* paths redirect (308) to those pages
+ * (next.config.ts). What is coming next is read from
  * src/config/availability.ts, never from a pack's status.
  *
  * One ruled list, one row per kind of business with its anchor, then one
@@ -55,6 +58,9 @@ export default async function ComingNextPage() {
               <li key={entry.key} id={entry.anchor} className="ed-cn-row">
                 <h2 className="ed-cn-name">{t(`sectors.${entry.key}.name`)}</h2>
                 <p className="ed-cn-who">{t(`sectors.${entry.key}.who`)}</p>
+                <p className="ed-cn-more">
+                  <TextLink href={ROUTES[entry.key]}>{t('more')}</TextLink>
+                </p>
               </li>
             ))}
           </ul>

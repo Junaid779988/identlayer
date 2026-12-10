@@ -14,6 +14,13 @@
     "body": "Nothing you entered was lost from our records. Try again, and if it keeps happening tell your administrator.",
     "retry": "Try again"
   },
+  "globalError": {
+    "title": "This page could not load",
+    "body": "Something failed before the page could start, on our side. Nothing you entered was lost from our records. Try again, or start again from the home page.",
+    "retry": "Try again",
+    "home": "Go to the home page",
+    "tab": "Something went wrong | identlayer"
+  },
   "status": {
     "title": "Status",
     "subtitle": "A plain check of the parts this app depends on",

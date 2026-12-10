@@ -9,7 +9,7 @@ import { formatAmount, formatDate, plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { requireRole } from '@/server/session'
 import { billingOverview } from '@/server/usecases'
-import { openPortalAction, startCheckoutAction } from './actions'
+import { cancelCheckoutAction, openPortalAction, startCheckoutAction } from './actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -143,6 +143,23 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             </h2>
             <p className="text-body text-ink-2">{view.gateway === 'stripe' ? t('home.plansBodyLive') : t('home.plansBody')}</p>
           </div>
+          {view.pendingCheckout !== null ? (
+            <div className="flex flex-col gap-3 rounded-index border border-line bg-canvas p-6 md:p-7" data-testid="pending-checkout">
+              <StatusPill size="sm" status="progress" label={t('home.pendingCheckout.label')} className="self-start" />
+              <p className="max-w-reading text-body text-ink-2">
+                {t('home.pendingCheckout.body', {
+                  plan: (() => {
+                    const pending = view.plans.find((plan) => plan.id === view.pendingCheckout?.planId)
+                    return pending === undefined ? t('home.pendingCheckout.otherPlan') : t(`plans.${pending.nameKey}`)
+                  })(),
+                  date: formatDate(view.pendingCheckout.openedAt),
+                })}
+              </p>
+              <div>
+                <ActionButton action={cancelCheckoutAction} label={t('home.pendingCheckout.cancel')} working={t('home.pendingCheckout.cancelling')} done={t('home.pendingCheckout.cancelled')} errors={errors} variant="secondary" testId="cancel-checkout" />
+              </div>
+            </div>
+          ) : null}
           <ul className="grid gap-6 md:grid-cols-2" data-testid="plans">
             {view.plans.map((plan) => {
               const isCurrent = plan.id === view.currentPlanId

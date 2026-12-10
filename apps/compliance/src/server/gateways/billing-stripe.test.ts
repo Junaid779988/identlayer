@@ -206,7 +206,7 @@ describe('webhooks', () => {
   it('reads a verified subscription event', () => {
     const { gateway } = setup()
     const body = event('customer.subscription.updated', { id: 'sub_demo', object: 'subscription', customer: 'cus_demo', status: 'active' })
-    expect(gateway.readWebhook(body, sign(body))).toEqual({ id: 'evt_demo_1', type: 'customer.subscription.updated', livemode: false, subscriptionId: 'sub_demo', customerId: 'cus_demo', orgId: null })
+    expect(gateway.readWebhook(body, sign(body))).toEqual({ id: 'evt_demo_1', type: 'customer.subscription.updated', livemode: false, subscriptionId: 'sub_demo', customerId: 'cus_demo', orgId: null, checkoutKey: null })
   })
 
   it('reads the organisation from a completed checkout', () => {

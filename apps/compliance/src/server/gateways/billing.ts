@@ -29,6 +29,9 @@ export function createBillingGateway(): BillingGateway {
     async openPortal() {
       throw new NotConfiguredError('Billing (prices are not set)')
     },
+    async expireCheckout() {
+      throw new NotConfiguredError('Billing (prices are not set)')
+    },
     async invoices() {
       return []
     },

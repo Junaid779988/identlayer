@@ -10,7 +10,8 @@
 import { randomUUID } from 'node:crypto'
 import { appendEvent, redactForRole, verifyChain, type EventRecord } from './events'
 import { callerSeesOfficerOnly, roleMayDecide, type Caller } from './roles'
-import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, type HoldWriter, type LocalStatusHolds, type StatusHoldRow } from './status-holds'
+import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, statusNeedsDecision, StatusNeedsDecisionError, type HoldWriter, type LocalStatusHolds, type StatusHoldRow } from './status-holds'
+import { holdsSeat, invitationState, registerLocalInvitations, type InvitationRow, type InvitationsPort } from './invitations'
 import { approvedRowId, OFFICER_APPROVAL_EVENT, waitingOfficerUploads } from './account'
 import {
   assertEmergencyGrantShape,
@@ -96,7 +97,8 @@ const ORG_SCOPED = [
   'emergencyAccess',
 ] as const
 /* statusHolds is not a Store collection: it is read through ./status-holds.ts only (officer-only, as public.status_holds). */
-const ALL_COLLECTIONS = ['organisations', 'events', 'statusHolds', ...ORG_SCOPED] as const
+/* invitations is not a Store collection either: the server reads and writes it through ./invitations.ts (as app.invitations). */
+const ALL_COLLECTIONS = ['organisations', 'events', 'statusHolds', 'invitations', ...ORG_SCOPED] as const
 
 /** Runs `fn` so that its writes commit together or not at all. */
 export type LocalAtomically = <T>(fn: () => Promise<T>) => Promise<T>
@@ -269,6 +271,27 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     return { ...row, status: 'on_hold' }
   }
 
+  /**
+   * The kind of the latest decision recorded on a deal or party, or null
+   * (app.latest_decision: newest first; among decisions written at the same
+   * moment, the one written last).
+   */
+  function latestDecision(orgId: string, kind: 'deal' | 'party', id: string): string | null {
+    let latest: AnyRow | undefined
+    for (const row of rows('decisions')) {
+      if (row['orgId'] !== orgId || row['subjectType'] !== kind || row['subjectId'] !== id) continue
+      if (latest === undefined || String(row['createdAt']) >= String(latest['createdAt'])) latest = row
+    }
+    return latest === undefined ? null : String(latest['decision'])
+  }
+
+  /** app.status_needs_decision for the local store: refuses a visible word the latest decision does not allow. */
+  function checkStatusNeedsDecision(orgId: string, kind: 'deal' | 'party', id: string | null, wanted: unknown): void {
+    if (typeof wanted !== 'string') return
+    const refusal = statusNeedsDecision(wanted, id === null ? null : latestDecision(orgId, kind, id))
+    if (refusal !== null) throw new StatusNeedsDecisionError(refusal)
+  }
+
   /** A file written before holds were kept apart: its `on_hold` statuses become holds, as the migration moved them. */
   function moveStoredHolds(): void {
     for (const [name, kind] of Object.entries(HOLD_KIND)) {
@@ -312,6 +335,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         const holds = (input as { status?: unknown }).status === 'on_hold'
         if (holds && writer === 'other') throw new HoldRefusedError()
+        /* A new row has no decisions: an outcome word is refused, as the database's after trigger refuses it. */
+        checkStatusNeedsDecision(orgId, kind, typeof (input as { id?: unknown }).id === 'string' ? String((input as { id: string }).id) : null, holds ? 'with_compliance' : (input as { status?: unknown }).status)
         const row = insertNow(name, orgId, input, holds ? { status: 'with_compliance' } : {})
         if (holds) placeHold(kind, orgId, String(row['id']))
         await save()
@@ -332,6 +357,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         } else if (status === 'exited' && writer === 'other' && row['status'] !== 'exited') {
           throw new HoldRefusedError()
         }
+        /* app.status_needs_decision runs on the visible word, and only when it changes (new.status = old.status skips it). */
+        if (changes['status'] !== undefined && changes['status'] !== row['status']) checkStatusNeedsDecision(orgId, kind, id, changes['status'])
         /* A field passed as undefined means "leave it alone", as it does in the database client. */
         for (const [key, value] of Object.entries(changes)) {
           if (value !== undefined) row[key] = value
@@ -771,5 +798,73 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     },
   }
   registerLocalStatusHolds(store, statusHolds)
+
+  /*
+   * Invitations (./invitations.ts). Each check and its write happen with no
+   * await between them, after any open transaction of another request has
+   * ended, so two invitations at once cannot both take the last seat and two
+   * acceptances of one invitation cannot both close it.
+   */
+  const invitations: InvitationsPort = {
+    async create(input, at) {
+      for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+      const list = rows('invitations')
+      for (const row of list) {
+        if (row['orgId'] === input.orgId && row['status'] === 'pending' && invitationState(row as unknown as InvitationRow, at) === 'expired') {
+          row['status'] = 'expired'
+          row['closedAt'] = at.toISOString()
+          row['closedBy'] = 'system:database'
+        }
+      }
+      const pending = list.filter((row) => row['orgId'] === input.orgId && holdsSeat(row as unknown as InvitationRow, at))
+      if (pending.some((row) => row['emailHash'] === input.emailHash)) {
+        await save()
+        return { result: 'already_invited' as const }
+      }
+      const members = rows('memberships').filter((row) => row['orgId'] === input.orgId).length
+      if (input.seatLimit !== null && members + pending.length >= input.seatLimit) {
+        await save()
+        return { result: 'seats_full' as const }
+      }
+      const row: InvitationRow = {
+        id: typeof input.id === 'string' && input.id.length > 0 ? input.id : newId(),
+        orgId: input.orgId,
+        emailHash: input.emailHash,
+        role: input.role,
+        tokenHash: input.tokenHash,
+        invitedBy: input.invitedBy,
+        seatLimit: input.seatLimit,
+        status: 'pending',
+        createdAt: now().toISOString(),
+        expiresAt: input.expiresAt,
+        closedAt: null,
+        closedBy: null,
+      }
+      if (list.some((existing) => existing['id'] === row.id || existing['tokenHash'] === row.tokenHash)) throw new Error('An invitation with this id or token already exists')
+      list.push(copy(row) as unknown as AnyRow)
+      await save()
+      return { result: 'created' as const, invitation: row }
+    },
+    async list(orgId) {
+      return rows('invitations')
+        .filter((row) => row['orgId'] === orgId)
+        .map((row) => copy(row) as unknown as InvitationRow)
+    },
+    async byTokenHash(tokenHash) {
+      const found = rows('invitations').find((row) => row['tokenHash'] === tokenHash)
+      return found === undefined ? null : (copy(found) as unknown as InvitationRow)
+    },
+    async close(orgId, id, change) {
+      for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+      const row = rows('invitations').find((item) => item['id'] === id && item['orgId'] === orgId)
+      if (row === undefined || invitationState(row as unknown as InvitationRow, change.at) !== 'pending') return 'not_pending'
+      row['status'] = change.status
+      row['closedAt'] = change.at.toISOString()
+      row['closedBy'] = change.by
+      await save()
+      return 'closed'
+    },
+  }
+  registerLocalInvitations(store, invitations)
   return store
 }

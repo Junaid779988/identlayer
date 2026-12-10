@@ -1,4 +1,4 @@
-import { ArcsIllustration, EmptyState, Hash, Link, PageHeader, StatusPill, SummaryCard } from '@identlayer/ui'
+import { ArcsIllustration, EmptyState, Hash, Link, StatusPill, SummaryCard } from '@identlayer/ui'
 import { Lock, LockOpen } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -6,6 +6,8 @@ import { actorName, FilterLinks, Section, Tag } from '@/components/console/parts
 import { formatDateTime, plural } from '@/i18n/format'
 import { emergencyAccessForOfficer, eventsForOfficer, UseCaseError, type EmergencyAccessLine } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 
 const VISIBILITY = ['all', 'officer_only', 'everyone'] as const
 const ACTORS = ['all', 'people', 'links', 'system'] as const
@@ -54,11 +56,31 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
   }
   const subjectName = (value: string): string => ((SUBJECTS as readonly string[]).includes(value) ? t(`audit.subject.${value as (typeof SUBJECTS)[number]}`) : t('audit.subject.other'))
 
+  const listView = await consoleViewFor(scope)
+  /* The dense table: the same page of events, one per row, newest first as the cards (brief 6.7). */
+  const tableRows: ConsoleRow[] = view.events.map((event) => ({
+    id: String(event.seq),
+    cells: {
+      seq: { node: event.seq, sort: event.seq },
+      at: { node: <time dateTime={event.at}>{formatDateTime(event.at)}</time>, sort: event.at },
+      summary: { node: <span className="break-words">{event.summary}</span>, sort: event.summary },
+      actor: { node: actorName(t, event.actor), sort: actorName(t, event.actor) },
+      subject: { node: subjectName(event.subjectType), sort: subjectName(event.subjectType) },
+      kind: { node: event.kind, sort: event.kind },
+      visibility: {
+        node: event.officerOnly ? <Tag icon={<Lock aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />}>{t('audit.officerOnly')}</Tag> : <span className="text-ink-2">{t('audit.visibility.everyone')}</span>,
+        sort: event.officerOnly ? 0 : 1,
+      },
+      hash: { node: <Hash hash={event.hash} expandLabel={t('spine.expandHash')} collapseLabel={t('spine.collapseHash')} /> },
+    },
+  }))
+
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
-        <PageHeader title={t('audit.title')} subtitle={t('audit.subtitle', plural(view.chain.events))} />
+        <DenseHeader title={t('audit.title')} subtitle={t('audit.subtitle', plural(view.chain.events))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
       </div>
 
       {/* 6 + 3 + 3 of twelve columns (brief 6.5). */}
@@ -149,6 +171,26 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
         {view.events.length === 0 ? (
           <EmptyState illustration={<ArcsIllustration />} message={view.chain.events === 0 ? t('audit.empty') : t('audit.emptyFilter')} />
         ) : (
+          <DenseSwitch
+            view={listView}
+            table={
+              <ConsoleTable
+                testId="audit-table"
+                words={tableWords(t, t('dense.audit.caption'))}
+                columns={[
+                  { id: 'seq', header: t('dense.audit.seq'), mono: true, align: 'end' },
+                  { id: 'at', header: t('dense.audit.at'), mono: true },
+                  { id: 'summary', header: t('dense.audit.summary') },
+                  { id: 'actor', header: t('dense.audit.actor') },
+                  { id: 'subject', header: t('dense.audit.subject') },
+                  { id: 'kind', header: t('dense.audit.kind'), mono: true },
+                  { id: 'visibility', header: t('dense.audit.visibility') },
+                  { id: 'hash', header: t('dense.audit.hash'), sortable: false },
+                ]}
+                rows={tableRows}
+              />
+            }
+            cards={
           <ol className="flex flex-col gap-3" data-testid="audit-events">
             {view.events.map((event) => (
               <li key={event.seq} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-seq={event.seq} data-officer-only={event.officerOnly ? 'yes' : 'no'}>
@@ -168,6 +210,8 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
               </li>
             ))}
           </ol>
+            }
+          />
         )}
 
         {view.pages > 1 ? (
@@ -191,5 +235,6 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
         ) : null}
       </Section>
     </div>
+    </DenseModeProvider>
   )
 }

@@ -39,6 +39,8 @@ import { submitSourceOfFunds, type SubmitSourceOfFundsInput } from './submitSour
 import { recordTrainingCompletion, saveCourse, type RecordTrainingCompletionInput, type SaveCourseInput } from './training'
 import { verifySourceOfFunds, type VerifySourceOfFundsInput } from './verifySourceOfFunds'
 import { partyDocumentForOfficer, type PartyDocumentForOfficerInput } from './partyDocumentForOfficer'
+import { copyProviderDocuments, type CopyProviderDocumentsInput } from './providerScreening'
+import { providerDocumentForOfficer, retryOwnerLinks, type ProviderDocumentForOfficerInput, type RetryOwnerLinksInput } from './providerView'
 import { placeLegalHold, releaseLegalHold, type PlaceLegalHoldInput, type ReleaseLegalHoldInput } from './legalHolds'
 
 /** A managed officer or deputy: the only people at the desk who work on a client's file. */
@@ -103,6 +105,9 @@ export const DESK_ACTIONS = {
   training_recorded: 'Training recorded through the desk',
   legal_hold_placed: 'Legal hold placed through the desk',
   legal_hold_released: 'Legal hold released through the desk',
+  provider_documents_copied: 'Documents copied from the identity provider through the desk',
+  provider_document_read: 'Provider document read through the desk',
+  owner_links_retried: 'Owner link tried again through the desk',
 } as const
 export type DeskAction = keyof typeof DESK_ACTIONS
 
@@ -114,7 +119,16 @@ export type DeskAction = keyof typeof DESK_ACTIONS
  * desk's activity that a report exists or is being considered (open question
  * 101 asks the owner whether assisting officers should see the rest).
  */
-export const DESK_REPORT_ACTIONS: ReadonlySet<DeskAction> = new Set<DeskAction>(['report_raised', 'report_marked_ready', 'report_filed', 'legal_hold_placed', 'legal_hold_released'])
+export const DESK_REPORT_ACTIONS: ReadonlySet<DeskAction> = new Set<DeskAction>([
+  'report_raised',
+  'report_marked_ready',
+  'report_filed',
+  'legal_hold_placed',
+  'legal_hold_released',
+  /* Provider documents are copied only for a report whose type asks for them (copyProviderDocuments), so both lines are report material. */
+  'provider_documents_copied',
+  'provider_document_read',
+])
 
 async function logDeskAction(ctx: Ctx, user: UserActor, clientOrgId: string, action: DeskAction, subject: { type: string; id: string } | null) {
   await emit(deskCtx(ctx, user), {
@@ -290,7 +304,7 @@ export async function deskMarkReportReady(ctx: Ctx, input: MarkReportReadyInput)
   return { ready: true as const }
 }
 
-/** "Record filing" in the client console. The officer filed in goAML themselves; this records the reference. */
+/** "Mark as filed in goAML" in the client console. The officer filed in goAML themselves; this records the reference. */
 export async function deskMarkReportFiled(ctx: Ctx, input: MarkReportFiledInput) {
   await throughDesk(ctx, 'report_filed', () => markReportFiled(ctx, input), () => ({ type: 'report', id: idOf(input.reportId) }))
   return { filed: true as const }
@@ -380,6 +394,33 @@ export async function deskBuyerFilePdf(ctx: Ctx, input: BuyerFilePdfInput) {
  */
 export async function deskPartyDocument(ctx: Ctx, input: PartyDocumentForOfficerInput) {
   return throughDesk(ctx, 'document_read', () => partyDocumentForOfficer(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+}
+
+/* The identity provider panel ----------------------------------------------- */
+
+/**
+ * "Copy the documents from the provider" on a party in the client console.
+ * The same use-case as the console (copyProviderDocuments): only for a report
+ * whose pack type asks for this party's documents, and only by the client's
+ * officer. throughDesk adds the desk's gate (the client's named officer) and
+ * the desk's line, which names the party and never the report.
+ */
+export async function deskCopyProviderDocuments(ctx: Ctx, input: CopyProviderDocumentsInput) {
+  return throughDesk(ctx, 'provider_documents_copied', () => copyProviderDocuments(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+}
+
+/** "Try the owner link again" on a party in the client console. The console's use-case, through the desk's gate. */
+export async function deskRetryOwnerLinks(ctx: Ctx, input: RetryOwnerLinksInput) {
+  return throughDesk(ctx, 'owner_links_retried', () => retryOwnerLinks(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
+}
+
+/**
+ * "Open document" on a copy from the provider, in the client console. The
+ * read is written to the client's record by providerDocumentForOfficer (an
+ * officer-only event) and to the desk's record, which gets the party id only.
+ */
+export async function deskProviderDocument(ctx: Ctx, input: ProviderDocumentForOfficerInput) {
+  return throughDesk(ctx, 'provider_document_read', () => providerDocumentForOfficer(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
 }
 
 /**

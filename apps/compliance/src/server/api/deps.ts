@@ -60,7 +60,7 @@ export function apiRateLimiter(): AnyRateLimiter {
 export async function sendWebhook(request: WebhookRequest): Promise<WebhookSendResult> {
   const started = performance.now()
   try {
-    const response = await fetch(request.url, { method: 'POST', headers: request.headers, body: request.body, redirect: 'manual', signal: AbortSignal.timeout(request.timeoutMs) })
+    const response = await fetch(request.url, { method: 'POST', headers: request.headers, body: request.body, redirect: 'manual', signal: request.signal === undefined ? AbortSignal.timeout(request.timeoutMs) : AbortSignal.any([AbortSignal.timeout(request.timeoutMs), request.signal]) })
     await response.body?.cancel().catch(() => undefined)
     return { status: response.status, durationMs: Math.round(performance.now() - started) }
   } catch (error) {

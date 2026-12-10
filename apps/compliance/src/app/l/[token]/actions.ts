@@ -20,7 +20,7 @@ import {
   linkFlowView,
   linkReturnUrl,
   runIdentityCheck,
-  submitLinkFlow,
+  submitLinkFlowWithStatus,
   type Ctx,
   type DeclareOwnerInput,
   type DeclareSourceOfFundsInput,
@@ -69,5 +69,6 @@ export async function declareSourceOfFundsAction(token: string, input: DeclareSo
 
 /** Sending closes the link, so there is no flow left to return. */
 export async function submitLinkFlowAction(token: string) {
-  return runLinkAction(token, {}, (ctx) => submitLinkFlow(ctx))
+  /* The status page the person sees next: their own progress only (linkStatus.ts), read after the send in the same request. A failed read leaves the send a success. */
+  return runLinkAction(token, {}, (ctx) => submitLinkFlowWithStatus(ctx))
 }

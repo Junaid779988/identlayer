@@ -25,7 +25,7 @@ import { requireRole } from './session'
 import { createSystemPort, type SystemPort } from './system'
 import { createPostgresSeenStore } from './webhooks/seen-store'
 import { SUMSUB_WEBHOOK_ACTOR, sumsubSandboxOnly, type SumsubWebhookDeps } from './webhooks/sumsub'
-import { localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput } from './usecases'
+import { linkStatusForHolder, localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type InvitationDeps, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput, type LinkStatusView } from './usecases'
 
 async function base(): Promise<CtxBase> {
   const store = await getStore()
@@ -150,6 +150,34 @@ export async function getLinkContext(token: string): Promise<LinkContext> {
   return { ok: true, ctx: buildLinkCtx(shared, opened.actor), expiresAt: opened.expiresAt }
 }
 
+export type LinkPage =
+  | { kind: 'flow'; ctx: Ctx; expiresAt: string }
+  /** A used link before it expires: the status page's view only. No context leaves this file for a used link, so nothing else can be done with it. */
+  | { kind: 'status'; status: LinkStatusView; expiresAt: string }
+  | { kind: 'closed'; reason: 'unavailable' | 'rate_limited' }
+
+/**
+ * For the link page only: an unused link opens the flow, a used one that has
+ * not expired opens the status page (open question 164), anything else the
+ * calm page. One rate limit hit, as for getLinkContext.
+ */
+export async function openLinkPage(token: string): Promise<LinkPage> {
+  const shared = await base()
+  const requestHeaders = await headers()
+  const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
+  const opened = await openPartyLink(
+    { system: shared.system ?? createSystemPort(shared.store), now: shared.now, rateLimiter: linkLimiter(), globalRateLimiter: globalLinkLimiter() },
+    { token, clientKey: forwarded && forwarded.length > 0 ? forwarded : 'unknown' },
+    { allowUsed: true },
+  )
+  if (!opened.ok) return { kind: 'closed', reason: opened.reason }
+  if ((await (shared.system ?? createSystemPort(shared.store)).emergencyState(opened.actor.orgId)) === 'suspended') return { kind: 'closed', reason: 'unavailable' }
+  const ctx = buildLinkCtx(shared, opened.actor)
+  if (!opened.used) return { kind: 'flow', ctx, expiresAt: opened.expiresAt }
+  const status = await linkStatusForHolder(ctx).catch(() => null)
+  return status === null ? { kind: 'closed', reason: 'unavailable' } : { kind: 'status', status, expiresAt: opened.expiresAt }
+}
+
 /** The context for a webhook or a job acting inside one organisation. */
 export async function getSystemContext(orgId: string, name: string): Promise<Ctx> {
   return buildSystemCtx(await base(), orgId, name)
@@ -245,4 +273,10 @@ export async function localAccountExists(userId: string): Promise<boolean> {
 export async function getSecondFactorResetDeps(): Promise<{ system: Pick<SystemPort, 'requestSecondFactorReset'>; now: Date }> {
   const shared = await base()
   return { system: shared.system ?? createSystemPort(shared.store), now: shared.now }
+}
+
+/** For the invitation page: nobody may be signed in yet, so there is no Ctx (like sign-up). */
+export async function getInvitationDeps(): Promise<InvitationDeps> {
+  const shared = await base()
+  return { system: shared.system ?? createSystemPort(shared.store), accounts: shared.gateways.accounts, now: shared.now }
 }

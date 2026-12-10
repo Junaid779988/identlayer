@@ -4,6 +4,7 @@
     "approvals": "Officer approvals",
     "plans": "Plans",
     "usage": "Usage",
+    "billingEvents": "Billing events",
     "desks": "Managed desks",
     "packs": "Sector packs",
     "lists": "List health",
@@ -452,5 +453,28 @@
     "clientNone": "No named officer",
     "clientNamed": "{name}, {desk}",
     "noClients": "No brokerages on the platform yet."
+  },
+  "billingEvents": {
+    "title": "Unmatched billing events",
+    "subtitle": "{count, plural, =0 {None recorded} one {One event} other {{n} events}}",
+    "body": "Events from Stripe that were signed correctly but named no organisation here. Each is recorded once, however often Stripe sends it. Nothing changed for any organisation. Look each one up in the Stripe dashboard by its id.",
+    "none": "No unmatched events. Every event from Stripe named an organisation here.",
+    "caption": "Unmatched billing events, newest first",
+    "head": {
+      "received": "Received",
+      "event": "Event id",
+      "type": "Type",
+      "mode": "Mode",
+      "reason": "Why"
+    },
+    "mode": {
+      "live": "Live",
+      "test": "Test"
+    },
+    "reason": {
+      "no_organisation": "No organisation named",
+      "unknown_organisation": "Organisation not here",
+      "malformed_organisation_id": "Organisation id unreadable"
+    }
   }
 }

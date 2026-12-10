@@ -63,7 +63,19 @@
     "refusedTitle": "This file cannot be shown",
     "refused": "Its contents no longer match the record made when it was issued, so nothing from it is shown. Ask {brokerage} to issue it again.",
     "nameNotOnRecord": "Name not on record",
-    "title": "Buyer file {fileNumber}"
+    "title": "Buyer file {fileNumber}",
+    "spineTitle": "File record",
+    "spineBody": "The checks done and the decision that cleared the buyer, as the broker recorded them. What a check found stays with the broker.",
+    "spineEmpty": "This file was issued before its record was kept here. The checks above still apply.",
+    "spineEntry": {
+      "identity_checked": "Identity checked",
+      "screened": "Screened against the lists",
+      "funds_verified": "Source of funds verified",
+      "buyer_cleared": "Buyer cleared by the compliance officer"
+    },
+    "spineChecks": "Checks",
+    "expandHash": "Show full fingerprint",
+    "collapseHash": "Show short fingerprint"
   },
   "verify": {
     "title": "Verify a file",
@@ -140,10 +152,8 @@
     "peopleDescription": "{count, plural, one {One person, you} other {{n} people, you included}}. Owners and admins can invite more.",
     "joined": "Joined {date}",
     "inviteTitle": "Invite someone",
-    "inviteName": "Their name",
-    "inviteNameRequired": "Enter their name.",
     "inviteEmail": "Their work email",
-    "inviteEmailHint": "They get an email to set up their sign-in.",
+    "inviteEmailHint": "They get an email with a link to join. It works once, for that address, for 14 days.",
     "inviteEmailRequired": "Enter their email.",
     "inviteRole": "Role",
     "roleHint": {
@@ -153,6 +163,20 @@
     "inviteSubmit": "Send invitation",
     "inviteSubmitting": "Sending invitation",
     "inviteDone": "Invitation sent",
+    "invitationsTitle": "Invitations sent",
+    "invitation": "{role}, sent {date}",
+    "invitationUntil": "Works until {date}",
+    "invitationClosed": "Closed on {date}",
+    "invitationState": {
+      "pending": "Waiting",
+      "accepted": "Accepted",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired"
+    },
+    "withdraw": "Withdraw",
+    "withdrawing": "Withdrawing",
+    "withdrawn": "Invitation withdrawn. Its link no longer works and its seat is free.",
+    "withdrawConflict": "This invitation is no longer waiting.",
     "notificationsTitle": "Notifications",
     "notificationsDescription": "The emails we send when something reaches you.",
     "notificationsSave": "Save email preferences",
@@ -186,6 +210,13 @@
       "conflict": "Someone with this email already has an account. Ask them to sign in.",
       "not_configured": "This opens once billing is set up.",
       "error": "Something went wrong. Try again."
+    },
+    "pendingCheckout": {
+      "label": "Checkout open",
+      "body": "A checkout was started on {date} and is not paid yet. Finish it, or cancel it to start again.",
+      "cancel": "Cancel checkout",
+      "cancelling": "Cancelling",
+      "cancelled": "Checkout cancelled. You can start it again."
     }
   }
 }

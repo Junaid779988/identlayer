@@ -7,7 +7,7 @@
   },
   "memberInvite": {
     "heading": "You are invited to join {organisation}",
-    "action": "Create your account"
+    "action": "Accept invitation"
   },
   "walkthrough": {
     "from": "identlayer website",

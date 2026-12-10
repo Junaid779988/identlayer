@@ -513,6 +513,89 @@ describe('webhooks', () => {
     expect(sentIds.sort()).toEqual(['evt_demo_slow_1', 'evt_demo_slow_2'])
   }, 30_000)
 
+  it('renew the lease while a send outlives it, so a second dispatch at the same time does not send it again (console pass)', async () => {
+    const w = await world()
+    const created = await createWebhookEndpoint(w.h.as('owner'), { url: 'http://localhost:4999/stall', events: ['deal.created'] }, w.deps)
+    const start = w.h.now
+    const at = start.toISOString()
+    const queued = await w.store.deliveries.insert({ orgId: ORG, endpointId: created.endpoint.id, eventId: 'evt_demo_stall', eventType: 'deal.created', body: '{"demo":true}', createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
+    let clock = start
+    const received: Array<string | undefined> = []
+    let finish: () => void = () => undefined
+    let arrived: () => void = () => undefined
+    const inFlight = new Promise<void>((resolve) => (arrived = resolve))
+    const { deliverDueWebhooks } = await import('../usecases')
+    const deps: ApiDeps = {
+      ...w.deps,
+      clock: () => clock,
+      leaseRenewMs: 5,
+      send: async (request) => {
+        received.push(request.headers['identlayer-delivery-id'])
+        if (received.length === 1) {
+          arrived()
+          /* The receiver holds the first request open far past the 30 second lease. */
+          await new Promise<void>((resolve) => (finish = resolve))
+        }
+        return { status: 204, durationMs: 1 }
+      },
+    }
+    const first = deliverDueWebhooks(ORG, deps, start)
+    await inFlight
+    /* 25 seconds in, the dispatch renews; then 41 and 70 seconds in, the scheduler starts two more dispatches at once. */
+    const tick = async (seconds: number) => {
+      clock = new Date(start.getTime() + seconds * 1000)
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+    await tick(25)
+    await tick(41)
+    expect(await Promise.all([deliverDueWebhooks(ORG, deps, clock), deliverDueWebhooks(ORG, deps, clock)])).toEqual([0, 0])
+    await tick(70)
+    expect(await Promise.all([deliverDueWebhooks(ORG, deps, clock), deliverDueWebhooks(ORG, deps, clock)])).toEqual([0, 0])
+    finish()
+    expect(await first).toBe(1)
+    expect(received).toEqual([queued.id])
+    const after = await w.store.deliveries.get(ORG, queued.id)
+    expect(after?.attempts).toHaveLength(1)
+    expect(after?.state).toBe('delivered')
+    /* The record ended the lease: a manual redelivery may go now. */
+    expect(await w.store.deliveries.lease(ORG, queued.id, { now: clock, until: new Date(clock.getTime() + 1000), due: false })).not.toBeNull()
+  }, 30_000)
+
+  it('stop a send and record nothing when the lease was lost while it was in flight (console pass)', async () => {
+    const w = await world()
+    const created = await createWebhookEndpoint(w.h.as('owner'), { url: 'http://localhost:4999/lost', events: ['deal.created'] }, w.deps)
+    const start = w.h.now
+    const at = start.toISOString()
+    const queued = await w.store.deliveries.insert({ orgId: ORG, endpointId: created.endpoint.id, eventId: 'evt_demo_lost', eventType: 'deal.created', body: '{"demo":true}', createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
+    let aborted = false
+    let arrived: () => void = () => undefined
+    const inFlight = new Promise<void>((resolve) => (arrived = resolve))
+    const { deliverDueWebhooks } = await import('../usecases')
+    const deps: ApiDeps = {
+      ...w.deps,
+      leaseRenewMs: 5,
+      send: async (request) =>
+        new Promise((resolve) => {
+          arrived()
+          request.signal?.addEventListener('abort', () => {
+            aborted = true
+            resolve({ error: 'timeout', durationMs: 1 })
+          })
+        }),
+    }
+    const first = deliverDueWebhooks(ORG, deps, start)
+    await inFlight
+    /* This process stalled past its lease and another dispatch took the delivery (simulated by taking it directly). */
+    const later = new Date(start.getTime() + 31_000)
+    expect(await w.store.deliveries.lease(ORG, queued.id, { now: later, until: new Date(later.getTime() + 30_000), due: true })).not.toBeNull()
+    expect(await first).toBe(0)
+    expect(aborted).toBe(true)
+    /* Nothing was recorded by the dispatch that lost the lease, and the other's lease stands. */
+    const after = await w.store.deliveries.get(ORG, queued.id)
+    expect(after?.attempts).toHaveLength(0)
+    expect(await w.store.deliveries.lease(ORG, queued.id, { now: later, until: new Date(later.getTime() + 1000), due: false })).toBeNull()
+  }, 30_000)
+
   it('send only the events an endpoint asked for, and a party finishing their steps', async () => {
     const w = await world()
     const { token } = await w.makeKey(ALL)

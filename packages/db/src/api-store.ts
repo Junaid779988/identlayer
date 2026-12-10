@@ -367,6 +367,17 @@ export function createPostgresApiStore(client: SqlClient, options: PostgresApiSt
         )
         return one(rows, deliveryRow)
       },
+      async renewLease(orgId, id, options) {
+        if (!isUuid(orgId) || !isUuid(id)) return false
+        /* Extends only the lease this dispatch was given: a row whose lease ended or was taken again matches nothing. */
+        const rows = await query(
+          `update api_records.webhook_deliveries set lease_until = $3::text::timestamptz
+           where id = $1::text::uuid and org_id = $2::text::uuid and lease_until = $4::text::timestamptz
+           returning id::text as id`,
+          [id, orgId, options.until.toISOString(), options.held.toISOString()],
+        )
+        return rows.length === 1
+      },
       async orgsWithWork(now) {
         const rows = await query(
           `select distinct org_id::text as "orgId" from api_records.webhook_deliveries

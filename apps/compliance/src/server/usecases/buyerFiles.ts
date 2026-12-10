@@ -6,11 +6,13 @@ import {
   BUYER_FILE_PDF_ENTRY,
   BUYER_FILE_PDF_KIND,
   buildManifest,
+  developerSpineEntries,
   fileNumberFor,
   looksLikePdf,
   normaliseFileNumber,
   normaliseRootHash,
   pdfRenditionManifest,
+  readDeveloperSpine,
   renderBuyerFilePdf,
   rootHashNamedInPdf,
   verifyManifest,
@@ -18,6 +20,7 @@ import {
   type BuyerFileSummary,
   type BuyerFileTone,
   type DecisionRow,
+  type DeveloperSpineEntry,
   type EventRecord,
   type IssuedFileRow,
   type ShareRow,
@@ -64,7 +67,8 @@ const fill = (template: string, values: Record<string, string>): string => templ
 
 /* Reading an issued file ------------------------------------------------------- */
 
-type Opened = { ok: true; summary: BuyerFileSummary; checks: BuyerFileChecks } | { ok: false }
+/** `spine` is null for a file issued before the spine was kept (no `spine.json` in its manifest). */
+type Opened = { ok: true; summary: BuyerFileSummary; checks: BuyerFileChecks; spine: DeveloperSpineEntry[] | null } | { ok: false }
 
 /** Recompute the manifest against storage and the recorded root hash, then read the entries. Anything wrong is a refusal. */
 async function openBuyerFile(storage: StorageGateway, file: IssuedFileRow): Promise<Opened> {
@@ -76,7 +80,14 @@ async function openBuyerFile(storage: StorageGateway, file: IssuedFileRow): Prom
     const summary = await read(BUYER_FILE_ENTRIES.summary)
     const checks = await read(BUYER_FILE_ENTRIES.checks)
     if (summary === null || checks === null) return { ok: false }
-    return { ok: true, summary: JSON.parse(new TextDecoder().decode(summary)) as BuyerFileSummary, checks: JSON.parse(new TextDecoder().decode(checks)) as BuyerFileChecks }
+    let spine: DeveloperSpineEntry[] | null = null
+    if (file.manifest.entries.some((entry) => entry.path === BUYER_FILE_ENTRIES.spine)) {
+      const bytes = await read(BUYER_FILE_ENTRIES.spine)
+      if (bytes === null) return { ok: false }
+      /* Read back through core's own filter: only the kinds and fields a developer may see. */
+      spine = readDeveloperSpine(JSON.parse(new TextDecoder().decode(bytes)))
+    }
+    return { ok: true, summary: JSON.parse(new TextDecoder().decode(summary)) as BuyerFileSummary, checks: JSON.parse(new TextDecoder().decode(checks)) as BuyerFileChecks, spine }
   } catch {
     return { ok: false }
   }
@@ -199,9 +210,23 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
     clearedAt: clearing.createdAt,
   }
   const checks: BuyerFileChecks = { steps: party.steps }
+  /*
+   * The file spine a developer may see (brief 6.7), built by core from the
+   * officer's own read of the buyer's and the deal's events: checks done and
+   * the clearing decision, never an officer-only event (developerSpineEntries).
+   */
+  const eventsAbout = async (subjectType: 'party' | 'deal', subjectId: string) => (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { subjectType, subjectId })) as EventRecord[]
+  const spine = developerSpineEntries({
+    events: [...(await eventsAbout('party', party.partyId)), ...(await eventsAbout('deal', deal.id))],
+    buyerPartyId: party.partyId,
+    clearedOn: { subjectType: clearing.subjectType, subjectId: clearing.subjectId },
+    asAt: ctx.now.toISOString(),
+    nameOf: demoDisplayName,
+  })
   const sources = [
     { path: BUYER_FILE_ENTRIES.summary, bytes: encode(summary) },
     { path: BUYER_FILE_ENTRIES.checks, bytes: encode(checks) },
+    { path: BUYER_FILE_ENTRIES.spine, bytes: encode(spine) },
   ]
   const manifest = buildManifest(sources)
   const storagePath = `files/${ctx.orgId}/${manifest.rootHash}`
@@ -530,6 +555,8 @@ export interface SharedBuyerFileView {
   intact: boolean
   summary: BuyerFileSummary | null
   checks: BuyerFileChecks['steps'] | null
+  /** The file spine kept in the file: checks done and the clearing decision. Null for a file issued before it was kept, or a refused file. */
+  spine: DeveloperSpineEntry[] | null
   entries: Array<{ path: string; size: number; sha256: string }>
   hasPdf: boolean
   /** The brokerage's logo as a data: address, or null (workspaceSettings.ts). */
@@ -556,6 +583,7 @@ export async function sharedFileForDeveloper(ctx: Ctx, input: SharedFileForDevel
     intact: opened.ok,
     summary: opened.ok ? opened.summary : null,
     checks: opened.ok ? opened.checks.steps : null,
+    spine: opened.ok ? opened.spine : null,
     entries: opened.ok ? file.manifest.entries.map((entry) => ({ path: entry.path, size: entry.size, sha256: entry.sha256 })) : [],
     hasPdf: renditions.length > 0,
     brokerageLogo: opened.ok ? ((await brandingLogoOf(ctx, fromOrg.id))?.src ?? null) : null,

@@ -191,7 +191,7 @@ export async function webhookEndpointsForClient(ctx: Ctx, input: WebhookEndpoint
 
 /* Delivering --------------------------------------------------------------- */
 
-async function attempt(deps: ApiDeps, endpoint: WebhookEndpointRow, delivery: WebhookDeliveryRow, now: Date, manual: boolean): Promise<DeliveryAttempt> {
+async function attempt(deps: ApiDeps, endpoint: WebhookEndpointRow, delivery: WebhookDeliveryRow, now: Date, manual: boolean, signal: AbortSignal): Promise<DeliveryAttempt> {
   const timestamp = Math.floor(now.getTime() / 1000)
   const headers: Record<string, string> = {
     'content-type': 'application/json',
@@ -204,7 +204,7 @@ async function attempt(deps: ApiDeps, endpoint: WebhookEndpointRow, delivery: We
   }
   let result: Awaited<ReturnType<ApiDeps['send']>>
   try {
-    result = await deps.send({ url: endpoint.url, headers, body: delivery.body, timeoutMs: WEBHOOK_TIMEOUT_MS })
+    result = await deps.send({ url: endpoint.url, headers, body: delivery.body, timeoutMs: WEBHOOK_TIMEOUT_MS, signal })
   } catch {
     result = { error: 'network', durationMs: 0 }
   }
@@ -220,6 +220,13 @@ async function attempt(deps: ApiDeps, endpoint: WebhookEndpointRow, delivery: We
 export const WEBHOOK_LEASE_MS = WEBHOOK_TIMEOUT_MS * 6
 
 /**
+ * How often a dispatch renews its lease while a send is in flight: three
+ * times a lease, so one renewal can be slow or lost and the lease still has
+ * not run out. Our own choice, not a rule (open questions 154 and 171).
+ */
+export const WEBHOOK_LEASE_RENEW_MS = WEBHOOK_LEASE_MS / 3
+
+/**
  * Takes the delivery for this attempt, then sends it and records the attempt
  * on the row as it stood when taken. Null when another dispatch holds it or
  * (scheduled path) it is no longer due: two dispatches at once never send one
@@ -232,12 +239,45 @@ async function runAttempt(deps: ApiDeps, orgId: string, delivery: WebhookDeliver
    * a lease measured from `now` could already be over when taken, and a second
    * dispatch would send the delivery again (review, 10 December 2026).
    */
-  const leaseAt = new Date(Math.max(now.getTime(), (deps.clock?.() ?? new Date()).getTime()))
-  const taken = await deps.store.deliveries.lease(orgId, delivery.id, { now: leaseAt, until: new Date(leaseAt.getTime() + WEBHOOK_LEASE_MS), due: !manual })
+  const clock = (): Date => deps.clock?.() ?? new Date()
+  const leaseAt = new Date(Math.max(now.getTime(), clock().getTime()))
+  let held = new Date(leaseAt.getTime() + WEBHOOK_LEASE_MS)
+  const taken = await deps.store.deliveries.lease(orgId, delivery.id, { now: leaseAt, until: held, due: !manual })
   if (taken === null) return null
   const endpoint = await deps.store.endpoints.get(orgId, taken.endpointId)
   if (endpoint === null || endpoint.disabledAt !== null) return deps.store.deliveries.update(orgId, taken.id, { state: 'failed', nextAttemptAt: null })
-  const made = await attempt(deps, endpoint, taken, now, manual)
+  /*
+   * Console pass, 10 December 2026. A send that outlives the lease could be
+   * taken by a second dispatch and sent twice (open question 154). While
+   * the send is in flight the lease is renewed, each time from the end it was
+   * last given, so only this dispatch can extend it. If a renewal finds the
+   * lease gone (this process stalled past it, or the store could not be
+   * reached), the send is aborted and nothing is recorded: the delivery
+   * belongs to whoever holds it now. A receiver that got the request before
+   * the abort can tell the second one apart by `identlayer-delivery-id`,
+   * which is the same on every attempt.
+   */
+  const lost = new AbortController()
+  let renewals: Promise<void> = Promise.resolve()
+  const renew = async (): Promise<void> => {
+    if (lost.signal.aborted) return
+    const until = new Date(clock().getTime() + WEBHOOK_LEASE_MS)
+    const kept = await deps.store.deliveries.renewLease(orgId, taken.id, { held, until }).catch(() => false)
+    if (kept) held = until
+    else lost.abort()
+  }
+  const timer = setInterval(() => {
+    renewals = renewals.then(renew)
+  }, deps.leaseRenewMs ?? WEBHOOK_LEASE_RENEW_MS)
+  let made: DeliveryAttempt
+  try {
+    made = await attempt(deps, endpoint, taken, now, manual, lost.signal)
+  } finally {
+    clearInterval(timer)
+    await renewals
+  }
+  /* The attempt is recorded only while the lease is still this dispatch's (a renewal to the same end changes nothing). */
+  if (lost.signal.aborted || !(await deps.store.deliveries.renewLease(orgId, taken.id, { held, until: held }).catch(() => false))) return null
   const attempts = [...taken.attempts, made]
   const next = afterAttempt(attempts, now)
   return deps.store.deliveries.update(orgId, taken.id, { attempts, state: next.state, nextAttemptAt: next.nextAttemptAt })

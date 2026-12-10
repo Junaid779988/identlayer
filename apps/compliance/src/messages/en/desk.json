@@ -50,7 +50,15 @@
     "closed": "The queue opens to the named officers of your clients. You are not the named officer for any client yet.",
     "open": "Open",
     "openAbout": "Open {what} at {client}",
-    "client": "Client"
+    "client": "Client",
+    "tableCaption": "Work at your clients, one item per row",
+    "columns": {
+      "client": "Client",
+      "what": "What needs you",
+      "deal": "Deal",
+      "deadline": "Deadline",
+      "open": "Open"
+    }
   },
   "kind": {
     "match_review": "Name match to review",
@@ -158,6 +166,9 @@
     "training_recorded": "Recorded training",
     "legal_hold_placed": "Placed a legal hold",
     "legal_hold_released": "Released a legal hold",
+    "provider_documents_copied": "Copied documents from the identity provider",
+    "provider_document_read": "Read a document copied from the identity provider",
+    "owner_links_retried": "Tried an owner link again",
     "line": "{name}, {when}"
   },
   "console": {

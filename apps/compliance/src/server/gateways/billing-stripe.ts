@@ -155,7 +155,8 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
         line_items: [{ price: prices.base, quantity: Math.max(1, input.seats) }, ...(prices.overage !== null ? [{ price: prices.overage }] : [])],
         client_reference_id: input.orgId,
         ...(input.customerId !== null ? { customer: input.customerId } : {}),
-        metadata: { orgId: input.orgId, planId: input.planId },
+        /* `metadata.checkoutKey` ties the session to our checkout record, for `checkout.session.expired` and for a cancel. */
+        metadata: { orgId: input.orgId, planId: input.planId, checkoutKey: input.idempotencyKey },
         subscription_data: { metadata: { orgId: input.orgId, planId: input.planId } },
         success_url: `${input.returnUrl}?checkout=done`,
         cancel_url: input.returnUrl,
@@ -164,6 +165,34 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
       /* `Checkout.Session.url: string | null`. */
       if (session.url === null) throw new Error('Checkout gave no address')
       return { url: session.url }
+    },
+
+    async expireCheckout(input) {
+      /*
+       * `checkout.sessions.list` with `status: 'open'` ("Only return the Checkout Sessions matching the given
+       * status") and `created` ("Only return Checkout Sessions that were created during the given date interval",
+       * a `RangeQueryParam`), then `checkout.sessions.expire(id)` ("A Checkout Session can be expired when it is in
+       * one of these statuses: open"), all in esm/resources/Checkout/Sessions.d.ts (stripe 23.3.0). The session is
+       * the one whose `metadata.checkoutKey` (set by startCheckout) is the key, or, for a session opened before the
+       * key was sent, the one whose `client_reference_id` is the organisation. One page of up to 100 open sessions
+       * created since a minute before the checkout was recorded.
+       */
+      const since = Math.floor(input.openedAt.getTime() / 1000) - 60
+      const page = await stripe.checkout.sessions.list({ status: 'open', created: { gte: since }, limit: 100 })
+      const ours = page.data.filter((session) => session.client_reference_id === input.orgId)
+      const session = ours.find((item) => item.metadata?.['checkoutKey'] === input.checkoutKey) ?? ours.find((item) => item.metadata?.['checkoutKey'] === undefined)
+      if (session === undefined) {
+        /*
+         * No open session: it may have been paid a moment ago (`SessionListParams.Status` 'complete', same file),
+         * with the subscription's webhook still on its way. Then the lock must stay, or a second checkout would
+         * start a second subscription.
+         */
+        const done = await stripe.checkout.sessions.list({ status: 'complete', created: { gte: since }, limit: 100 })
+        const paid = done.data.some((item) => item.client_reference_id === input.orgId && (item.metadata?.['checkoutKey'] === input.checkoutKey || item.metadata?.['checkoutKey'] === undefined))
+        return paid ? 'completed' : 'none_open'
+      }
+      await stripe.checkout.sessions.expire(session.id)
+      return 'expired'
     },
 
     async openPortal(input) {
@@ -212,6 +241,8 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
         subscriptionId: isSubscription ? field('id') : field('subscription'),
         customerId: field('customer'),
         orgId: object['object'] === 'checkout.session' ? field('client_reference_id') : null,
+        /* `Checkout.Session.metadata` (`Metadata | null`), where startCheckout put the checkout's key. */
+        checkoutKey: object['object'] === 'checkout.session' ? checkoutKeyOf(object['metadata']) : null,
       }
     },
 
@@ -233,4 +264,10 @@ export function createStripeBillingGateway(config: StripeBillingConfig, httpClie
       })
     },
   }
+}
+
+function checkoutKeyOf(metadata: unknown): string | null {
+  if (metadata === null || typeof metadata !== 'object') return null
+  const key = (metadata as Record<string, unknown>)['checkoutKey']
+  return typeof key === 'string' && key.length > 0 ? key : null
 }

@@ -100,6 +100,7 @@ export const TABLES = {
     permitOrTitleReference: text('permit_or_title_reference'),
     tenure: enumOf('tenure', 'deal_tenure'),
     priceAed: num('price_aed'),
+    expectedPaymentMethods: textarr('expected_payment_methods'),
     status: text('status'),
     agentUserId: uuid('agent_user_id'),
   }),

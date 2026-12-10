@@ -1,6 +1,7 @@
 /**
- * The site footer (docs/site/v2/DIRECTION.md, section 9): the logo, three
- * columns of links and the one line every page carries.
+ * The site footer (docs/site/v2/DIRECTION.md, section 9): the logo, four
+ * columns of links (sectors, product, company, legal) and the one line every
+ * page carries.
  */
 import { Logo } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
@@ -10,6 +11,7 @@ import { FOOTER } from './links'
 export async function Footer() {
   const t = await getTranslations('marketing.site')
   const columns = [
+    { title: t('footer.sectors'), links: FOOTER.sectors },
     { title: t('footer.product'), links: FOOTER.product },
     { title: t('footer.company'), links: FOOTER.company },
     { title: t('footer.legal'), links: FOOTER.legal },

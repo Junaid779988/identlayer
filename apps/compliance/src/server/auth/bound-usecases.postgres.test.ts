@@ -22,7 +22,7 @@ import {
   type Caller,
   type Store,
 } from '@identlayer/core'
-import { createPostgresStore } from '@identlayer/db'
+import { createPostgresInvitations, createPostgresStore } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TEST_BASE_URL, TEST_CLOCK } from '../../test/harness'
@@ -194,7 +194,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
           fetchResult: async (input: Parameters<typeof simulator.fetchResult>[0]) => ({ ...(await simulator.fetchResult(input)), provider: 'sumsub' }),
         },
       }
-      const system = createSystemPort(bare)
+      const system = createSystemPort(bare, { invitations: createPostgresInvitations(() => opened.client) })
       const base = { gateways, baseUrl: TEST_BASE_URL, now: TEST_CLOCK, system }
       /** What context.ts builds for a signed-in person in supabase mode. */
       const as = (who: Caller, aal: 'aal1' | 'aal2' = who.role === 'agent' || who.role === 'viewer' ? 'aal1' : 'aal2'): Ctx =>

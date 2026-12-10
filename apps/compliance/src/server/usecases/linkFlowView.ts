@@ -4,8 +4,10 @@ import {
   linkStepDone,
   linkIdentityState,
   nextLinkStep,
+  ownerLinkProgress,
   ownershipToDeclare,
   type LinkFlowRole,
+  type OwnerLinkFacts,
   type LinkFlowStepId,
   type LinkIdentityState,
   type OwnershipNeed,
@@ -102,11 +104,19 @@ export async function linkFlowRole(ctx: Ctx, partyId: string, dealId: string | n
   return above.length > 0 ? 'owner' : 'buyer'
 }
 
-function ownerProgress(status: string): OwnerProgress {
-  if (status === 'invited') return 'waiting'
-  if (status === 'in_progress') return 'started'
-  /* Everything after submitting reads the same here, whatever an officer went on to decide. */
-  return 'sent'
+/**
+ * What an owner did with their own link: sent their details, agreed, or
+ * started an identity check. Never their status, which an officer's decision
+ * or a hold writes: an owner an officer declined before they sent anything
+ * must not read as "sent" (core linkStatus.ts).
+ */
+export async function ownerLinkFacts(ctx: Ctx, partyId: string): Promise<OwnerLinkFacts> {
+  const links = await ctx.store.links.list(ctx.orgId, { partyId })
+  return {
+    sent: links.some((link) => link.usedAt !== null),
+    consentGiven: await ctx.system.consentRecorded(ctx.orgId, partyId, 'checks'),
+    identityStarted: (await ctx.store.verifications.list(ctx.orgId, { partyId })).length > 0,
+  }
 }
 
 /**
@@ -138,10 +148,10 @@ export async function linkFlowView(ctx: Ctx): Promise<LinkFlowView> {
     const declared = ownershipToDeclare(graph, rules.thresholdPercent, { managingOfficialAccepted: rules.managingOfficialAccepted })
     const names = new Map(graph.parties.map((node) => [node.id, node.displayName ?? '']))
     const kinds = new Map(graph.parties.map((node) => [node.id, node.kind]))
-    const statuses = new Map<string, string>()
+    const progressOf = new Map<string, OwnerProgress>()
     for (const node of graph.parties) {
       if (node.id === party.id || node.kind !== 'individual') continue
-      statuses.set(node.id, (await ctx.store.parties.get(ctx.orgId, node.id))?.status ?? 'invited')
+      progressOf.set(node.id, ownerLinkProgress(await ownerLinkFacts(ctx, node.id)))
     }
     const entityIds = [party.id, ...graph.parties.filter((node) => node.id !== party.id && node.kind !== 'individual').map((node) => node.id)]
     const entities = entityIds.map((entityId): LinkFlowEntity => {
@@ -160,7 +170,7 @@ export async function linkFlowView(ctx: Ctx): Promise<LinkFlowView> {
             kind,
             ownershipPercent: official ? null : (link.ownershipPercent ?? null),
             basis: official ? 'managing_official' : 'shares',
-            progress: kind === 'individual' ? ownerProgress(statuses.get(link.holderId) ?? 'invited') : null,
+            progress: kind === 'individual' ? (progressOf.get(link.holderId) ?? 'waiting') : null,
           }
         }),
       }

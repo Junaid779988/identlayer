@@ -15,13 +15,15 @@
  * in test mode), which is refused and recorded nowhere; 200 for everything
  * handled or deliberately ignored. An event naming no organisation of ours
  * (none, one that does not exist, or an id that is not a uuid) is recorded
- * as `billing.webhook_unmatched` on the platform's own chain and answered
- * 200: retrying cannot make it match. Nothing from the body is logged. Retry behaviour is from the SDK's
+ * once per event id (a `webhook_unmatched` billing record, listed on
+ * /admin/billing-events, and a `billing.webhook_unmatched` event on the
+ * platform's own chain) and answered 200: retrying cannot make it match. A
+ * `checkout.session.expired` event ends the lock of the checkout it names. Nothing from the body is logged. Retry behaviour is from the SDK's
  * notes and open question 128 asks for a check against Stripe's webhook page.
  */
 import type { BillingGateway, BillingRecords } from '../gateways/types'
 import { BillingSignatureError, NotConfiguredError } from '../gateways/types'
-import { recordBillingEvent, recordUnmatchedBillingEvent, type Ctx } from '../usecases'
+import { recordBillingEvent, recordCheckoutClosed, recordUnmatchedBillingEvent, type Ctx } from '../usecases'
 
 export const STRIPE_WEBHOOK_ACTOR = 'webhook:stripe'
 
@@ -34,6 +36,9 @@ export const STRIPE_SUBSCRIPTION_EVENTS: readonly string[] = [
   'customer.subscription.paused',
   'customer.subscription.resumed',
 ]
+
+/** A checkout session that closed unpaid (`Event.Type`, esm/resources/Events.d.ts). */
+export const STRIPE_CHECKOUT_EXPIRED = 'checkout.session.expired'
 
 export interface StripeWebhookDeps {
   billing: Pick<BillingGateway, 'mode' | 'readWebhook' | 'subscription' | 'livemode'>
@@ -79,6 +84,22 @@ export async function handleStripeWebhook(input: { rawBody: string; signature: s
     /* The event id and mode only: nothing from the body. */
     console.warn('[billing] refused a Stripe event of the other mode:', event.livemode ? 'live' : 'test')
     return { status: 400, body: { received: false, outcome: 'wrong_mode' } }
+  }
+  if (event.type === STRIPE_CHECKOUT_EXPIRED) {
+    /*
+     * A checkout session that closed unpaid (`checkout.session.expired`, `Event.Type`): the checkout lock it held
+     * ends (recordCheckoutClosed, keyed by `closed:<key>`, so a second delivery writes nothing). A session with no
+     * key of ours, or no organisation of ours, has no lock to end.
+     */
+    try {
+      const named = orgIdFrom(event.orgId)
+      const key = event.checkoutKey ?? null
+      if (named.orgId === null || key === null || !(await deps.organisationExists(named.orgId))) return { status: 200, body: { received: true, outcome: 'ignored_unknown_checkout' } }
+      const outcome = await recordCheckoutClosed(await deps.contextFor(named.orgId), { checkoutKey: key, reason: 'expired' })
+      return { status: 200, body: { received: true, outcome } }
+    } catch {
+      return { status: 503, body: { received: false, outcome: 'failed' } }
+    }
   }
   if (!STRIPE_SUBSCRIPTION_EVENTS.includes(event.type)) return { status: 200, body: { received: true, outcome: 'ignored_event_type' } }
   if (event.subscriptionId === null) return { status: 200, body: { received: true, outcome: 'ignored_no_subscription' } }

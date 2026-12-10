@@ -20,7 +20,7 @@ function paths(): string[] {
     '/app/deals/new', `/app/parties/${parties['creekVistaBuyer']}`, `/app/parties/${parties['palmCourtBuyer']}`,
     '/console/queue', `/console/parties/${parties['creekVistaBuyer']}`, `/console/parties/${parties['palmCourtBuyer']}`,
     `/console/decisions/${deals['creekVista']}`, `/console/matches/${parties['palmCourtBuyer']}/DEMO-LIST-0001`,
-    '/developer/verify', '/admin/plans', '/admin/usage', '/admin/packs', '/admin/lists', '/admin/organisations/org-demo-realty',
+    '/developer/verify', '/admin/plans', '/admin/usage', '/admin/billing-events', '/admin/packs', '/admin/lists', '/admin/organisations/org-demo-realty',
     '/app', '/app/deals', '/app/parties', '/app/team', '/app/settings', '/app/billing',
     '/console', '/console/matches', '/console/parties', '/console/decisions', '/console/reports', '/console/monitoring',
     '/console/risk', '/console/policies', '/console/training', '/console/inspection', '/console/audit',
@@ -128,7 +128,7 @@ test.describe('no tipping off, through the running app', () => {
 
   test('the buyer link page and the public pages hold none of it', async ({ page }) => {
     const { openLink } = seedInfo()
-    for (const route of [`/l/${openLink.token}`, '/l/not-a-token', '/status', '/sign-in', '/sign-up']) {
+    for (const route of [`/l/${openLink.token}`, '/l/not-a-token', '/status', '/sign-in', '/sign-up', '/invite/not-a-token']) {
       const sent = await everythingSentTo(page, route)
       expect(sent, route).not.toMatch(REPORT_TYPES)
       expect(sent, route).not.toMatch(REPORT_WORDS)

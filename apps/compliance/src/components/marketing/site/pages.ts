@@ -14,6 +14,9 @@ import { ROUTES } from './links'
 export type PageKey =
   | 'home'
   | 'realEstate'
+  | 'dpms'
+  | 'csp'
+  | 'auditors'
   | 'how'
   | 'inspection'
   | 'security'
@@ -45,6 +48,9 @@ export type SitePage = {
 export const PAGES: readonly SitePage[] = [
   { key: 'home', path: ROUTES.home, folder: '', meta: '', head: 'meta.title', index: true, priority: 1, software: true },
   { key: 'realEstate', path: ROUTES.realEstate, folder: 'real-estate', meta: 'realEstate', head: 'realEstate.hero.title', index: true, priority: 0.9, software: true },
+  { key: 'dpms', path: ROUTES.dpms, folder: 'precious-metals-and-stones', meta: 'sectors.dpms', head: 'sectors.dpms.hero.title', index: true, priority: 0.7, software: true },
+  { key: 'csp', path: ROUTES.csp, folder: 'corporate-service-providers', meta: 'sectors.csp', head: 'sectors.csp.hero.title', index: true, priority: 0.7, software: true },
+  { key: 'auditors', path: ROUTES.auditors, folder: 'auditors-and-accountants', meta: 'sectors.auditors', head: 'sectors.auditors.hero.title', index: true, priority: 0.7, software: true },
   { key: 'how', path: ROUTES.how, folder: 'how-it-works', meta: 'how', head: 'how.title', index: true, priority: 0.8 },
   { key: 'inspection', path: ROUTES.inspection, folder: 'inspection', meta: 'inspection', head: 'inspection.title', index: true, priority: 0.8 },
   { key: 'security', path: ROUTES.security, folder: 'security', meta: 'security', head: 'security.title', index: true, priority: 0.7 },

@@ -8,8 +8,8 @@ import {
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table'
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowRight, ArrowUp, ChevronsUpDown } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx, focusRing } from './cx'
 
 /** Put this in a column's meta to control its look. */
@@ -27,6 +27,12 @@ export type DataTableLabels = {
   sortedAscending: string
   /** For example "Sorted descending. Clear sorting." */
   sortedDescending: string
+  /**
+   * Shown above the table while some of its columns are out of view and the
+   * box scrolls sideways (on a phone), for example "Scroll sideways for more
+   * columns". Without it no hint is shown.
+   */
+  moreColumns?: string
 }
 
 export type DataTableProps<T> = {
@@ -44,6 +50,16 @@ export type DataTableProps<T> = {
   onSortingChange?: (sorting: SortingState) => void
   initialSorting?: SortingState
   className?: string
+}
+
+/**
+ * True while a sideways scroll box hides columns at its trailing edge: it is
+ * wider inside than out, and not scrolled to the end. `scrollStart` is the
+ * distance scrolled from the leading edge (negative in right-to-left, so its
+ * size is used). A pixel of rounding is allowed either way.
+ */
+export function hidesColumns(box: { scrollWidth: number; clientWidth: number; scrollStart: number }): boolean {
+  return box.scrollWidth - box.clientWidth > 1 && Math.abs(box.scrollStart) + box.clientWidth < box.scrollWidth - 1
 }
 
 function metaOf(meta: unknown): DataTableColumnMeta {
@@ -86,8 +102,35 @@ export function DataTable<T>({
   const rows = table.getRowModel().rows
   const columnCount = table.getVisibleLeafColumns().length
 
-  return (
-    <div className={cx('overflow-x-auto rounded-row border border-line bg-canvas', className)}>
+  /* Whether columns are out of view, measured in the browser (none on the server's first render). */
+  const box = useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = useState(false)
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    const element = box.current
+    if (element === null || labels.moreColumns === undefined) return
+    const measure = () => {
+      setOverflows(element.scrollWidth - element.clientWidth > 1)
+      setHidden(hidesColumns({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollStart: element.scrollLeft }))
+    }
+    measure()
+    element.addEventListener('scroll', measure, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(element)
+    return () => {
+      element.removeEventListener('scroll', measure)
+      observer?.disconnect()
+    }
+  }, [labels.moreColumns, rows.length])
+
+  const scroller = (
+    <div
+      ref={box}
+      /* A box that scrolls must be reachable by keyboard to scroll it (WCAG 2.1.1); it is named by the table's caption. */
+      {...(overflows ? { tabIndex: 0, role: 'region', 'aria-label': caption } : {})}
+      data-overflows={overflows ? 'true' : 'false'}
+      className={cx('overflow-x-auto rounded-row border border-line bg-canvas', focusRing, className)}
+    >
       <table className="w-full border-collapse text-label font-normal text-ink">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -172,6 +215,20 @@ export function DataTable<T>({
           )}
         </tbody>
       </table>
+    </div>
+  )
+
+  if (labels.moreColumns === undefined) return scroller
+  return (
+    <div className="flex flex-col gap-2">
+      {/* Kept in the layout while the box overflows, so scrolling to the end does not move the table. */}
+      {overflows ? (
+        <p data-testid="more-columns" className={cx('flex items-center gap-2 text-caption text-ink-2', !hidden && 'invisible')} aria-hidden={!hidden}>
+          <ArrowRight aria-hidden size={16} strokeWidth={1.75} className="text-cobalt-600" />
+          {labels.moreColumns}
+        </p>
+      ) : null}
+      {scroller}
     </div>
   )
 }

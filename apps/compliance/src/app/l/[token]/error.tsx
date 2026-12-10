@@ -9,7 +9,7 @@ import { BrandMark } from '@/components/BrandMark'
  * (details go to the server log) and offers the one thing that helps: trying
  * again. What the person already gave is saved on the link.
  */
-export default function LinkError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function LinkError({ retry }: { error: unknown; retry: () => void }) {
   const t = useTranslations('common')
   return (
     <div className="min-h-dvh bg-canvas text-ink">
@@ -19,7 +19,7 @@ export default function LinkError({ reset }: { error: Error & { digest?: string 
           <h1 className="text-section">{t('linkError.title')}</h1>
           <p className="text-body text-ink-2">{t('linkError.body')}</p>
         </div>
-        <Button variant="primary" size="lg" fullWidth onClick={reset}>
+        <Button variant="primary" size="lg" fullWidth onClick={retry}>
           {t('linkError.retry')}
         </Button>
       </main>

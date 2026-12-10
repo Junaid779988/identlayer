@@ -39,7 +39,7 @@ function fromRows(load: () => BillingRecord[], save: (rows: BillingRecord[]) => 
       return [...new Set(load().filter((row) => row.kind === 'subscription').map((row) => row.orgId))]
     },
     async orgOfCustomer(customerId) {
-      return load().find((row) => row.kind !== 'checkout_started' && row.customerId === customerId)?.orgId ?? null
+      return load().find((row) => (row.kind === 'subscription' || row.kind === 'usage_reported') && row.customerId === customerId)?.orgId ?? null
     },
   }
 }
@@ -80,11 +80,36 @@ const COLUMNS = `id::text, org_id::text, kind, source_id, customer_id, subscript
   to_char(period_start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as period_start,
   to_char(period_end at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as period_end,
   value::text, to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expires_at, to_char(observed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as observed_at,
-  to_char(recorded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as recorded_at`
+  to_char(recorded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as recorded_at,
+  checkout_key, reason, event_id, event_type, livemode::text`
 
 const text = (raw: unknown): string | null => (raw === null || raw === undefined ? null : String(raw))
 
 function decode(row: Record<string, unknown>): BillingRecord {
+  if (row['kind'] === 'checkout_closed') {
+    return {
+      kind: 'checkout_closed',
+      id: String(row['id']),
+      orgId: String(row['org_id']),
+      sourceId: String(row['source_id']),
+      checkoutKey: String(row['checkout_key']),
+      reason: row['reason'] === 'cancelled' ? 'cancelled' : 'expired',
+      recordedAt: String(row['recorded_at']),
+    }
+  }
+  if (row['kind'] === 'webhook_unmatched') {
+    return {
+      kind: 'webhook_unmatched',
+      id: String(row['id']),
+      orgId: String(row['org_id']),
+      sourceId: String(row['source_id']),
+      eventId: String(row['event_id']),
+      eventType: String(row['event_type']),
+      livemode: row['livemode'] === 'true',
+      reason: String(row['reason']) as 'no_organisation' | 'unknown_organisation' | 'malformed_organisation_id',
+      recordedAt: String(row['recorded_at']),
+    }
+  }
   if (row['kind'] === 'checkout_started') {
     return {
       kind: 'checkout_started',
@@ -134,6 +159,24 @@ export function createPostgresBillingRecords(client: () => SqlClient | Promise<S
     }))
   return {
     async append(row) {
+      if (row.kind === 'checkout_closed' || row.kind === 'webhook_unmatched') {
+        const closed = row.kind === 'checkout_closed'
+        try {
+          return await run(async (query) => {
+            const inserted = await query(
+              `insert into app.billing_records (id, org_id, kind, source_id, checkout_key, reason, event_id, event_type, livemode)
+               values ($1::text::uuid, $2::text::uuid, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text, $9::text::boolean)
+               on conflict (source_id) do nothing
+               returning id::text`,
+              [randomUUID(), row.orgId, row.kind, row.sourceId, closed ? row.checkoutKey : null, row.reason, closed ? null : row.eventId, closed ? null : row.eventType, closed ? null : String(row.livemode)],
+            )
+            return inserted.length === 0 ? ('duplicate' as const) : ('recorded' as const)
+          })
+        } catch (error) {
+          if (sqlState(error) === '23505') return 'duplicate'
+          throw error
+        }
+      }
       const usage = row.kind === 'usage_reported'
       const checkout = row.kind === 'checkout_started'
       const subscription = row.kind === 'subscription'
@@ -178,7 +221,7 @@ export function createPostgresBillingRecords(client: () => SqlClient | Promise<S
     },
     orgOfCustomer(customerId) {
       return run(async (query) => {
-        const found = await query(`select org_id::text from app.billing_records where customer_id = $1::text and kind <> 'checkout_started' order by seq limit 1`, [customerId])
+        const found = await query(`select org_id::text from app.billing_records where customer_id = $1::text and kind in ('subscription', 'usage_reported') order by seq limit 1`, [customerId])
         return found[0] === undefined ? null : String(found[0]['org_id'])
       })
     },

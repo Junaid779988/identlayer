@@ -5,8 +5,8 @@ import { actorName, DeadlineBadge, dealTitle, listName, matchHref, Section, type
 import { formatDate, plural } from '@/i18n/format'
 import type { ConsoleScope } from '@/components/console/scope'
 import { matchesForOfficer, type MatchSummary } from '@/server/usecases'
-import { ConsoleTable, DenseHeader, DenseModeProvider, DenseSwitch, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
-import { consoleViewFor, deadlineSort, saveConsoleView, tableWords } from '@/components/console/dense'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, deadlineSort, saveConsoleView, tableWords, DenseSwitch } from '@/components/console/dense'
 
 const CALL_STATUS = { false_positive: 'cleared', partial: 'hold', confirmed: 'declined' } as const
 
@@ -59,8 +59,9 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
   const waitingColumns = [column('who'), column('list'), column('entry'), column('strength'), column('deal'), column('deadline'), column('open', false)]
   const decidedColumns = [column('who'), column('list'), column('entry'), column('call'), column('decided'), column('open', false)]
 
+  const listView = await consoleViewFor(scope)
   return (
-    <DenseModeProvider initialView={await consoleViewFor(scope)} saveView={saveConsoleView(scope)}>
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
@@ -75,6 +76,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
               <p className="text-body text-ink-2">{t('matches.noneWaiting')}</p>
             ) : (
               <DenseSwitch
+                view={listView}
                 table={<ConsoleTable testId="matches-waiting-table" words={tableWords(t, t('dense.matches.captionWaiting'))} columns={waitingColumns} rows={waiting.map((match) => matchRow(t, c, scope.base, match, false))} />}
                 cards={
               <ul className="flex flex-col gap-3" data-testid="matches-waiting">
@@ -106,6 +108,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
           {decided.length > 0 ? (
             <Section id="decided" title={t('matches.decided')}>
               <DenseSwitch
+                view={listView}
                 table={<ConsoleTable testId="matches-decided-table" words={tableWords(t, t('dense.matches.captionDecided'))} columns={decidedColumns} rows={decided.map((match) => matchRow(t, c, scope.base, match, true))} />}
                 cards={
               <ul className="flex flex-col gap-3" data-testid="matches-decided">

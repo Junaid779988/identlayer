@@ -19,11 +19,12 @@
 import { currentSubscription, isLive, seatCheck, type Role } from '@identlayer/core'
 import { z } from 'zod'
 import billingWords from '../../messages/en/billing.json'
-import { AccountExistsError, NotConfiguredError, type BillingInvoice } from '../gateways/types'
+import { NotConfiguredError, type BillingInvoice } from '../gateways/types'
 import { demoDisplayName } from '../personas'
-import { openCheckoutFor, plansWithAmounts, requireSeatForInvite, seatsUsed } from './billingAccount'
+import type { TeamInvitation } from '../system-account'
+import { openCheckoutFor, pendingCheckoutOf, plansWithAmounts, seatsUsed, type PendingCheckoutView } from './billingAccount'
+import { sendInvitation } from './invitations'
 import { emit, notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
-import { takeBackAccount } from './_undo'
 
 export const DEVELOPER_INVITE_ROLES = ['admin', 'viewer'] as const satisfies readonly Role[]
 export type DeveloperInviteRole = (typeof DEVELOPER_INVITE_ROLES)[number]
@@ -62,6 +63,8 @@ async function nameOf(ctx: Ctx, userId: string): Promise<string | null> {
 export interface DeveloperTeamView {
   members: Array<{ membershipId: string; name: string | null; role: Role; isYou: boolean; joinedAt: string }>
   canInvite: boolean
+  /** For the owner and admins only: every invitation with its state, newest first. */
+  invitations: TeamInvitation[]
   /** Owner only: the billing section shows. */
   canBill: boolean
 }
@@ -74,37 +77,27 @@ export async function developerTeam(ctx: Ctx): Promise<DeveloperTeamView> {
   for (const row of [...rows].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || (a.createdAt < b.createdAt ? -1 : 1))) {
     members.push({ membershipId: row.id, name: await nameOf(ctx, row.userId), role: row.role, isYou: row.userId === user.userId, joinedAt: row.createdAt })
   }
-  return { members, canInvite: user.role === 'owner' || user.role === 'admin', canBill: user.role === 'owner' }
+  const canInvite = user.role === 'owner' || user.role === 'admin'
+  return { members, canInvite, invitations: canInvite ? await ctx.system.invitationsOf(ctx.orgId, ctx.now) : [], canBill: user.role === 'owner' }
 }
 
 export const inviteDeveloperMemberInput = z.object({
-  name: z.string().trim().min(2).max(120),
   email: z.email().max(254),
   role: z.enum(DEVELOPER_INVITE_ROLES),
 })
 export type InviteDeveloperMemberInput = z.input<typeof inviteDeveloperMemberInput>
 
-export async function inviteDeveloperMember(ctx: Ctx, input: InviteDeveloperMemberInput): Promise<{ invited: true }> {
+/**
+ * Invite a person to the developer organisation as an admin or a viewer: a
+ * pending invitation and the email with its single-use link, as for a
+ * brokerage (sendInvitation in ./invitations.ts). The membership is made when
+ * they accept it after signing up or signing in with the same address.
+ */
+export async function inviteDeveloperMember(ctx: Ctx, input: InviteDeveloperMemberInput): Promise<{ invited: true; invitationId: string }> {
   requireDeveloperManager(ctx)
   const data = parse(inviteDeveloperMemberInput, input)
-  await requireSeatForInvite(ctx)
-  const account = await ctx.gateways.accounts
-    .create({ orgId: ctx.orgId, displayName: data.name, email: data.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
-    .catch((error: unknown) => {
-      if (error instanceof AccountExistsError) throw new UseCaseError('conflict', 'An account with this email already exists', ['email'])
-      throw error
-    })
-  try {
-    /* The membership and its event are one write. */
-    await ctx.system.atomically(async () => {
-      const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: data.role, mfaRequired: false })
-      await emit(ctx, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', summary: 'Member added', payload: { role: data.role } })
-    })
-  } catch (error) {
-    await takeBackAccount({ accounts: ctx.gateways.accounts, system: ctx.system }, { userId: account.userId, orgId: null, at: ctx.now })
-    throw error
-  }
-  return { invited: true }
+  const { invitationId } = await sendInvitation(ctx, { email: data.email, role: data.role })
+  return { invited: true, invitationId }
 }
 
 /* Billing ------------------------------------------------------------------ */
@@ -117,6 +110,8 @@ export interface DeveloperBillingView {
   invoices: BillingInvoice[]
   gateway: 'not_configured' | 'stripe'
   portalOpen: boolean
+  /** A checkout started and not yet paid, closed or run out; the owner can cancel it. */
+  pendingCheckout: PendingCheckoutView | null
 }
 
 const developerPlan = (ctx: Ctx) => ctx.gateways.billing.plans().find((plan) => plan.nameKey === 'developer') ?? null
@@ -126,7 +121,8 @@ export async function developerBilling(ctx: Ctx): Promise<DeveloperBillingView> 
   const plan = developerPlan(ctx)
   if (plan === null) throw new UseCaseError('not_configured', 'No developer plan')
   const offer = (await plansWithAmounts(ctx.gateways.billing)).find((item) => item.id === plan.id)
-  const subscription = currentSubscription(await ctx.gateways.billingRecords.list(ctx.orgId))
+  const records = await ctx.gateways.billingRecords.list(ctx.orgId)
+  const subscription = currentSubscription(records)
   const taken = await seatsUsed(ctx)
   const seats = subscription === null ? null : seatCheck(subscription, taken)
   const gateway = ctx.gateways.billing.mode
@@ -142,6 +138,7 @@ export async function developerBilling(ctx: Ctx): Promise<DeveloperBillingView> 
     gateway,
     /* The portal needs billing connected and a Stripe customer on record; otherwise its button is not shown. */
     portalOpen: gateway === 'stripe' && subscription !== null,
+    pendingCheckout: pendingCheckoutOf(records, ctx.now),
   }
 }
 

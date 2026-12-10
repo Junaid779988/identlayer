@@ -274,8 +274,10 @@ export interface BillingWebhookEvent {
   livemode: boolean
   subscriptionId: string | null
   customerId: string | null
-  /** `client_reference_id` of a completed checkout, which we set to the organisation id. */
+  /** `client_reference_id` of a checkout session, which we set to the organisation id. */
   orgId: string | null
+  /** `metadata.checkoutKey` of a checkout session: the idempotency key of the checkout record it belongs to. Null for any other object. */
+  checkoutKey?: string | null
 }
 
 /** The signature on a webhook delivery did not verify. */
@@ -307,6 +309,14 @@ export interface BillingGateway {
    * `expiresAt`.
    */
   startCheckout(input: { orgId: string; planId: string; seats: number; customerId: string | null; returnUrl: string; idempotencyKey: string; expiresAt: Date }): Promise<{ url: string }>
+  /**
+   * Expire the open checkout session started with this idempotency key
+   * (sent as the session's `metadata.checkoutKey`). `expired` when Stripe
+   * expired it, `completed` when its session is already complete (paid, its
+   * subscription's webhook may not have arrived yet: the lock must stay),
+   * `none_open` when Stripe holds no open or complete session for it.
+   */
+  expireCheckout(input: { orgId: string; checkoutKey: string; openedAt: Date }): Promise<'expired' | 'completed' | 'none_open'>
   /** Open the provider's billing portal for a customer. Throws NotConfiguredError until Stripe is set. */
   openPortal(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>
   /** Invoices issued to the customer, newest first. Empty without a customer or while billing is not configured. */

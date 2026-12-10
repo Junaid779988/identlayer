@@ -53,7 +53,7 @@ export async function markReportReadyAction(reportId: string, _values: FormValue
   })
 }
 
-/** "Record filing": the officer filed in goAML themselves and records the reference they were given. */
+/** "Mark as filed in goAML": the officer filed in goAML themselves and records the reference they were given. */
 export async function markReportFiledAction(reportId: string, values: FormValues) {
   return runAction({ surface: 'console', revalidate: PATHS }, async (ctx) => {
     await markReportFiled(ctx, { reportId, goamlReference: text(values['goamlReference']), filedOn: text(values['filedOn']) })

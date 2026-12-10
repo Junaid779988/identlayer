@@ -162,7 +162,7 @@ export async function ProviderPanel({ scope, partyId }: { scope: ConsoleScope; p
                     </p>
                     {document.intact ? null : <p className="text-caption font-normal text-ink-2">{t('provider.documentChanged')}</p>}
                   </div>
-                  {document.intact && scope.surface === 'console' ? (
+                  {document.intact ? (
                     <Link asChild className="shrink-0 text-label">
                       <a href={`${scope.base}/parties/${encodeURIComponent(view.partyId)}/provider-documents/${document.sha256}`} download>
                         {t('provider.openDocument')}

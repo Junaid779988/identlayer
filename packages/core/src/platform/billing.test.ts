@@ -10,11 +10,13 @@ import {
   CHECKOUT_OPEN_MS,
   checkoutKey,
   closedPeriods,
-  INVITATION_HOLDS_SEAT_DAYS,
   lateReportTime,
   METER_EVENT_MAX_AGE_MS,
   openCheckout,
-  pendingInvitations,
+  checkoutClosedSourceId,
+  paymentPending,
+  unmatchedEvents,
+  unmatchedSourceId,
   type BillingCheckoutRecord,
   type BillingRecord,
   type BillingSubscriptionRecord,
@@ -156,24 +158,27 @@ describe('the checkout lock', () => {
     expect(checkoutKey('org', [sub(), checkout()])).toBe('il-checkout-org-1')
     expect(CHECKOUT_OPEN_MS).toBe(40 * 60 * 1000)
   })
-})
 
-describe('pending invitations', () => {
-  const now = new Date('2026-12-20T00:00:00.000Z')
-  it('counts invitations nobody joined from, within the hold', () => {
-    expect(pendingInvitations({ invitations: [{ at: '2026-12-10T00:00:00.000Z' }, { at: '2026-12-11T00:00:00.000Z' }], memberships: [{ createdAt: '2026-12-01T00:00:00.000Z' }], now })).toBe(2)
+  it('lets go of a checkout that Stripe expired or the owner cancelled, and only that one', () => {
+    const at = new Date('2026-12-10T10:05:00.000Z')
+    const closed = (key: string) => ({ kind: 'checkout_closed' as const, id: 'x', orgId: 'org', sourceId: checkoutClosedSourceId(key), checkoutKey: key, reason: 'expired' as const, recordedAt: at.toISOString() })
+    expect(openCheckout([checkout(), closed('il-checkout-org-0')], at)).toBeNull()
+    expect(openCheckout([checkout(), closed('il-checkout-org-9')], at)?.sourceId).toBe('il-checkout-org-0')
+    /* A newer checkout after a closed one holds again. */
+    expect(openCheckout([checkout(), closed('il-checkout-org-0'), checkout({ id: 'c2', sourceId: 'il-checkout-org-1' })], at)?.sourceId).toBe('il-checkout-org-1')
+    expect(checkoutClosedSourceId('k')).toBe('closed:k')
   })
 
-  it('lets each person who joins afterwards take the oldest waiting invitation', () => {
-    const invitations = [{ at: '2026-12-10T00:00:00.000Z' }, { at: '2026-12-11T00:00:00.000Z' }, { at: '2026-12-12T00:00:00.000Z' }]
-    expect(pendingInvitations({ invitations, memberships: [{ createdAt: '2026-12-10T12:00:00.000Z' }], now })).toBe(2)
-    expect(pendingInvitations({ invitations, memberships: [{ createdAt: '2026-12-13T00:00:00.000Z' }, { createdAt: '2026-12-14T00:00:00.000Z' }, { createdAt: '2026-12-15T00:00:00.000Z' }, { createdAt: '2026-12-16T00:00:00.000Z' }], now })).toBe(0)
+  it('counts an incomplete subscription as a payment still pending, and nothing else', () => {
+    expect(paymentPending(sub({ status: 'incomplete' }))).toBe(true)
+    for (const status of ['active', 'incomplete_expired', 'canceled', 'past_due']) expect(paymentPending(sub({ status }))).toBe(false)
+    expect(paymentPending(null)).toBe(false)
   })
 
-  it('stops holding a seat after the hold, and counts one email sent twice once', () => {
-    expect(pendingInvitations({ invitations: [{ at: '2026-12-05T23:59:59.000Z' }, { at: '2026-12-06T00:00:01.000Z' }], memberships: [], now })).toBe(1)
-    expect(pendingInvitations({ invitations: [{ at: '2026-12-10T00:00:00.000Z', messageId: 'm1' }, { at: '2026-12-10T00:00:01.000Z', messageId: 'm1' }, { at: '2026-12-10T00:00:02.000Z', messageId: null }], memberships: [], now })).toBe(2)
-    expect(INVITATION_HOLDS_SEAT_DAYS).toBe(14)
+  it('lists unmatched webhook events newest first', () => {
+    const unmatched = (eventId: string) => ({ kind: 'webhook_unmatched' as const, id: eventId, orgId: 'platform', sourceId: unmatchedSourceId(eventId), eventId, eventType: 'customer.subscription.updated', livemode: false, reason: 'no_organisation' as const, recordedAt: '2026-12-10T10:00:00.000Z' })
+    expect(unmatchedEvents([unmatched('evt_1'), sub(), unmatched('evt_2')]).map((row) => row.eventId)).toEqual(['evt_2', 'evt_1'])
+    expect(unmatchedSourceId('evt_1')).toBe('unmatched:evt_1')
   })
 })
 

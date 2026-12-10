@@ -1,8 +1,10 @@
-import { EmptyState, OverlapIllustration, PageHeader, RowCard, SummaryCard } from '@identlayer/ui'
+import { EmptyState, Link, OverlapIllustration, RowCard, SummaryCard } from '@identlayer/ui'
 import { Flag, ScanSearch } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { RatingTag, SubjectStatus, subjectStatus } from '@/components/console/parts'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { loadEngagementWorkspace, officerEngagementHref, sectorWords, serviceLabel, Tag, WorkspaceClosed } from '@/components/sectors/engagement'
 import { formatDate, formatNumber, plural } from '@/i18n/format'
 import { homePathFor } from '@/server/access'
@@ -20,10 +22,37 @@ export default async function OfficerEngagementsPage() {
   const view = await engagementsForOfficer(page.ctx)
   const t = await sectorWords(workspace.packId)
   const c = await getTranslations('console')
+  const listView = await consoleViewFor({ ctx: page.ctx })
+  const rating = (value: string | null) => (value === 'low' || value === 'medium' || value === 'high' ? value : null)
+  /* The dense table: one engagement per row, as the cards (brief 6.7). */
+  const rows: ConsoleRow[] = view.engagements.map((row) => ({
+    id: row.engagementId,
+    cells: {
+      title: { node: <span className="font-medium break-words">{row.title}</span>, sort: row.title },
+      service: { node: serviceLabel(t, row.serviceId), sort: serviceLabel(t, row.serviceId) },
+      client: { node: row.client?.name ?? <span className="text-ink-2">{c('dense.none')}</span>, sort: row.client?.name ?? '' },
+      opened: { node: formatDate(row.createdAt), sort: row.createdAt },
+      flags: { node: formatNumber(row.redFlags), sort: row.redFlags },
+      undecided: { node: formatNumber(row.undecidedMatches), sort: row.undecidedMatches },
+      rating: { node: <RatingTag t={c} rating={rating(row.rating)} />, sort: rating(row.rating) ?? '' },
+      status: { node: <SubjectStatus t={c} status={row.status} />, sort: row.status },
+      open: {
+        node: (
+          <Link asChild className="text-label">
+            <NextLink href={officerEngagementHref(row.engagementId)}>
+              {c('action.open')}
+              <span className="sr-only">{c('action.about', { what: row.title })}</span>
+            </NextLink>
+          </Link>
+        ),
+      },
+    },
+  }))
 
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView({ surface: 'console' })}>
     <div className="flex flex-col gap-12" data-testid="officer-engagements" data-pack={workspace.packId}>
-      <PageHeader title={t('officer.title')} subtitle={t('officer.subtitle')} />
+      <DenseHeader title={t('officer.title')} subtitle={t('officer.subtitle')} toggleLabel={c('dense.toggle')} saveFailed={c('dense.notSaved')} />
       {/* 6 + 3 + 3 of twelve columns: summary rows are never identical tiles (brief 6.5). */}
       <div className="grid gap-6 md:grid-cols-12">
         <SummaryCard className="md:col-span-6" tone={workspace.sector} label={t('officer.open')} figure={formatNumber(view.counts.open)} />
@@ -33,6 +62,27 @@ export default async function OfficerEngagementsPage() {
       {view.engagements.length === 0 ? (
         <EmptyState illustration={<OverlapIllustration sector={workspace.sector} />} message={t('officer.empty')} />
       ) : (
+        <DenseSwitch
+          view={listView}
+          table={
+            <ConsoleTable
+              testId="officer-engagement-table"
+              words={tableWords(c, t('officer.listLabel'))}
+              columns={[
+                { id: 'title', header: c('dense.provider.title') },
+                { id: 'service', header: c('dense.provider.service') },
+                { id: 'client', header: c('dense.provider.client') },
+                { id: 'opened', header: c('dense.provider.opened'), mono: true },
+                { id: 'flags', header: c('dense.provider.flags'), mono: true, align: 'end' },
+                { id: 'undecided', header: c('dense.provider.undecided'), mono: true, align: 'end' },
+                { id: 'rating', header: c('dense.provider.rating') },
+                { id: 'status', header: c('dense.provider.status') },
+                { id: 'open', header: c('dense.provider.open'), sortable: false },
+              ]}
+              rows={rows}
+            />
+          }
+          cards={
         <ul className="flex flex-col gap-3" aria-label={t('officer.listLabel')} data-testid="officer-engagement-list">
           {view.engagements.map((row) => (
             <li key={row.engagementId}>
@@ -62,7 +112,10 @@ export default async function OfficerEngagementsPage() {
             </li>
           ))}
         </ul>
+          }
+        />
       )}
     </div>
+    </DenseModeProvider>
   )
 }

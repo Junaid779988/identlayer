@@ -3,7 +3,7 @@
 import type { FormValues } from '@/components/console/OfficerForm'
 import { parseAmount } from '@/components/workspace/amount'
 import { runAction } from '@/server/action'
-import { addParty, issuePartyLink, recordPayment, requireUser, startDeal, UseCaseError, type StartDealInput } from '@/server/usecases'
+import { addParty, checkNewDealStep, issuePartyLink, recordPayment, requireUser, startDeal, UseCaseError, type CheckNewDealStepInput, type StartDealInput } from '@/server/usecases'
 import { DEAL_VIEWS, VIEW_PREFERENCE_COOKIE, withDealView, type DealView } from '@identlayer/core'
 import { cookies } from 'next/headers'
 
@@ -19,6 +19,11 @@ function amountOrRefuse(value: unknown): number {
 /** "Create deal": the deal and the parties typed on the form, in one go. */
 export async function createDealAction(input: StartDealInput) {
   return runAction({ surface: 'workspace', revalidate: PATHS }, async (ctx) => startDeal(ctx, input))
+}
+
+/** "Continue" on the new deal wizard: the server checks the step before the next one opens. Nothing is written. */
+export async function checkNewDealStepAction(step: CheckNewDealStepInput['step'], deal: Record<string, unknown>) {
+  return runAction({ surface: 'workspace' }, async (ctx) => checkNewDealStep(ctx, { step, deal }))
 }
 
 /** "Add party" on the deal page. */

@@ -269,6 +269,18 @@ describe('data table', () => {
     expect(out).toContain('text-end')
     expect(out).toContain('<caption')
   })
+  it('says when columns are out of view, only while some are (console pass)', () => {
+    expect(ui.hidesColumns({ scrollWidth: 900, clientWidth: 350, scrollStart: 0 })).toBe(true)
+    expect(ui.hidesColumns({ scrollWidth: 900, clientWidth: 350, scrollStart: 548 })).toBe(true)
+    expect(ui.hidesColumns({ scrollWidth: 900, clientWidth: 350, scrollStart: 550 })).toBe(false)
+    expect(ui.hidesColumns({ scrollWidth: 351, clientWidth: 350, scrollStart: 0 })).toBe(false)
+    expect(ui.hidesColumns({ scrollWidth: 900, clientWidth: 350, scrollStart: -100 })).toBe(true)
+    /* The server's first render measures nothing, so it shows no hint and no focus stop. */
+    const out = html(<ui.DataTable caption="Deals" data={data} columns={columns} labels={{ ...labels, moreColumns: 'Scroll sideways for more columns' }} />)
+    expect(out).not.toContain('Scroll sideways for more columns')
+    expect(out).toContain('data-overflows="false"')
+    expect(out).not.toContain('tabindex')
+  })
   it('shows the empty message', () => {
     expect(html(<ui.DataTable caption="Deals" data={[]} columns={columns} labels={labels} empty="No deals match." />)).toContain(
       'No deals match.',

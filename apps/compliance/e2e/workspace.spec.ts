@@ -134,8 +134,9 @@ test.describe('an agent works a deal', () => {
     await page.getByRole('link', { name: 'New deal' }).first().click()
     await expect(heading(page)).toHaveText('New deal')
 
-    /* Forgiving: an empty submit says what is missing, next to each field. */
-    await page.getByRole('button', { name: 'Create deal' }).click()
+    /* A wizard: property, payment, parties, then a check. Forgiving: an empty step says what is missing, next to each field. */
+    await expect(page.getByTestId('new-deal-step-title')).toHaveText('Property')
+    await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page.getByText('Choose the emirate the property is in.')).toBeVisible()
     await expect(page.getByText('Enter the community or building name.')).toBeVisible()
 
@@ -145,8 +146,17 @@ test.describe('an agent works a deal', () => {
     await page.getByLabel('Unit', { exact: true }).fill('4402')
     await page.getByLabel('Permit or title deed number').fill('DEMO-TITLE-4402')
     await page.getByRole('radio', { name: 'Freehold' }).check()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByTestId('new-deal-step-title')).toHaveText('Payment')
+    await expect(page.getByTestId('new-deal-step-title')).toBeFocused()
     await page.getByLabel('Price in AED').fill('2,400,000')
+    await page.getByRole('checkbox', { name: 'Mortgage' }).check()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByTestId('new-deal-step-title')).toHaveText('Parties')
     await page.getByLabel('Full name or company name').fill('Demo Buyer Ito')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByTestId('new-deal-step-title')).toHaveText('Check and create')
+    await expect(page.getByTestId('review-payment')).toContainText('Mortgage')
     await page.getByRole('button', { name: 'Create deal' }).click()
 
     await page.waitForURL(/\/app\/deals\/[^/]+$/)

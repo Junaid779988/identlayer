@@ -20,7 +20,11 @@ import {
   currentSubscription,
   lateReportTime,
   openCheckout,
-  pendingInvitations,
+  seatsTaken,
+  paymentPending,
+  checkoutClosedSourceId,
+  unmatchedSourceId,
+  unmatchedEvents,
   isLive,
   monthPeriod,
   overageToReport,
@@ -59,18 +63,13 @@ async function recordsOf(ctx: Ctx): Promise<{ records: BillingRecord[]; subscrip
 
 /**
  * Seats taken: every membership of the organisation, and every invitation
- * still waiting (sent in the last INVITATION_HOLDS_SEAT_DAYS and not yet
- * matched by someone joining; pendingInvitations in core, open question 153).
- * Invitations are read from the `member.invited` events, which a person
- * signed in reads; the system (webhook, jobs) counts memberships only.
+ * still pending (core seatsTaken: not accepted, withdrawn or run out; open
+ * questions 129 and 153). The same count the invitation's seat lock makes.
  */
 export async function seatsUsed(ctx: Ctx): Promise<number> {
   const memberships = await ctx.store.memberships.list(ctx.orgId)
-  if (ctx.caller.kind !== 'user') return memberships.length
-  const invited = await ctx.store.events.list(ctx.caller, ctx.orgId, { kind: 'member.invited' })
-  /* An invitation's subject is made from its email's message id (invitationSubject in workspaceTeam.ts): the same email twice is one. */
-  const invitations = invited.map((event) => ({ at: event.at, messageId: event.subjectType === 'invitation' ? event.subjectId : null }))
-  return memberships.length + pendingInvitations({ invitations, memberships, now: ctx.now })
+  const invitations = await ctx.system.invitationsOf(ctx.orgId, ctx.now)
+  return seatsTaken(memberships.length, invitations.map((row) => ({ status: row.state, expiresAt: row.expiresAt })), ctx.now)
 }
 
 /**
@@ -154,6 +153,19 @@ export interface BillingOverview {
   checkoutOpen: boolean
   /** True when there is a Stripe customer on record to open the portal for. */
   portalOpen: boolean
+  /** A checkout started and not yet paid, closed or run out: it holds the lock until then, and the owner can cancel it. */
+  pendingCheckout: PendingCheckoutView | null
+}
+
+export interface PendingCheckoutView {
+  planId: string
+  openedAt: string
+}
+
+/** The open checkout, if any, as the billing screens show it. */
+export function pendingCheckoutOf(records: Parameters<typeof openCheckout>[0], now: Date): PendingCheckoutView | null {
+  const open = openCheckout(records, now)
+  return open === null ? null : { planId: open.planId, openedAt: open.recordedAt }
 }
 
 export async function billingOverview(ctx: Ctx): Promise<BillingOverview> {
@@ -188,6 +200,7 @@ export async function billingOverview(ctx: Ctx): Promise<BillingOverview> {
     gateway,
     checkoutOpen: plans.some((plan) => plan.checkoutReady),
     portalOpen: gateway === 'stripe' && customerId !== null,
+    pendingCheckout: pendingCheckoutOf(records, ctx.now),
   }
 }
 
@@ -225,6 +238,8 @@ export async function openCheckoutFor(ctx: Ctx, planId: string, returnUrl: strin
     const records = await ctx.gateways.billingRecords.list(ctx.orgId)
     const subscription = currentSubscription(records)
     if (subscription !== null && isLive(subscription.status)) throw new UseCaseError('blocked', 'A plan is already active', [billingWords.errors.alreadySubscribed])
+    /* An incomplete subscription is a payment still being made: a second checkout would start a second subscription (paymentPending in core). */
+    if (paymentPending(subscription)) throw new UseCaseError('blocked', 'A payment is being completed', [billingWords.errors.paymentPending])
     const open = openCheckout(records, ctx.now)
     if (open !== null) {
       if (open.planId !== planId) throw new UseCaseError('blocked', 'A checkout is already open', [billingWords.errors.checkoutOpen])
@@ -267,6 +282,50 @@ export async function openCheckoutFor(ctx: Ctx, planId: string, returnUrl: strin
   }
 }
 
+/**
+ * "Cancel checkout": the owner closes the checkout they opened, so another
+ * plan can be chosen at once. The Stripe session is expired first
+ * (`checkout.sessions.expire`, which works only on an open session,
+ * stripe 23.3.0 esm/resources/Checkout/Sessions.d.ts), then the close is
+ * recorded with its event. When its session is already complete (paid, the
+ * subscription's webhook still on its way) the cancel is refused and the lock
+ * stays. When Stripe holds no open or complete session for it (expired, or
+ * never made) the lock is closed all the same: there is nothing left to pay.
+ * `not_found` when no checkout is open.
+ */
+export async function cancelCheckout(ctx: Ctx): Promise<{ cancelled: true }> {
+  const user = requireUser(ctx)
+  if ((user.orgType !== 'brokerage' && user.orgType !== 'developer') || user.orgId !== ctx.orgId || user.role !== 'owner') throw notPermitted()
+  const open = openCheckout(await ctx.gateways.billingRecords.list(ctx.orgId), ctx.now)
+  if (open === null) throw new UseCaseError('not_found', 'No checkout is open')
+  let outcome: 'expired' | 'completed' | 'none_open'
+  try {
+    outcome = await ctx.gateways.billing.expireCheckout({ orgId: ctx.orgId, checkoutKey: open.sourceId, openedAt: new Date(open.recordedAt) })
+  } catch (error) {
+    if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', 'Checkout opens once prices are set')
+    throw error
+  }
+  /* Already paid: the subscription is on its way, and closing the lock now would let a second checkout start a second subscription. */
+  if (outcome === 'completed') throw new UseCaseError('blocked', 'A payment is being completed', [billingWords.errors.paymentPending])
+  await recordCheckoutClosed(ctx, { checkoutKey: open.sourceId, reason: 'cancelled' })
+  return { cancelled: true }
+}
+
+/**
+ * Record that a checkout closed unpaid: the owner cancelled it, or Stripe
+ * expired it (`checkout.session.expired`). The record (source id
+ * `closed:<key>`, so it is written once) and its event are one write.
+ */
+export async function recordCheckoutClosed(ctx: Ctx, input: { checkoutKey: string; reason: 'expired' | 'cancelled' }): Promise<'recorded' | 'duplicate'> {
+  return ctx.system.atomically(async () => {
+    const outcome = await ctx.gateways.billingRecords.append({ kind: 'checkout_closed', orgId: ctx.orgId, sourceId: checkoutClosedSourceId(input.checkoutKey), checkoutKey: input.checkoutKey, reason: input.reason })
+    if (outcome === 'recorded') {
+      await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'billing.checkout_closed', summary: input.reason === 'cancelled' ? 'Checkout cancelled' : 'Checkout expired', payload: { checkoutKey: input.checkoutKey, reason: input.reason } })
+    }
+    return outcome
+  })
+}
+
 /** Open the Stripe customer portal for the customer on record. `not_configured` while billing is not set up. */
 export async function openBillingPortal(ctx: Ctx): Promise<{ url: string }> {
   requireBillingOwner(ctx)
@@ -279,19 +338,6 @@ export async function openBillingPortal(ctx: Ctx): Promise<{ url: string }> {
     if (error instanceof NotConfiguredError) throw new UseCaseError('not_configured', 'The billing portal opens once billing is set up')
     throw error
   }
-}
-
-/**
- * Called before an invitation is sent: refuses when every seat the live
- * subscription bought is taken, or the subscription has ended. With no
- * subscription on record nothing is enforced (open question 129), so local
- * mode and organisations before checkout invite as before.
- */
-export async function requireSeatForInvite(ctx: Ctx): Promise<void> {
-  const { subscription } = await recordsOf(ctx)
-  if (subscription === null) return
-  const check = seatCheck(subscription, await seatsUsed(ctx))
-  if (!check.available) throw new UseCaseError('blocked', 'Every seat on the plan is taken', [check.limit === 0 ? billingWords.errors.planEnded : billingWords.errors.seatsFull])
 }
 
 /* Webhook ------------------------------------------------------------------ */
@@ -342,16 +388,46 @@ export async function recordBillingEvent(ctx: Ctx, input: { event: BillingWebhoo
  * the platform team can follow it up, and acknowledged so Stripe stops
  * retrying. System context of the platform organisation only.
  */
-export async function recordUnmatchedBillingEvent(ctx: Ctx, input: { event: BillingWebhookEvent; reason: 'no_organisation' | 'unknown_organisation' | 'malformed_organisation_id' }): Promise<void> {
+export async function recordUnmatchedBillingEvent(ctx: Ctx, input: { event: BillingWebhookEvent; reason: 'no_organisation' | 'unknown_organisation' | 'malformed_organisation_id' }): Promise<'recorded' | 'duplicate'> {
   requireSystem(ctx)
   if ((await ctx.system.organisationType(ctx.orgId)) !== 'platform') throw notPermitted()
-  await emit(ctx, {
-    subjectType: 'organisation',
-    subjectId: ctx.orgId,
-    kind: 'billing.webhook_unmatched',
-    summary: `Payment event with no organisation of ours (${input.reason.replace(/_/g, ' ')})`,
-    payload: { eventId: input.event.id, eventType: input.event.type, livemode: input.event.livemode, reason: input.reason },
+  /* Kept once per Stripe event id: a delivery seen twice writes nothing the second time. */
+  return ctx.system.atomically(async () => {
+    const outcome = await ctx.gateways.billingRecords.append({
+      kind: 'webhook_unmatched',
+      orgId: ctx.orgId,
+      sourceId: unmatchedSourceId(input.event.id),
+      eventId: input.event.id,
+      eventType: input.event.type,
+      livemode: input.event.livemode,
+      reason: input.reason,
+    })
+    if (outcome === 'recorded') {
+      await emit(ctx, {
+        subjectType: 'organisation',
+        subjectId: ctx.orgId,
+        kind: 'billing.webhook_unmatched',
+        summary: `Payment event with no organisation of ours (${input.reason.replace(/_/g, ' ')})`,
+        payload: { eventId: input.event.id, eventType: input.event.type, livemode: input.event.livemode, reason: input.reason },
+      })
+    }
+    return outcome
   })
+}
+
+export interface UnmatchedBillingEventView {
+  eventId: string
+  eventType: string
+  livemode: boolean
+  reason: 'no_organisation' | 'unknown_organisation' | 'malformed_organisation_id'
+  recordedAt: string
+}
+
+/** For the platform team (/admin/billing-events): Stripe events that named no organisation of ours, newest first. */
+export async function unmatchedBillingEventsForPlatform(ctx: Ctx): Promise<UnmatchedBillingEventView[]> {
+  const user = requireUser(ctx)
+  if (user.orgType !== 'platform' || (user.role !== 'owner' && user.role !== 'admin')) throw notPermitted()
+  return unmatchedEvents(await ctx.gateways.billingRecords.list(user.orgId)).map((row) => ({ eventId: row.eventId, eventType: row.eventType, livemode: row.livemode, reason: row.reason, recordedAt: row.recordedAt }))
 }
 
 /* Usage --------------------------------------------------------------------- */

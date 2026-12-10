@@ -73,6 +73,7 @@ function orgMapped(inner: ApiStore, db: TestDatabase): ApiStore {
       update: async (orgId, id, patch) => out(await inner.deliveries.update(await to(orgId), id, patch)),
       orgsWithWork: async (now) => (await inner.deliveries.orgsWithWork(now)).map(from),
       lease: async (orgId, id, options) => out(await inner.deliveries.lease(await to(orgId), id, options)),
+      renewLease: async (orgId, id, options) => inner.deliveries.renewLease(await to(orgId), id, options),
     },
     idempotency: {
       get: async (orgId, key) => out(await inner.idempotency.get(await to(orgId), key)),

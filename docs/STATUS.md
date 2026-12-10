@@ -13,7 +13,7 @@ Three words are used with care below:
 |---|---|---|
 | M0. Map | Built (documents) | Regulatory map (2,214 requirements, every one sourced), open questions, schema proposal, design tokens, the two check scripts. |
 | M1. Core and design foundation | Built | Sector pack interface, `ae.real_estate`, the engine, shared modules, `packages/ui`, `/design`. |
-| M2. Data and access | Built; Supabase is a seam | 35 migrations, row-level security, append-only evidence, roles, second factor, the local demo seed. The migrations pass the database suite on Postgres 16; none has run on a hosted project. Sign-in is tested against a fake provider only. |
+| M2. Data and access | Built; Supabase is a seam | 38 migrations, row-level security, append-only evidence, roles, second factor, the local demo seed. The migrations pass the database suite on Postgres 16; none has run on a hosted project. Sign-in is tested against a fake provider only. |
 | M3. Buyer link and verification | Built; Sumsub is a seam | The link flow, source of funds, uploads and our own screening. Identity checks run on the simulator in local mode. The Sumsub path (checks, owners linked to the company, the AML case read as candidates for the officer, monitoring webhooks, document copies) is tested against a fake Sumsub server only (132 to 136). |
 | M4. Console and brokerage workspace | Built | Queue, matches, risk, decisions, report drafts with deadlines from the pack (or "Deadline not confirmed"), the agent screens, deals as cards or a table. |
 | M5. Files and the developer portal | Built | Buyer file PDF and web view, consented sharing, the developer portal, the access log, the public file check. |
@@ -33,7 +33,7 @@ Also built outside the milestones:
 - **Retention**: dates on records, legal holds placed and released by the named officer, on the console and the desk, all officer-only.
 - **Workspace settings**: link lifetime (142) and email preferences per organisation, the brokerage logo on the link and on buyer files (143), developer organisations with their own settings (144). A developer that signed itself up is offered for buyer files once the platform team confirms it at `/admin/developers` (156).
 - **Emergency access** for platform staff (brief section 5), one live grant per person and organisation, every read shown to the organisation's owner and officers.
-- **Console views**: dense mode (a TanStack table) on the console's lists, on the console and the desk's client console, remembered per person; a field-by-field copy view on report drafts (our own fields, not goAML's: 9, 10, 159); one Recharts chart, checks per month on `/admin/usage`.
+- **Console views**: the console home's "Due today", "Cleared this week" and queue views "Today", "This week" and "Waiting on client" (definitions in `docs/APP_GUIDE.md`, questions 168 to 170); the officer's deal page with a card per party (checklist ring, risk meter), the file spine kept in view and "Record decision" in the header; dense mode (a TanStack table) on every console list (home queue, queue, matches, parties, decisions, reports, monitoring, audit, reused identities) and the dealer and provider officer lists, on the console and the desk's client console, remembered per person, rendered once on the server in the chosen view; a field-by-field copy view on report drafts (our own fields, not goAML's: 9, 10, 159); one Recharts chart, checks per month on `/admin/usage`.
 - **Emails**: HTML and text templates, each checked for tipping-off words before it is queued.
 
 ## Seams, and why each is one
@@ -43,7 +43,7 @@ Each is written and tested to the limit we can reach without the service. "Fake"
 | Seam | What exists | Why it is a seam |
 |---|---|---|
 | Supabase database | The Postgres store, row-level security, every migration; tested on PGlite and Postgres 16 | No hosted project (19, 20). Whether the migration role may create the storage buckets and policies (124) and `btree_gist` (113) is unknown until one exists. |
-| Supabase Auth | Password, sign-in link, second factor, reset, invitations | Tested against a fake provider only. Invited officers set no password (112). |
+| Supabase Auth | Password, sign-in link, second factor, reset, and accepting a team invitation by signing up or signing in | Tested against a fake provider only. Invited officers set no password (112). |
 | Supabase Storage | Two private buckets, a checksum ledger checked on every read, no overwrites | Tested against a fake storage server; how Storage answers a missing or taken file is unconfirmed (125). |
 | Sumsub | Checks, owner links, AML case as candidates, monitoring, document copies; webhook signature checks | No keys or contract (21, 22). No pack list is claimed as covered by Sumsub's screening until the contract says which (132), so our own screening still runs. The officer sees the provider's checks, match details, monitoring alerts and copied documents, and can copy documents and retry owner links; agents see none of it. The embedded WebSDK is a seam (148); the sandbox run is written up in `docs/SUMSUB_SANDBOX.md` but has not been done. |
 | Our own lists | The 80 per cent rule, snapshots with version hashes | No official list source is confirmed, so nothing is downloaded (7, 13, 63, 139). |
@@ -80,6 +80,16 @@ Policy questions that change what the app does:
 - Link lifetime (142), logo limits (143), how developer organisations sign up and pay (144).
 - Whether the link's own address may go to Sumsub as the WebSDK's return address, and where a rejected applicant should land (146); how the WebSDK is embedded and the content security policy for its script (148); the sandbox switch and the owner link retry numbers (149). How long operational records are kept (158).
 - The webhook lease length (154), the shared rate limit numbers (155), what the platform team checks before confirming a developer (156), and the cost of checking a file before each signed link (157).
+- Officers and their approval: what record naming an officer or deputy from the team page needs (53), and whether the supervisor's approval needs a check beyond the upload the platform team reads (58).
+- Buyer files: whether a shared file expires (55), whether the buyer's consent should name the developer (56), and what a developer may see of a broker's own standing (57).
+- The managed desk: where hand-off notes live and how long they are kept (60).
+- The compliance programme: a table of its own for programme records (67), and whether the named officer's sign-off meets "approved by senior management" (68).
+- The public API: who runs the webhook job and how often (74), how signing secrets are kept at rest (76), resolving a webhook's address before sending (77), and naming the key, not "System", as the actor in events (79).
+- Reusable identity: whether a share through the identity provider is reliance on a third party (83), how old a reused check may be (84), and whether companies can reuse one (85).
+- Team: whether the team list should name who was invited (160), whether a held organisation's people may still append events (161), how many open checkouts to search when cancelling (162), how long an invitation works (163).
+- Deals and the buyer link: what a used link shows (164), which entries a developer sees on a shared file (165), whether comparing payment methods is enough for RE-076 (166), whether the desk's provider document lines stay with the report lines (167).
+- The console: when "this week" starts and ends (168), what counts as cleared (169), who is waiting on the client (170), how often a long webhook send renews its lease (171).
+- Copy and the brief: verification bundles in billing (172), "Start free" or a trial (173), and signing off two library choices that differ from the brief, server actions in place of react-hook-form (174) and our own PDF writer in place of @react-pdf/renderer (175).
 
 ## How to run it
 
@@ -94,7 +104,7 @@ Policy questions that change what the app does:
 ## Not done, still buildable
 
 Sumsub and screening:
-- The party's "Identity provider" section shows the provider's checks, match details, answers, events (held for a screening reason, `verification.provider_changed`, owner links, alerts) and copied documents, to officers and the owner only. The desk shows it read-only: copying documents and retrying owner links are console actions only, and the copied document download is a console route only.
+- The party's "Identity provider" section shows the provider's checks, match details, answers, events (held for a screening reason, `verification.provider_changed`, owner links, alerts) and copied documents, to officers and the owner only. The desk has the same actions through `throughDesk` (flows pass): copying documents, retrying owner links and the copied document download (`/desk/console/parties/[id]/provider-documents/[sha256]`), with the console's gates plus the desk's named officer gate; the copy and read lines are kept with the report lines (question 167).
 - The link page still opens Sumsub's hosted WebSDK; embedding it waits on question 148.
 - Owner links are retried, but a double link under real concurrency at Sumsub is not ruled out (136, 149).
 - Monitoring answers are ordered by our own read time, since the AML case has no version (147).
@@ -103,29 +113,39 @@ Sumsub and screening:
 
 Billing:
 - Billing records in local mode are a file outside the local store's transaction. Local mode never takes Stripe webhooks, so this is not reachable today.
-- A checkout for another plan is refused for up to 40 minutes after one was opened, even when the owner cancelled it in Stripe (the open session is not expired from the app; 150).
-- Invitations cannot be withdrawn: an unanswered one holds a seat for 14 days (153). A webhook event that matches no organisation is recorded on the platform's chain, but no screen lists them yet.
+- Cancelling a checkout searches one page of 100 open Stripe sessions (162).
+- Team invitations (54, 153): an owner or admin of a brokerage or developer invites someone; a waiting invitation is a row with a hashed single-use token that holds a seat until it is accepted, withdrawn or runs out after 14 days (163). The person accepts at `/invite/<token>` by signing up or, if signed in with the invited address, with one button; the membership is added with the invited role. Wrong address, used, withdrawn and run-out links are refused, and so is joining a suspended or read only organisation (the invitation waits). An owner or admin can still add a membership straight through the Data API without an invitation or a seat check (153). Invitations are listed by role and date, not by address (160). Someone already in another organisation can accept; which organisation opens at their next sign-in follows question 104.
+- Stripe events that name no organisation are listed for the platform team at `/admin/billing-events`.
 - Whether Stripe puts a period's late overage on that period's invoice is not known (151).
-- An unmatched webhook delivered twice is recorded twice on the platform's chain. Two invitations sent at the same moment can both take the last seat. An `incomplete` subscription does not hold the checkout lock after 40 minutes. A checkout request that never reached Stripe and is resent more than 10 minutes later is refused by Stripe until the lock ends.
-- `/pricing` is rendered on each request; with Stripe connected it reads prices at most once every five minutes. The sign-up page's lead sentence still says "your brokerage".
+- A checkout request that never reached Stripe and is resent more than 10 minutes later is refused by Stripe until the lock ends.
+- `/pricing` is rendered on each request; with Stripe connected it reads prices at most once every five minutes.
+- Invitations have no resend button, and a waiting invitation stays valid after the person who sent it leaves the organisation. `docs/SCHEMA_PROPOSAL.md` does not list `app.invitations`.
 
 Storage, API and holds:
 - Signed storage links read the whole file to check it before signing (157); someone holding the service role key could still change a file inside a link's 5 minutes.
-- A webhook send that takes longer than the 30 second lease could be taken by a second dispatch (154).
+- A webhook send renews its lease while it runs (171). If the lease is lost anyway, the send is stopped and not recorded, but the receiver may already have the request; the `identlayer-delivery-id` header lets it drop the second copy. The check before recording is not one statement with the record.
 - `apiSettings.test.ts` runs on the local API store only.
-- Local holds differ from the database in one way: someone reading under emergency access reads `on_hold` in the database and the stored word locally (this hides more, not less). The local store does not apply the database's rule that an outcome status needs a matching decision (`status_needs_decision`).
+- Local holds match the database: a reader under emergency access reads `on_hold` (tested), and the local store applies `status_needs_decision` to every writer.
 
 Console:
-- Dense mode is not on the desk's cross-client queue (`/desk/queue`) or the desk console's home queue.
-- On a 390 px phone the dense tables scroll sideways inside their own box, with nothing showing that more columns are there (a design decision).
-- Sorting a dense table ascending puts empty values first.
-- A dense list sends its rows twice (cards and table) to the same person.
+- The desk's client console home has no "Today", "This week" or "Waiting on client" views yet; the brokerage console home has them. The desk's own "due today" count (`desk.ts`) still uses the UTC date.
+- Deadline badges count business days from the UTC date (`today(ctx)`), while the Today view uses Dubai's date: between 00:00 and 04:00 in Dubai a badge can say "1 business day left" on an item listed under Today.
+- The monitoring and reused identity tables in dense mode have not been seen in a browser: the seed has no rows for them.
+- Switching dense mode renders the page again on the server, so the switch takes one round trip.
 
 Jobs, retention and settings:
 - The agent update window is a fixed 24 hours.
 - List snapshots are stored, but no list is downloaded yet (139).
 - A hold placed while the purge runs on the same record is not serialised with it (the purge is off).
-- A settings change written straight through the Data API leaves no event (the app's own saves now lock the organisation row). The existing trigger on `managed_assignments` writes events that are not officer-only (145).
+- A change to the organisation row written straight through the Data API by a signed-in person now leaves an `organisation.record_written` event from the database. Members of a suspended or read only organisation are refused every write through the Data API except appending ordinary events (59, 161). The existing trigger on `managed_assignments` writes events that are not officer-only (145).
+
+Deals and the buyer link:
+- Expected payment methods are not shown on the agent's deal page, cannot be changed once the deal starts (by design in the database; the local store does not enforce it), and the public API's CreateDeal does not take them. An agent may tick all six, and then the comparison never flags a method; the officer sees the full list (166).
+- Copying provider documents and retrying owner links through the desk are tested to their gates and refusals only; a successful run is not, as the in-memory provider supports neither.
+
+Site and error pages:
+- No browser test causes an error page; "Try again" (Next's `retry` on every error page) is tested as a unit only. The root and top-level error pages say "Nothing you entered was lost from our records", which is not guaranteed for a failure in the middle of a send.
+- The sector pages are not linked from the home page body (they are in the nav, the phone menu, the footer and `/coming-next`).
 
 Earlier passes:
 - Work through the desk (`throughDesk`) holds its transaction open while it calls the screening provider and puts files in storage. A refused desk line leaves a stored file with no row.

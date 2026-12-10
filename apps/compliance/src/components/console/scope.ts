@@ -42,7 +42,7 @@ export interface ConsoleActions {
   /** Legal holds on a record. Optional: a surface without them shows the retention panel read-only. */
   placeLegalHold?: (subjectType: 'deal' | 'party', subjectId: string, values: FormValues) => Result
   releaseLegalHold?: (subjectType: 'deal' | 'party', subjectId: string, holdId: string, values: FormValues) => Result
-  /** The identity provider panel's actions. Optional: a surface without them shows the panel read-only (the desk, for now). */
+  /** The identity provider panel's actions. Optional: a surface without them shows the panel read-only. The console and the desk both have them. */
   copyProviderDocuments?: (partyId: string, values: FormValues) => Result
   retryOwnerLinks?: (partyId: string, values: FormValues) => Result
   screenReusedParty: (partyId: string, values: FormValues) => Result

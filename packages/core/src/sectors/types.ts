@@ -526,6 +526,21 @@ export interface RiskFactor {
 
 export type RedFlagCategory = 'customer_behaviour' | 'transaction_behaviour' | 'geographic'
 
+/**
+ * A monitoring rule on how a deal is paid. The deal records the payment
+ * methods the agent expected when it was started; the rule says the officer
+ * should look at any change from that structure. The engine compares the two
+ * (engine/payment-methods.ts) and the officer reads the result. It is a
+ * prompt to look, never a finding and never a report trigger.
+ */
+export interface PaymentMonitoringRule {
+  id: string
+  /** Plain-English statement of what the officer should look at. */
+  text: string
+  source: RuleSource
+  supportingSources?: RuleSource[]
+}
+
 export interface RedFlag {
   id: string
   category: RedFlagCategory
@@ -590,6 +605,12 @@ export interface SectorPack {
   proceedRules: ProceedRule[]
   riskFactors: RiskFactor[]
   redFlags: RedFlag[]
+  /**
+   * Comparing how a deal is paid with how it was expected to be paid. Left
+   * out of a pack whose sources read do not ask for it: no comparison is then
+   * made, and nothing is shown.
+   */
+  paymentMonitoring?: PaymentMonitoringRule
   /** Null for a pack that is not built. */
   retention: RetentionRule | null
   gaps: PackGap[]
@@ -617,6 +638,7 @@ export interface SourcedRule {
     | 'risk_factor'
     | 'risk_floor'
     | 'red_flag'
+    | 'payment_monitoring'
     | 'retention'
     | 'retention_event'
     | 'retention_extension'
@@ -705,6 +727,10 @@ export function listSourcedRules(pack: SectorPack): SourcedRule[] {
     }
   }
   for (const flag of pack.redFlags) rules.push({ ruleType: 'red_flag', id: flag.id, source: flag.source })
+  if (pack.paymentMonitoring) {
+    rules.push({ ruleType: 'payment_monitoring', id: pack.paymentMonitoring.id, source: pack.paymentMonitoring.source })
+    supporting(pack.paymentMonitoring.id, pack.paymentMonitoring.supportingSources)
+  }
   if (pack.retention) {
     rules.push({ ruleType: 'retention', id: `${pack.id}.retention`, source: pack.retention.source })
     supporting(`${pack.id}.retention`, pack.retention.supportingSources)

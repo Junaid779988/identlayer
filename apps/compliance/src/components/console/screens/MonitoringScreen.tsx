@@ -1,4 +1,4 @@
-import { ArcsIllustration, EmptyState, Link, PageHeader, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import { ArcsIllustration, EmptyState, Link, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
 import { CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -8,6 +8,8 @@ import { formatDateTime, plural } from '@/i18n/format'
 import { monitoringForOfficer } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ProviderAlertsSection } from '@/components/console/ProviderPanel'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 
 export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
   const view = await monitoringForOfficer(scope.ctx)
@@ -16,11 +18,56 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
   const behind = view.rows.filter((row) => row.behind).length
   const found = view.rows.reduce((sum, row) => sum + row.newMatches.length + row.changedMatches.length, 0)
 
+  const listView = await consoleViewFor(scope)
+
+  /* The dense table: one row per party and list, as the cards (brief 6.7). */
+  const rowStatus = (row: (typeof view.rows)[number]) => (row.behind ? 'hold' : row.newMatches.length + row.changedMatches.length > 0 ? 'progress' : 'cleared')
+  const rowLabel = (row: (typeof view.rows)[number]) =>
+    row.behind ? t('monitoring.rowBehind') : row.newMatches.length + row.changedMatches.length > 0 ? t('monitoring.rowFound') : t('monitoring.rowSame')
+  const tableRows: ConsoleRow[] = view.rows.map((row) => {
+    const found = row.newMatches.length + row.changedMatches.length
+    const about = row.customer ? t('matches.ownerOf', { party: row.partyName, customer: row.customer.name }) : dealTitle(t, c, row.deal)
+    const first = [...row.newMatches, ...row.changedMatches][0]
+    return {
+      id: `${row.partyId}:${row.listId}`,
+      cells: {
+        party: {
+          node: (
+            <Link asChild inline>
+              <NextLink href={`${scope.base}/parties/${encodeURIComponent(row.partyId)}`}>{row.partyName}</NextLink>
+            </Link>
+          ),
+          sort: row.partyName,
+        },
+        about: { node: about, sort: about },
+        list: { node: listName(t, row.list), sort: listName(t, row.list) },
+        screened: { node: formatDateTime(row.screenedAt), sort: row.screenedAt },
+        found: { node: plural(found).n, sort: found },
+        waiting: { node: plural(row.stillWaiting).n, sort: row.stillWaiting },
+        status: { node: <StatusPill size="sm" status={rowStatus(row)} label={rowLabel(row)} />, sort: rowLabel(row) },
+        open: {
+          node:
+            first === undefined ? (
+              <span className="text-ink-2">{t('dense.none')}</span>
+            ) : (
+              <Link asChild className="text-label">
+                <NextLink href={matchHref(row.partyId, first.listEntryReference, scope.base)}>
+                  {t('action.review')}
+                  <span className="sr-only">{t('action.about', { what: first.entryName })}</span>
+                </NextLink>
+              </Link>
+            ),
+        },
+      },
+    }
+  })
+
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
-        <PageHeader title={t('monitoring.title')} subtitle={t('monitoring.subtitle', plural(behind))} />
+        <DenseHeader title={t('monitoring.title')} subtitle={t('monitoring.subtitle', plural(behind))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
       </div>
 
       {/* 6 + 3 + 3 of twelve columns (brief 6.5). */}
@@ -98,6 +145,26 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
         {view.rows.length === 0 ? (
           <EmptyState illustration={<ArcsIllustration />} message={t('monitoring.empty')} />
         ) : (
+          <DenseSwitch
+            view={listView}
+            table={
+              <ConsoleTable
+                testId="monitoring-table"
+                words={tableWords(t, t('dense.monitoring.caption'))}
+                columns={[
+                  { id: 'party', header: t('dense.monitoring.party') },
+                  { id: 'about', header: t('dense.monitoring.about') },
+                  { id: 'list', header: t('dense.monitoring.list') },
+                  { id: 'screened', header: t('dense.monitoring.screened'), mono: true },
+                  { id: 'found', header: t('dense.monitoring.found'), mono: true, align: 'end' },
+                  { id: 'waiting', header: t('dense.monitoring.waiting'), mono: true, align: 'end' },
+                  { id: 'status', header: t('dense.monitoring.status') },
+                  { id: 'open', header: t('dense.monitoring.open'), sortable: false },
+                ]}
+                rows={tableRows}
+              />
+            }
+            cards={
           <ul className="flex flex-col gap-3" data-testid="rescreen-rows">
             {view.rows.map((row) => (
               <li key={`${row.partyId}:${row.listId}`} data-behind={row.behind ? 'yes' : 'no'}>
@@ -127,17 +194,16 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
                       {t('monitoring.waiting', plural(row.stillWaiting))} {t('monitoring.decided', plural(row.alreadyDecided))} {t('monitoring.gone', plural(row.noLongerMatching))}
                     </p>
                   </div>
-                  <StatusPill
-                    size="sm"
-                    status={row.behind ? 'hold' : row.newMatches.length + row.changedMatches.length > 0 ? 'progress' : 'cleared'}
-                    label={row.behind ? t('monitoring.rowBehind') : row.newMatches.length + row.changedMatches.length > 0 ? t('monitoring.rowFound') : t('monitoring.rowSame')}
-                  />
+                  <StatusPill size="sm" status={rowStatus(row)} label={rowLabel(row)} />
                 </RowCard>
               </li>
             ))}
           </ul>
+            }
+          />
         )}
       </Section>
     </div>
+    </DenseModeProvider>
   )
 }

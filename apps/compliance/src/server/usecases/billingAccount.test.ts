@@ -16,7 +16,7 @@ import { createStripeBillingGateway, type StripeBillingConfig } from '../gateway
 import { answer, createFakeStripe, fakeSubscription, type FakeStripe } from '../gateways/testing/stripe-fake'
 import { createMemoryBillingRecords } from '../gateways/billing-records'
 import { handleStripeWebhook, STRIPE_WEBHOOK_ACTOR, type StripeWebhookDeps } from '../webhooks/stripe'
-import { billingOverview, cachedPlanAmounts, invitationKey, inviteMember, openBillingPortal, planChoices, plansWithAmounts, reportBillingUsage, startCheckout, teamForOrg, UseCaseError } from '.'
+import { billingOverview, cachedPlanAmounts, cancelCheckout, inviteMember, unmatchedBillingEventsForPlatform, openBillingPortal, planChoices, plansWithAmounts, reportBillingUsage, startCheckout, teamForOrg, UseCaseError } from '.'
 import { createBillingGateway } from '../gateways/billing'
 
 const SECRET = 'whsec_demo_usecase_secret'
@@ -274,7 +274,8 @@ describe('the billing page with Stripe connected', () => {
 })
 
 describe('seats', () => {
-  const invite = () => inviteMember(h.as('owner'), { email: 'new.agent@demo.identlayer.test', role: 'agent' })
+  let sent = 0
+  const invite = () => inviteMember(h.as('owner'), { email: `new.agent.${String((sent += 1))}@demo.identlayer.test`, role: 'agent' })
 
   it('invites while a seat is free, and refuses once every seat is taken', async () => {
     subscriptionIs({ quantity: (await members()) + 1 })
@@ -549,13 +550,95 @@ describe('billing hardening', () => {
     expect(await h.gateways.billingRecords.list(ORG)).toEqual([])
   })
 
-  it('counts waiting invitations as seats, and one email sent twice as one', async () => {
+  it('records an unmatched event delivered twice once, and lists it for the platform team only', async () => {
+    fake.on(answer('GET', '/v1/subscriptions/sub_twice', fakeSubscription({ id: 'sub_twice', customer: 'cus_twice', status: 'active', priceId: 'price_demo_base', quantity: 1, periodStart, periodEnd, orgId: '' })))
+    const twice = delivery('customer.subscription.updated', { id: 'sub_twice', object: 'subscription', customer: 'cus_twice' }, 'evt_demo_twice')
+    const answers = await Promise.all([handleStripeWebhook(twice, deps()), handleStripeWebhook(twice, deps())])
+    expect(answers.map((item) => item.status)).toEqual([200, 200])
+    await handleStripeWebhook(twice, deps())
+    const platform = DEMO_ORGS.platform.id
+    const events = (await h.host.store.events.list({ userId: 'user-demo-platform-admin', orgId: platform, role: 'admin', orgType: 'platform' }, platform)).filter((event) => event.kind === 'billing.webhook_unmatched')
+    expect(events).toHaveLength(1)
+    expect(await unmatchedBillingEventsForPlatform(h.as('platform-admin'))).toEqual([
+      { eventId: 'evt_demo_twice', eventType: 'customer.subscription.updated', livemode: false, reason: 'no_organisation', recordedAt: expect.any(String) as string },
+    ])
+    expect((await failure(unmatchedBillingEventsForPlatform(h.as('owner')))).code).toBe('not_permitted')
+  })
+
+  it('keeps the checkout lock while the subscription is incomplete, after the session has closed, until Stripe ends it', async () => {
+    fake.on(session('cs_demo_incomplete'))
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    subscriptionIs({ status: 'incomplete', quantity: 3 })
+    await handleStripeWebhook(completed(), deps())
+    h.now = new Date(h.now.getTime() + 2 * 60 * 60_000)
+    expect(await failure(startCheckout(h.as('owner'), { planId: 'brokerage_managed' }))).toEqual({ code: 'blocked', details: [billingWords.errors.paymentPending] })
+    expect(await failure(startCheckout(h.as('owner'), { planId: 'brokerage' }))).toEqual({ code: 'blocked', details: [billingWords.errors.paymentPending] })
+    subscriptionIs({ status: 'incomplete_expired', quantity: 3 })
+    await handleStripeWebhook(updated(), deps())
+    expect((await failure(startCheckout(h.as('owner'), { planId: 'brokerage_managed' }))).code).toBe('ok')
+  })
+
+  it('lets the owner cancel an open checkout: the session is expired at Stripe and another plan can start at once', async () => {
+    fake.on(session('cs_demo_cancel'))
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    const key = `il-checkout-${ORG}-0`
+    fake.on(answer('GET', '/v1/checkout/sessions', { object: 'list', has_more: false, data: [
+      { id: 'cs_other_org', object: 'checkout.session', client_reference_id: 'org-demo-estates', metadata: { checkoutKey: key } },
+      { id: 'cs_demo_cancel', object: 'checkout.session', client_reference_id: ORG, metadata: { orgId: ORG, planId: 'brokerage', checkoutKey: key } },
+    ] }))
+    fake.on(answer('POST', '/v1/checkout/sessions/cs_demo_cancel/expire', { id: 'cs_demo_cancel', object: 'checkout.session', status: 'expired' }))
+    expect(checkoutRequests()[0]?.form.get('metadata[checkoutKey]')).toBe(key)
+    expect((await failure(cancelCheckout(h.as('agent')))).code).toBe('not_permitted')
+    expect(await cancelCheckout(h.as('owner'))).toEqual({ cancelled: true })
+    const list = fake.requests.find((request) => request.method === 'GET' && request.path === '/v1/checkout/sessions')
+    expect(list?.query.get('status')).toBe('open')
+    expect(fake.requests.filter((request) => request.path.endsWith('/expire')).map((request) => request.path)).toEqual(['/v1/checkout/sessions/cs_demo_cancel/expire'])
+    expect((await failure(cancelCheckout(h.as('owner')))).code).toBe('not_found')
+    await startCheckout(h.as('owner'), { planId: 'brokerage_managed' })
+    expect((await billingEvents()).map((event) => event.kind)).toEqual(['billing.checkout_started', 'billing.checkout_closed', 'billing.checkout_started'])
+    /* Stripe's own expiry of the same session afterwards writes nothing more. */
+    const expired = delivery('checkout.session.expired', { id: 'cs_demo_cancel', object: 'checkout.session', client_reference_id: ORG, metadata: { checkoutKey: key } })
+    expect((await handleStripeWebhook(expired, deps())).body.outcome).toBe('duplicate')
+  })
+
+  it('keeps the lock when the owner cancels a checkout that was already paid (review)', async () => {
+    fake.on(session('cs_demo_paid'))
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    const key = `il-checkout-${ORG}-0`
+    /* Paid at Stripe a moment ago; the subscription's webhook has not arrived yet. No open session, one complete one. */
+    fake.on((request) => {
+      if (request.method !== 'GET' || request.path !== '/v1/checkout/sessions') return null
+      const data = request.query.get('status') === 'complete' ? [{ id: 'cs_demo_paid', object: 'checkout.session', status: 'complete', client_reference_id: ORG, metadata: { orgId: ORG, planId: 'brokerage', checkoutKey: key } }] : []
+      return { body: { object: 'list', has_more: false, data } }
+    })
+    expect(await failure(cancelCheckout(h.as('owner')))).toEqual({ code: 'blocked', details: [billingWords.errors.paymentPending] })
+    expect(fake.requests.filter((request) => request.path.endsWith('/expire'))).toEqual([])
+    expect((await h.gateways.billingRecords.list(ORG)).filter((record) => record.kind === 'checkout_closed')).toEqual([])
+    /* A second plan cannot start a second subscription. */
+    expect(await failure(startCheckout(h.as('owner'), { planId: 'brokerage_managed' }))).toEqual({ code: 'blocked', details: [billingWords.errors.checkoutOpen] })
+  })
+
+  it('ends the lock when Stripe expires the session, once per checkout', async () => {
+    fake.on(session('cs_demo_expired'))
+    await startCheckout(h.as('owner'), { planId: 'brokerage' })
+    const key = `il-checkout-${ORG}-0`
+    const expired = delivery('checkout.session.expired', { id: 'cs_demo_expired', object: 'checkout.session', client_reference_id: ORG, metadata: { orgId: ORG, checkoutKey: key } })
+    expect(await handleStripeWebhook(expired, deps())).toEqual({ status: 200, body: { received: true, outcome: 'recorded' } })
+    expect((await handleStripeWebhook(expired, deps())).body.outcome).toBe('duplicate')
+    expect((await h.gateways.billingRecords.list(ORG)).filter((record) => record.kind === 'checkout_closed')).toEqual([expect.objectContaining({ checkoutKey: key, reason: 'expired' })])
+    expect((await failure(startCheckout(h.as('owner'), { planId: 'brokerage_managed' }))).code).toBe('ok')
+    /* A session of no checkout of ours ends nothing. */
+    const stray = delivery('checkout.session.expired', { id: 'cs_stray', object: 'checkout.session', client_reference_id: ORG, metadata: null })
+    expect((await handleStripeWebhook(stray, deps())).body.outcome).toBe('ignored_unknown_checkout')
+  })
+
+  it('counts waiting invitations as seats, and refuses a second invitation to the same address', async () => {
     const used = await members()
     subscriptionIs({ quantity: used + 2 })
     await handleStripeWebhook(completed(), deps())
     expect(await failure(inviteMember(h.as('owner'), { email: 'demo.one@demo.identlayer.test', role: 'agent' }))).toEqual({ code: 'ok', details: [] })
-    /* The same invitation again the same day: one email (idempotency key), one seat. */
-    expect(await failure(inviteMember(h.as('owner'), { email: 'Demo.One@demo.identlayer.test', role: 'agent' }))).toEqual({ code: 'ok', details: [] })
+    /* The same address again while the first waits: refused, one email, one seat. */
+    expect(await failure(inviteMember(h.as('owner'), { email: 'Demo.One@demo.identlayer.test', role: 'agent' }))).toEqual({ code: 'conflict', details: ['email'] })
     const sent = (await h.gateways.email.list()).filter((email) => email.tag === 'member_invite')
     expect(sent).toHaveLength(1)
     expect((await billingOverview(await ownerPriced())).subscription?.seats).toEqual({ limit: used + 2, used: used + 1, available: true })
@@ -563,7 +646,7 @@ describe('billing hardening', () => {
     expect(await failure(inviteMember(h.as('owner'), { email: 'demo.two@demo.identlayer.test', role: 'viewer' }))).toEqual({ code: 'ok', details: [] })
     /* Every seat is now taken by members and waiting invitations. */
     expect(await failure(inviteMember(h.as('owner'), { email: 'demo.three@demo.identlayer.test', role: 'viewer' }))).toEqual({ code: 'blocked', details: [billingWords.errors.seatsFull] })
-    /* After the hold an unanswered invitation frees its seat. */
+    /* Once it runs out an unanswered invitation frees its seat. */
     h.now = new Date(h.now.getTime() + 15 * 86_400_000)
     expect((await failure(inviteMember(h.as('owner'), { email: 'demo.three@demo.identlayer.test', role: 'viewer' }))).code).toBe('ok')
   })
@@ -575,16 +658,16 @@ describe('billing hardening', () => {
     expect(checkoutRequests()[0]?.form.get('line_items[0][quantity]')).toBe(String((await members()) + 1))
   })
 
-  it('sends the team invitation with an idempotency key that names no address, and an HTML part on the brand template', async () => {
-    await inviteMember(h.as('owner'), { email: 'demo.html@demo.identlayer.test', role: 'agent' })
+  it('sends the team invitation with an idempotency key that names no address, a single-use link and an HTML part on the brand template', async () => {
+    const { invitationId } = await inviteMember(h.as('owner'), { email: 'demo.html@demo.identlayer.test', role: 'agent' })
     const email = (await h.gateways.email.list()).find((item) => item.tag === 'member_invite')
-    expect(email?.idempotencyKey).toBe(invitationKey(ORG, 'demo.html@demo.identlayer.test', 'agent', h.now))
+    expect(email?.idempotencyKey).toBe(`member-invite:${invitationId}`)
     expect(email?.idempotencyKey).not.toContain('demo.html')
     expect(email?.html).toMatch(/^<!DOCTYPE html>/)
     expect(email?.html).toContain('#15203a')
-    expect(email?.html).toContain('Create your account')
+    expect(email?.html).toContain('Accept invitation')
     expect(email?.text).toContain('with the role')
-    expect(invitationKey(ORG, 'demo.html@demo.identlayer.test', 'agent', new Date(h.now.getTime() + 86_400_000))).not.toBe(email?.idempotencyKey)
+    expect(email?.text).toMatch(/\/invite\/[A-Za-z0-9_-]{43}/)
   })
 
   it('shows plan amounts from Stripe, the config only where Stripe has none or cannot be read', async () => {

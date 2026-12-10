@@ -23,9 +23,9 @@ import {
 } from '@identlayer/core'
 import { z } from 'zod'
 import { demoDisplayName } from '../personas'
-import { dealFor, notFound, parse, partyFor, requireUser, type Ctx } from './_ctx'
+import { dealFor, notFound, parse, partyFor, requireUser, requireWriter, type Ctx } from './_ctx'
 import { addParty } from './addParty'
-import { createDeal } from './createDeal'
+import { createDeal, expectedPaymentMethodsSchema } from './createDeal'
 import { agentDealView, type AgentDealView, type AgentPartyProgress } from './dealStatusForAgent'
 
 export type { AgentDealNext, AgentPartyStage, AgentWaitingOn } from '@identlayer/core'
@@ -389,6 +389,7 @@ export const startDealInput = z.object({
     .transform((value) => (value === '' ? null : value)),
   tenure: z.enum(['freehold', 'leasehold', 'other', 'unknown']).default('unknown'),
   priceAed: z.number().positive().max(1e12).nullable().default(null),
+  expectedPaymentMethods: expectedPaymentMethodsSchema(),
   parties: z
     .array(z.object({ side: z.enum(['buyer', 'seller']), kind: z.enum(['individual', 'company', 'legal_arrangement']), displayName: z.string().trim().min(1).max(200) }))
     .max(8)
@@ -403,19 +404,56 @@ export type StartDealInput = z.input<typeof startDealInput>
  */
 export async function startDeal(ctx: Ctx, input: StartDealInput): Promise<{ dealId: string; partyIds: string[] }> {
   const data = parse(startDealInput, input)
-  const { deal } = await createDeal(ctx, {
-    type: data.type,
-    emirate: data.emirate,
-    community: data.community,
-    unit: data.unit,
-    permitOrTitleReference: data.permitOrTitleReference,
-    tenure: data.tenure,
-    priceAed: data.priceAed,
+  /* The deal and its parties stand or fall together: a party refused takes the deal back with it. Nested writes join this one. */
+  return ctx.system.atomically(async () => {
+    const { deal } = await createDeal(ctx, {
+      type: data.type,
+      emirate: data.emirate,
+      community: data.community,
+      unit: data.unit,
+      permitOrTitleReference: data.permitOrTitleReference,
+      tenure: data.tenure,
+      priceAed: data.priceAed,
+      expectedPaymentMethods: data.expectedPaymentMethods,
+    })
+    const partyIds: string[] = []
+    for (const party of data.parties) {
+      const { party: row } = await addParty(ctx, { dealId: deal.id, ...party })
+      partyIds.push(row.id)
+    }
+    return { dealId: deal.id, partyIds }
   })
-  const partyIds: string[] = []
-  for (const party of data.parties) {
-    const { party: row } = await addParty(ctx, { dealId: deal.id, ...party })
-    partyIds.push(row.id)
-  }
-  return { dealId: deal.id, partyIds }
+}
+
+/** The steps of the new deal wizard (brief 6.7, 7.6), each checked on the server before the next opens. */
+export const NEW_DEAL_STEPS = ['property', 'payment', 'parties', 'review'] as const
+export type NewDealStep = (typeof NEW_DEAL_STEPS)[number]
+
+/** Which fields of startDealInput each step owns. The review step checks the whole deal. */
+const STEP_FIELDS: Record<Exclude<NewDealStep, 'review'>, readonly (keyof z.input<typeof startDealInput>)[]> = {
+  property: ['type', 'emirate', 'community', 'unit', 'permitOrTitleReference', 'tenure'],
+  payment: ['priceAed', 'expectedPaymentMethods'],
+  parties: ['parties'],
+}
+
+export const checkNewDealStepInput = z.object({ step: z.enum(NEW_DEAL_STEPS), deal: z.record(z.string(), z.unknown()) })
+export type CheckNewDealStepInput = z.input<typeof checkNewDealStepInput>
+
+/**
+ * "Continue" in the new deal wizard: the server checks the step's own fields
+ * with the same schema "Create deal" uses, and names the fields that are not
+ * valid so the screen can say what to fix. Writes nothing. A viewer is
+ * refused, as for creating the deal.
+ */
+export async function checkNewDealStep(ctx: Ctx, input: CheckNewDealStepInput): Promise<{ ok: boolean; fields: string[] }> {
+  requireWriter(ctx)
+  const data = parse(checkNewDealStepInput, input)
+  const schema = data.step === 'review' ? startDealInput : startDealInput.pick(Object.fromEntries(STEP_FIELDS[data.step].map((field) => [field, true])) as never)
+  const fields = data.step === 'review' ? null : new Set<string>(STEP_FIELDS[data.step])
+  const picked = fields === null ? data.deal : Object.fromEntries(Object.entries(data.deal).filter(([key]) => fields.has(key)))
+  const result = (schema as z.ZodType).safeParse(picked)
+  if (result.success) return { ok: true, fields: [] }
+  /* A party's name is reported as `parties.<n>`, so the screen can mark that row. */
+  const named = result.error.issues.map((issue) => (issue.path[0] === 'parties' && typeof issue.path[1] === 'number' ? `parties.${issue.path[1]}` : String(issue.path[0] ?? '')))
+  return { ok: false, fields: [...new Set(named.filter((name) => name !== ''))] }
 }

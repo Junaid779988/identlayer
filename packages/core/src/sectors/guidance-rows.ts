@@ -825,6 +825,13 @@ export const GUIDANCE_ROWS: Record<string, GuidanceRow> = {
     page: 6,
     quote: "In every property transaction, Real Estate Agents and Brokers must take appropriate steps to verify that the funds used in the transaction are legitimate and are consistent with the known customer’s profile and financial capacity.",
   },
+  "RE-031": {
+    id: "RE-031",
+    source: "re-supplemental",
+    section: "2.2. Key Sector Considerations (Risk-Based Monitoring of Transactions and Relationships)",
+    page: 6,
+    quote: "This includes remaining alert to unusual changes in transaction patterns, ownership arrangements, payment methods, or customer behaviour, and updating customer information when material changes occur.",
+  },
   "RE-039": {
     id: "RE-039",
     source: "re-supplemental",
@@ -887,6 +894,13 @@ export const GUIDANCE_ROWS: Record<string, GuidanceRow> = {
     section: "4.2. Establishing a Business Relationship",
     page: 11,
     quote: "CDD measures, including identifying and verifying the customer, the Beneficial Owner, source of funds/wealth and, where relevant, controlling persons, must be completed before or at the time of establishing the business relationship and prior to executing any transactions.",
+  },
+  "RE-076": {
+    id: "RE-076",
+    source: "re-supplemental",
+    section: "4.4. Ongoing Monitoring and Records Keeping",
+    page: 12,
+    quote: "Reviewing payment methods and funding arrangements to identify changes from the original transaction structure, including the introduction of third-party payments or alternative funding sources.",
   },
   "RE-088": {
     id: "RE-088",

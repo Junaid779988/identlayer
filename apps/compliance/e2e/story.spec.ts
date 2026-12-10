@@ -105,8 +105,12 @@ test('1. an agent creates a deal with a buyer and sends the buyer a link', async
   await agent.getByLabel('Unit', { exact: true }).fill(UNIT)
   await agent.getByLabel('Permit or title deed number').fill('DEMO-TITLE-STORY-9')
   await agent.getByRole('radio', { name: 'Freehold' }).check()
+  await agent.getByRole('button', { name: 'Continue' }).click()
   await agent.getByLabel('Price in AED').fill('3,100,000')
+  await agent.getByRole('button', { name: 'Continue' }).click()
   await agent.getByLabel('Full name or company name').fill(BUYER)
+  await agent.getByRole('button', { name: 'Continue' }).click()
+  await expect(agent.getByTestId('new-deal-review')).toBeVisible()
   await agent.getByRole('button', { name: 'Create deal' }).click()
 
   await agent.waitForURL((url) => /^\/app\/deals\/[^/]+$/.test(url.pathname) && url.pathname !== '/app/deals/new')
@@ -173,9 +177,11 @@ test('2. the buyer completes the link on a phone, and sending closes it', async 
   const text = await buyer.locator('body').innerText()
   expect(text).not.toMatch(/sanction|screening|match|risk|officer|cleared|declined|report/i)
 
+  /* Opened again, the used link shows only the buyer's own progress, and still nothing of the screening. */
   await buyer.reload()
   await streamed(buyer)
-  await expect(buyer.getByTestId('link-unavailable')).toContainText('This link is not available')
+  await expect(buyer.getByTestId('link-status-page')).toBeVisible()
+  expect(await buyer.locator('body').innerText()).not.toMatch(/sanction|screening|match|risk|officer|cleared|declined|report/i)
   await context.close()
 })
 

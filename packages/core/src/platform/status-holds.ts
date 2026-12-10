@@ -75,3 +75,53 @@ export function registerLocalStatusHolds(store: Store, holds: LocalStatusHolds):
 
 /** Stored words a hold replaces with `with_compliance`, so a held record never reads as an outcome. */
 export const HELD_OUTCOMES: readonly string[] = ['approved', 'completed', 'cleared', 'declined', 'exited', 'on_hold']
+
+/**
+ * Thrown by the local store when a deal's or party's visible status does not
+ * match the latest recorded decision, as the database's
+ * app.status_needs_decision refuses it (IL003,
+ * supabase/migrations/20261210200000_hold_kept_from_status.sql). Its words
+ * are the database's: one message for a decline and an exit, so it tells
+ * nobody which kind of refusal it was.
+ */
+export class StatusNeedsDecisionError extends Error {
+  readonly code = 'IL003'
+  constructor(message: string) {
+    super(message)
+    this.name = 'StatusNeedsDecisionError'
+  }
+}
+
+/** The decision kinds a status may follow (app.status_needs_decision). */
+const OUTCOME_NEEDS: Readonly<Record<string, readonly string[]>> = {
+  approved: ['proceed', 'proceed_after_enhanced_checks'],
+  completed: ['proceed', 'proceed_after_enhanced_checks'],
+  cleared: ['proceed', 'proceed_after_enhanced_checks'],
+  declined: ['decline', 'exit_relationship'],
+  exited: ['exit_relationship'],
+}
+
+/**
+ * The database's rule app.status_needs_decision, word for word in effect,
+ * for the local store. `wanted` is the visible word being written (after a
+ * hold has turned `on_hold` into the visible word), `latest` the kind of the
+ * latest recorded decision on the subject, or null for none. Null when the
+ * write may go ahead, otherwise the database's message.
+ *
+ *  - After a decline only `declined` may be written; after an exit only
+ *    `exited` or `declined`. Anything else waits for another decision.
+ *  - approved, completed and cleared need a proceed decision; declined a
+ *    decline or an exit; exited an exit. Any other word moves freely.
+ *
+ * The caller skips an update that leaves the word as it was, as the trigger
+ * does (`new.status = old.status`). It applies to everyone, the server
+ * included, as the trigger is `enable always`.
+ */
+export function statusNeedsDecision(wanted: string, latest: string | null): string | null {
+  if ((latest === 'decline' && wanted !== 'declined') || (latest === 'exit_relationship' && wanted !== 'exited' && wanted !== 'declined')) {
+    return 'The status changes only when an officer records another decision'
+  }
+  const needs = OUTCOME_NEEDS[wanted]
+  if (needs === undefined) return null
+  return latest !== null && needs.includes(latest) ? null : `Status ${wanted} needs a recorded decision that matches it`
+}

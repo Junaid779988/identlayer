@@ -102,8 +102,10 @@ test.describe('the console for a named officer', () => {
     await expect(heading(page)).toContainText('Sara Demo')
     const queue = page.getByTestId('queue')
     await expect(queue.locator('> li').first()).toBeVisible()
-    for (const id of ['summary-urgent', 'summary-waiting', 'summary-reports']) await expect(page.getByTestId(id)).toBeVisible()
-    const waiting = Number((await page.getByTestId('summary-waiting').innerText()).match(/\d+/)?.[0] ?? '0')
+    for (const id of ['summary-urgent', 'summary-cleared', 'summary-reports']) await expect(page.getByTestId(id)).toBeVisible()
+    /* The "All" view link carries the length of the whole queue (console pass: it replaced the waiting tile). */
+    const all = page.getByRole('navigation', { name: 'Queue views' }).getByRole('link', { name: /^All/ })
+    const waiting = Number((await all.innerText()).match(/\d+/)?.[0] ?? '0')
     expect(waiting).toBeGreaterThan(0)
 
     /* The full queue holds every item, in deadline order: "without delay" and dated items first, "not confirmed" after. */
@@ -229,11 +231,11 @@ test.describe('the console for a named officer', () => {
 
     /* The goAML reference is typed by the officer. */
     const filed = page.getByTestId('mark-filed-form')
-    await page.getByRole('button', { name: 'Record filing' }).click()
+    await page.getByRole('button', { name: 'Mark as filed in goAML' }).click()
     await expect(filed.getByText('Enter the reference')).toBeVisible()
     await filed.getByLabel('Reference from goAML').fill('DEMO-GOAML-0702')
-    await page.getByRole('button', { name: 'Record filing' }).click()
-    await expect(page.getByText('Filing recorded').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Mark as filed in goAML' }).click()
+    await expect(page.getByText('Marked as filed in goAML').first()).toBeVisible()
     await expect(page.getByTestId('report-status')).toHaveAttribute('data-status', 'filed')
     await expect(page.getByTestId('filing-record')).toContainText('DEMO-GOAML-0702')
   })

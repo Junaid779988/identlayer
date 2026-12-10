@@ -36,6 +36,9 @@ const ROUTES = [
   '/security',
   '/pricing',
   '/coming-next',
+  '/precious-metals-and-stones',
+  '/corporate-service-providers',
+  '/auditors-and-accountants',
   '/guides',
   ...GUIDES.map((slug) => `/guides/${slug}`),
   '/about',
@@ -111,6 +114,42 @@ test.describe('every page', () => {
     const html = await (await request.get('/coming-next')).text()
     expect(html).toContain('demo workspaces exist for dealers, corporate service providers, and auditors and accountants')
     expect(html).toContain('They are not offered yet')
+  })
+
+  test('each sector page says what is built today and that it is not offered yet, and the old /sectors paths lead to it', async ({ page, request }) => {
+    for (const route of ['/precious-metals-and-stones', '/corporate-service-providers', '/auditors-and-accountants']) {
+      await page.goto(route, { waitUntil: 'networkidle' })
+      await streamed(page)
+      const today = page.locator('#today')
+      await expect(today.getByRole('heading', { name: 'What you can use today.' })).toBeVisible()
+      await expect(today.getByText('Demo organisations only').first()).toBeVisible()
+      await expect(today.getByText('Built, not connected').first()).toBeVisible()
+      await expect(today.getByText('Not offered yet')).toBeVisible()
+      const old = await request.get(`/sectors${route}`, { maxRedirects: 0 })
+      expect(old.status(), `/sectors${route}`).toBe(308)
+      expect(old.headers()['location'], `/sectors${route}`).toBe(route)
+    }
+  })
+
+  test('the Sectors button opens the list of sector pages and Escape closes it', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await streamed(page)
+    const button = page.getByRole('button', { name: 'Sectors' })
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    const panel = page.locator('#ed-sectors')
+    await expect(panel.getByRole('link', { name: /Precious metals and stones/ })).toHaveAttribute('href', '/precious-metals-and-stones')
+    await expect(panel.getByRole('link', { name: /Real estate brokers/ })).toHaveAttribute('href', '/real-estate')
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+    await expect(button).toBeFocused()
+    await button.click()
+    await panel.getByRole('link', { name: /Auditors and accountants/ }).click()
+    await expect(page).toHaveURL(/\/auditors-and-accountants$/)
+    await streamed(page)
+    await expect(page.locator('h1')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Sectors' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   test('an unknown address answers 404 inside the site', async ({ page }) => {

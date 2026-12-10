@@ -1,10 +1,10 @@
-import { Button, IndexCard, Link, PageHeader } from '@identlayer/ui'
+import { Button, FileSpine, IndexCard, Link, PageHeader } from '@identlayer/ui'
 import { CircleAlert, Download, ShieldAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { BackLink, CheckList, FileFacts, FileSection, FileStatus, Hash, IntactTag, Notice } from '@/components/files/parts'
-import { formatDate, formatNumber } from '@/i18n/format'
+import { formatDate, formatDateTime, formatNumber } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { sharedFileForDeveloper } from '@/server/usecases'
 import { recordId, recordOrNull } from '@/components/shell/record'
@@ -98,6 +98,26 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
 
                 <FileSection id="checks" title={t('file.checksTitle')} description={t('file.checksBody')}>
                   <CheckList items={STEPS.map((step) => ({ id: step, label: f(`pdf.check.${step}`), state: f(`pdf.state.${checks[step]}`), done: checks[step] === 'done' }))} />
+                </FileSection>
+
+                {/* The file spine (brief 6.7), kept in the file at issue: checks done and the clearing decision only (core developerSpineEntries). */}
+                <FileSection id="spine" title={t('file.spineTitle')} description={t('file.spineBody')}>
+                  <div data-testid="developer-spine">
+                    <FileSpine
+                      entries={(file.spine ?? []).map((entry) => ({
+                        id: entry.hash,
+                        at: entry.at,
+                        timeLabel: formatDateTime(entry.at),
+                        actor: entry.officer ?? (entry.kind === 'buyer_cleared' ? t('file.nameNotOnRecord') : t('file.spineChecks')),
+                        summary: t(`file.spineEntry.${entry.kind}`),
+                        hash: entry.hash,
+                      }))}
+                      label={t('file.spineTitle')}
+                      expandHashLabel={t('file.expandHash')}
+                      collapseHashLabel={t('file.collapseHash')}
+                      empty={t('file.spineEmpty')}
+                    />
+                  </div>
                 </FileSection>
               </div>
 

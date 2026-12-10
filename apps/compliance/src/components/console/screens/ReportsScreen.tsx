@@ -1,4 +1,5 @@
 import { ArcsIllustration, EmptyState, Link, RowCard, StatusPill, SummaryCard } from '@identlayer/ui'
+import type { DealView } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -6,8 +7,8 @@ import { DeadlineBadge, dealTitle, formErrors, Section, type CommonT, type Conso
 import { formatDate, plural } from '@/i18n/format'
 import type { ConsoleScope } from '@/components/console/scope'
 import { reportsForOfficer, reportSubjects, type ReportSummary } from '@/server/usecases'
-import { ConsoleTable, DenseHeader, DenseModeProvider, DenseSwitch, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
-import { consoleViewFor, deadlineSort, saveConsoleView, tableWords } from '@/components/console/dense'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, deadlineSort, saveConsoleView, tableWords, DenseSwitch } from '@/components/console/dense'
 
 const STATUS = { draft: 'progress', ready: 'hold', filed: 'cleared' } as const
 
@@ -87,8 +88,8 @@ function ReportTable({ t, c, base, reports, testId, caption, filed }: { t: Conso
 }
 
 /** Row cards or the dense table, as the person chose. */
-function ReportList(props: { t: ConsoleT; c: CommonT; base: string; reports: readonly ReportSummary[]; testId: string; caption: string; filed: boolean }) {
-  return <DenseSwitch cards={<ReportRows {...props} />} table={<ReportTable {...props} />} />
+function ReportList(props: { t: ConsoleT; c: CommonT; base: string; reports: readonly ReportSummary[]; testId: string; caption: string; filed: boolean; listView: DealView }) {
+  return <DenseSwitch view={props.listView} cards={<ReportRows {...props} />} table={<ReportTable {...props} />} />
 }
 
 /**
@@ -103,8 +104,9 @@ export async function ReportsScreen({ scope }: { scope: ConsoleScope }) {
   const c = await getTranslations('common')
   const none = drafts.length + ready.length + filed.length === 0
 
+  const listView = await consoleViewFor(scope)
   return (
-    <DenseModeProvider initialView={await consoleViewFor(scope)} saveView={saveConsoleView(scope)}>
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
     <div className="flex flex-col gap-12">
       <div className="flex flex-col gap-6">
         {scope.banner}
@@ -123,17 +125,17 @@ export async function ReportsScreen({ scope }: { scope: ConsoleScope }) {
 
       {drafts.length > 0 ? (
         <Section id="drafts" title={t('reports.drafts')} description={t('reports.draftsBody')}>
-          <ReportList t={t} c={c} base={scope.base} reports={drafts} testId="report-drafts" caption={t('dense.reports.captionDrafts')} filed={false} />
+          <ReportList t={t} c={c} base={scope.base} reports={drafts} testId="report-drafts" caption={t('dense.reports.captionDrafts')} filed={false} listView={listView} />
         </Section>
       ) : null}
       {ready.length > 0 ? (
         <Section id="ready" title={t('reports.ready')} description={t('reports.readyBody')}>
-          <ReportList t={t} c={c} base={scope.base} reports={ready} testId="report-ready" caption={t('dense.reports.captionReady')} filed={false} />
+          <ReportList t={t} c={c} base={scope.base} reports={ready} testId="report-ready" caption={t('dense.reports.captionReady')} filed={false} listView={listView} />
         </Section>
       ) : null}
       {filed.length > 0 ? (
         <Section id="filed" title={t('reports.filed')} description={t('reports.filedBody')}>
-          <ReportList t={t} c={c} base={scope.base} reports={filed} testId="report-filed" caption={t('dense.reports.captionFiled')} filed />
+          <ReportList t={t} c={c} base={scope.base} reports={filed} testId="report-filed" caption={t('dense.reports.captionFiled')} filed listView={listView} />
         </Section>
       ) : null}
 

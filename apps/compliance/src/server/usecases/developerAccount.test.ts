@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import { DEMO_ORGS } from '../personas'
-import { developerBilling, developerTeam, inviteDeveloperMember, openDeveloperBillingPortal, pathAfterSignUp, signUpOrganisation, startDeveloperCheckout, UseCaseError } from './index'
+import { acceptInvitationBySignUp, developerBilling, developerTeam, inviteDeveloperMember, openDeveloperBillingPortal, pathAfterSignUp, signUpOrganisation, startDeveloperCheckout, UseCaseError } from './index'
 
 const DEVELOPMENTS = DEMO_ORGS.developments.id
 
@@ -39,25 +39,35 @@ describe('developer sign-up', () => {
 })
 
 describe('developer team', () => {
-  it('lets the owner invite an admin or viewer, with an event', async () => {
-    expect(await inviteDeveloperMember(h.as('developer-owner'), { name: 'Demo Site Viewer', email: 'demo.site.viewer@example.test', role: 'viewer' })).toEqual({ invited: true })
-    const team = await developerTeam(h.as('developer-owner'))
-    expect(team.members.map((member) => member.role)).toEqual(['owner', 'viewer', 'viewer'])
+  it('lets the owner invite an admin or viewer: a pending invitation, and a membership only once it is accepted', async () => {
+    expect(await inviteDeveloperMember(h.as('developer-owner'), { email: 'demo.site.viewer@example.test', role: 'viewer' })).toMatchObject({ invited: true })
+    let team = await developerTeam(h.as('developer-owner'))
+    expect(team.members.map((member) => member.role)).toEqual(['owner', 'viewer'])
+    expect(team.invitations.map((item) => [item.role, item.state])).toEqual([['viewer', 'pending']])
     expect(team.canInvite && team.canBill).toBe(true)
+    const email = (await h.gateways.email.list()).find((item) => item.tag === 'member_invite')
+    const token = /\/invite\/([A-Za-z0-9_-]{43})/.exec(email?.text ?? '')?.[1] ?? ''
+    await acceptInvitationBySignUp({ system: h.system, accounts: h.gateways.accounts, now: h.now }, { token, name: 'Demo Site Viewer', email: 'demo.site.viewer@example.test' })
+    team = await developerTeam(h.as('developer-owner'))
+    expect(team.members.map((member) => member.role)).toEqual(['owner', 'viewer', 'viewer'])
+    expect(team.invitations.map((item) => item.state)).toEqual(['accepted'])
     const events = await h.host.store.events.list({ userId: 'user-demo-developer-owner', orgId: DEVELOPMENTS, role: 'owner', orgType: 'developer' }, DEVELOPMENTS)
-    expect(events.filter((event) => event.kind === 'membership.added' && event.actor === 'user-demo-developer-owner')).toHaveLength(1)
+    expect(events.filter((event) => event.kind === 'member.invited' && event.actor === 'user-demo-developer-owner')).toHaveLength(1)
+    expect(events.filter((event) => event.kind === 'member.invitation_accepted')).toHaveLength(1)
   })
 
-  it('refuses an invitation from a viewer, an officer role, and a brokerage member', async () => {
-    expect(await code(() => inviteDeveloperMember(h.as('developer-member'), { name: 'Demo Other', email: 'demo.other@example.test', role: 'viewer' }))).toBe('not_permitted')
-    expect(await code(() => inviteDeveloperMember(h.as('developer-owner'), { name: 'Demo Other', email: 'demo.other@example.test', role: 'officer' as never }))).toBe('invalid_input')
-    expect(await code(() => inviteDeveloperMember(h.as('owner'), { name: 'Demo Other', email: 'demo.other@example.test', role: 'viewer' }))).toBe('not_permitted')
-    expect((await developerTeam(h.as('developer-member'))).canInvite).toBe(false)
+  it('refuses an invitation from a viewer, an officer role, and a brokerage member, and hides invitations from a viewer', async () => {
+    expect(await code(() => inviteDeveloperMember(h.as('developer-member'), { email: 'demo.other@example.test', role: 'viewer' }))).toBe('not_permitted')
+    expect(await code(() => inviteDeveloperMember(h.as('developer-owner'), { email: 'demo.other@example.test', role: 'officer' as never }))).toBe('invalid_input')
+    expect(await code(() => inviteDeveloperMember(h.as('owner'), { email: 'demo.other@example.test', role: 'viewer' }))).toBe('not_permitted')
+    const view = await developerTeam(h.as('developer-member'))
+    expect(view.canInvite).toBe(false)
+    expect(view.invitations).toEqual([])
   })
 
-  it('refuses an email that already has an account', async () => {
-    await inviteDeveloperMember(h.as('developer-owner'), { name: 'Demo Site Viewer', email: 'demo.site.viewer@example.test', role: 'viewer' })
-    expect(await code(() => inviteDeveloperMember(h.as('developer-owner'), { name: 'Demo Site Viewer', email: 'demo.site.viewer@example.test', role: 'admin' }))).toBe('conflict')
+  it('refuses a second invitation to an address that already has one waiting', async () => {
+    await inviteDeveloperMember(h.as('developer-owner'), { email: 'demo.site.viewer@example.test', role: 'viewer' })
+    expect(await code(() => inviteDeveloperMember(h.as('developer-owner'), { email: 'Demo.Site.Viewer@example.test', role: 'admin' }))).toBe('conflict')
   })
 })
 

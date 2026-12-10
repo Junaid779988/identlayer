@@ -1,4 +1,4 @@
-import type { DealRow, DecisionRowKind, EventRecord, OfficerChoice, RiskRating } from '@identlayer/core'
+import { comparePaymentMethods, partyChecklist, type ChecklistPartKey, type ChecklistPartState, type DealRow, type DecisionRowKind, type EventRecord, type OfficerChoice, type PaymentMethod, type RiskRating, type UnexpectedMethod } from '@identlayer/core'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
 import { actorView, dealRef, mayDecide, newestFirst, requireOfficerView, sourceView, type ActorView, type DealRef, type SourceView } from './_console'
@@ -99,8 +99,31 @@ export interface DealForDecision extends DecisionCase {
   blockerList: { ruleId: string; kind: string; text: string; absolute: boolean; source: SourceView }[]
   /** The decisions the engine leaves open to the officer now. A hold is always open as well. */
   mayChoose: OfficerChoice[]
-  partyDetail: { partyId: string; name: string; side: 'buyer' | 'seller'; status: string; rating: RiskRating | null; missing: number; enhancedChecks: number }[]
+  partyDetail: {
+    partyId: string
+    name: string
+    side: 'buyer' | 'seller'
+    status: string
+    rating: RiskRating | null
+    missing: number
+    enhancedChecks: number
+    /** The progress ring's four parts, from the pack's required checks and what is missing (core partyChecklist). */
+    checklist: Record<ChecklistPartKey, ChecklistPartState>
+    /** The latest assessment's heaviest reasons, at most three, for the risk meter. Each is shown in full on the party page. */
+    riskReasons: { factorId: string; reason: string }[]
+  }[]
   payments: { count: number; totalAed: number; cashAed: number }
+  /**
+   * Expected payment methods against the methods recorded, where the pack
+   * has a rule that asks for the comparison (the real estate pack: RE-076).
+   * Null where it has none. Officer material: it is never in an agent's view.
+   */
+  paymentMethods: {
+    state: 'no_expectation' | 'no_payments' | 'as_expected' | 'changed'
+    expected: PaymentMethod[]
+    unexpected: UnexpectedMethod[]
+    rule: { id: string; text: string; source: SourceView }
+  } | null
   history: RecordedDecision[]
   events: { id: string; at: string; actor: ActorView; summary: string; hash: string }[]
   canDecide: boolean
@@ -126,10 +149,17 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
   for (const party of base.parties) {
     const latest = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.partyId }))[0]
     const rating = latest?.rating
+    const missing = facts.cdd.find((item) => item.partyId === party.partyId)?.missing ?? []
+    const row = await ctx.store.parties.get(ctx.orgId, party.partyId)
     partyDetail.push({
       ...party,
       rating: rating === 'low' || rating === 'medium' || rating === 'high' ? rating : null,
-      missing: facts.cdd.find((item) => item.partyId === party.partyId)?.missing.length ?? 0,
+      missing: missing.length,
+      checklist: partyChecklist(pack.requiredChecks[row?.kind ?? 'individual'], missing),
+      riskReasons: [...(latest?.factors ?? [])]
+        .sort((a, b) => b.weight - a.weight)
+        .slice(0, 3)
+        .map((factor) => ({ factorId: String(factor['factorId'] ?? ''), reason: factor.reason })),
       enhancedChecks: (await ctx.store.enhancedChecks.list(ctx.orgId, { subjectId: party.partyId })).length + dealChecks,
     })
   }
@@ -147,8 +177,19 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
       totalAed: payments.reduce((sum, row) => sum + row.amountAed, 0),
       cashAed: payments.filter((row) => row.method === 'cash').reduce((sum, row) => sum + row.amountAed, 0),
     },
+    paymentMethods: paymentMethodsView(comparePaymentMethods(pack, deal.expectedPaymentMethods, payments)),
     history: decisions.map((row) => ({ id: row.id, subjectType: row.subjectType, deal: dealRef(deal), partyName: null, decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),
     events: events.map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash })),
     canDecide: await mayDecide(ctx),
+  }
+}
+
+function paymentMethodsView(result: ReturnType<typeof comparePaymentMethods>): DealForDecision['paymentMethods'] {
+  if (result.state === 'no_rule') return null
+  return {
+    state: result.state,
+    expected: result.state === 'no_expectation' ? [] : result.expected,
+    unexpected: result.state === 'changed' ? result.unexpected : [],
+    rule: { id: result.rule.id, text: result.rule.text, source: sourceView(result.rule.source) },
   }
 }

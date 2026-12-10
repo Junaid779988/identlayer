@@ -1,0 +1,439 @@
+/*
+ * The three sector pages (docs/site/v2/DIRECTION.md, section 10.12). Loaded
+ * after site.css and realestate.css, whose opening, chapter and sheet classes
+ * they share. Prefix `ed-sx`. Numbers written here are the geometry of a
+ * drawing. Logical properties only.
+ */
+
+/* ================================================================ what you can use today */
+
+.ed-sx-today-side {
+  grid-column: 1 / 6;
+  grid-row: 2 / span 2;
+  align-self: start;
+}
+.ed-sx-today-lede {
+  margin-block-start: var(--space-7);
+}
+.ed-sx-today-lede p {
+  font-size: var(--text-card);
+  line-height: 1.5;
+}
+.ed-sx-ledger {
+  grid-column: 7 / 13;
+  grid-row: 2;
+  align-self: start;
+  border-collapse: collapse;
+  inline-size: 100%;
+  font-size: 17px;
+}
+.ed-sx-ledger th,
+.ed-sx-ledger td {
+  text-align: start;
+  vertical-align: baseline;
+  padding-block: 16px;
+  border-block-end: 1px solid var(--line);
+}
+.ed-sx-ledger thead th {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  font-weight: 400;
+  color: var(--ink-2);
+  padding-block: 0 var(--space-3);
+  border-block-end: 1px solid var(--ink);
+}
+.ed-sx-ledger td:first-child {
+  padding-inline-end: var(--space-6);
+  line-height: 1.45;
+}
+.ed-sx-ledger-status {
+  inline-size: 13.5em;
+}
+.ed-sx-state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 15px;
+  font-weight: var(--weight-site-strong);
+}
+.ed-sx-state svg {
+  flex: none;
+  transform: translateY(3px);
+}
+.ed-sx-state[data-status="inPlace"] {
+  color: var(--cleared-700);
+}
+.ed-sx-state[data-status="seam"] {
+  color: var(--cobalt-700);
+}
+.ed-sx-state[data-status="demo"] {
+  color: var(--ink);
+}
+.ed-sx-state[data-status="notConfirmed"],
+.ed-sx-state[data-status="notOffered"] {
+  color: var(--ink-2);
+}
+.ed-sx-counted {
+  grid-column: 7 / 13;
+  grid-row: 3;
+  margin-block-start: var(--space-4);
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+
+/* ================================================================ drawings */
+
+.ed-sx-fig-sale,
+.ed-sx-fig-supplier,
+.ed-sx-fig-trust {
+  grid-column: 1 / 9;
+}
+.ed-sx-fig-wide {
+  grid-column: 1 / 12;
+}
+.ed-sx-fig-two {
+  grid-column: 1 / -1;
+}
+.ed-sx-fig-chain {
+  grid-column: 4 / 12;
+}
+
+.ed-sx-kv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ed-sx-kv small,
+.ed-sx-total small {
+  font-size: var(--text-label);
+  color: var(--ink-2);
+}
+.ed-sx-kv span {
+  font-size: 28px;
+  font-weight: var(--weight-lede);
+  letter-spacing: -0.02em;
+}
+
+/* The cash meter: the two cash payments end to end at true proportion, and the line in the rule. */
+.ed-sx-meter {
+  position: relative;
+  block-size: 40px;
+  margin-block: 64px var(--space-3);
+  border-block-end: 1px solid var(--ink);
+}
+.ed-sx-meter-one,
+.ed-sx-meter-two {
+  position: absolute;
+  inset-block: 8px 0;
+}
+.ed-sx-meter-one {
+  inset-inline-start: 0;
+  inline-size: calc(var(--one) * 100%);
+  background: var(--ink);
+}
+.ed-sx-meter-two {
+  inset-inline-start: calc(var(--one) * 100% + 2px);
+  inline-size: calc(var(--two) * 100% - 2px);
+  background: var(--ink);
+}
+.ed-sx-meter-line {
+  position: absolute;
+  inset-block: -12px -8px;
+  inset-inline-start: calc(var(--at) * 100%);
+  border-inline-start: 2px solid var(--cobalt-600);
+}
+.ed-sx-meter-line em {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-end: 0;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  color: var(--cobalt-700);
+  white-space: nowrap;
+}
+.ed-sx-total {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin-block-start: var(--space-6);
+}
+.ed-sx-total p {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ed-sx-total p span {
+  font-size: var(--text-display-xl);
+  font-weight: var(--weight-display-section);
+  letter-spacing: var(--tracking-display-section);
+  line-height: 1;
+}
+.ed-sx-total .ed-rstatus {
+  font-weight: var(--weight-site-strong);
+}
+
+/* Two screens side by side, each with its reader named above it. */
+.ed-sx-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--site-gutter);
+}
+.ed-sx-view > .ed-label {
+  margin-block-end: var(--space-4);
+}
+.ed-sx-view .ed-rsheet-title {
+  font-size: 34px;
+}
+.ed-sx-view .ed-rrows {
+  margin-block-start: 0;
+}
+.ed-sx-view + .ed-sx-view .ed-rsheet {
+  border-width: 1.5px;
+}
+.ed-sx-cap {
+  margin-block-start: var(--space-6);
+  max-inline-size: 40em;
+  font-size: var(--text-label);
+  color: var(--ink-2);
+}
+
+/* The supplier file: three groups of rows. */
+.ed-sx-groups {
+  display: grid;
+  gap: var(--space-7);
+}
+.ed-sx-group {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--ink-2);
+  margin-block-end: var(--space-3);
+}
+.ed-sx-groups .ed-rrows {
+  margin-block-start: 0;
+}
+
+/* The services or kinds of work, numbered, as the article lists them. */
+.ed-sx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--ink);
+}
+.ed-sx-list li {
+  display: grid;
+  grid-template-columns: var(--space-8) 1fr;
+  align-items: baseline;
+  padding-block: 18px;
+  border-block-end: 1px solid var(--line);
+  font-size: 20px;
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+}
+.ed-sx-list .ed-mono {
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+
+/* A nominee chain: three slips joined by one ink line, read from the client up to the person. */
+.ed-sx-chain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 48px;
+  position: relative;
+}
+.ed-sx-chain::before {
+  content: "";
+  position: absolute;
+  inset-block: 24px 24px;
+  inset-inline-start: 32px;
+  border-inline-start: 1px solid var(--ink);
+}
+.ed-sx-chain li {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--space-6) var(--space-7);
+  background: var(--canvas);
+  border: 1px solid var(--ink);
+}
+.ed-sx-chain li[data-nominee] {
+  border-style: dashed;
+}
+.ed-sx-chain-role {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--ink-2);
+}
+.ed-sx-chain-name {
+  font-size: 28px;
+  font-weight: var(--weight-lede);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.ed-sx-chain-via {
+  font-size: var(--text-label);
+  color: var(--ink-2);
+}
+
+/* The secrecy statements, as the officer reads them. */
+.ed-sx-statements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--ink);
+}
+.ed-sx-statements li {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  column-gap: var(--space-6);
+  row-gap: var(--space-2);
+  padding-block: 20px;
+  border-block-end: 1px solid var(--line);
+  font-size: 18px;
+  line-height: 1.5;
+}
+.ed-sx-kind {
+  grid-row: span 2;
+  font-weight: var(--weight-site-strong);
+}
+.ed-sx-source {
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  color: var(--ink-2);
+}
+
+/* ================================================================ closing */
+
+.ed-sx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+/* ================================================================ tablet: 761 to 1024 px */
+
+@media (max-width: 1024px) and (min-width: 761px) {
+  .ed-sx-today-side,
+  .ed-sx-ledger,
+  .ed-sx-counted {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .ed-sx-ledger {
+    margin-block-start: var(--space-7);
+  }
+  .ed-sx-fig-sale,
+  .ed-sx-fig-supplier,
+  .ed-sx-fig-trust,
+  .ed-sx-fig-wide,
+  .ed-sx-fig-chain {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ================================================================ phone: 760 px and under */
+
+@media (max-width: 760px) {
+  .ed-sx-today-side,
+  .ed-sx-ledger,
+  .ed-sx-counted {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .ed-sx-today-lede p {
+    font-size: 17px;
+  }
+  .ed-sx-ledger {
+    margin-block-start: var(--space-6);
+    font-size: 15px;
+  }
+  .ed-sx-ledger thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ed-sx-ledger,
+  .ed-sx-ledger tbody,
+  .ed-sx-ledger tr,
+  .ed-sx-ledger td {
+    display: block;
+  }
+  .ed-sx-ledger tbody {
+    border-block-start: 1px solid var(--ink);
+  }
+  .ed-sx-ledger tr {
+    padding-block: var(--space-4);
+    border-block-end: 1px solid var(--line);
+  }
+  .ed-sx-ledger td {
+    padding: 0;
+    border: 0;
+  }
+  .ed-sx-ledger td:first-child {
+    padding-inline-end: 0;
+  }
+  .ed-sx-ledger-status {
+    inline-size: auto;
+    margin-block-start: var(--space-2);
+  }
+  .ed-sx-fig-sale,
+  .ed-sx-fig-supplier,
+  .ed-sx-fig-trust,
+  .ed-sx-fig-wide,
+  .ed-sx-fig-chain,
+  .ed-sx-fig-two {
+    grid-column: 1 / -1;
+  }
+  .ed-sx-kv span {
+    font-size: 22px;
+  }
+  .ed-sx-meter-line em {
+    font-size: var(--text-caption);
+  }
+  .ed-sx-total {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+  .ed-sx-total p span {
+    font-size: var(--text-figure);
+  }
+  .ed-sx-two {
+    grid-template-columns: 1fr;
+    row-gap: var(--space-8);
+  }
+  .ed-sx-view .ed-rsheet-title {
+    font-size: 26px;
+  }
+  .ed-sx-list li {
+    grid-template-columns: var(--space-6) 1fr;
+    font-size: 16px;
+    padding-block: var(--space-3);
+  }
+  .ed-sx-chain {
+    gap: 32px;
+  }
+  .ed-sx-chain::before {
+    inset-inline-start: 20px;
+  }
+  .ed-sx-chain li {
+    padding: var(--space-4) var(--space-5);
+  }
+  .ed-sx-chain-name {
+    font-size: 21px;
+  }
+  .ed-sx-statements li {
+    grid-template-columns: 1fr;
+    font-size: 15px;
+  }
+  .ed-sx-kind {
+    grid-row: auto;
+  }
+}

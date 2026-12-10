@@ -27,7 +27,62 @@
     "summary": {
       "urgent": "File without delay or due today",
       "waiting": "Waiting in the queue",
+      "cleared": "Deals cleared this week",
       "reports": "Reports in draft or ready"
+    },
+    "todayLine": {
+      "report": "{count, plural, one {One report to file} other {{n} reports to file}}",
+      "match_review": "{count, plural, one {One match to review} other {{n} matches to review}}",
+      "decision_needed": "{count, plural, one {One decision to record} other {{n} decisions to record}}",
+      "identity_failed": "{count, plural, one {One identity check to look at} other {{n} identity checks to look at}}"
+    },
+    "views": {
+      "label": "Queue views",
+      "all": {
+        "label": "All",
+        "definition": "Most urgent first, by the deadline each rule gives.",
+        "caption": "The first items in the queue, one per row"
+      },
+      "today": {
+        "label": "Today",
+        "definition": "Reports to file without delay, and anything due today in Dubai or already past its date. Items with no date, or whose deadline is not confirmed, are not here.",
+        "empty": "Nothing is due today.",
+        "caption": "Due today, one item per row"
+      },
+      "this_week": {
+        "label": "This week",
+        "definition": "Everything due today, and anything due by Sunday, Dubai time. The week starts on Monday.",
+        "empty": "Nothing is due this week.",
+        "caption": "Due this week, one item per row"
+      },
+      "waiting_on_client": {
+        "label": "Waiting on client",
+        "definition": "Buyers and sellers on open deals who have their link and have not sent their steps yet. Nothing here needs you until they send.",
+        "empty": "Nobody has a link out right now.",
+        "caption": "Buyers and sellers with a link out, one per row"
+      }
+    },
+    "waiting": {
+      "side": {
+        "buyer": "Buyer {name}",
+        "seller": "Seller {name}"
+      },
+      "sideName": {
+        "buyer": "Buyer",
+        "seller": "Seller"
+      },
+      "sent": "Link sent {date}.",
+      "expires": "It works until {date}.",
+      "noLink": "No link on record.",
+      "started": "Started, not sent",
+      "notStarted": "Not opened yet",
+      "columns": {
+        "party": "Name",
+        "side": "Side",
+        "sent": "Link sent",
+        "expires": "Works until",
+        "status": "Progress"
+      }
     },
     "queueOrder": "Most urgent first, by the deadline each rule gives.",
     "seeAll": "{count, plural, one {See the one item in the queue} other {See all {n} items in the queue}}"
@@ -455,6 +510,19 @@
     "noBlockers": "Nothing stands in the way of proceeding.",
     "absolute": "Cannot be overridden",
     "parties": "Parties",
+    "checklist": {
+      "identity": "Identity",
+      "owners": "Owners",
+      "sourceOfFunds": "Source of funds",
+      "screening": "Screening",
+      "summary": "{done} of {total} checks done",
+      "state": {
+        "done": "done",
+        "open": "still to do",
+        "not_needed": "not needed"
+      }
+    },
+    "notRated": "Not rated yet. Assess the risk on the party's page.",
     "partyMissing": "{count, plural, =0 {Nothing missing from the file.} one {One item missing from the file.} other {{n} items missing from the file.}}",
     "partyEnhanced": "{count, plural, =0 {No enhanced check on record.} one {One enhanced check on record.} other {{n} enhanced checks on record.}}",
     "payments": "{count, plural, =0 {No payments recorded.} one {One payment recorded.} other {{n} payments recorded.}}",
@@ -478,7 +546,25 @@
         "hold": "Nothing moves until you decide again."
       }
     },
-    "paymentTotals": "Total AED {total}, of which cash AED {cash}."
+    "paymentTotals": "Total AED {total}, of which cash AED {cash}.",
+    "paymentMethods": {
+      "title": "How the deal is paid",
+      "expected": "Expected when the deal was started: {methods}.",
+      "noExpectation": "No expected payment methods were recorded when the deal was started, so there is nothing to compare.",
+      "noPayments": "No payment is recorded yet.",
+      "asExpected": "Every payment recorded used a method that was expected.",
+      "changed": "Recorded with a method nobody expected. Look at the change.",
+      "unexpectedLine": "{method}: {payments}, {amount}",
+      "paymentCount": "{count, plural, one {{n} payment} other {{n} payments}}",
+      "methods": {
+        "bank_transfer": "Bank transfer",
+        "mortgage": "Mortgage",
+        "cheque": "Cheque",
+        "cash": "Cash",
+        "virtual_asset": "Virtual asset",
+        "other": "Other"
+      }
+    }
   },
   "reports": {
     "title": "Reports",
@@ -553,7 +639,7 @@
       "tenure": "Tenure",
       "price": "Price",
       "goaml": "Reference from goAML",
-      "filedAt": "Filing recorded",
+      "filedAt": "Marked as filed",
       "filedBy": "Recorded by"
     },
     "tenure": {
@@ -588,11 +674,11 @@
       "done": "Report marked ready to file"
     },
     "filed": {
-      "title": "Record the filing",
+      "title": "Mark as filed in goAML",
       "body": "After you file in goAML, enter the reference it gave you. This is kept and cannot be changed.",
-      "submit": "Record filing",
-      "submitting": "Recording filing",
-      "done": "Filing recorded",
+      "submit": "Mark as filed in goAML",
+      "submitting": "Marking as filed",
+      "done": "Marked as filed in goAML",
       "reference": "Reference from goAML",
       "referenceHint": "Type it exactly as goAML shows it.",
       "referenceRequired": "Enter the reference",
@@ -856,11 +942,83 @@
   },
   "dense": {
     "toggle": "Dense table",
-    "notSaved": "This view could not be saved for next time. It still applies now.",
+    "notSaved": "The view could not be changed. Try again.",
+    "switching": "Changing the view",
+    "moreColumns": "Scroll sideways for more columns",
     "sort": "Sort",
     "sortedAscending": "Sorted ascending. Sort descending.",
     "sortedDescending": "Sorted descending. Clear sorting.",
     "none": "None",
+    "monitoring": {
+      "caption": "Screening results, one party and list per row",
+      "party": "Party",
+      "about": "Deal or customer",
+      "list": "List",
+      "screened": "Screened",
+      "found": "New or changed",
+      "waiting": "Waiting",
+      "status": "Result",
+      "open": "Review"
+    },
+    "audit": {
+      "caption": "Events on this page, newest first, one per row",
+      "seq": "Number",
+      "at": "When",
+      "summary": "What happened",
+      "actor": "Who",
+      "subject": "About",
+      "kind": "Event",
+      "visibility": "Who can read it",
+      "hash": "Hash"
+    },
+    "reused": {
+      "caption": "Reused identities, one per row",
+      "name": "Name",
+      "deal": "Deal",
+      "passed": "Identity passed",
+      "received": "Received",
+      "screened": "Screened here",
+      "rating": "Risk",
+      "matches": "Open matches",
+      "outstanding": "Still to do",
+      "open": "Deal"
+    },
+    "dealer": {
+      "reportsCaption": "Report drafts, one per row",
+      "salesCaption": "Sales waiting for you, one per row",
+      "customersCaption": "Customers, one per row",
+      "suppliersCaption": "Suppliers, one per row",
+      "type": "Report",
+      "goods": "Goods",
+      "customer": "Customer",
+      "amount": "Amount",
+      "status": "Status",
+      "deadline": "Deadline",
+      "methods": "Paid by",
+      "report": "Report",
+      "name": "Name",
+      "kind": "Kind",
+      "matches": "Matches waiting",
+      "identity": "Identity",
+      "rating": "Risk",
+      "sales": "Sales",
+      "decision": "Decision",
+      "country": "Country",
+      "settled": "Checks settled",
+      "notComplete": "Could not complete",
+      "open": "Open"
+    },
+    "provider": {
+      "title": "Engagement",
+      "service": "Service",
+      "client": "Client",
+      "opened": "Opened",
+      "flags": "Red flags",
+      "undecided": "Matches to decide",
+      "rating": "Risk",
+      "status": "Status",
+      "open": "Open"
+    },
     "queue": {
       "caption": "Queue, one item per row",
       "deal": "Deal",

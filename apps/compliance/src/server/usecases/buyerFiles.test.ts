@@ -84,7 +84,7 @@ describe('issueBuyerFile', () => {
     const { dealId, partyId } = await clearedBuyer()
     const issued = await issueBuyerFile(h.as('officer'), { dealId, partyId })
     expect(issued.fileNumber).toBe(fileNumberFor(issued.file.rootHash))
-    expect(issued.file.manifest.entries.map((entry) => entry.path)).toEqual(['checks.json', 'summary.json'])
+    expect(issued.file.manifest.entries.map((entry) => entry.path)).toEqual(['checks.json', 'spine.json', 'summary.json'])
     const pdf = await buyerFilePdfForOfficer(h.as('officer'), { fileId: issued.file.id })
     expect(pdf.fileName).toBe(`${issued.fileNumber}.pdf`)
     expect(rootHashNamedInPdf(pdf.bytes)).toBe(issued.file.rootHash)
@@ -338,5 +338,43 @@ describe('the developer portal pages', () => {
     expect(settings).toMatchObject({ organisation: 'Demo Developments', you: { name: 'Mariam Demo', role: 'viewer' } })
     expect(settings.members.map((member) => member.name)).toEqual(['Mariam Demo', 'Yousef Demo'])
     for (const call of [projectsForDeveloper, brokersForDeveloper, developerSettings]) expect(await code(() => call(h.as('officer')))).toBe('not_permitted')
+  })
+})
+
+describe('the file spine on a shared buyer file', () => {
+  it('shows the developer the checks done and the clearing decision, and nothing officer-only', async () => {
+    const { partyId, issued } = await issueAndShare()
+    const view = await sharedFileForDeveloper(h.as('developer-owner'), { fileId: issued.file.id })
+    expect(view.spine).not.toBeNull()
+    const kinds = (view.spine ?? []).map((entry) => entry.kind)
+    expect(kinds).toContain('buyer_cleared')
+    for (const kind of kinds) expect(['identity_checked', 'screened', 'funds_verified', 'buyer_cleared']).toContain(kind)
+    /* Every hash is one of the brokerage's events about the buyer or the deal that nobody outside compliance is kept from. */
+    const events = (await h.host.store.events.list(h.as('officer').caller as never, REALTY)) as EventRecord[]
+    for (const entry of view.spine ?? []) {
+      const event = events.find((item) => item.hash === entry.hash)
+      expect(event?.officerOnly).toBe(false)
+      expect(Object.keys(entry).sort()).toEqual(['at', 'hash', 'kind', 'officer'])
+    }
+    const officerOnly = events.filter((event) => event.officerOnly && event.subjectId === partyId).map((event) => event.hash)
+    const text = JSON.stringify(view)
+    for (const hash of officerOnly) expect(text).not.toContain(hash)
+    expect(text).not.toMatch(/"seq"|"prevHash"|report|suspici|on_hold|match|risk/i)
+  })
+
+  it('is fixed at issue: a hold or a decline recorded later does not reach the file', async () => {
+    const { partyId, issued } = await issueAndShare()
+    const before = (await sharedFileForDeveloper(h.as('developer-owner'), { fileId: issued.file.id })).spine
+    const { recordDecision } = await import('./index')
+    await recordDecision(h.as('officer'), { subjectType: 'party', subjectId: partyId, decision: 'hold', reason: 'Demo reason for a later hold' })
+    expect((await sharedFileForDeveloper(h.as('developer-owner'), { fileId: issued.file.id })).spine).toEqual(before)
+  })
+
+  it('a file whose stored spine was changed is refused, like any other entry', async () => {
+    const { issued } = await issueAndShare()
+    await h.gateways.storage.put({ path: `${issued.file.storagePath}/spine.json`, bytes: new TextEncoder().encode('[]') })
+    const view = await sharedFileForDeveloper(h.as('developer-owner'), { fileId: issued.file.id })
+    expect(view.intact).toBe(false)
+    expect(view.spine).toBeNull()
   })
 })

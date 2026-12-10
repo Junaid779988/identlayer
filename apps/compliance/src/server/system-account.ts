@@ -33,8 +33,16 @@ import {
   type OrganisationRow,
   type Store,
   localStoreAtomically,
+  acceptanceRefusal,
+  invitationExpiry,
+  invitationState,
+  localInvitations,
+  type InvitationRefusal,
+  type InvitationsPort,
+  type InvitationStatus,
 } from '@identlayer/core'
 import { READ_ONLY_REFUSAL } from './account-store'
+import { roleRequiresMfa } from './access'
 import { UseCaseError } from './usecases/_ctx'
 
 export interface PlatformOrganisation {
@@ -207,7 +215,48 @@ export interface AccountSystemPort {
    * the chain, `conflict` for one already recorded as done.
    */
   recordOperatorTaskDone(input: { taskId: string; actorUserId: string; at: Date }): Promise<'recorded' | 'not_found' | 'conflict'>
+  /**
+   * Team invitations (open question 54). The use-case checks who may invite
+   * and computes the seat limit; this writes the invitation and its
+   * `member.invited` event as one write, unless every seat is taken or the
+   * address already has a pending invitation here. Ids, roles and dates only:
+   * the address is kept as a hash.
+   */
+  createInvitation(input: { orgId: string; emailHash: string; role: InvitableRole; tokenHash: string; invitedBy: string; seatLimit: number | null; at: Date }): Promise<
+    { result: 'created'; invitationId: string; expiresAt: string } | { result: 'seats_full' | 'already_invited' }
+  >
+  /** The organisation's invitations, newest first, each in its state as of `at`. */
+  invitationsOf(orgId: string, at: Date): Promise<TeamInvitation[]>
+  /** An owner or admin withdraws a pending invitation: it can no longer be accepted and holds no seat. One write with its event. */
+  withdrawInvitation(input: { orgId: string; invitationId: string; actorUserId: string; at: Date }): Promise<'withdrawn' | 'not_found' | 'not_pending'>
+  /** What the invitation page may show for a token: the organisation's name and kind, the role and the state. Null for a token that names none. */
+  invitationForToken(tokenHash: string, at: Date): Promise<{ orgId: string; orgName: string; orgType: OrganisationRow['type']; role: InvitableRole; state: InvitationStatus; /** False while the platform holds the organisation (suspended or read only): nobody joins it then. */ available: boolean } | null>
+  /**
+   * The person whose address hashes to `emailHash` accepts: the invitation is
+   * closed, the membership of the inviting organisation is added with the
+   * invited role, and both events are written, as one write. Refused for the
+   * wrong address and for an invitation used, withdrawn or run out, and
+   * `unavailable` while the platform holds the organisation (suspended or
+   * read only, question 59): nobody joins it then, and the invitation waits.
+   */
+  acceptInvitation(input: { tokenHash: string; userId: string; emailHash: string; at: Date }): Promise<
+    { result: 'accepted'; orgId: string; role: InvitableRole; membershipId: string } | { result: InvitationRefusal | 'not_found' | 'already_member' | 'unavailable' }
+  >
 }
+
+/** Roles an invitation may give: never an officer role, never owner. */
+export type InvitableRole = 'admin' | 'agent' | 'viewer'
+
+export interface TeamInvitation {
+  id: string
+  role: InvitableRole
+  state: InvitationStatus
+  sentAt: string
+  expiresAt: string
+  closedAt: string | null
+}
+
+export const INVITATION_EVENT = { sent: 'member.invited', withdrawn: 'member.invitation_withdrawn', accepted: 'member.invitation_accepted' } as const
 
 export interface ManagedDeskOverview {
   orgId: string
@@ -355,8 +404,15 @@ export function createAccountSystem(
     organisationsOfPerson?: (userId: string) => Promise<string[]>
     atomically?: <T>(fn: () => Promise<T>) => Promise<T>
     lockOrganisation?: (orgId: string) => Promise<void>
+    invitations?: InvitationsPort
   } = {},
 ): AccountSystemPort {
+  /* Supabase mode: app.invitations (createPostgresInvitations). Local mode: the local store's own. */
+  function invitations(): InvitationsPort {
+    const port = options.invitations ?? localInvitations(store)
+    if (port === null) throw new Error('Invitations are not available on this store')
+    return port
+  }
   async function platformOrgs() {
     return store.organisations.list({ type: 'platform' })
   }
@@ -797,5 +853,86 @@ export function createAccountSystem(
       await event(orgId, { subjectType: 'organisation', subjectId: orgId, kind: EMERGENCY_EVENT[state], actor: actorUserId, summary, payload: { state, reasonHash }, at })
       return 'recorded'
     },
+
+    async createInvitation({ orgId, emailHash, role, tokenHash, invitedBy, seatLimit, at }) {
+      const expiresAt = invitationExpiry(at)
+      return transaction(async () => {
+        const made = await invitations().create({ orgId, emailHash, role, tokenHash, invitedBy, seatLimit, expiresAt }, at)
+        if (made.result !== 'created') return { result: made.result }
+        await event(orgId, { subjectType: 'invitation', subjectId: made.invitation.id, kind: INVITATION_EVENT.sent, actor: invitedBy, summary: `Invitation sent: ${role}`, payload: { role, expiresAt: made.invitation.expiresAt }, at })
+        return { result: 'created' as const, invitationId: made.invitation.id, expiresAt: made.invitation.expiresAt }
+      })
+    },
+
+    async invitationsOf(orgId, at) {
+      return (await invitations().list(orgId))
+        .map((row) => ({ id: row.id, role: row.role as InvitableRole, state: invitationState(row, at), sentAt: row.createdAt, expiresAt: row.expiresAt, closedAt: row.closedAt }))
+        .sort((a, b) => (a.sentAt < b.sentAt ? 1 : a.sentAt > b.sentAt ? -1 : 0))
+    },
+
+    async withdrawInvitation({ orgId, invitationId, actorUserId, at }) {
+      const found = (await invitations().list(orgId)).find((row) => row.id === invitationId)
+      if (found === undefined) return 'not_found'
+      return transaction(async () => {
+        if ((await invitations().close(orgId, invitationId, { status: 'withdrawn', by: actorUserId, at })) !== 'closed') return 'not_pending' as const
+        await event(orgId, { subjectType: 'invitation', subjectId: invitationId, kind: INVITATION_EVENT.withdrawn, actor: actorUserId, summary: `Invitation withdrawn: ${found.role}`, payload: { role: found.role }, at })
+        return 'withdrawn' as const
+      })
+    },
+
+    async invitationForToken(tokenHash, at) {
+      const row = await invitations().byTokenHash(tokenHash)
+      if (row === null) return null
+      const org = await store.organisations.get(row.orgId)
+      if (org === null) return null
+      const available = emergencyStateFrom((await platformEvents(org.id)).map((item) => item.kind)) === 'active'
+      return { orgId: org.id, orgName: org.name, orgType: org.type, role: row.role as InvitableRole, state: invitationState(row, at), available }
+    },
+
+    async acceptInvitation({ tokenHash, userId, emailHash, at }) {
+      const row = await invitations().byTokenHash(tokenHash)
+      if (row === null) return { result: 'not_found' }
+      const refusal = acceptanceRefusal(row, { emailHash, now: at })
+      if (refusal !== null) return { result: refusal }
+      const role = row.role as InvitableRole
+      /* A held organisation (suspended or read only, question 59) takes no new member: the invitation waits. */
+      const held = async () => emergencyStateFrom((await platformEvents(row.orgId)).map((item) => item.kind)) !== 'active'
+      if (await held()) return { result: 'unavailable' }
+      return transaction(async () => {
+        /* Read again inside the write: a hold recorded in between refuses it too. */
+        if (await held()) throw new InvitationHeldError()
+        /* Closed first: of two acceptances at once, the second finds it closed and writes nothing. */
+        if ((await invitations().close(row.orgId, row.id, { status: 'accepted', by: userId, at })) !== 'closed') {
+          const now = await invitations().byTokenHash(tokenHash)
+          return { result: now === null ? ('not_found' as const) : (acceptanceRefusal(now, { emailHash, now: at }) ?? 'used') }
+        }
+        if ((await store.memberships.list(row.orgId, { userId })).length > 0) throw new InvitationMemberError()
+        const membership = await store.memberships.insert(row.orgId, { userId, role, mfaRequired: roleRequiresMfa(role) })
+        await event(row.orgId, { subjectType: 'invitation', subjectId: row.id, kind: INVITATION_EVENT.accepted, actor: userId, summary: `Invitation accepted: ${role}`, payload: { role, membershipId: membership.id }, at })
+        await event(row.orgId, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', actor: userId, summary: 'Member added', payload: { role, invitationId: row.id }, at })
+        return { result: 'accepted' as const, orgId: row.orgId, role, membershipId: membership.id }
+      }).catch((error: unknown) => {
+        /* Already a member: nothing was written (the close is taken back with the rest). */
+        if (error instanceof InvitationMemberError) return { result: 'already_member' as const }
+        if (error instanceof InvitationHeldError) return { result: 'unavailable' as const }
+        throw error
+      })
+    },
+  }
+}
+
+/** Thrown inside the acceptance's transaction so its close is taken back. */
+class InvitationMemberError extends Error {
+  constructor() {
+    super('Already a member')
+    this.name = 'InvitationMemberError'
+  }
+}
+
+/** Thrown inside the acceptance's transaction when the organisation is held. */
+class InvitationHeldError extends Error {
+  constructor() {
+    super('Organisation held')
+    this.name = 'InvitationHeldError'
   }
 }

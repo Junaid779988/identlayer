@@ -138,8 +138,12 @@ test('a new brokerage signs up, uploads its officer approval and sends its first
   await clock.fill(page.getByLabel('Unit', { exact: true }), '1203')
   await clock.fill(page.getByLabel('Permit or title deed number'), 'DEMO-TITLE-1203')
   await clock.click(page.getByRole('radio', { name: 'Freehold' }))
+  await clock.click(page.getByRole('button', { name: 'Continue' }))
   await clock.fill(page.getByLabel('Price in AED'), '1,850,000')
+  await clock.click(page.getByRole('button', { name: 'Continue' }))
   await clock.fill(page.getByLabel('Full name or company name'), 'Demo Buyer Farah')
+  await clock.click(page.getByRole('button', { name: 'Continue' }))
+  await expect(page.getByTestId('new-deal-review')).toBeVisible()
   await clock.click(page.getByRole('button', { name: 'Create deal' }))
   await page.waitForURL(/\/app\/deals\/[^/]+$/)
 

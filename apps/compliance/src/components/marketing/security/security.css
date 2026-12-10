@@ -151,6 +151,9 @@
 .ed-doc-state[data-status="inPlace"] {
   color: var(--cleared-700);
 }
+.ed-doc-state[data-status="seam"] {
+  color: var(--cobalt-700);
+}
 .ed-doc-state[data-status="notBuilt"],
 .ed-doc-state[data-status="notDecided"] {
   color: var(--ink-2);

@@ -39,10 +39,12 @@ How the app runs against a real Supabase project, what is built, how it is teste
 | One named desk officer per client | `supabase/migrations/20261210230000_one_named_desk_officer.sql` | A unique index: two transactions that each find no named managed officer cannot both name one (`supabase/tests/99_one_named_desk_officer.sql`). |
 | Checkout lock | `supabase/migrations/20261210240000_billing_checkout_lock.sql` | A third kind of billing record, `checkout_started` (plan, seats, customer or none, `expires_at`), unique by source id, which is the Stripe idempotency key: two clicks at once write one. Still append-only. Tested on PGlite in `apps/compliance/src/server/billing.postgres.test.ts`. |
 | Webhook duplicates and provider answer order | `supabase/migrations/20261210241000_sumsub_webhook_seen.sql`, `20261210241100_provider_screening_order.sql`, `apps/compliance/src/server/webhooks/seen-store.ts` | `app.webhook_deliveries_seen` (provider and a 64 character key, primary key on both, service role only): a webhook seen by any instance is dropped by every other. `screenings.provider_observed_at` and a trigger that refuses an older provider answer for the same party and list (`ILS01`, open question 147). Tested on PGlite in `apps/compliance/src/server/sumsub.postgres.test.ts`. |
-| Webhook delivery lease | `supabase/migrations/20261210254000_webhook_delivery_lease.sql`, `packages/db/src/api-store.ts` | `webhook_deliveries.lease_until`: one conditional update takes a delivery for 30 seconds, so two dispatches at once send it once; the next update of the delivery ends the lease (open question 154). |
+| Webhook delivery lease | `supabase/migrations/20261210254000_webhook_delivery_lease.sql`, `packages/db/src/api-store.ts` | `webhook_deliveries.lease_until`: one conditional update takes a delivery for 30 seconds, so two dispatches at once send it once; the next update of the delivery ends the lease (open question 154). A send still running renews it every 10 seconds with a compare-and-set on `lease_until` (`deliveries.renewLease`, no migration; question 171). |
 | Shared rate limits | `supabase/migrations/20261210254100_shared_rate_limits.sql`, `packages/db/src/rate-limits.ts` | `app.rate_limit_windows` (scope, SHA-256 of the key, minute window, hits) and `app.rate_limit_hit`, service role only: links, file checks and the API are counted once for every instance. Refused tries are not counted (open questions 78 and 155). |
 | List snapshots | `supabase/migrations/20261210254200_list_snapshots.sql`, `apps/compliance/src/server/jobs/list-snapshots.ts` | `app.list_snapshots`, append-only for every role: the last accepted list for the 80 per cent rule, its hash checked on save and on read (open question 139). |
 | Developer confirmation | `supabase/migrations/20261210254300_developer_confirmation.sql` | `organisation.developer_confirmed` only from a platform owner or admin, once per developer; `app.developer_confirmed`; a share to a self-made developer that is not confirmed is refused (`IL002`, open question 156). |
+| Team invitations and held organisations | `supabase/migrations/20261210260000_team_invitations_and_org_states.sql`, `20261210263000_team_review_read_only_reads.sql`, `packages/db/src/invitations.ts` | `app.invitations` (service role only) with the seat lock and the one-change guard, `app.refuse_write_when_held` and `app.organisations_written_audit`; see "Team invitations and held organisations" below. |
+| Expected payment methods | `supabase/migrations/20261210261600_expected_payment_methods.sql`, `packages/db/src/tables.ts` | `deals.expected_payment_methods` (`text[]`, default empty, a check against the six methods). Signed-in people may set it on insert only, never update it, so the officer's RE-076 comparison cannot be undone after a payment (`packages/db/src/expected-payment-methods.test.ts`). The local store does not enforce write-once. |
 
 ## Settings
 
@@ -275,7 +277,7 @@ The organisation is the second segment of every path. Nobody signed in may uploa
 
 `IDENTLAYER_TEST_DATABASE_URL` test runs share one template database per set of migrations (`identlayer_store_template_<hash>`), built once under an advisory lock, so parallel test files no longer rebuild it under each other. It stays on the throwaway server until the server is removed.
 
-Last full run (integration of 10 December 2026, throwaway Postgres 16): `scripts/db-test.sh` 12,425 assertions over 31 test files and 35 migrations; db 153 on PGlite and 267 with the server; compliance 973 on PGlite and 1,036 with the server; `store` 6 and `second-factor` 8 in Playwright. `scripts/store-e2e-setup.ts` makes the fake sign-in file's folder itself, so the `second-factor` command works on a fresh data directory. In `sumsub`, `billing`, `settings-lock` and `list-snapshots.postgres.test.ts`, each test that opens a migrated database inside the test gives itself 120 seconds, since that alone can take longer than vitest's 5 second default under a full parallel run.
+Last full run (integration of the team, flows, console and copy passes, 10 December 2026, throwaway Postgres 16 on port 54701): `scripts/db-test.sh` 12,541 assertions over 33 test files and 38 migrations; db 161 on PGlite and 280 with the server; compliance 1,041 on PGlite and 1,104 with the server; `store` 6 and `second-factor` 8 in Playwright. In `sumsub`, `billing`, `settings-lock` and `list-snapshots.postgres.test.ts`, each test that opens a migrated database inside the test gives itself 120 seconds, since that alone can take longer than vitest's 5 second default under a full parallel run.
 
 ### What the database tests prove
 
@@ -311,6 +313,8 @@ The contract suite runs the same assertions on both, with these exceptions, each
 | A goAML reference before filing | Accepted | Refused: it is set by the filing. |
 | A deal without an agent, a share without consent | Accepted | Refused, except a deal the API started, which is the API client's (`api_client`). |
 | Removing a deal or party with evidence against it | Accepted | Refused (`IL005`). |
+| Expected payment methods changed after the deal is made | Accepted | Refused: signed-in people may set the column on insert only. |
+| Writes by members of a suspended or read only organisation | Refused by the app only | Also refused by the database (`ILT02`), except appending ordinary events (161) and logging a read while read only. |
 
 ## Not done
 
@@ -324,6 +328,17 @@ The contract suite runs the same assertions on both, with these exceptions, each
 - **Reusable identity in supabase mode.** It has run on the Postgres store with the simulator only. The provider's sharing is not configured (open questions 80 and 81), and the flag opens only for demo organisations.
 - **A hold in the raw status** is closed in the schema (see "Holds are kept off the status"). Who besides agents may see a hold is open question 127.
 - **Sign-up after a failed second step** is closed: the organisation and its owner are one transaction, and the new person is taken back out of Supabase Auth (three tries, then the operator queue, open questions 114 and 115). Against Supabase Auth itself this has not run; `src/server/auth/sign-up.postgres.test.ts` runs it on the Postgres store with the fake provider.
+
+## Team invitations and held organisations
+
+`20261210260000_team_invitations_and_org_states.sql` (team pass) adds:
+
+- `app.invitations`: one row per team invitation, closed to everyone signed in (select, insert and update for the service role only; delete and truncate refused, IL001). A trigger locks the organisation row before it counts members plus waiting invitations against the seat limit given with the row (`ILT01` when full), and one address has one waiting invitation per organisation. Another allows one change per row: waiting to accepted (before it runs out), withdrawn, or expired (after). `createPostgresInvitations` in `packages/db` writes it as the service role; accepting joins an open `atomically`, so the membership and both events commit with it.
+- Suspended and read only in the database: `app.refuse_write_when_held` on every public table with an `org_id` (but `events`), on `organisations` and on `managed_assignments` refuses (`ILT02`) a write by a signed-in member, or the assigned managed officer, of an organisation whose latest state event is `organisation.suspended` or `organisation.read_only`. The service role and platform admins are not refused. Nobody signed in may append the three state events (42501). A read is still logged while read only: a new `access_log` row is taken then, and refused while suspended (`20261210263000_team_review_read_only_reads.sql`).
+- `app.organisations_written_audit`: an update of an organisation row by a signed-in person writes `organisation.record_written`, naming the columns and a hash of their new values.
+- `app.billing_records` gains `checkout_closed` (an open checkout cancelled or expired) and `webhook_unmatched` (a Stripe event that named no organisation, once per event id) rows.
+
+Tests: `supabase/tests/99_team_invitations_and_states.sql`, `packages/db/src/invitations.test.ts` (several invitations at once for the last seats, on PGlite and Postgres).
 
 ## Billing records
 

@@ -59,8 +59,8 @@ test.describe('inspection pack', () => {
     await page.getByRole('button', { name: 'Mark ready to file' }).click()
     await expect(shown(page, 'report-status')).toHaveAttribute('data-status', 'ready')
     await shown(page, 'mark-filed-form').getByLabel('Reference from goAML').fill(GOAML)
-    await page.getByRole('button', { name: 'Record filing' }).click()
-    await expect(page.getByText('Filing recorded').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Mark as filed in goAML' }).click()
+    await expect(page.getByText('Marked as filed in goAML').first()).toBeVisible()
     await expect(shown(page, 'report-status')).toHaveAttribute('data-status', 'filed')
   })
 

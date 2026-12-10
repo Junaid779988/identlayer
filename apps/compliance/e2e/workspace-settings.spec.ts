@@ -154,11 +154,11 @@ test.describe('developer organisations', () => {
     await expect(shown(page, 'developer-billing')).toBeVisible()
     expect(await page.locator('#main-content').innerText()).not.toMatch(/AED\s*\d/)
     const invite = shown(page, 'developer-invite-form')
-    await invite.getByLabel('Their name').fill('Demo Site Viewer')
     await invite.getByLabel('Their work email').fill('viewer@skyline.demo')
     await shown(page, 'developer-invite').getByRole('button', { name: 'Send invitation' }).click()
     await expect(page.getByText('Invitation sent').first()).toBeVisible()
-    await expect(page.locator('#main-content')).toContainText('Demo Site Viewer')
+    /* The invitation waits until they accept it from the email (team pass); no member is made before that. */
+    await expect(shown(page, 'developer-invite').getByTestId('invitation').filter({ hasText: 'Waiting' })).toHaveCount(1)
   })
 })
 

@@ -1,4 +1,4 @@
-import { EmptyState, FilesIllustration, PageHeader, RowCard, StatusPill, type Status } from '@identlayer/ui'
+import { EmptyState, FilesIllustration, Link, RowCard, StatusPill, type Status } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { formatNumber, plural } from '@/i18n/format'
@@ -6,6 +6,8 @@ import { getPageContext } from '@/server/context'
 import { suppliersForOfficer } from '@/server/usecases'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { countryName, Section } from '@/components/console/parts'
+import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
+import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { dealerFormErrors, load, NotAvailable, supplierHref } from '@/components/dealer/parts'
 import { FormDisclosure } from '@/components/workspace/parts'
 import { openSupplierAction } from '@/app/dealer/officer/actions'
@@ -20,13 +22,57 @@ export default async function DealerSuppliersPage() {
   const { suppliers, mayPrepare } = loaded.data
   const status = (item: (typeof suppliers)[number]): Extract<Status, 'cleared' | 'hold' | 'progress'> => (item.couldNotComplete > 0 ? 'hold' : item.open === 0 ? 'cleared' : 'progress')
 
+  const listView = await consoleViewFor({ ctx: page.ctx })
+  /* The dense table: one supplier per row, as the cards (brief 6.7). */
+  const rows: ConsoleRow[] = suppliers.map((item) => ({
+    id: item.supplierId,
+    cells: {
+      name: { node: <span className="font-medium">{item.name}</span>, sort: item.name },
+      kind: { node: t(`kind.${item.kind}`), sort: t(`kind.${item.kind}`) },
+      country: { node: item.country === null ? <span className="text-ink-2">{k('dense.none')}</span> : countryName(item.country), sort: item.country === null ? '' : countryName(item.country) },
+      settled: { node: t('officer.suppliers.progress', { settled: formatNumber(item.settled), total: formatNumber(item.total) }), sort: item.total === 0 ? '' : item.settled / item.total },
+      notComplete: { node: formatNumber(item.couldNotComplete), sort: item.couldNotComplete },
+      status: { node: <StatusPill size="sm" status={status(item)} label={t(`officer.suppliers.state.${status(item)}`)} />, sort: t(`officer.suppliers.state.${status(item)}`) },
+      open: {
+        node: (
+          <Link asChild className="text-label">
+            <NextLink href={supplierHref(item.supplierId)}>
+              {k('action.open')}
+              <span className="sr-only">{k('action.about', { what: item.name })}</span>
+            </NextLink>
+          </Link>
+        ),
+      },
+    },
+  }))
+
   return (
+    <DenseModeProvider initialView={listView} saveView={saveConsoleView({ surface: 'console' })}>
     <div className="flex flex-col gap-12" data-testid="dealer-suppliers">
-      <PageHeader title={t('officer.suppliers.title')} subtitle={t('officer.suppliers.subtitle')} />
+      <DenseHeader title={t('officer.suppliers.title')} subtitle={t('officer.suppliers.subtitle')} toggleLabel={k('dense.toggle')} saveFailed={k('dense.notSaved')} />
       <p className="max-w-reading text-label font-normal text-ink-2">{t('officer.suppliers.notConfirmedNote')}</p>
       {suppliers.length === 0 ? (
         <EmptyState illustration={<FilesIllustration sector="saffron" />} message={t('officer.suppliers.empty')} />
       ) : (
+        <DenseSwitch
+          view={listView}
+          table={
+            <ConsoleTable
+              testId="supplier-table"
+              words={tableWords(k, k('dense.dealer.suppliersCaption'))}
+              columns={[
+                { id: 'name', header: k('dense.dealer.name') },
+                { id: 'kind', header: k('dense.dealer.kind') },
+                { id: 'country', header: k('dense.dealer.country') },
+                { id: 'settled', header: k('dense.dealer.settled'), mono: true },
+                { id: 'notComplete', header: k('dense.dealer.notComplete'), mono: true, align: 'end' },
+                { id: 'status', header: k('dense.dealer.status') },
+                { id: 'open', header: k('dense.dealer.open'), sortable: false },
+              ]}
+              rows={rows}
+            />
+          }
+          cards={
         <ul className="flex flex-col gap-3" data-testid="supplier-list">
           {suppliers.map((item) => (
             <li key={item.supplierId}>
@@ -50,6 +96,8 @@ export default async function DealerSuppliersPage() {
             </li>
           ))}
         </ul>
+          }
+        />
       )}
       {mayPrepare ? (
         <Section id="open" title={t('officer.suppliers.openTitle')}>
@@ -71,5 +119,6 @@ export default async function DealerSuppliersPage() {
         </Section>
       ) : null}
     </div>
+    </DenseModeProvider>
   )
 }

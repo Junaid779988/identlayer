@@ -234,7 +234,9 @@ describe('daily re-screening', () => {
 
   it('leaves declined parties alone', async () => {
     const party = h.seed.parties.palmCourtBuyer
-    await h.host.store.parties.update(REALTY, party, { status: 'declined' })
+    /* Declined the way the database allows it: the officer's decision sets the status (app.status_needs_decision, also in the local store). */
+    await recordDecision(h.as('officer'), { subjectType: 'party', subjectId: party, decision: 'decline', reason: 'Demo reason to decline' })
+    expect((await h.host.store.parties.get(REALTY, party))?.status).toBe('declined')
     const before = (await h.host.store.screenings.list(REALTY, { partyId: party })).length
     await runJob('rescreen', deps(new Date(h.now.getTime() + 2 * DAY)))
     expect((await h.host.store.screenings.list(REALTY, { partyId: party })).length).toBe(before)

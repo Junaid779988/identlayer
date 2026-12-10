@@ -10,7 +10,7 @@ import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { Footer } from '@/components/marketing/site/Footer'
-import { MENU, NAV, ROUTES } from '@/components/marketing/site/links'
+import { MENU, NAV, ROUTES, SECTORS } from '@/components/marketing/site/links'
 import { Nav } from '@/components/marketing/site/Nav'
 import '@/components/marketing/site/site.css'
 
@@ -27,6 +27,11 @@ export default async function MarketingLayout({ children }: { children: ReactNod
       </a>
       <Nav
         logo={<Logo size={26} title="" />}
+        sectors={{
+          label: t('nav.sectors'),
+          items: SECTORS.map((link) => ({ href: link.href, name: t(`sectorsMenu.${link.key}.name`), state: t(`sectorsMenu.${link.key}.state`) })),
+          all: { href: ROUTES.comingNext, label: t('sectorsMenu.all') },
+        }}
         links={NAV.map((link) => ({ href: link.href, label: t(`nav.${link.key}`) }))}
         menu={MENU.map((link) => ({ href: link.href, label: t(`menu.${link.key}`) }))}
         words={{

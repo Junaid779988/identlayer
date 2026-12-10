@@ -9,7 +9,7 @@
     "home": "identlayer home",
     "navLabel": "Site",
     "nav": {
-      "realEstate": "Real estate",
+      "sectors": "Sectors",
       "how": "How it works",
       "inspection": "Inspection",
       "pricing": "Pricing"
@@ -19,6 +19,9 @@
       "close": "Close",
       "label": "Site menu",
       "realEstate": "Real estate",
+      "dpms": "Precious metals and stones",
+      "csp": "Corporate service providers",
+      "auditors": "Auditors and accountants",
       "how": "How it works",
       "inspection": "What an inspector sees",
       "security": "Security",
@@ -30,9 +33,13 @@
     "footer": {
       "label": "Footer",
       "product": "Product",
+      "sectors": "Sectors",
       "company": "Company",
       "legal": "Legal",
       "realEstate": "Real estate",
+      "dpms": "Metals and stones",
+      "csp": "Corporate services",
+      "auditors": "Auditors",
       "how": "How it works",
       "inspection": "What an inspector sees",
       "security": "Security",
@@ -48,6 +55,26 @@
       "title": "Bring us a deal you closed last month.",
       "body": "On a call, we rebuild it in identlayer with invented names, from the buyer link to the officer’s decision. You will see what your file for it would hold, and what it would be missing.",
       "button": "Book a walkthrough"
+    },
+    "sectorsMenu": {
+      "label": "Sectors",
+      "realEstate": {
+        "name": "Real estate brokers",
+        "state": "Open to brokerages"
+      },
+      "dpms": {
+        "name": "Precious metals and stones",
+        "state": "Demo workspace, not offered yet"
+      },
+      "csp": {
+        "name": "Corporate service providers",
+        "state": "Demo workspace, not offered yet"
+      },
+      "auditors": {
+        "name": "Auditors and accountants",
+        "state": "Demo workspace, not offered yet"
+      },
+      "all": "Hear when one opens"
     }
   },
   "home": {
@@ -441,6 +468,7 @@
         "who": "For independent accountants and auditors who carry out financial transactions for a customer."
       }
     },
+    "more": "What is built today",
     "form": {
       "title": "Which of the three is yours?",
       "which": "Kind of business",
@@ -622,7 +650,7 @@
     },
     "programme": {
       "title": "The rest of the programme.",
-      "p1": "An inspector will also ask for the business-wide risk assessment,<n>1</n> written policies, staff training records<n>2</n> and the compliance officer’s approval.<n>3</n> identlayer keeps the officer’s approval today. The rest, and an export of the whole programme for inspection day, are coming next.",
+      "p1": "An inspector will also ask for the business-wide risk assessment,<n>1</n> written policies, staff training records<n>2</n> and the compliance officer’s approval.<n>3</n> identlayer keeps all four. On inspection day your officer exports them with each deal file in the period as one pack: a ZIP with a PDF index and a manifest that fingerprints each part. The pack also names what identlayer does not hold, such as an independent audit.",
       "notes": {
         "n1": "Documented, approved by senior management and, in most cases, repeated at least once a year. MoET DNFBP Guidelines, March 2026, section 8.3.",
         "n2": "Covering the law, your own policies, red flags, and how staff raise a concern with the compliance officer. The same guidelines, section 7.2.",
@@ -633,13 +661,14 @@
   "security": {
     "meta": {
       "title": "Security and data handling | identlayer",
-      "description": "What identlayer keeps about a buyer, who can read it, how the record is protected, and what is not decided yet."
+      "description": "What identlayer keeps about a buyer, who can read it, how the record is protected, what waits on an outside service, and what is not decided yet."
     },
     "title": "Who can read a buyer’s file?",
     "today": "Today identlayer runs only with invented data. Where real data will be hosted, and who processes identity checks, is not decided. We will name both here before we hold any.",
     "contents": "On this page",
     "status": {
       "inPlace": "In place",
+      "seam": "Built, not connected",
       "notBuilt": "Decided, not built",
       "notDecided": "Not decided"
     },
@@ -664,6 +693,14 @@
           "what": "Your team’s names and roles.",
           "why": "Access depends on role, and a decision must name the officer who made it."
         },
+        "approval": {
+          "what": "The supervisor’s approval of your compliance officer, as you upload it.",
+          "why": "The officer must be approved before work starts, and an inspector will ask to see it."
+        },
+        "logo": {
+          "what": "Your logo, a PNG or JPEG of at most 512 KB, and its link colour.",
+          "why": "Shown to buyers on their link, and drawn on buyer files issued after you add it."
+        },
         "deals": {
           "what": "Each deal: the property, its tenure and the price.",
           "why": "The sale the checks are about."
@@ -674,7 +711,7 @@
         },
         "identity": {
           "what": "Each identity check: the provider’s reference, the outcome and a fingerprint of the result.",
-          "why": "Evidence of the check, without a second copy of the document."
+          "why": "Evidence of the check. The document itself stays with the provider unless your officer copies it, below."
         },
         "screening": {
           "what": "Each screening: the lists, the version of each list, and any possible match.",
@@ -683,6 +720,14 @@
         "funds": {
           "what": "Source of funds and each payment: method, amount and date.",
           "why": "The checks on the money, and knowing when a payment calls for a report."
+        },
+        "uploads": {
+          "what": "Documents a buyer, seller or company owner uploads through their link: PDF, JPEG or PNG, at most 10 MB each.",
+          "why": "Evidence for the source of funds and for identity, kept in your firm’s file."
+        },
+        "copies": {
+          "what": "Copies of identity documents from the identity provider, made only when your officer asks.",
+          "why": "Only for a report whose rules list documents from that person. Each copy and each read is an entry that only your officer, deputy and owner see."
         },
         "risk": {
           "what": "Risk ratings with their reasons, and decisions with the officer’s name.",
@@ -715,12 +760,12 @@
           "instead": "A summary that holds an email address, a long number or an ID number is refused. Server logs carry error names only."
         },
         "documents": {
-          "what": "A second copy of identity documents",
-          "instead": "The check is kept as the provider’s reference and a fingerprint of its result. Today the checks are simulated and read no documents."
+          "what": "A second copy of identity documents, unless your officer asks",
+          "instead": "A check is kept as the provider’s reference and a fingerprint of its result. A copy comes in only when your officer asks for one, for a report whose rules list it. Today checks run on a simulator that reads no documents."
         },
         "cards": {
           "what": "Card details",
-          "instead": "Billing is not built. When it is, card details stay with the payment provider."
+          "instead": "Payment happens on Stripe’s own pages, so card details never reach identlayer. Billing is built and waits on a Stripe account."
         }
       }
     },
@@ -753,7 +798,7 @@
         },
         "admin": {
           "who": "identlayer staff",
-          "sees": "Firm names, types, plans and member counts. No officer-only material."
+          "sees": "Firm names, types, plans and member counts. Through emergency access, one firm’s records, read only, never a report’s contents or grounds, and each read shown to that firm."
         }
       },
       "tipping": "Agents, buyers, sellers and developers never learn that a report exists or is being considered. This is enforced where the data is read, not only on the screen, and tested on each value an agent can reach on a deal that has a report draft."
@@ -765,12 +810,13 @@
         "chain": "Each entry carries a SHA-256 fingerprint of its content and of the entry before it, in one chain per firm.",
         "files": "A buyer file is read again and checked against its fingerprints before a developer sees it. On any difference it is refused.",
         "reads": "Each time a developer reads their list of shared files, a row is added to the sharing firm’s access log.",
-        "links": "Buyer links expire, stop working once the buyer has finished, and allow at most 20 tries a minute from one address.",
+        "links": "Buyer links take details only once. After that, until the link expires, it shows the buyer only their own progress. A link allows at most 20 tries a minute from one address.",
         "uploads": "Uploads are PDF, JPEG or PNG, checked from the file’s first bytes, at most 10 MB, and stored under their own fingerprint.",
-        "mfa": "Officers, deputies, owners and admins sign in with a second factor. The check is written and tested; the sign-in service it guards is not connected yet.",
-        "signed": "Stored files open only through links that expire within 300 seconds.",
-        "deletion": "Deleting a file at the end of its retention period, and holding it when the law requires.",
-        "emergency": "identlayer staff can reach officer-only material only through an emergency access flow. The flow is not built, so today they cannot reach it."
+        "emergency": "identlayer staff reach a firm’s records only through emergency access: one firm, read only, with a written reason. Report contents and grounds stay closed to them. Each read goes into the firm’s access log, which its officer, deputy and owner see.",
+        "holds": "Your named officer places and releases legal holds, each with a written reason. A held record is never removed.",
+        "mfa": "Officers, deputies, owners, admins and managed officers sign in with a second factor from an authenticator app. It is built and tested against a stand-in for the sign-in service, which is not connected yet.",
+        "signed": "Stored files sit in two private buckets, written only by the server and never overwritten. A file opens only through a link that expires within 5 minutes, made after the file is read again and matches its recorded size and SHA-256. Written for Supabase Storage, which is not connected yet. The demo keeps files on the app’s own disk.",
+        "deletion": "Removing personal details at the end of the retention period. It is written and switched off until we decide it may run. How a stored file is removed is not decided."
       },
       "more": "How an inspector checks the record"
     },
@@ -778,8 +824,8 @@
       "title": "What is not decided yet.",
       "rows": {
         "region": "Where the database and the files are hosted.",
-        "identity": "Which company processes identity checks, and where.",
-        "processors": "Where email and payments are processed.",
+        "identity": "Where identity checks are processed. The code is written for Sumsub; no contract is signed.",
+        "processors": "Where email and payments are processed. The code is written for Resend and Stripe; neither account exists yet.",
         "transfer": "The legal basis for any transfer of data outside the UAE."
       },
       "certs": "We hold no certification and no audit result, and claim none."
@@ -788,7 +834,8 @@
       "title": "Questions.",
       "body": "Write to us and a person will answer.",
       "button": "Write to us"
-    }
+    },
+    "statusNote": "“Built, not connected” means the code is written and tested against a stand-in for an outside service whose account and keys do not exist yet. It has not run against the real service."
   },
   "pricing": {
     "meta": {
@@ -1524,6 +1571,337 @@
           "until": "Kept until",
           "untilV": "Five years after the inspection"
         }
+      }
+    }
+  },
+  "sectors": {
+    "shared": {
+      "contents": "On this page",
+      "status": {
+        "title": "What you can use today.",
+        "cols": {
+          "what": "What",
+          "status": "Status"
+        },
+        "words": {
+          "inPlace": "In place",
+          "demo": "Demo organisations only",
+          "seam": "Built, not connected",
+          "notConfirmed": "Not confirmed",
+          "notOffered": "Not offered yet"
+        },
+        "counted": "Counted from the rules in identlayer when this page was built."
+      },
+      "who": {
+        "title": "Who the rules come from."
+      },
+      "closing": {
+        "title": "See the demo workspace on a call.",
+        "notify": "Tell me when it opens",
+        "walkthrough": "Book a walkthrough"
+      },
+      "staffSees": "{name}, {role}, sees",
+      "officerSees": "{name}, compliance officer, sees",
+      "verified": "Verified",
+      "noMatch": "No match",
+      "recorded": "Recorded",
+      "notNamed": "None named",
+      "onceNamed": "Checked once named"
+    },
+    "dpms": {
+      "meta": {
+        "title": "Dealers in precious metals and stones | identlayer",
+        "description": "What a UAE dealer in gold, precious metals and stones has to know about a sale and a supplier, rule by rule from its source, and what identlayer has for dealers today.",
+        "crumb": "Precious metals and stones"
+      },
+      "hero": {
+        "title": "What a dealer has to know about a sale.",
+        "standfirst": "A cash rule that starts at AED 55,000, checks on the people who sell to you as well as those who buy, and a report on goAML. Each rule below names its source, down to the section."
+      },
+      "status": {
+        "lede": "The dealer workspace is built and runs in one demo organisation, Demo Gold and Gems, with invented names. It is not offered to firms yet, and we do not publish a date. It opens once the questions it leaves open are answered, the report deadline among them.",
+        "rows": {
+          "rules": "The rules for dealers, each citing its source: {redFlags} red flags, {riskFactors} risk factors and {reports} kinds of report.",
+          "sales": "Sales staff record a sale, its customer and each payment.",
+          "officer": "Your officer’s queue, the dealer report draft and the decision on each sale, under the officer’s name.",
+          "suppliers": "Supplier files for gold: origin, chain of custody documents and each sourcing check.",
+          "checks": "Identity checks and screening. The demo runs them on a simulator; the code is written for Sumsub, which is not connected yet.",
+          "deadline": "A deadline for the dealer report. No source we have read sets one, so the officer’s page says so.",
+          "signup": "Signing up your firm."
+        }
+      },
+      "who": {
+        "p1": "The Ministry of Economy and Tourism supervises dealers in precious metals and stones in the mainland and in commercial free zones.<n>1</n> Firms in the DIFC and ADGM answer to other supervisors.",
+        "notes": {
+          "n1": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026, section 2.2."
+        }
+      },
+      "scope": {
+        "title": "When a sale brings you in.",
+        "rule": "A single cash transaction, or several that appear to be linked, worth AED 55,000 or more.<n>2</n> The amount is a floor for the rules, not a pass for smaller sales where there is risk.<n>3</n>",
+        "does": "Sales staff record each payment and how it was made. identlayer counts the cash on the sale against the amount, the same way whether it came in one payment or several.",
+        "notes": {
+          "n2": "Cabinet Resolution 134 of 2025, the Executive Regulations, Article 3(3).",
+          "n3": "Supplemental guidance for dealers in precious metals and stones, 2026, section 1."
+        },
+        "label": "A sale at Demo Gold and Gems",
+        "alt": "A sale of AED {total} to {customer}. AED {cashOne} and AED {cashTwo} in cash, AED {bank} by bank transfer. The cash adds up to AED {cash}, which reaches the AED {line} in the rule.",
+        "sheet": "Sale",
+        "customer": "Customer",
+        "cashOne": "Cash, first payment",
+        "cashTwo": "Cash, second payment",
+        "bank": "Bank transfer",
+        "cashTotal": "Cash on this sale",
+        "line": "AED {line} in the rule",
+        "reached": "Reaches the amount",
+        "foot": "The two cash payments are counted together, because they are one sale. For a company, payments by wire count as well, in the report two chapters down."
+      },
+      "parties": {
+        "title": "Who buys from you, and who sells to you.",
+        "rule": "A wholesale dealer identifies and verifies its suppliers and counterparties, owners included where there are any.<n>4</n> Customers and suppliers alike are screened against the UN Security Council and UAE terrorist lists.<n>5</n>",
+        "does": "A customer gets the same checks a property buyer does: identity, the owners behind a company, screening. A supplier gets a file of its own, kept by your officer.",
+        "notes": {
+          "n4": "Supplemental guidance for dealers in precious metals and stones, 2026, section 7, case study 5.",
+          "n5": "Supplemental guidance for dealers in precious metals and stones, 2026, section 4.2."
+        },
+        "label": "Both sides of one trade",
+        "alt": "{customer}, a customer, and {supplier}, a supplier. Both verified, both screened against the UAE terrorist lists and the UN consolidated list with no match.",
+        "sheet": "Parties",
+        "cols": {
+          "name": "Name",
+          "part": "Part",
+          "identity": "Identity",
+          "screening": "Screening"
+        },
+        "customerPart": "Customer",
+        "supplierPart": "Supplier of gold"
+      },
+      "report": {
+        "title": "When a sale means a report.",
+        "rule": "For an individual, cash of AED 55,000 or more. For a company, AED 55,000 or more in cash or by wire transfer. The dealer registers the sale on goAML,<n>6</n> whether or not anything looks wrong.<n>7</n>",
+        "does": "identlayer drafts the dealer report for your officer, who files it on goAML and records the reference. Staff who made the sale see the same words they would see for a sale below the amount.",
+        "notes": {
+          "n6": "Ministry of Economy Circular 08/AML/2021, items 1 to 3. It states no deadline.",
+          "n7": "Supplemental guidance for dealers in precious metals and stones, 2026, section 1.4.1."
+        },
+        "label": "One sale, two screens",
+        "alt": "The same sale on two screens. {staff}, who made the sale, sees the customer, the amount and With compliance. {officer}, the compliance officer, sees a draft Dealers in Precious Metals and Stones Report for the sale, raised by the cash rule, with its deadline not confirmed.",
+        "staffRole": "sales",
+        "withCompliance": "With compliance",
+        "draft": "Draft, for you to file on goAML",
+        "raised": "Raised by the cash on this sale",
+        "deadline": "Deadline",
+        "notConfirmed": "Not confirmed",
+        "foot": "The officer’s screen is the only place the report appears.",
+        "tabStaff": "Sale",
+        "tabOfficer": "Report",
+        "reportName": "Dealer report"
+      },
+      "gold": {
+        "title": "Where the gold came from.",
+        "rule": "Refiners and recyclers of gold follow the Ministry’s due diligence policy for responsible sourcing.<n>8</n> It runs on each supply, covers the immediate counterparty, and reaches back to the origin of the gold where any risk is found.<n>9</n>",
+        "does": "Your officer keeps a file on each supplier: where the gold comes from, the chain of custody documents, and each sourcing check against the requirement it comes from. Entries are added and never changed.",
+        "notes": {
+          "n8": "Ministerial Decree 68 of 2024, Article One.",
+          "n9": "Due diligence regulations for responsible sourcing of gold, version 9, section 2 and step 1.3."
+        },
+        "label": "A supplier file",
+        "alt": "The supplier file for {supplier}. Origin: {country}, recycled and melted gold. Two documents: proof of origin and weight and assay. Two checks recorded: the supplier verified before the transaction, and due diligence on this supply.",
+        "sheet": "Supplier",
+        "origin": "Origin",
+        "form": "Recycled, melted",
+        "documents": "Chain of custody",
+        "proof": "Proof of origin",
+        "assay": "Weight and assay",
+        "checks": "Sourcing checks",
+        "checkOne": "Supplier and its owner verified before the transaction",
+        "checkTwo": "Due diligence on this supply"
+      },
+      "closing": {
+        "body": "On a call we open Demo Gold and Gems and follow one sale, from the customer’s first payment to the officer’s decision, with invented names. If you deal in gold or stones, you can also ask us to write once, when the workspace opens."
+      }
+    },
+    "csp": {
+      "meta": {
+        "title": "Corporate service providers | identlayer",
+        "description": "What a UAE company or trust service provider has to know about a client, rule by rule from its source, and what identlayer has for providers today.",
+        "crumb": "Corporate service providers"
+      },
+      "hero": {
+        "title": "What a company service provider has to know about a client.",
+        "standfirst": "Five services bring you under the rules, whatever the amount. Nominees and trusts have checks of their own. Each rule below names its source, down to the section."
+      },
+      "status": {
+        "lede": "The engagement workspace is built and runs in one demo organisation of corporate service providers, with invented names. It is not offered to firms yet, and we do not publish a date. It opens once the questions it leaves open are answered.",
+        "rows": {
+          "rules": "The rules for providers, each citing its source: {redFlags} red flags, {riskFactors} risk factors and {reports} kinds of report.",
+          "staff": "Staff open an engagement for one of the five services, add the client and its owners, and send identity checks.",
+          "officer": "Your officer’s file on each engagement: red flags, possible matches, risk, the decision and the reporting path.",
+          "checks": "Identity checks and screening. The demo runs them on a simulator; the code is written for Sumsub, which is not connected yet.",
+          "controls": "The controls the guidance sets for each service. Your officer sees them; identlayer does not check them.",
+          "signup": "Signing up your firm."
+        }
+      },
+      "who": {
+        "p1": "The Ministry of Economy and Tourism supervises trust and company service providers in the mainland and in commercial free zones.<n>1</n> Firms in the DIFC and ADGM answer to other supervisors.",
+        "notes": {
+          "n1": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026, section 2.2."
+        }
+      },
+      "scope": {
+        "title": "Which work brings you in.",
+        "rule": "Work done for a client, or on a client’s behalf, in one of five services. No amount applies.<n>2</n>",
+        "does": "Each engagement names the service it is for, with that service’s rule and source beside it, as your staff and your officer see it.",
+        "notes": {
+          "n2": "Cabinet Resolution 134 of 2025, the Executive Regulations, Article 3(5). Supplemental guidance for trust and company service providers, 2026, section 1.2."
+        },
+        "label": "The five services, as the rules list them",
+        "alt": "The five services that bring a provider under the rules, in the order Article 3(5) lists them.",
+        "sheet": "Services",
+        "foot": "Read from the rules in identlayer, word for word, when this page was built."
+      },
+      "nominees": {
+        "title": "Who stands behind a nominee.",
+        "rule": "Where a nominee holds shares or a directorship, identify and verify both the nominee and the person behind them, get the documents of the arrangement, and judge what it is for.<n>3</n> A provider that supplies the nominee makes the owner behind it fully visible.<n>4</n>",
+        "does": "When a client’s structure has a nominee, identlayer asks for the person behind it and checks both. Your officer confirms the agreement and the limits of what the nominee may do.",
+        "notes": {
+          "n3": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026, section 9.3.1.",
+          "n4": "Supplemental guidance for trust and company service providers, 2026, section 3.2."
+        },
+        "label": "A client with a nominee shareholder. The names are invented.",
+        "alt": "{client} is held in full by {nominee}, a nominee, which holds the shares for {owner}. Both {nominee} and {owner} are verified.",
+        "clientRole": "The client",
+        "nomineeRole": "Nominee shareholder",
+        "holds": "Holds {share} of the shares for the person below",
+        "ownerRole": "The owner behind the nominee"
+      },
+      "trusts": {
+        "title": "Who is in a trust.",
+        "rule": "For a trust or a similar arrangement: the trustee, the settlor, any protector, the beneficiaries or classes of them, and anyone else who controls it.<n>5</n>",
+        "does": "identlayer lists each role the arrangement needs and checks each person named in it. A protector is checked once one is named.",
+        "notes": {
+          "n5": "Cabinet Resolution 134 of 2025, the Executive Regulations, Article 10(2)."
+        },
+        "label": "The people in a trust",
+        "alt": "{trust}. Trustee {trustee}, verified. Settlor {settlor}, verified. Protector: none named. Beneficiaries {benOne} and {benTwo}, verified.",
+        "sheet": "Trust",
+        "cols": {
+          "role": "Role",
+          "name": "Name",
+          "result": "Result"
+        },
+        "trustee": "Trustee",
+        "settlor": "Settlor",
+        "protector": "Protector",
+        "beneficiary": "Beneficiary"
+      },
+      "staff": {
+        "title": "What your staff see.",
+        "rule": "Nobody tells a client, directly or indirectly, that a report has been or will be made, or anything that could lead them to it.<n>6</n>",
+        "does": "Staff see the engagement, the client, whether checks passed, and one of three words: With compliance, Cleared or Declined. Red flags, ratings, the reasons for a decision and reports stay on your officer’s pages.",
+        "notes": {
+          "n6": "Supplemental guidance for trust and company service providers, 2026, section 4.7. Executive Regulations, Article 19(1)."
+        },
+        "label": "One engagement, two screens",
+        "alt": "The same engagement on two screens. {staff}, a member of staff, sees the client, the service and With compliance. {officer}, the compliance officer, sees a red flag recorded, a high rating and a suspicious activity report in draft.",
+        "staffRole": "staff",
+        "service": "Company formation",
+        "withCompliance": "With compliance",
+        "redFlag": "Red flag recorded",
+        "rating": "Rating",
+        "high": "High",
+        "report": "Suspicious activity report",
+        "draft": "Draft",
+        "foot": "Staff read the same words before and after any of this was recorded.",
+        "tabStaff": "Engagement",
+        "tabOfficer": "Officer"
+      },
+      "closing": {
+        "body": "On a call we open the demo organisation and follow one engagement, from the client and its owners to the officer’s decision, with invented names. You can also ask us to write once, when the workspace opens."
+      }
+    },
+    "auditors": {
+      "meta": {
+        "title": "Auditors and accountants | identlayer",
+        "description": "What a UAE independent accountant or auditor has to know about a client, rule by rule from its source, and what identlayer has for accountants today.",
+        "crumb": "Auditors and accountants"
+      },
+      "hero": {
+        "title": "What an accountant has to know about a client.",
+        "standfirst": "Five kinds of work bring you under the rules, whatever the amount. Professional secrecy has a narrow place in reporting. Each rule below names its source, down to the section."
+      },
+      "status": {
+        "lede": "The engagement workspace is built and runs in one demo organisation, Demo Audit and Accounting, with invented names. It is not offered to firms yet, and we do not publish a date. It opens once the questions it leaves open are answered.",
+        "rows": {
+          "rules": "The rules for accountants and auditors, each citing its source: {redFlags} red flags, {riskFactors} risk factors and {reports} kinds of report.",
+          "staff": "Staff open an engagement for one of the five kinds of work, add the client and its owners, and send identity checks.",
+          "officer": "Your officer’s file on each engagement: red flags, possible matches, risk, the decision and the reporting path.",
+          "secrecy": "The professional secrecy exemption, set in front of your officer before a suspicion is recorded. identlayer never applies it.",
+          "checks": "Identity checks and screening. The demo runs them on a simulator; the code is written for Sumsub, which is not connected yet.",
+          "report": "A report of the sector’s own. The sources name none, so identlayer drafts none.",
+          "signup": "Signing up your firm."
+        }
+      },
+      "who": {
+        "p1": "The Ministry of Economy and Tourism supervises auditors and accountants in the mainland and in commercial free zones.<n>1</n> Firms in the DIFC and ADGM answer to other supervisors.",
+        "notes": {
+          "n1": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026, section 2.2."
+        }
+      },
+      "scope": {
+        "title": "Which work brings you in.",
+        "rule": "Preparing, conducting or carrying out financial transactions for a client in one of five kinds of work. No amount applies.<n>2</n> Audit, bookkeeping and tax work are not named on their own.<n>3</n>",
+        "does": "Each engagement names the kind of work it is for, with its rule and source beside it, as your staff and your officer see it.",
+        "notes": {
+          "n2": "Cabinet Resolution 134 of 2025, the Executive Regulations, Article 3(4).",
+          "n3": "Supplemental guidance for independent accountants and auditors, 2026, section 2.1, footnote 3. Its longer list of services shows where risk can arise; it does not widen the sector."
+        },
+        "label": "The five kinds of work, as the rules list them",
+        "alt": "The five kinds of work that bring an accountant under the rules, in the order Article 3(4) lists them.",
+        "sheet": "Work",
+        "foot": "Read from the rules in identlayer, word for word, when this page was built."
+      },
+      "secrecy": {
+        "title": "Where professional secrecy stops.",
+        "rule": "The duty to report a suspicion does not apply to an independent legal auditor for information obtained under professional secrecy.<n>4</n> Outside that, secrecy cannot be held against the duty to report.<n>5</n> The sector guidance itself states no exemption.<n>6</n>",
+        "does": "identlayer never applies the exemption. It sets the statements and their sources in front of your officer before a suspicion is recorded, and the officer decides.",
+        "notes": {
+          "n4": "Federal Decree-Law No. 10 of 2025, Article 18(2). Executive Regulations, Article 18(2), name the circumstances.",
+          "n5": "Executive Regulations, Article 18(1).",
+          "n6": "Supplemental guidance for independent accountants and auditors, 2026, section 3.3."
+        },
+        "label": "What the officer reads before recording a suspicion",
+        "alt": "The professional secrecy section on the officer’s page: three statements from the rules, each with its source, and a line that says how it applies is not confirmed.",
+        "sheet": "Secrecy",
+        "kinds": {
+          "exemption": "Exemption",
+          "limit": "Limit"
+        },
+        "foot": "How the exemption applies is not confirmed. The officer reads it; identlayer does not decide it."
+      },
+      "staff": {
+        "title": "What your staff see.",
+        "rule": "Nobody tells a client, directly or indirectly, that a report has been or will be made, or anything that could lead them to it.<n>7</n>",
+        "does": "Staff see the engagement, the client, whether checks passed, and one of three words: With compliance, Cleared or Declined. Red flags, ratings, the reasons for a decision and reports stay on your officer’s pages.",
+        "notes": {
+          "n7": "Supplemental guidance for independent accountants and auditors, 2026, section 3.3. Executive Regulations, Article 19(1)."
+        },
+        "label": "One engagement, two screens",
+        "alt": "The same engagement on two screens. {staff}, a member of staff, sees the client, the work and With compliance. {officer}, the compliance officer, sees a red flag recorded, a high rating and a suspicious transaction report in draft.",
+        "staffRole": "staff",
+        "service": "Managing accounts",
+        "withCompliance": "With compliance",
+        "redFlag": "Red flag recorded",
+        "rating": "Rating",
+        "high": "High",
+        "report": "Suspicious transaction report",
+        "draft": "Draft",
+        "foot": "Staff read the same words before and after any of this was recorded.",
+        "tabStaff": "Engagement",
+        "tabOfficer": "Officer"
+      },
+      "closing": {
+        "body": "On a call we open Demo Audit and Accounting and follow one engagement, from the client and its owners to the officer’s decision, with invented names. You can also ask us to write once, when the workspace opens."
       }
     }
   }

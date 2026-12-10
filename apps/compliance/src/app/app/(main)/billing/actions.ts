@@ -1,7 +1,7 @@
 'use server'
 
 import { runAction } from '@/server/action'
-import { openBillingPortal, startCheckout } from '@/server/usecases'
+import { cancelCheckout, openBillingPortal, startCheckout } from '@/server/usecases'
 
 const options = { surface: 'billing' as const, revalidate: ['/app/billing'] }
 
@@ -12,4 +12,9 @@ export async function startCheckoutAction(planId: string) {
 
 export async function openPortalAction() {
   return runAction(options, (ctx) => openBillingPortal(ctx))
+}
+
+/** "Cancel checkout": the open Stripe checkout is expired, so another plan can be chosen. */
+export async function cancelCheckoutAction() {
+  return runAction(options, (ctx) => cancelCheckout(ctx))
 }

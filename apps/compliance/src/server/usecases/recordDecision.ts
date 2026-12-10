@@ -1,3 +1,4 @@
+import { CLEARED_DECISION_SUMMARY } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { proceedFacts } from './_facts'
@@ -86,7 +87,7 @@ export async function recordDecision(ctx: Ctx, input: RecordDecisionInput) {
       subjectType: data.subjectType,
       subjectId: data.subjectId,
       kind: 'decision.recorded',
-      summary: outcome === 'cleared' ? 'Decision recorded: cleared' : 'Decision recorded: declined',
+      summary: outcome === 'cleared' ? CLEARED_DECISION_SUMMARY : 'Decision recorded: declined',
       payload: { decisionId: row.id, decision: data.decision },
     })
     return { decision: row }

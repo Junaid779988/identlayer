@@ -10,7 +10,8 @@ import { describe, expect, it } from 'vitest'
 import { createLocalStore, LOCAL_STORE_VERSION, localStoreAtomically } from './local-store'
 import type { Caller } from './roles'
 import { OrgAccessError, scopeStoreToCaller } from './scoped-store'
-import { localStatusHolds } from './status-holds'
+import { localStatusHolds, statusNeedsDecision, StatusNeedsDecisionError } from './status-holds'
+import { scopeStoreToEmergencyAccess } from './emergency-access'
 import type { Store } from './store'
 
 const ORG = 'org-hold-a'
@@ -39,7 +40,10 @@ async function world(path?: string): Promise<Store> {
   }
   await store.managedAssignments.insert(MANAGED, { clientOrgId: ORG, userId: namedManaged.userId, namedAsOfficer: true })
   await store.managedAssignments.insert(MANAGED, { clientOrgId: ORG, userId: assignedManaged.userId, namedAsOfficer: false })
-  await store.parties.insert(ORG, party)
+  /* The party reaches its outcome the way the database allows it: a proceed decision first (app.status_needs_decision). */
+  await store.parties.insert(ORG, { ...party, status: 'submitted' })
+  await store.decisions.append(officer, ORG, { subjectType: 'party', subjectId: party.id, decision: 'proceed', reason: 'Demo reason for the hold tests' })
+  await store.parties.update(ORG, party.id, { status: party.status })
   await store.deals.insert(ORG, deal)
   return store
 }
@@ -124,7 +128,62 @@ describe('local store: a hold is kept off the status (hardening)', () => {
   it('refuses exited from someone who may not decide, as the database does', async () => {
     const store = await world()
     await expect(scopeStoreToCaller(store, agent).deals.update(ORG, deal.id, { status: 'exited' })).rejects.toBeInstanceOf(OrgAccessError)
+    /* The officer's exit follows their recorded decision, as app.status_needs_decision requires. */
+    await store.decisions.append(officer, ORG, { subjectType: 'deal', subjectId: deal.id, decision: 'exit_relationship', reason: 'Demo reason to exit' })
     expect((await scopeStoreToCaller(store, officer).deals.update(ORG, deal.id, { status: 'exited' })).status).toBe('exited')
+  })
+
+  it('applies app.status_needs_decision to every writer, the server included (console pass)', async () => {
+    const store = await world()
+    const server = store.deals
+    /* No decision: an outcome word is refused on insert and on update, whoever writes it. */
+    await expect(server.insert(ORG, { ...deal, id: 'deal-hold-new', status: 'cleared' })).rejects.toBeInstanceOf(StatusNeedsDecisionError)
+    await expect(server.update(ORG, deal.id, { status: 'approved' })).rejects.toBeInstanceOf(StatusNeedsDecisionError)
+    await expect(scopeStoreToCaller(store, officer).deals.update(ORG, deal.id, { status: 'declined' })).rejects.toBeInstanceOf(StatusNeedsDecisionError)
+    /* A word that is not an outcome moves freely. */
+    expect((await server.update(ORG, deal.id, { status: 'with_compliance' })).status).toBe('with_compliance')
+    /* After a decline only declined may be written, by anyone, until another decision. */
+    await store.decisions.append(officer, ORG, { subjectType: 'deal', subjectId: deal.id, decision: 'decline', reason: 'Demo reason to decline' })
+    expect((await server.update(ORG, deal.id, { status: 'declined' })).status).toBe('declined')
+    const agentWords = await expect(scopeStoreToCaller(store, agent).deals.update(ORG, deal.id, { status: 'in_progress' })).rejects
+    await agentWords.toBeInstanceOf(StatusNeedsDecisionError)
+    await agentWords.toThrow('The status changes only when an officer records another decision')
+    await expect(server.update(ORG, deal.id, { status: 'cleared' })).rejects.toBeInstanceOf(StatusNeedsDecisionError)
+    /* Writing the same word again is not a change, as new.status = old.status skips the trigger. */
+    expect((await server.update(ORG, deal.id, { status: 'declined' })).status).toBe('declined')
+    /* After an exit: exited or declined, nothing else. The message is the decline's, word for word. */
+    await store.decisions.append(officer, ORG, { subjectType: 'deal', subjectId: deal.id, decision: 'exit_relationship', reason: 'Demo reason to exit' })
+    expect((await server.update(ORG, deal.id, { status: 'exited' })).status).toBe('exited')
+    await expect(server.update(ORG, deal.id, { status: 'with_compliance' })).rejects.toThrow('The status changes only when an officer records another decision')
+    /* A later proceed decision opens the outcome words again; a hold turns the outcome into with_compliance, which is allowed. */
+    await store.decisions.append(officer, ORG, { subjectType: 'deal', subjectId: deal.id, decision: 'proceed', reason: 'Demo reason to proceed' })
+    expect((await server.update(ORG, deal.id, { status: 'cleared' })).status).toBe('cleared')
+    expect((await scopeStoreToCaller(store, officer).deals.update(ORG, deal.id, { status: 'on_hold' })).status).toBe('on_hold')
+    expect((await localStatusHolds(store)?.stored.deals.get(ORG, deal.id))?.status).toBe('with_compliance')
+    /* The pure rule, as the trigger states it. */
+    expect(statusNeedsDecision('approved', 'proceed_after_enhanced_checks')).toBeNull()
+    expect(statusNeedsDecision('declined', 'exit_relationship')).toBeNull()
+    expect(statusNeedsDecision('exited', 'decline')).not.toBeNull()
+    expect(statusNeedsDecision('submitted', 'hold')).toBeNull()
+    expect(statusNeedsDecision('cleared', null)).toBe('Status cleared needs a recorded decision that matches it')
+  })
+
+  it('shows on_hold to a platform admin reading under a live emergency grant, as Postgres does (console pass)', async () => {
+    const store = await world()
+    const PLATFORM = 'org-hold-platform'
+    const staff = who('hold-platform-admin', PLATFORM, 'admin', 'platform')
+    await store.organisations.insert({ id: PLATFORM, type: 'platform', name: 'Demo platform', slug: PLATFORM, tradeLicenceNumber: null, licensingAuthority: null, jurisdictionKind: null, goamlOrgReference: null, branding: {}, sectorPackIds: [], plan: null })
+    await store.memberships.insert(PLATFORM, { userId: staff.userId, role: 'admin', mfaRequired: true })
+    await scopeStoreToCaller(store, officer).deals.update(ORG, deal.id, { status: 'on_hold' })
+    const at = new Date()
+    await store.emergencyAccess.append(ORG, { platformUserId: staff.userId, reason: 'Demo reason for emergency access', grantedAt: at.toISOString(), expiresAt: new Date(at.getTime() + 60 * 60 * 1000).toISOString() })
+    const reader = scopeStoreToEmergencyAccess(store, staff, ORG, { now: () => new Date(at.getTime() + 60_000) })
+    /* status_holds_select allows app.can_read_org, which a live grant opens; app.status_as_seen then gives on_hold. */
+    expect((await reader.deals.get(ORG, deal.id))?.status).toBe('on_hold')
+    expect((await reader.deals.list(ORG, { status: 'on_hold' })).map((row) => row.id)).toEqual([deal.id])
+    expect((await reader.parties.get(ORG, party.id))?.status).toBe('approved')
+    /* The stored word stays as the agent reads it. */
+    expect((await scopeStoreToCaller(store, agent).deals.get(ORG, deal.id))?.status).toBe('in_progress')
   })
 
   it('takes the hold back with the row when a transaction fails, and keeps it in the file', async () => {

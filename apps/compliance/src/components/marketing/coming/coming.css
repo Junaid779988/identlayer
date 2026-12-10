@@ -45,6 +45,11 @@
   font-size: var(--text-card);
   line-height: var(--leading-body);
 }
+.ed-cn-more {
+  grid-column: 8 / 13;
+  margin-block-start: var(--space-2);
+  font-size: var(--text-card);
+}
 .ed-cn-row:target .ed-cn-name {
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -167,6 +172,7 @@
   }
   .ed-cn-name,
   .ed-cn-who,
+  .ed-cn-more,
   .ed-cn-ask-head,
   .ed-cn-side {
     grid-column: 1 / -1;

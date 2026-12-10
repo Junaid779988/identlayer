@@ -22,10 +22,12 @@ export interface ReusedIdentitiesProps {
   decisionHref: (dealId: string) => string
   screenAction: (partyId: string) => Bound
   assessAction: (partyId: string, dealId: string | null) => Bound
+  /** Wraps the list of cards, for the console's dense switch (the cards, or a table of the same items). */
+  renderList?: (cards: ReactNode) => ReactNode
 }
 
 const RATINGS = ['low', 'medium', 'high'] as const
-const asRating = (value: string | null) => ((RATINGS as readonly string[]).includes(value ?? '') ? (value as (typeof RATINGS)[number]) : null)
+export const asRating = (value: string | null) => ((RATINGS as readonly string[]).includes(value ?? '') ? (value as (typeof RATINGS)[number]) : null)
 
 /**
  * The receiving officer's view of identities that came through a share (M10).
@@ -34,7 +36,7 @@ const asRating = (value: string | null) => ((RATINGS as readonly string[]).inclu
  * the risk assessment and the decision are never carried over: the officer
  * does them here.
  */
-export function ReusedIdentities({ view, t, ct, c, decisionHref, screenAction, assessAction }: ReusedIdentitiesProps) {
+export function ReusedIdentities({ view, t, ct, c, decisionHref, screenAction, assessAction, renderList = (cards) => cards }: ReusedIdentitiesProps) {
   const toDecide = view.items.filter((item) => item.outstanding.includes('decision')).length
   const stopped = view.items.filter((item) => item.withdrawnAt !== null).length
 
@@ -59,19 +61,21 @@ export function ReusedIdentities({ view, t, ct, c, decisionHref, screenAction, a
       {view.items.length === 0 ? (
         <EmptyState illustration={<OverlapIllustration sector="lagoon" />} message={t('officer.empty')} />
       ) : (
-        <ul className="flex flex-col gap-6" data-testid="reused-list">
-          {view.items.map((item) => (
-            <li key={item.partyId} data-testid="reused-item" data-party={item.name}>
-              <ReusedCard item={item} mayPrepare={view.mayPrepare} t={t} ct={ct} c={c} decisionHref={decisionHref} screenAction={screenAction} assessAction={assessAction} />
-            </li>
-          ))}
-        </ul>
+        renderList(
+          <ul className="flex flex-col gap-6" data-testid="reused-list">
+            {view.items.map((item) => (
+              <li key={item.partyId} data-testid="reused-item" data-party={item.name}>
+                <ReusedCard item={item} mayPrepare={view.mayPrepare} t={t} ct={ct} c={c} decisionHref={decisionHref} screenAction={screenAction} assessAction={assessAction} />
+              </li>
+            ))}
+          </ul>,
+        )
       )}
     </div>
   )
 }
 
-function ReusedCard({ item, mayPrepare, t, ct, c, decisionHref, screenAction, assessAction }: { item: ReusedIdentityItem; mayPrepare: boolean } & Omit<ReusedIdentitiesProps, 'view'>) {
+function ReusedCard({ item, mayPrepare, t, ct, c, decisionHref, screenAction, assessAction }: { item: ReusedIdentityItem; mayPrepare: boolean } & Omit<ReusedIdentitiesProps, 'view' | 'renderList'>) {
   const errors = formErrors(ct)
   const own: Array<readonly [string, ReactNode]> = [
     [t('officer.labelScreening'), item.own.screenedAt === null ? t('officer.notScreened') : t('officer.screenedOn', { date: formatDate(item.own.screenedAt) })],

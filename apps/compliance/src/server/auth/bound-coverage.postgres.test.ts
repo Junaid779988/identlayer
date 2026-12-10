@@ -13,7 +13,7 @@
  * as in a supabase-mode end to end run.
  */
 import { approvedRowId, createSlidingWindowRateLimiter, DEMO_LIST_ENTRIES, type Caller, type OrgType, type Store } from '@identlayer/core'
-import { createAuthPeople, createPostgresStore, organisationIdsOfPerson } from '@identlayer/db'
+import { createAuthPeople, createPostgresInvitations, createPostgresStore, organisationIdsOfPerson } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TEST_BASE_URL, TEST_CLOCK } from '../../test/harness'
@@ -225,7 +225,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
           fetchResult: async (input: Parameters<typeof simulator.fetchResult>[0]) => ({ ...(await simulator.fetchResult(input)), provider: 'sumsub' }),
         },
       }
-      const system = createSystemPort(bare)
+      const system = createSystemPort(bare, { invitations: createPostgresInvitations(() => opened.client) })
       const base = { gateways, baseUrl: TEST_BASE_URL, now: TEST_CLOCK, system }
       const as = (who: Caller, orgId?: string, aal: 'aal1' | 'aal2' = who.role === 'agent' || who.role === 'viewer' ? 'aal1' : 'aal2'): Ctx =>
         buildUserCtx({ ...base, store: storeBoundToPerson(opened.client, { userId: who.userId, aal }) }, who, orgId)

@@ -4,9 +4,11 @@ import { getMessages, getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { BrandMark } from '@/components/BrandMark'
 import { LinkFlow } from '@/components/link/LinkFlow'
+import { StatusPanel } from '@/components/link/StatusPanel'
+import { fill } from '@/components/link/copy'
 import { ReuseStep } from '@/components/reuse/ReuseStep'
 import { formatDate, formatDateTime } from '@/i18n/format'
-import { getLinkContext } from '@/server/context'
+import { openLinkPage } from '@/server/context'
 import { brandingLogo, linkFlowView, reuseOfferForLink } from '@/server/usecases'
 
 export const dynamic = 'force-dynamic'
@@ -33,11 +35,11 @@ function Sheet({ testId, header, footer, children }: { testId: string; header: R
 export default async function PartyLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
   const t = await getTranslations('link')
-  const opened = await getLinkContext(token)
+  const page = await openLinkPage(token)
 
-  if (!opened.ok) {
-    /* One page for every reason a link does not open: expired, used, wrong or never issued. Only "slow down" differs. */
-    const key = opened.reason === 'rate_limited' ? 'rateLimited' : 'unavailable'
+  if (page.kind === 'closed') {
+    /* One page for every reason a link does not open: expired, wrong or never issued. Only "slow down" differs. A used link opens the status page until it expires (open question 164). */
+    const key = page.reason === 'rate_limited' ? 'rateLimited' : 'unavailable'
     return (
       <Sheet testId="link-unavailable" header={<BrandMark />} footer={null}>
         <div className="flex flex-col gap-3">
@@ -48,6 +50,24 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
     )
   }
 
+  if (page.kind === 'status') {
+    /* A used link: the person's own progress and nothing else, no action, no step to go back to. */
+    const { link: copy } = await getMessages()
+    const status = page.status
+    return (
+      <Sheet testId="link-status-page" header={<BrandMark />} footer={null}>
+        <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-3">
+            <h1 className="text-section">{copy.status.revisitTitle}</h1>
+            <p className="text-body text-ink-2">{fill(copy.status.revisitBody, { organisation: status.organisation, date: formatDate(status.sentAt) })}</p>
+          </div>
+          <StatusPanel status={status} copy={copy} />
+        </div>
+      </Sheet>
+    )
+  }
+
+  const opened = page
   const view = await linkFlowView(opened.ctx)
   const { link: copy, reuse: reuseMessages } = await getMessages()
   /* M10, behind the reusableIdentity flag: the reuse step in front of the flow. `none` leaves the page as it was. */

@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS, type PaymentMethod } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, organisation, packFor, parse, requireWriter, UseCaseError, type Ctx } from './_ctx'
 
@@ -9,9 +10,25 @@ export const createDealInput = z.object({
   permitOrTitleReference: z.string().trim().max(80).nullable().default(null),
   tenure: z.enum(['freehold', 'leasehold', 'other', 'unknown']).default('unknown'),
   priceAed: z.number().positive().max(1e12).nullable().default(null),
+  /**
+   * How the agent expects the deal to be paid (brief section 8). Kept on the
+   * deal for the pack's payment monitoring rule (the real estate pack cites
+   * RE-076), which the console compares with the payments recorded. Each
+   * method once; none is a valid answer.
+   */
+  expectedPaymentMethods: expectedPaymentMethodsSchema(),
   /** Officers and owners may start a deal for an agent. An agent's own deals are always theirs. */
   agentUserId: z.string().min(1).optional(),
 })
+/** The six methods a payment can name, each at most once, in the screens' order. */
+export function expectedPaymentMethodsSchema() {
+  return z
+    .array(z.enum(PAYMENT_METHODS as unknown as [PaymentMethod, ...PaymentMethod[]]))
+    .max(PAYMENT_METHODS.length)
+    .default([])
+    .refine((methods) => new Set(methods).size === methods.length, { message: 'Name each payment method once' })
+    .transform((methods) => PAYMENT_METHODS.filter((method) => methods.includes(method)))
+}
 export type CreateDealInput = z.input<typeof createDealInput>
 
 /** Start a deal. Its status is `open` until an officer records a decision. */
@@ -38,6 +55,7 @@ export async function createDeal(ctx: Ctx, input: CreateDealInput) {
       permitOrTitleReference: data.permitOrTitleReference,
       tenure: data.tenure,
       priceAed: data.priceAed,
+      expectedPaymentMethods: data.expectedPaymentMethods,
       status: 'open',
       agentUserId,
     })

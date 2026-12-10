@@ -189,7 +189,7 @@ describe('pages under a surface', () => {
   it('the buyer link and the public file check read through their own gate and a use-case', () => {
     const link = ui.filter((file) => rel(file).startsWith('app/l/') && /\/(page|route)\.tsx?$/.test(rel(file)))
     expect(link.length).toBeGreaterThanOrEqual(2)
-    for (const file of link) expect(fs.readFileSync(file, 'utf8'), rel(file)).toMatch(/getLinkContext\(|runLinkAction\(|uploadLinkDocument|openPartyLink/)
+    for (const file of link) expect(fs.readFileSync(file, 'utf8'), rel(file)).toMatch(/getLinkContext\(|openLinkPage\(|runLinkAction\(|uploadLinkDocument|openPartyLink/)
     const check = fs.readFileSync(path.join(src, 'app/f/[fileNumber]/page.tsx'), 'utf8')
     expect(check).not.toMatch(/getPageContext\(|ctx\.store/)
   })

@@ -31,7 +31,15 @@
     "managedOn": "Our managed compliance service is part of your plan",
     "overageReported": "Extra identity checks reported this period: {count}",
     "checkoutDone": "Checkout is finished. Your plan shows here once the payment provider confirms it.",
-    "changeInPortal": "To change your plan or seats, open the payment portal."
+    "changeInPortal": "To change your plan or seats, open the payment portal.",
+    "pendingCheckout": {
+      "label": "Checkout open",
+      "body": "A checkout for {plan} was started on {date} and is not paid yet. Finish it, or cancel it to choose again.",
+      "otherPlan": "a plan",
+      "cancel": "Cancel checkout",
+      "cancelling": "Cancelling",
+      "cancelled": "Checkout cancelled. You can choose a plan again."
+    }
   },
   "demo": {
     "title": "Billing is not connected",
@@ -65,10 +73,11 @@
     "not_configured": "This opens once prices are set and payments are connected. Nothing was charged.",
     "error": "Nothing happened. Try again.",
     "alreadySubscribed": "Your plan is already active. Change it in the payment portal.",
-    "checkoutOpen": "A checkout for another plan was opened in the last 40 minutes. Finish it, or choose again once it has closed.",
+    "checkoutOpen": "A checkout for another plan was opened in the last 40 minutes. Finish it, or cancel it below and choose again.",
     "noCustomer": "The payment portal opens once you have chosen a plan at checkout.",
     "seatsFull": "Every seat on your plan is taken. The owner can add seats in the payment portal.",
-    "planEnded": "Your plan has ended, so nobody new can join. The owner can start a plan again in billing."
+    "planEnded": "Your plan has ended, so nobody new can join. The owner can start a plan again in billing.",
+    "paymentPending": "The first payment for your plan is not finished. Finish it in the payment portal. If it is not paid within 23 hours the plan ends and you can choose again."
   },
   "plans": {
     "brokerage": "Brokerage",
