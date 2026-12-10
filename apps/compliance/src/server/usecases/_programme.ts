@@ -68,10 +68,14 @@ async function packVersion(ctx: Ctx): Promise<string> {
  * is nobody else's business either.
  */
 export async function appendProgramme(ctx: Ctx, record: ProgrammeRecord, event: { kind: string; summary: string; subjectId: string }): Promise<string> {
-  const row = await ctx.store.riskAssessments.append(ctx.orgId, programmeRow(record, await packVersion(ctx)))
-  /* The event is about the record itself: an event's subject is a row id (a uuid on Postgres), and `business` or `policy:<topic>` is not one. The programme subject travels in the payload. */
-  await emit(ctx, { subjectType: 'programme', subjectId: row.id, kind: event.kind, summary: event.summary, payload: { recordId: row.id, subject: event.subjectId, record }, officerOnly: true })
-  return row.id
+  const row = programmeRow(record, await packVersion(ctx))
+  /* The record and its event are one write. */
+  return ctx.system.atomically(async () => {
+    const appended = await ctx.store.riskAssessments.append(ctx.orgId, row)
+    /* The event is about the record itself: an event's subject is a row id (a uuid on Postgres), and `business` or `policy:<topic>` is not one. The programme subject travels in the payload. */
+    await emit(ctx, { subjectType: 'programme', subjectId: appended.id, kind: event.kind, summary: event.summary, payload: { recordId: appended.id, subject: event.subjectId, record }, officerOnly: true })
+    return appended.id
+  })
 }
 
 export function sourceViews(sources: readonly GuidanceSource[]): SourceView[] {

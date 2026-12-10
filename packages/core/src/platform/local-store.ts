@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendEvent, redactForRole, verifyChain, type EventRecord } from './events'
 import { callerSeesOfficerOnly, roleMayDecide, type Caller } from './roles'
+import { approvedRowId, OFFICER_APPROVAL_EVENT, waitingOfficerUploads } from './account'
 import {
   assertEmergencyGrantShape,
   EMERGENCY_ACCESS_GRANTED_EVENT,
@@ -24,6 +25,8 @@ import {
 } from './emergency-access'
 import {
   DecisionRefusedError,
+  OfficerApprovalCheckedError,
+  OfficerApprovalWaitingError,
   ReportAccessError,
   ReportFiledError,
   RowNotFoundError,
@@ -33,6 +36,7 @@ import {
   type ManagedAssignmentRow,
   type MembershipRow,
   type MutableCollection,
+  type OfficerApprovalRow,
   type OrganisationRow,
   type ReportRow,
   type ReportFilingRow,
@@ -86,6 +90,26 @@ const ORG_SCOPED = [
 ] as const
 const ALL_COLLECTIONS = ['organisations', 'events', ...ORG_SCOPED] as const
 
+/** Runs `fn` so that its writes commit together or not at all. */
+export type LocalAtomically = <T>(fn: () => Promise<T>) => Promise<T>
+
+const TRANSACTIONS = new WeakMap<Store, LocalAtomically>()
+
+/**
+ * The local store's transaction, or null for any other store (the Postgres
+ * store has its own, `atomically` in packages/db).
+ *
+ * Inside `fn` every write of this store, through any wrapper around it, is
+ * kept in memory and written to the file once `fn` succeeds. When `fn` throws,
+ * every row and event it wrote is taken back. Writes from outside `fn` (other
+ * requests) wait until it ends, and so does a second transaction, so what is
+ * taken back is exactly what `fn` wrote. Reads are not held: another request
+ * may read a row `fn` later takes back. Nested calls join the outer one.
+ */
+export function localStoreAtomically(store: Store): LocalAtomically | null {
+  return TRANSACTIONS.get(store) ?? null
+}
+
 function copy<T>(value: T): T {
   return structuredClone(value)
 }
@@ -103,6 +127,19 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
   const newId = options.newId ?? randomUUID
   const data: Record<string, AnyRow[]> = {}
   for (const name of ALL_COLLECTIONS) data[name] = []
+
+  /* Transactions (localStoreAtomically). Loaded here, not at import, so the module can be loaded anywhere. */
+  const { AsyncLocalStorage } = await import('node:async_hooks')
+  const inside = new AsyncLocalStorage<symbol>()
+  let open: { token: symbol; done: Promise<void> } | null = null
+  /** What a write from outside the open transaction waits for, or null when it may write now. Every write checks it with no await before it changes anything. */
+  function blockedBy(): Promise<void> | null {
+    if (open === null || inside.getStore() === open.token) return null
+    return open.done
+  }
+  function inTransaction(): boolean {
+    return open !== null && inside.getStore() === open.token
+  }
 
   /* Persistence */
 
@@ -132,7 +169,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
   }
 
   function save(): Promise<void> {
-    if (path === undefined) return Promise.resolve()
+    /* Inside a transaction the file is written once, when it commits. */
+    if (path === undefined || inTransaction()) return Promise.resolve()
     const file: LocalStoreFile = { version: LOCAL_STORE_VERSION, collections: copy(data) }
     const next = writes.then(async () => {
       const fs = await import('node:fs/promises')
@@ -167,17 +205,25 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       .map((row) => copy(row) as unknown as T)
   }
 
-  async function addRow<T>(name: string, orgId: string, input: object, forced: Record<string, unknown> = {}): Promise<T> {
+  /** Adds the row now, with no await, and returns it. The caller saves. */
+  function insertNow(name: string, orgId: string, input: object, forced: Record<string, unknown> = {}): AnyRow {
     const { id, ...rest } = copy(input) as AnyRow
     const rowId = typeof id === 'string' && id.length > 0 ? id : newId()
     if (rows(name).some((row) => row['id'] === rowId)) throw new Error(`A row with this id already exists in ${name}`)
     const row: AnyRow = { ...rest, ...forced, id: rowId, orgId, createdAt: now().toISOString() }
     rows(name).push(row)
+    return row
+  }
+
+  async function addRow<T>(name: string, orgId: string, input: object, forced: Record<string, unknown> = {}): Promise<T> {
+    for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+    const row = insertNow(name, orgId, input, forced)
     await save()
     return copy(row) as unknown as T
   }
 
   async function patchRow<T>(name: string, orgId: string, id: string, patch: object): Promise<T> {
+    for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
     const row = find(name, orgId, id)
     if (row === undefined) throw new RowNotFoundError(name)
     const { id: _id, orgId: _orgId, createdAt: _createdAt, ...changes } = copy(patch) as AnyRow
@@ -207,6 +253,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       insert: (orgId, row) => addRow<T>(name, orgId, row),
       update: (orgId, id, patch) => patchRow<T>(name, orgId, id, patch),
       async remove(orgId, id) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         const list = rows(name)
         const index = list.findIndex((row) => row['id'] === id && row['orgId'] === orgId)
         if (index === -1) throw new RowNotFoundError(name)
@@ -295,6 +342,26 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     }
   }
 
+  /* Officer approval uploads of the organisation that wait for the platform's check (waitingOfficerUploads). */
+  function waitingUploads(orgId: string): OfficerApprovalRow[] {
+    const returned = new Set(eventsOf(orgId).filter((event) => event.kind.startsWith(OFFICER_APPROVAL_EVENT.returnedPrefix)).map((event) => event.subjectId))
+    return waitingOfficerUploads(listRows<OfficerApprovalRow>('officerApprovals', orgId), returned)
+  }
+
+  /* The officer upload whose acceptance has this id (approvedRowId), if any. */
+  function uploadAccepted(orgId: string, acceptanceId: string | undefined): OfficerApprovalRow | undefined {
+    if (acceptanceId === undefined) return undefined
+    return listRows<OfficerApprovalRow>('officerApprovals', orgId).find((upload) => upload.kind === 'officer' && upload.approvedAt === null && approvedRowId(upload.id) === acceptanceId)
+  }
+
+  function appendEventNow(orgId: string, event: Parameters<Store['events']['append']>[1]): EventRecord {
+    const chain = eventsOf(orgId)
+    const prev = chain[chain.length - 1] ?? null
+    const record = appendEvent(prev, { ...copy(event), orgId, at: event.at ?? now().toISOString() })
+    rows('events').push({ ...record })
+    return record
+  }
+
   /* The store */
 
   const store: Store = {
@@ -309,6 +376,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
           .map((row) => copy(row) as unknown as OrganisationRow)
       },
       async insert(input) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         const { id, ...rest } = copy(input) as AnyRow
         const rowId = typeof id === 'string' && id.length > 0 ? id : newId()
         if (rows('organisations').some((row) => row['id'] === rowId)) throw new Error('An organisation with this id already exists')
@@ -318,6 +386,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         return copy(row) as unknown as OrganisationRow
       },
       async update(id, patch) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         const row = rows('organisations').find((org) => org['id'] === id)
         if (row === undefined) throw new RowNotFoundError('organisations')
         const { id: _id, createdAt: _createdAt, ...changes } = copy(patch) as AnyRow
@@ -328,7 +397,26 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     },
     memberships: mutable('memberships'),
     managedAssignments: mutable('managedAssignments'),
-    officerApprovals: appendOnly('officerApprovals'),
+    /*
+     * One upload waiting for the platform's check per organisation, as the
+     * database's unique key (officer_approval_one_waiting). Checked and
+     * written with no await between them, so two uploads at the same moment
+     * cannot both pass.
+     */
+    officerApprovals: {
+      ...readable<OfficerApprovalRow>('officerApprovals'),
+      async append(orgId, row) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        if (row.kind === 'officer' && (row.approvedAt === null || row.approvedAt === undefined)) {
+          if (waitingUploads(orgId).length > 0) throw new OfficerApprovalWaitingError()
+        } else if (row.kind === 'officer') {
+          /* The acceptance of an upload closes it once, as the database (IL006, 20261210180100_officer_approval_checked_once.sql). */
+          const upload = uploadAccepted(orgId, row.id)
+          if (upload !== undefined && !waitingUploads(orgId).some((waiting) => waiting.id === upload.id)) throw new OfficerApprovalCheckedError()
+        }
+        return addRow<OfficerApprovalRow>('officerApprovals', orgId, row)
+      },
+    },
     parties: mutable('parties'),
     partyLinks: mutable('partyLinks'),
     deals: mutable('deals'),
@@ -397,22 +485,29 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         if (typeof row.filedAt !== 'string' || Number.isNaN(Date.parse(row.filedAt))) {
           throw new ReportFiledError('A filing needs the time it was filed')
         }
-        const filing = await addRow<ReportFilingRow>('reportFilings', orgId, row, { filedBy: caller.userId })
+        /* The filing and the report's new state are one write: nothing waits between them. */
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const filing = insertNow('reportFilings', orgId, row, { filedBy: caller.userId }) as unknown as ReportFilingRow
         report['status'] = 'filed'
         report['filedBy'] = filing.filedBy
         report['filedAt'] = filing.filedAt
         report['goamlReference'] = filing.goamlReference ?? report['goamlReference'] ?? null
         await save()
-        return filing
+        return copy(filing)
       },
     },
 
     events: {
       async append(orgId, event) {
-        const chain = eventsOf(orgId)
-        const prev = chain[chain.length - 1] ?? null
-        const record = appendEvent(prev, { ...copy(event), orgId, at: event.at ?? now().toISOString() })
-        rows('events').push({ ...record })
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        /* A return closes a waiting officer upload once, as the database (IL006). Checked and written with no await between them. */
+        if (event.kind.startsWith(OFFICER_APPROVAL_EVENT.returnedPrefix)) {
+          const upload = find('officerApprovals', orgId, event.subjectId) as unknown as OfficerApprovalRow | undefined
+          if (upload !== undefined && upload.kind === 'officer' && upload.approvedAt === null && !waitingUploads(orgId).some((waiting) => waiting.id === upload.id)) {
+            throw new OfficerApprovalCheckedError()
+          }
+        }
+        const record = appendEventNow(orgId, event)
         await save()
         return record
       },
@@ -451,6 +546,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     emergencyAccess: {
       ...readable<EmergencyAccessRow>('emergencyAccess'),
       async append(orgId, row) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         const memberships = rows('memberships') as unknown as MembershipRow[]
         const staff = memberships.some((member) => {
           if (member.userId !== row.platformUserId) return false
@@ -472,8 +568,9 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
           (other) => other.orgId === orgId && other.platformUserId === row.platformUserId && emergencyGrantsOverlap(other, period),
         )
         if (held) throw new EmergencyAccessHeldError()
-        const grant = await addRow<EmergencyAccessRow>('emergencyAccess', orgId, row, { grantedAt: grantedAt.toISOString() })
-        await store.events.append(orgId, {
+        /* The grant and its event are one write, as the database's audit trigger makes them. */
+        const grant = copy(insertNow('emergencyAccess', orgId, row, { grantedAt: grantedAt.toISOString() })) as unknown as EmergencyAccessRow
+        appendEventNow(orgId, {
           subjectType: 'emergency_access',
           subjectId: grant.id,
           kind: EMERGENCY_ACCESS_GRANTED_EVENT,
@@ -483,9 +580,39 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
           officerOnly: true,
           at: grant.grantedAt,
         })
+        await save()
         return grant
       },
     },
   }
+
+  async function atomically<T>(fn: () => Promise<T>): Promise<T> {
+    if (inTransaction()) return fn()
+    for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+    const token = Symbol('local transaction')
+    let finish: () => void = () => undefined
+    const done = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const before = copy(data)
+    open = { token, done }
+    try {
+      const result = await inside.run(token, fn)
+      /* Commit: the file gets the state as it stands now, then the writes that waited go on. */
+      open = null
+      const saved = save()
+      finish()
+      await saved
+      return result
+    } catch (error) {
+      /* Roll back: nothing else wrote while this was open, so the state before it is the state to return to. */
+      for (const name of ALL_COLLECTIONS) data[name] = before[name] ?? []
+      throw error
+    } finally {
+      if (open !== null && open.token === token) open = null
+      finish()
+    }
+  }
+  TRANSACTIONS.set(store, atomically)
   return store
 }

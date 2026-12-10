@@ -166,8 +166,11 @@ export async function changeRole(ctx: Ctx, input: ChangeRoleInput): Promise<{ ro
   if (row === null) throw new UseCaseError('not_found', 'Not found')
   if (!changeable(row, user.userId)) throw notPermitted()
   if (row.role === data.role) return { role: data.role }
-  await ctx.store.memberships.update(ctx.orgId, row.id, { role: data.role })
-  await emit(ctx, { subjectType: 'membership', subjectId: row.id, kind: 'membership.role_changed', summary: `Role changed: ${data.role}`, payload: { from: row.role, to: data.role } })
+  /* The new role and its event are one write. */
+  await ctx.system.atomically(async () => {
+    await ctx.store.memberships.update(ctx.orgId, row.id, { role: data.role })
+    await emit(ctx, { subjectType: 'membership', subjectId: row.id, kind: 'membership.role_changed', summary: `Role changed: ${data.role}`, payload: { from: row.role, to: data.role } })
+  })
   return { role: data.role }
 }
 
@@ -218,7 +221,10 @@ export async function updateBranding(ctx: Ctx, input: UpdateBrandingInput): Prom
   const data = parse(updateBrandingInput, input)
   const org = await organisation(ctx)
   const accentColour = data.accentColour === null ? null : `#${data.accentColour.replace(/^#/, '').toUpperCase()}`
-  await ctx.store.organisations.update(ctx.orgId, { branding: { ...org.branding, accentColour } })
-  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'organisation.branding_changed', summary: 'Link page colour changed', payload: { accentColour } })
+  /* The colour and its event are one write. */
+  await ctx.system.atomically(async () => {
+    await ctx.store.organisations.update(ctx.orgId, { branding: { ...org.branding, accentColour } })
+    await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'organisation.branding_changed', summary: 'Link page colour changed', payload: { accentColour } })
+  })
   return { accentColour }
 }

@@ -116,6 +116,14 @@ declare
 begin
   perform tests.ok(substr(tests.approved_row_id(upload)::text, 15, 1) = '5', 'an acceptance id is a version 5 uuid');
 
+  -- An earlier file (99_review_store.sql) left an upload of a waiting for its
+  -- check. Only one may wait (officer_approval_one_waiting), so the platform
+  -- returns it first.
+  insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash)
+  select a, 'officer_approval', w.submission_id, 'officer_approval.returned.unreadable', 'system:platform', 'Officer approval document returned', tests.hash('gaps-return')
+  from app.officer_approval_waiting w where w.org_id = a;
+  perform tests.ok(not exists (select 1 from app.officer_approval_waiting where org_id = a), 'the return closes the wait');
+
   perform tests.login('a_owner', 'aal2');
   perform tests.lives(
     format('insert into public.officer_approvals (id, org_id, user_id, kind, moet_approval_reference, created_by) values (%L, %L, %L, ''officer'', ''DEMO-MOET-GAPS'', %L)', upload, a, tests.id('a_officer'), tests.id('a_owner')),
@@ -139,6 +147,16 @@ begin
   perform tests.ok(
     (select count(*) from public.officer_approvals where id in (upload, tests.approved_row_id(upload))) = 2,
     'the upload and its acceptance are both on record');
+
+  -- A check closes the upload once (20261210180100_officer_approval_checked_once.sql).
+  perform tests.become('service_role');
+  perform tests.throws(
+    format('insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash) values (%L, ''officer_approval'', %L, ''officer_approval.returned.unreadable'', ''system:platform'', ''Officer approval document returned'', %L)', a, upload, tests.hash('gaps-late-return')),
+    'an accepted upload cannot then be returned, not even by the service role', 'IL006');
+  perform tests.logout();
+  perform tests.ok(
+    not exists (select 1 from public.events where org_id = a and subject_id = upload and kind like 'officer\_approval.returned.%'),
+    'and the accepted upload has no return on record');
 end
 $$;
 

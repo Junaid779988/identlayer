@@ -478,6 +478,33 @@ export class ReportFiledError extends Error {
   }
 }
 
+/**
+ * Thrown when an organisation uploads an officer approval while another
+ * upload of its own still waits for the platform's check (neither accepted
+ * nor returned). One waiting upload per organisation: the local store checks
+ * and writes with no await between them, the database keeps it with the
+ * unique key officer_approval_one_waiting.
+ */
+export class OfficerApprovalWaitingError extends Error {
+  constructor() {
+    super('An officer approval is already waiting for its check')
+    this.name = 'OfficerApprovalWaitingError'
+  }
+}
+
+/**
+ * The platform's check (an acceptance or a return) of an officer approval
+ * upload that no longer waits: another check closed it first. The local store
+ * refuses it with no await between the check and the write; the database
+ * refuses it with IL006 (20261210180100_officer_approval_checked_once.sql).
+ */
+export class OfficerApprovalCheckedError extends Error {
+  constructor() {
+    super('This officer approval upload has already been checked')
+    this.name = 'OfficerApprovalCheckedError'
+  }
+}
+
 export class RowNotFoundError extends Error {
   constructor(collection: string) {
     super(`No such row in ${collection}`)

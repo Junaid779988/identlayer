@@ -2,12 +2,13 @@
  * Taking back what a failed multi-step write left behind (integrity pass, 10
  * December 2026).
  *
- * In supabase mode the database steps of such a write run in one transaction
- * (ctx.system.atomically), so a failure leaves nothing in the database. Two
- * things cannot be in that transaction: the sign-in service (an invitation, a
- * sign-up), and the local store, which has no transactions. So after a
- * failure the use-case looks at what is on record and takes back what should
- * not be there. Each removal is tried UNDO_ATTEMPTS times; one that still
+ * The store steps of such a write run in one transaction
+ * (ctx.system.atomically: the database's in supabase mode, the local store's
+ * in local mode), so a failure leaves nothing in the store. The sign-in
+ * service (an invitation, a sign-up) cannot be in that transaction. So after
+ * a failure the use-case looks at what is on record and takes back what
+ * should not be there (and, where no transaction is given, a membership
+ * left behind). Each removal is tried UNDO_ATTEMPTS times; one that still
  * fails is recorded for the platform team (ctx.system.recordOperatorTask) and
  * logged, never dropped.
  *
@@ -59,7 +60,8 @@ export async function takeBackAccount(
   const belongs = await deps.system.organisationsOfPerson(input.userId).catch(() => null)
   if (belongs !== null && belongs.length > 0) return 'kept'
   if (belongs !== null && (await tryAgain(() => deps.accounts.remove(input.userId)))) return 'removed'
-  await recordTask(deps.system, { kind: 'remove_account', orgId: input.orgId, userId: input.userId, at: input.at })
+  /* When the person's organisations could not be read, the removal was not tried: it might have removed someone who belongs somewhere. */
+  await recordTask(deps.system, { kind: 'remove_account', orgId: input.orgId, userId: input.userId, at: input.at, tries: belongs === null ? 0 : UNDO_ATTEMPTS })
   return 'recorded'
 }
 
@@ -80,8 +82,9 @@ export async function settleInvitedOfficer(ctx: Ctx, userId: string): Promise<vo
     if (!(await tryAgain(() => ctx.store.memberships.remove(ctx.orgId, row.id)))) left = true
   }
   if (left) {
-    await recordTask(ctx.system, { kind: 'remove_membership', orgId: ctx.orgId, userId, at })
-    await recordTask(ctx.system, { kind: 'remove_account', orgId: ctx.orgId, userId, at })
+    /* No tries when the record could not be read; the account is left untried while its membership stands. */
+    await recordTask(ctx.system, { kind: 'remove_membership', orgId: ctx.orgId, userId, at, tries: memberships === null ? 0 : UNDO_ATTEMPTS })
+    await recordTask(ctx.system, { kind: 'remove_account', orgId: ctx.orgId, userId, at, tries: 0 })
     return
   }
   await takeBackAccount({ accounts: ctx.gateways.accounts, system: ctx.system }, { userId, orgId: ctx.orgId, at })

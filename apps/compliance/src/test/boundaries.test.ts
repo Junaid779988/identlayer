@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 const src = path.resolve(import.meta.dirname, '..')
@@ -255,5 +256,126 @@ describe('server-only modules', () => {
     for (const name of ['data.ts', 'session.ts', 'context.ts', 'action.ts']) {
       expect(fs.readFileSync(path.join(src, 'server', name), 'utf8'), name).toMatch(/^import 'server-only'$/m)
     }
+  })
+})
+
+/*
+ * Evidence and its event are one write (writes pass, 10 December 2026). A
+ * use-case, or a method of the system port, that writes a row and also writes
+ * an event must make every row write inside ctx.system.atomically (the
+ * system port's own `transaction` or `account.atomically` there): in supabase
+ * mode one database transaction, in local mode the local store's. Otherwise a
+ * failure between the two leaves a row with no event, or the other way round.
+ * An event on its own (a failure record, a read logged after the work, a
+ * consent recorded before an outside call) may stand outside.
+ */
+describe('writes of a row and its event', () => {
+  const ROW_WRITE = [
+    /(^|\.)store\.(?!events\b)\w+\.(insert|update|append|remove)$/,
+    /^(ctx|deps)\.system\.(record(?!OperatorTask)\w+|createOrganisation|addFirstOwner|grantEmergencyAccess|syncReportDrafts|setEmergencyState)$/,
+  ]
+  const EVENT_WRITE = [/^emit$/, /(^|\.)events\.append$/, /^event$/]
+  const TRANSACTION = /(^|\.)(atomically|transaction)$/
+
+  interface Unit {
+    name: string
+    rows: { line: number; covered: boolean }[]
+    events: number
+    /* Events written outside atomically, not in a catch clause and not in a helper function the unit defines (a helper is checked where it is called). */
+    looseEvents: number[]
+  }
+
+  /*
+   * Units that write an event on its own, outside a transaction, on purpose:
+   * the consent recorded before the outside call that needs it
+   * (shareReusedIdentity), and the platform's return of an officer upload,
+   * which is a single event (recordOfficerApprovalCheck).
+   */
+  const STANDALONE_EVENTS = new Set(['server/usecases/shareReusedIdentity.ts shareReusedIdentity', 'server/system-account.ts recordOfficerApprovalCheck'])
+
+  /** Every top-level function (and every method of an object, as in the system port) with the row and event writes inside it. */
+  function units(fileName: string, text: string): Unit[] {
+    const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)
+    const found = new Map<ts.Node, Unit>()
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression.getText(source).replace(/\s+/g, '')
+        const isRow = ROW_WRITE.some((pattern) => pattern.test(callee))
+        const isEvent = !isRow && EVENT_WRITE.some((pattern) => pattern.test(callee))
+        if (isRow || isEvent) {
+          let unit: ts.Node | null = null
+          let covered = false
+          let excused = false
+          for (let parent = node.parent; parent !== undefined; parent = parent.parent) {
+            if (ts.isCallExpression(parent) && TRANSACTION.test(parent.expression.getText(source).replace(/\s+/g, ''))) covered = true
+            if (unit === null && ts.isCatchClause(parent)) excused = true
+            if (unit === null && (ts.isArrowFunction(parent) || ts.isFunctionExpression(parent)) && parent.parent !== undefined && ts.isVariableDeclaration(parent.parent) && !ts.isSourceFile(parent.parent.parent.parent.parent)) excused = true
+            if (unit === null && ts.isMethodDeclaration(parent)) unit = parent
+            if (parent.parent === source) {
+              unit ??= parent
+              break
+            }
+          }
+          if (unit !== null) {
+            const entry = found.get(unit) ?? { name: unitName(unit, source), rows: [], events: 0, looseEvents: [] }
+            const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
+            if (isRow) entry.rows.push({ line, covered })
+            else {
+              entry.events += 1
+              if (!covered && !excused) entry.looseEvents.push(line)
+            }
+            found.set(unit, entry)
+          }
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+    return [...found.values()]
+  }
+
+  function unitName(node: ts.Node, source: ts.SourceFile): string {
+    if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.name !== undefined) return node.name.getText(source)
+    if (ts.isVariableStatement(node)) return node.declarationList.declarations[0]?.name.getText(source) ?? 'statement'
+    return 'statement'
+  }
+
+  function problemsIn(fileName: string, text: string): string[] {
+    const withEvents = units(fileName, text).filter((unit) => unit.events > 0)
+    const rows = withEvents.flatMap((unit) => unit.rows.filter((row) => !row.covered).map((row) => `${fileName}:${String(row.line)} ${unit.name} writes a row outside atomically beside an event`))
+    /* The other half: a row inside atomically and its event written after it, outside. */
+    const events = withEvents
+      .filter((unit) => unit.rows.length > 0 && !STANDALONE_EVENTS.has(`${fileName} ${unit.name}`))
+      .flatMap((unit) => unit.looseEvents.map((line) => `${fileName}:${String(line)} ${unit.name} writes an event outside atomically beside a row`))
+    return [...rows, ...events]
+  }
+
+  const checked = [
+    ...files(path.join(src, 'server', 'usecases')).filter((file) => !isTest(file)),
+    path.join(src, 'server', 'system.ts'),
+    path.join(src, 'server', 'system-account.ts'),
+  ]
+
+  it('finds the use-cases and the system port', () => {
+    expect(checked.length).toBeGreaterThan(60)
+    const all = checked.flatMap((file) => units(rel(file), fs.readFileSync(file, 'utf8')))
+    expect(all.filter((unit) => unit.rows.length > 0 && unit.events > 0).length).toBeGreaterThan(40)
+  })
+
+  it('make every row write inside atomically when the same use-case writes an event', () => {
+    const problems = checked.flatMap((file) => problemsIn(rel(file), fs.readFileSync(file, 'utf8')))
+    expect(problems).toEqual([])
+  })
+
+  it('catches a row and its event written as two writes', () => {
+    const bad = `export async function demo(ctx: Ctx) {\n  const row = await ctx.store.deals.insert(ctx.orgId, {})\n  await emit(ctx, { kind: 'deal.created' })\n}`
+    /* Both halves of the pair are outside: the row and the event are each named. */
+    expect(problemsIn('demo.ts', bad)).toHaveLength(2)
+    const system = `export function port() { return { async make() { const row = await store.parties.update(o, i, {}); await event(o, {}) } } }`
+    expect(problemsIn('demo.ts', system)).toHaveLength(2)
+    const split = `export async function demo(ctx: Ctx) {\n  const row = await ctx.system.atomically(() => ctx.store.deals.insert(ctx.orgId, {}))\n  await emit(ctx, { kind: 'deal.created' })\n}`
+    expect(problemsIn('demo.ts', split)).toEqual(['demo.ts:3 demo writes an event outside atomically beside a row'])
+    const good = `export async function demo(ctx: Ctx) {\n  const created = (id: string) => emit(ctx, { kind: 'deal.created', id })\n  await ctx.system.atomically(async () => {\n    const row = await ctx.store.deals.insert(ctx.orgId, {})\n    await created(row.id)\n  })\n  try {\n    await later()\n  } catch {\n    await emit(ctx, { kind: 'deal.later_failed' })\n  }\n}`
+    expect(problemsIn('demo.ts', good)).toEqual([])
   })
 })

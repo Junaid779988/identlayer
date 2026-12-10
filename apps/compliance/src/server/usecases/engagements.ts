@@ -188,20 +188,24 @@ export async function openEngagement(ctx: Ctx, input: OpenEngagementInput) {
   const { pack } = await requireEngagementOrg(ctx)
   const service = engagementService(pack, data.serviceId)
   if (service === null) throw new UseCaseError('invalid_input', 'Choose one of the covered services', ['serviceId'])
-  const deal = await ctx.store.deals.insert(ctx.orgId, {
-    sector: pack.id,
-    type: 'purchase',
-    emirate: null,
-    community: data.title,
-    unit: service.id,
-    permitOrTitleReference: data.reference === '' ? null : data.reference,
-    tenure: 'other',
-    priceAed: null,
-    status: 'open',
-    agentUserId: user.userId,
+  /* The engagement, its client and their events are one write. */
+  const { deal, party } = await ctx.system.atomically(async () => {
+    const deal = await ctx.store.deals.insert(ctx.orgId, {
+      sector: pack.id,
+      type: 'purchase',
+      emirate: null,
+      community: data.title,
+      unit: service.id,
+      permitOrTitleReference: data.reference === '' ? null : data.reference,
+      tenure: 'other',
+      priceAed: null,
+      status: 'open',
+      agentUserId: user.userId,
+    })
+    await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'engagement.opened', summary: 'Engagement opened', payload: { serviceId: service.id, scopeRuleId: service.scopeRuleId } })
+    const { party } = await addParty(ctx, { dealId: deal.id, side: 'buyer', ...data.client })
+    return { deal, party }
   })
-  await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'engagement.opened', summary: 'Engagement opened', payload: { serviceId: service.id, scopeRuleId: service.scopeRuleId } })
-  const { party } = await addParty(ctx, { dealId: deal.id, side: 'buyer', ...data.client })
   return { engagementId: deal.id, clientPartyId: party.id }
 }
 

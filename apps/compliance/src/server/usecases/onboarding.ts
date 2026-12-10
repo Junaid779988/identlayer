@@ -16,6 +16,7 @@
  * work and nobody can decide (requireApprovedOfficer in _ctx.ts).
  */
 import {
+  OfficerApprovalWaitingError,
   builtSectorPacks,
   getSectorPack,
   OFFICER_APPROVAL_EVENT,
@@ -163,13 +164,16 @@ export type SaveOrganisationDetailsInput = z.input<typeof saveOrganisationDetail
 export async function saveOrganisationDetails(ctx: Ctx, input: SaveOrganisationDetailsInput) {
   requireOwner(ctx)
   const data = parse(saveOrganisationDetailsInput, input)
-  await ctx.store.organisations.update(ctx.orgId, {
-    name: data.name,
-    tradeLicenceNumber: data.tradeLicenceNumber,
-    licensingAuthority: data.licensingAuthority,
-    jurisdictionKind: data.jurisdictionKind,
+  /* The details and their event are one write. */
+  await ctx.system.atomically(async () => {
+    await ctx.store.organisations.update(ctx.orgId, {
+      name: data.name,
+      tradeLicenceNumber: data.tradeLicenceNumber,
+      licensingAuthority: data.licensingAuthority,
+      jurisdictionKind: data.jurisdictionKind,
+    })
+    await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.organisation_saved', summary: 'Organisation details saved', payload: data })
   })
-  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.organisation_saved', summary: 'Organisation details saved', payload: data })
   return { saved: true as const }
 }
 
@@ -183,8 +187,11 @@ export async function chooseSector(ctx: Ctx, input: ChooseSectorInput) {
   const data = parse(chooseSectorInput, input)
   await requireStepOpen(ctx, user, 'sector')
   if (data.sectorPackId !== BROKERAGE_SECTOR) throw new UseCaseError('invalid_input', 'This sector is not available yet', ['sectorPackId'])
-  await ctx.store.organisations.update(ctx.orgId, { sectorPackIds: [BROKERAGE_SECTOR] })
-  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.sector_chosen', summary: 'Sector chosen: real estate brokerage', payload: { sectorPackId: BROKERAGE_SECTOR } })
+  /* The sector and its event are one write. */
+  await ctx.system.atomically(async () => {
+    await ctx.store.organisations.update(ctx.orgId, { sectorPackIds: [BROKERAGE_SECTOR] })
+    await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'onboarding.sector_chosen', summary: 'Sector chosen: real estate brokerage', payload: { sectorPackId: BROKERAGE_SECTOR } })
+  })
   return { saved: true as const }
 }
 
@@ -273,11 +280,13 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
 
   if (data.officer.kind === 'current') {
     const officerUserId = state.approval.officerUserId ?? ''
-    const row = await ctx.system.atomically(async () => {
-      const appended = await ctx.store.officerApprovals.append(ctx.orgId, approvalRow(officerUserId))
-      await submitted(appended.id)
-      return appended
-    })
+    const row = await ctx.system
+      .atomically(async () => {
+        const appended = await ctx.store.officerApprovals.append(ctx.orgId, approvalRow(officerUserId))
+        await submitted(appended.id)
+        return appended
+      })
+      .catch(waitingConflict)
     return { submissionId: row.id }
   }
 
@@ -308,8 +317,19 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
     return { submissionId: row.id }
   } catch (error) {
     await settleInvitedOfficer(ctx, account.userId)
-    throw error
+    return waitingConflict(error)
   }
+}
+
+/**
+ * Another upload passed the "already waiting" check at the same moment and was
+ * written first: the store (in supabase mode the unique key
+ * officer_approval_one_waiting) refused this one. The owner gets the same
+ * answer as when the check itself refuses.
+ */
+function waitingConflict(error: unknown): never {
+  if (error instanceof OfficerApprovalWaitingError) throw new UseCaseError('conflict', 'An approval is already waiting for its check')
+  throw error
 }
 
 /* Team -------------------------------------------------------------------- */
@@ -335,8 +355,11 @@ export async function choosePlan(ctx: Ctx, input: ChoosePlanInput) {
   const plan = ctx.gateways.billing.plans().find((item) => item.id === data.planId)
   if (plan === undefined || plan.nameKey === 'developer') throw new UseCaseError('invalid_input', 'Choose one of the brokerage plans', ['planId'])
   /* Through the server: no signed-in person writes the plan billing will charge for (supabase mode). */
-  await ctx.system.recordPlanChoice({ orgId: ctx.orgId, planId: plan.id })
-  await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'plan.chosen', summary: `Plan chosen: ${plan.id}`, payload: { planId: plan.id } })
+  /* The plan and its event are one write. */
+  await ctx.system.atomically(async () => {
+    await ctx.system.recordPlanChoice({ orgId: ctx.orgId, planId: plan.id })
+    await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'plan.chosen', summary: `Plan chosen: ${plan.id}`, payload: { planId: plan.id } })
+  })
   return { saved: true as const }
 }
 

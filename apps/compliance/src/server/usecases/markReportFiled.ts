@@ -20,19 +20,23 @@ export async function markReportFiled(ctx: Ctx, input: MarkReportFiledInput) {
   const data = parse(markReportFiledInput, input)
   const report = await ctx.store.reports.get(storeCaller(ctx), ctx.orgId, data.reportId)
   if (report === null) throw notFound()
-  const filing = await ctx.store.reportFilings.append(storeCaller(ctx), ctx.orgId, {
-    reportId: report.id,
-    goamlReference: data.goamlReference,
-    filedAt: `${data.filedOn}T00:00:00.000Z`,
-  })
-  await emit(ctx, {
-    subjectType: 'report_filing',
-    subjectId: filing.id,
-    kind: 'report_filing.recorded',
-    /* The reference stays out of the summary: summaries carry no identifiers. */
-    summary: `${report.type} marked as filed by the officer`,
-    payload: { reportId: report.id, filingId: filing.id, goamlReference: data.goamlReference, filedOn: data.filedOn },
-    officerOnly: true,
+  /* The filing, the report marked filed and the event are one write. */
+  const { filing } = await ctx.system.atomically(async () => {
+    const filing = await ctx.store.reportFilings.append(storeCaller(ctx), ctx.orgId, {
+      reportId: report.id,
+      goamlReference: data.goamlReference,
+      filedAt: `${data.filedOn}T00:00:00.000Z`,
+    })
+    await emit(ctx, {
+      subjectType: 'report_filing',
+      subjectId: filing.id,
+      kind: 'report_filing.recorded',
+      /* The reference stays out of the summary: summaries carry no identifiers. */
+      summary: `${report.type} marked as filed by the officer`,
+      payload: { reportId: report.id, filingId: filing.id, goamlReference: data.goamlReference, filedOn: data.filedOn },
+      officerOnly: true,
+    })
+    return { filing }
   })
   return { filing }
 }

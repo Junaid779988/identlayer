@@ -321,6 +321,37 @@ else
 fi
 rm -f "$LOG.sql"
 
+say "Concurrent officer approval uploads"
+# Whatever upload of b an earlier file left waiting is returned first: only one may wait.
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null <<SQL
+insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash)
+select w.org_id, 'officer_approval', w.submission_id, 'officer_approval.returned.unreadable', 'system:platform', 'Officer approval document returned', tests.hash('db-test-return')
+from app.officer_approval_waiting w where w.org_id = tests.id('b');
+SQL
+before_uploads="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select count(*) from public.officer_approvals where org_id = tests.id('b')")"
+pids=()
+for writer in $(seq 1 8); do
+  "${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.uploads" <<SQL &
+begin;
+select tests.login('b_owner', 'aal2');
+select pg_sleep(0.2);
+insert into public.officer_approvals (org_id, user_id, kind, moet_approval_reference, created_by) values (tests.id('b'), tests.id('b_officer'), 'officer', 'DEMO-MOET-CONCURRENT', tests.id('b_owner'));
+select pg_sleep(0.3);
+commit;
+SQL
+  pids+=("$!")
+done
+uploaded=0
+for pid in "${pids[@]}"; do wait "$pid" && uploaded=$((uploaded + 1)) || true; done
+waiting="$(grep -c 'officer_approval_one_waiting' "$LOG.uploads" || true)"
+after_uploads="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select count(*) from public.officer_approvals where org_id = tests.id('b')")"
+[ "$uploaded" -eq 1 ] && [ "$waiting" -eq 7 ] && [ "$after_uploads" -eq $((before_uploads + 1)) ] || {
+  sed 's/^/        /' "$LOG.uploads" >&2; rm -f "$LOG.uploads"
+  fail "eight concurrent uploads by the owner: $uploaded written and $waiting refused by the key, not 1 and 7"
+}
+rm -f "$LOG.uploads"
+say "  ok    eight uploads at once by the owner give one waiting upload"
+
 passed="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select case when is_called then last_value else 0 end from tests.passed")"
 [ "$passed" -gt 0 ] || fail "no assertions ran"
 

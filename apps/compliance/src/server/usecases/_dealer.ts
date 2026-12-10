@@ -74,10 +74,13 @@ export async function syncSaleReports(ctx: Ctx, deal: DealRow, pack: SectorPack,
       ...(party.nationalityCountry !== null ? { nationalityCountry: party.nationalityCountry } : {}),
     }))
     const required = requiredReports(await dealFile(ctx, deal), [], pack, { parties })
-    await ctx.system.syncReportDrafts(
-      ctx.orgId,
-      required.reports.map((report) => draftSpec(report, { dealId: deal.id, partyId: null })),
-      ctx.now,
+    /* The drafts and their events are one write: a failure leaves none of them, and the catch below records it. */
+    await ctx.system.atomically(() =>
+      ctx.system.syncReportDrafts(
+        ctx.orgId,
+        required.reports.map((report) => draftSpec(report, { dealId: deal.id, partyId: null })),
+        ctx.now,
+      ),
     )
   } catch {
     await emit(ctx, {

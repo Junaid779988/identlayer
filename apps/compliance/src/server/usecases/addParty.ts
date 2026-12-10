@@ -16,22 +16,25 @@ export async function addParty(ctx: Ctx, input: AddPartyInput) {
   requireWriter(ctx)
   const data = parse(addPartyInput, input)
   const deal = await dealFor(ctx, data.dealId)
-  const party = await ctx.store.parties.insert(ctx.orgId, {
-    kind: data.kind,
-    displayName: data.displayName,
-    residenceCountry: data.residenceCountry,
-    nationalityCountry: data.nationalityCountry,
-    sumsubApplicantId: null,
-    riskRating: null,
-    status: 'invited',
+  /* The party, its place on the deal and the event are one write. */
+  return ctx.system.atomically(async () => {
+    const party = await ctx.store.parties.insert(ctx.orgId, {
+      kind: data.kind,
+      displayName: data.displayName,
+      residenceCountry: data.residenceCountry,
+      nationalityCountry: data.nationalityCountry,
+      sumsubApplicantId: null,
+      riskRating: null,
+      status: 'invited',
+    })
+    const dealParty = await ctx.store.dealParties.insert(ctx.orgId, { dealId: deal.id, partyId: party.id, side: data.side })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: 'party.added',
+      summary: data.side === 'buyer' ? 'Buyer added to the deal' : 'Seller added to the deal',
+      payload: { dealId: deal.id, side: data.side, kind: data.kind },
+    })
+    return { party, dealParty }
   })
-  const dealParty = await ctx.store.dealParties.insert(ctx.orgId, { dealId: deal.id, partyId: party.id, side: data.side })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: 'party.added',
-    summary: data.side === 'buyer' ? 'Buyer added to the deal' : 'Seller added to the deal',
-    payload: { dealId: deal.id, side: data.side, kind: data.kind },
-  })
-  return { party, dealParty }
 }

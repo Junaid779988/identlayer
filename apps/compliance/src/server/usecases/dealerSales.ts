@@ -68,51 +68,60 @@ export async function recordDealerSale(ctx: Ctx, input: RecordDealerSaleInput): 
   const pack = await requireDealerOrg(ctx)
   const data = parse(recordDealerSaleInput, input)
 
-  let customerId: string
-  if (data.customerId !== null) {
-    const party = await partyFor(ctx, data.customerId)
-    /* A customer is someone on a sale. An owner recorded under a company is reached through the company. */
-    const onSales = await ctx.store.dealParties.list(ctx.orgId, { partyId: party.id })
-    if (onSales.length === 0) throw new UseCaseError('invalid_input', 'Choose a customer from your sales', ['customerId'])
-    customerId = party.id
-  } else {
-    const spec = data.newCustomer as z.infer<typeof newCustomerInput>
-    const party = await ctx.store.parties.insert(ctx.orgId, {
-      kind: spec.kind,
-      displayName: spec.displayName,
-      residenceCountry: spec.residenceCountry,
-      nationalityCountry: spec.nationalityCountry,
-      sumsubApplicantId: null,
-      /* Never written here: a rating is for compliance, and the party row is read by sales staff too. */
-      riskRating: null,
-      status: 'invited',
-    })
-    customerId = party.id
-  }
+  /*
+   * The customer, the sale, the payment and their events are one write. The
+   * report drafts they call for come after, as for a brokerage payment
+   * (recordPayment): the sale stays on record when that step fails, and the
+   * officer's record says so (syncSaleReports).
+   */
+  const { deal, customerId, paymentId } = await ctx.system.atomically(async () => {
+    let customerId: string
+    if (data.customerId !== null) {
+      const party = await partyFor(ctx, data.customerId)
+      /* A customer is someone on a sale. An owner recorded under a company is reached through the company. */
+      const onSales = await ctx.store.dealParties.list(ctx.orgId, { partyId: party.id })
+      if (onSales.length === 0) throw new UseCaseError('invalid_input', 'Choose a customer from your sales', ['customerId'])
+      customerId = party.id
+    } else {
+      const spec = data.newCustomer as z.infer<typeof newCustomerInput>
+      const party = await ctx.store.parties.insert(ctx.orgId, {
+        kind: spec.kind,
+        displayName: spec.displayName,
+        residenceCountry: spec.residenceCountry,
+        nationalityCountry: spec.nationalityCountry,
+        sumsubApplicantId: null,
+        /* Never written here: a rating is for compliance, and the party row is read by sales staff too. */
+        riskRating: null,
+        status: 'invited',
+      })
+      customerId = party.id
+    }
 
-  const deal = await ctx.store.deals.insert(ctx.orgId, {
-    sector: pack.id,
-    type: 'sale',
-    emirate: null,
-    community: data.goods,
-    unit: data.reference,
-    permitOrTitleReference: data.reference,
-    tenure: 'unknown',
-    priceAed: data.amountAed,
-    status: 'open',
-    agentUserId: user.userId,
+    const deal = await ctx.store.deals.insert(ctx.orgId, {
+      sector: pack.id,
+      type: 'sale',
+      emirate: null,
+      community: data.goods,
+      unit: data.reference,
+      permitOrTitleReference: data.reference,
+      tenure: 'unknown',
+      priceAed: data.amountAed,
+      status: 'open',
+      agentUserId: user.userId,
+    })
+    await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'deal.created', summary: 'Sale recorded', payload: { goods: data.goods, reference: data.reference, amountAed: data.amountAed } })
+    await ctx.store.dealParties.insert(ctx.orgId, { dealId: deal.id, partyId: customerId, side: 'buyer' })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: customerId,
+      kind: 'party.added',
+      summary: data.newCustomer !== null ? 'Customer added to the sale' : 'Returning customer added to the sale',
+      payload: { dealId: deal.id, side: 'buyer' },
+    })
+    const payment = await insertPayment(ctx, deal.id, customerId, { method: data.method, amountAed: data.amountAed, paidOn: data.paidOn, thirdPartyPayer: data.thirdPartyPayer })
+    return { deal, customerId, paymentId: payment.id }
   })
-  await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'deal.created', summary: 'Sale recorded', payload: { goods: data.goods, reference: data.reference, amountAed: data.amountAed } })
-  await ctx.store.dealParties.insert(ctx.orgId, { dealId: deal.id, partyId: customerId, side: 'buyer' })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: customerId,
-    kind: 'party.added',
-    summary: data.newCustomer !== null ? 'Customer added to the sale' : 'Returning customer added to the sale',
-    payload: { dealId: deal.id, side: 'buyer' },
-  })
-  const payment = await insertPayment(ctx, deal.id, customerId, { method: data.method, amountAed: data.amountAed, paidOn: data.paidOn, thirdPartyPayer: data.thirdPartyPayer })
-  await syncSaleReports(ctx, deal, pack, { paymentId: payment.id })
+  await syncSaleReports(ctx, deal, pack, { paymentId })
   return { saleId: deal.id, customerId }
 }
 
@@ -139,22 +148,26 @@ export async function addDealerPayment(ctx: Ctx, input: AddDealerPaymentInput): 
 }
 
 async function insertPayment(ctx: Ctx, dealId: string, payerPartyId: string | null, data: { method: DealerPaymentMethod; amountAed: number; paidOn: string | null; thirdPartyPayer: boolean }) {
-  const payment = await ctx.store.payments.insert(ctx.orgId, {
-    dealId,
-    payerPartyId,
-    method: data.method,
-    amountAed: data.amountAed,
-    paidOn: data.paidOn,
-    thirdPartyPayer: data.thirdPartyPayer,
-    virtualAssetConversion: data.method === 'virtual_asset' ? 'from_virtual_asset' : 'none',
-    anonymityEnhanced: false,
-  })
-  await emit(ctx, {
-    subjectType: 'payment',
-    subjectId: payment.id,
-    kind: 'payment.recorded',
-    summary: 'Payment recorded',
-    payload: { dealId, method: data.method, amountAed: data.amountAed, paidOn: data.paidOn },
+  /* The payment and its event are one write. */
+  const { payment } = await ctx.system.atomically(async () => {
+    const payment = await ctx.store.payments.insert(ctx.orgId, {
+      dealId,
+      payerPartyId,
+      method: data.method,
+      amountAed: data.amountAed,
+      paidOn: data.paidOn,
+      thirdPartyPayer: data.thirdPartyPayer,
+      virtualAssetConversion: data.method === 'virtual_asset' ? 'from_virtual_asset' : 'none',
+      anonymityEnhanced: false,
+    })
+    await emit(ctx, {
+      subjectType: 'payment',
+      subjectId: payment.id,
+      kind: 'payment.recorded',
+      summary: 'Payment recorded',
+      payload: { dealId, method: data.method, amountAed: data.amountAed, paidOn: data.paidOn },
+    })
+    return { payment }
   })
   return payment
 }

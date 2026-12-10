@@ -32,26 +32,31 @@ export async function signUpOrganisation(deps: SignUpDeps, input: SignUpInput): 
   if ((await deps.accounts.findByEmail(data.email)) !== null) {
     throw new UseCaseError('conflict', 'An account with this email already exists on this computer. Sign in instead.', ['email'])
   }
-  const { orgId } = await deps.system.createOrganisation({ name: data.organisationName, at: deps.now })
-  const account = await deps.accounts.create({ orgId, displayName: data.name, email: data.email })
   /*
-   * The person exists from here on. If they cannot be made the owner, take
-   * them back out, so nobody is left with an account and no organisation
-   * (tried again, then recorded for the platform team). The organisation
-   * itself has no members and nobody can sign in to it.
+   * The organisation and the owner membership are one write
+   * (system.atomically: in local mode the local store's transaction, in
+   * supabase mode one database transaction), so a failure leaves no
+   * organisation without members. The account on this computer needs the
+   * organisation's id, so it is made in between; it is not part of the
+   * transaction, and if anything after it fails it is taken back out (tried
+   * again, then recorded for the platform team), so nobody is left with an
+   * account and no organisation.
    */
-  let added: 'added' | 'refused'
+  let madeUserId: string | null = null
   try {
-    added = await deps.system.addFirstOwner({ orgId, userId: account.userId, at: deps.now })
+    return await deps.system.atomically(async () => {
+      const { orgId } = await deps.system.createOrganisation({ name: data.organisationName, at: deps.now })
+      const account = await deps.accounts.create({ orgId, displayName: data.name, email: data.email })
+      madeUserId = account.userId
+      if ((await deps.system.addFirstOwner({ orgId, userId: account.userId, at: deps.now })) !== 'added') {
+        throw new UseCaseError('conflict', 'The organisation could not be set up. Try again.')
+      }
+      return { orgId, userId: account.userId }
+    })
   } catch (error) {
-    await takeBackAccount(deps, { userId: account.userId, orgId, at: deps.now })
+    if (madeUserId !== null) await takeBackAccount(deps, { userId: madeUserId, orgId: null, at: deps.now })
     throw error
   }
-  if (added !== 'added') {
-    await takeBackAccount(deps, { userId: account.userId, orgId, at: deps.now })
-    throw new UseCaseError('conflict', 'The organisation could not be set up. Try again.')
-  }
-  return { orgId, userId: account.userId }
 }
 
 /** Accounts made on this computer, for the local sign-in page. Names and organisations only, never an email. */

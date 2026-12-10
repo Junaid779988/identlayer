@@ -16,7 +16,7 @@
  * append-only.
  */
 import { randomUUID } from 'node:crypto'
-import { approvedRowId, type Role, type Store } from '@identlayer/core'
+import { approvedRowId, OfficerApprovalWaitingError, type Role, type Store } from '@identlayer/core'
 import { createPostgresStore, sqlState } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -194,9 +194,11 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       }
       expect((await store.officerApprovals.list(orgId)).map((row) => row.approvedAt)).toEqual([null])
       expect((await officerApprovalForOrg(officer)).status).toBe('submitted')
-      /* An upload of their own, not yet checked, is still theirs to make. */
-      await asOwner.officerApprovals.append(orgId, { userId: submission.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-MOET-9102', documentPath: submission.documentPath, approvedAt: null })
-      expect((await store.officerApprovals.list(orgId)).length).toBe(2)
+      /* A second upload of their own is refused while the first waits for its check (officer_approval_one_waiting). */
+      await expect(
+        asOwner.officerApprovals.append(orgId, { userId: submission.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-MOET-9102', documentPath: submission.documentPath, approvedAt: null }),
+      ).rejects.toThrow(OfficerApprovalWaitingError)
+      expect((await store.officerApprovals.list(orgId)).length).toBe(1)
     }, 120_000)
 
     it('keeps the platform\'s own events to the platform: no member writes an acceptance, a return or a suspension', async () => {

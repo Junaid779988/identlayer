@@ -46,36 +46,39 @@ export async function recordDecision(ctx: Ctx, input: RecordDecisionInput) {
     ])
   }
 
-  const row = await ctx.store.decisions.append(storeCaller(ctx), ctx.orgId, {
-    subjectType: data.subjectType,
-    subjectId: data.subjectId,
-    decision: data.decision,
-    reason: data.reason,
-  })
-  if (data.decision === 'hold') {
-    if (deal) await ctx.store.deals.update(ctx.orgId, deal.id, { status: 'on_hold' })
-    if (party) await ctx.store.parties.update(ctx.orgId, party.id, { status: 'on_hold' })
-    /* A hold is the officer's own working state. People outside compliance keep seeing "With compliance". */
+  /* The decision, the new status and the event are one write. */
+  return ctx.system.atomically(async () => {
+    const row = await ctx.store.decisions.append(storeCaller(ctx), ctx.orgId, {
+      subjectType: data.subjectType,
+      subjectId: data.subjectId,
+      decision: data.decision,
+      reason: data.reason,
+    })
+    if (data.decision === 'hold') {
+      if (deal) await ctx.store.deals.update(ctx.orgId, deal.id, { status: 'on_hold' })
+      if (party) await ctx.store.parties.update(ctx.orgId, party.id, { status: 'on_hold' })
+      /* A hold is the officer's own working state. People outside compliance keep seeing "With compliance". */
+      await emit(ctx, {
+        subjectType: data.subjectType,
+        subjectId: data.subjectId,
+        kind: 'decision.hold_recorded',
+        summary: 'Decision recorded: on hold',
+        payload: { decisionId: row.id, decision: data.decision },
+        officerOnly: true,
+      })
+      return { decision: row }
+    }
+    const outcome = data.decision === 'proceed' || data.decision === 'proceed_after_enhanced_checks' ? 'cleared' : 'declined'
+    if (deal) await ctx.store.deals.update(ctx.orgId, deal.id, { status: outcome })
+    if (party) await ctx.store.parties.update(ctx.orgId, party.id, { status: outcome })
+    /* Everyone on the deal may see that a decision exists and which way it went. The kind and the reason stay with officers. */
     await emit(ctx, {
       subjectType: data.subjectType,
       subjectId: data.subjectId,
-      kind: 'decision.hold_recorded',
-      summary: 'Decision recorded: on hold',
+      kind: 'decision.recorded',
+      summary: outcome === 'cleared' ? 'Decision recorded: cleared' : 'Decision recorded: declined',
       payload: { decisionId: row.id, decision: data.decision },
-      officerOnly: true,
     })
     return { decision: row }
-  }
-  const outcome = data.decision === 'proceed' || data.decision === 'proceed_after_enhanced_checks' ? 'cleared' : 'declined'
-  if (deal) await ctx.store.deals.update(ctx.orgId, deal.id, { status: outcome })
-  if (party) await ctx.store.parties.update(ctx.orgId, party.id, { status: outcome })
-  /* Everyone on the deal may see that a decision exists and which way it went. The kind and the reason stay with officers. */
-  await emit(ctx, {
-    subjectType: data.subjectType,
-    subjectId: data.subjectId,
-    kind: 'decision.recorded',
-    summary: outcome === 'cleared' ? 'Decision recorded: cleared' : 'Decision recorded: declined',
-    payload: { decisionId: row.id, decision: data.decision },
   })
-  return { decision: row }
 }

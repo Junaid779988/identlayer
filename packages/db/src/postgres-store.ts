@@ -33,6 +33,8 @@ import {
   callerSeesOfficerOnly,
   DecisionRefusedError,
   EmergencyAccessHeldError,
+  OfficerApprovalWaitingError,
+  OfficerApprovalCheckedError,
   EmergencyAccessRefusedError,
   mayHoldEmergencyAccess,
   ReportAccessError,
@@ -48,6 +50,7 @@ import {
   type EmergencyAccessRow,
   type EventRecord,
   type MutableCollection,
+  type OfficerApprovalRow,
   type OrganisationRow,
   type OrgType,
   type RedactedEvent,
@@ -515,7 +518,20 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     },
     memberships: mutable('memberships'),
     managedAssignments: mutable('managedAssignments'),
-    officerApprovals: appendOnly('officerApprovals'),
+    officerApprovals: {
+      ...appendOnly<OfficerApprovalRow>('officerApprovals'),
+      /* One upload waiting for its check per organisation (officer_approval_one_waiting, 20261210170000_one_waiting_officer_approval.sql). */
+      async append(orgId, row) {
+        try {
+          return await insertRow<OfficerApprovalRow>(identity, 'officerApprovals', orgId, row, {}, author('officerApprovals'))
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && error.code === '23505' && /officer_approval_one_waiting/.test(error.message)) throw new OfficerApprovalWaitingError()
+          /* The acceptance of an upload another check already closed (20261210180100_officer_approval_checked_once.sql). */
+          if (error instanceof DatabaseRuleError && error.code === 'IL006') throw new OfficerApprovalCheckedError()
+          throw error
+        }
+      },
+    },
     parties: mutable('parties'),
     partyLinks: mutable('partyLinks'),
     deals: mutable('deals'),
@@ -636,7 +652,10 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
           if (row === undefined) throw new DatabaseRuleError('42501', 'Not permitted')
           return Object.freeze(eventRecord(row))
         } catch (error) {
-          throw translate(error, 'events')
+          const translated = translate(error, 'events')
+          /* A return of an upload another check already closed (20261210180100_officer_approval_checked_once.sql). */
+          if (translated instanceof DatabaseRuleError && translated.code === 'IL006') throw new OfficerApprovalCheckedError()
+          throw translated
         }
       },
       async list(caller, orgId, where) {

@@ -104,22 +104,25 @@ export type ReviewOfficerApprovalInput = z.input<typeof reviewOfficerApprovalInp
 export async function reviewOfficerApproval(ctx: Ctx, input: ReviewOfficerApprovalInput) {
   const user = requirePlatformStaff(ctx)
   const data = parse(reviewOfficerApprovalInput, input)
-  const result = await ctx.system.recordOfficerApprovalCheck({
-    orgId: data.orgId,
-    submissionId: data.submissionId,
-    outcome: data.outcome,
-    reason: data.outcome === 'returned' ? data.reason : null,
-    actorUserId: user.userId,
-    at: ctx.now,
-  })
-  if (result === 'not_found') throw notFound()
-  if (result === 'conflict') throw new UseCaseError('conflict', 'This upload has already been checked, or a newer one replaced it')
-  await emit(ctx, {
-    subjectType: 'organisation',
-    subjectId: data.orgId,
-    kind: data.outcome === 'approved' ? 'platform.officer_approval_accepted' : 'platform.officer_approval_returned',
-    summary: data.outcome === 'approved' ? 'Officer approval document accepted' : 'Officer approval document returned',
-    payload: data,
+  /* The organisation's record of the check and the platform's own are one write. */
+  await ctx.system.atomically(async () => {
+    const result = await ctx.system.recordOfficerApprovalCheck({
+      orgId: data.orgId,
+      submissionId: data.submissionId,
+      outcome: data.outcome,
+      reason: data.outcome === 'returned' ? data.reason : null,
+      actorUserId: user.userId,
+      at: ctx.now,
+    })
+    if (result === 'not_found') throw notFound()
+    if (result === 'conflict') throw new UseCaseError('conflict', 'This upload has already been checked, or a newer one replaced it')
+    await emit(ctx, {
+      subjectType: 'organisation',
+      subjectId: data.orgId,
+      kind: data.outcome === 'approved' ? 'platform.officer_approval_accepted' : 'platform.officer_approval_returned',
+      summary: data.outcome === 'approved' ? 'Officer approval document accepted' : 'Officer approval document returned',
+      payload: data,
+    })
   })
   return { outcome: data.outcome }
 }
@@ -272,9 +275,12 @@ export async function setOrganisationEmergencyState(ctx: Ctx, input: SetEmergenc
   const user = requirePlatformStaff(ctx)
   const data = parse(setEmergencyStateInput, input)
   if (data.orgId === ctx.orgId) throw new UseCaseError('invalid_input', 'The platform cannot suspend itself', ['orgId'])
-  const result = await ctx.system.setEmergencyState({ orgId: data.orgId, state: data.state, actorUserId: user.userId, at: ctx.now, reasonHash: sha256Hex(new TextEncoder().encode(data.reason)) })
-  if (result === 'not_found') throw notFound()
-  if (result === 'unchanged') throw new UseCaseError('conflict', 'The organisation is already in this state')
-  await emit(ctx, { subjectType: 'organisation', subjectId: data.orgId, kind: `platform.emergency.${data.state}`, summary: data.reason, payload: { state: data.state } })
+  /* The organisation's event and the platform's record of it are one write. */
+  await ctx.system.atomically(async () => {
+    const result = await ctx.system.setEmergencyState({ orgId: data.orgId, state: data.state, actorUserId: user.userId, at: ctx.now, reasonHash: sha256Hex(new TextEncoder().encode(data.reason)) })
+    if (result === 'not_found') throw notFound()
+    if (result === 'unchanged') throw new UseCaseError('conflict', 'The organisation is already in this state')
+    await emit(ctx, { subjectType: 'organisation', subjectId: data.orgId, kind: `platform.emergency.${data.state}`, summary: data.reason, payload: { state: data.state } })
+  })
   return { state: data.state }
 }

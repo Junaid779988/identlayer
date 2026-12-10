@@ -27,18 +27,22 @@ export async function createDeal(ctx: Ctx, input: CreateDealInput) {
       throw new UseCaseError('invalid_input', 'The agent named for this deal is not a member of this organisation', ['agentUserId'])
     }
   }
-  const deal = await ctx.store.deals.insert(ctx.orgId, {
-    sector: pack.id,
-    type: data.type,
-    emirate: data.emirate,
-    community: data.community,
-    unit: data.unit,
-    permitOrTitleReference: data.permitOrTitleReference,
-    tenure: data.tenure,
-    priceAed: data.priceAed,
-    status: 'open',
-    agentUserId,
+  /* The deal and its event are one write. */
+  const { deal } = await ctx.system.atomically(async () => {
+    const deal = await ctx.store.deals.insert(ctx.orgId, {
+      sector: pack.id,
+      type: data.type,
+      emirate: data.emirate,
+      community: data.community,
+      unit: data.unit,
+      permitOrTitleReference: data.permitOrTitleReference,
+      tenure: data.tenure,
+      priceAed: data.priceAed,
+      status: 'open',
+      agentUserId,
+    })
+    await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'deal.created', summary: 'Deal started', payload: data })
+    return { deal }
   })
-  await emit(ctx, { subjectType: 'deal', subjectId: deal.id, kind: 'deal.created', summary: 'Deal started', payload: data })
   return { deal }
 }

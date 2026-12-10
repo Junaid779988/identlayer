@@ -444,6 +444,9 @@ test('the named managed officer opens a document the client buyer uploaded, each
   await page.goto(`/desk/console/parties/${doc.partyId}`, { waitUntil: 'networkidle' })
   await streamed(page)
   await expect(page.getByTestId('client-banner')).toContainText('Demo Estates')
+  /* The seed's buyer submitted their link and was screened: the desk shows the screening, not "not screened yet". */
+  await expect(page.getByTestId('screenings').locator(':scope > li')).not.toHaveCount(0)
+  await expect(page.locator('#main-content')).not.toContainText('This party has not been screened yet.')
   const reads = eventCount(ESTATES, 'document.read')
   const logged = eventCount(DESK, 'desk.document_read')
   const link = page.getByTestId('open-document').first()

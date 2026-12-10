@@ -35,31 +35,38 @@ export async function recordPayment(ctx: Ctx, input: RecordPaymentInput) {
     const onDeal = await ctx.store.dealParties.list(ctx.orgId, { dealId: deal.id, partyId: data.payerPartyId })
     if (onDeal.length === 0) throw new UseCaseError('invalid_input', 'The payer is not a party on this deal', ['payerPartyId'])
   }
-  const payment = await ctx.store.payments.insert(ctx.orgId, {
-    dealId: deal.id,
-    payerPartyId: data.payerPartyId,
-    method: data.method,
-    amountAed: data.amountAed,
-    paidOn: data.paidOn,
-    thirdPartyPayer: data.thirdPartyPayer,
-    virtualAssetConversion: data.virtualAssetConversion,
-    anonymityEnhanced: data.anonymityEnhanced,
-  })
-  await emit(ctx, {
-    subjectType: 'payment',
-    subjectId: payment.id,
-    kind: 'payment.recorded',
-    summary: 'Payment recorded',
-    payload: { dealId: deal.id, method: data.method, amountAed: data.amountAed, paidOn: data.paidOn },
+  /* The payment and its event are one write. The report drafts after it are not: the payment stays on record when they fail (see below). */
+  const { payment } = await ctx.system.atomically(async () => {
+    const payment = await ctx.store.payments.insert(ctx.orgId, {
+      dealId: deal.id,
+      payerPartyId: data.payerPartyId,
+      method: data.method,
+      amountAed: data.amountAed,
+      paidOn: data.paidOn,
+      thirdPartyPayer: data.thirdPartyPayer,
+      virtualAssetConversion: data.virtualAssetConversion,
+      anonymityEnhanced: data.anonymityEnhanced,
+    })
+    await emit(ctx, {
+      subjectType: 'payment',
+      subjectId: payment.id,
+      kind: 'payment.recorded',
+      summary: 'Payment recorded',
+      payload: { dealId: deal.id, method: data.method, amountAed: data.amountAed, paidOn: data.paidOn },
+    })
+    return { payment }
   })
 
   /* Threshold reports only. A suspicion report is never raised from data: an officer flags it. */
   try {
     const required = requiredReports(await dealFile(ctx, deal), [], pack)
-    await ctx.system.syncReportDrafts(
-      ctx.orgId,
-      required.reports.map((report) => draftSpec(report, { dealId: deal.id, partyId: null })),
-      ctx.now,
+    /* The drafts and their events are one write: a failure leaves none of them, and the catch below records it. */
+    await ctx.system.atomically(() =>
+      ctx.system.syncReportDrafts(
+        ctx.orgId,
+        required.reports.map((report) => draftSpec(report, { dealId: deal.id, partyId: null })),
+        ctx.now,
+      ),
     )
   } catch {
     /*

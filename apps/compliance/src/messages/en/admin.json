@@ -7,6 +7,7 @@
     "packs": "Sector packs",
     "lists": "List health",
     "emergency": "Emergency",
+    "operator": "Operator queue",
     "sectionTenants": "Tenants",
     "sectionPlatform": "Platform"
   },
@@ -300,5 +301,42 @@
       "eventsEmpty": "No event is on record yet.",
       "officerOnly": "Compliance only"
     }
+  },
+  "operator": {
+    "title": "Operator queue",
+    "subtitle": "{count, plural, =0 {Nothing waiting} one {One task waiting} other {{n} tasks waiting}}",
+    "body": "When a step fails and the app cannot take back what it made, it records a task here for someone at the platform to finish by hand. Do the task first, then record it as done. Done goes on the platform's record as a new entry; the task itself is never changed.",
+    "empty": "No tasks. Each one appears here when the app could not finish a clean-up on its own.",
+    "waitingTitle": "Waiting",
+    "doneTitle": "Done",
+    "waiting": "Waiting",
+    "doneState": "Done",
+    "kind": {
+      "remove_account": "Remove an account",
+      "remove_membership": "Remove a membership"
+    },
+    "what": {
+      "remove_account": "Remove this person from the sign-in service, but only if they belong to no organisation. Someone who belongs to one keeps their account.",
+      "remove_membership": "Take this person's membership out of the organisation that named them officer without an approval on record, shown below. Then check whether their account should go too."
+    },
+    "person": "Person: {name}",
+    "personUnknown": "Person without a name on record",
+    "personId": "Person id",
+    "recorded": "Recorded {date}",
+    "tries": "{count, plural, =0 {Not tried by the app} one {Tried once by the app} other {Tried {n} times by the app}}",
+    "triesUnknown": "Tries not recorded",
+    "belongs": "Belongs to: {names}",
+    "belongsNone": "Belongs to no organisation",
+    "belongsUnknown": "Organisations could not be read",
+    "takeOutOf": "Take them out of: {names}",
+    "takeOutOfNone": "They are officer without an approval nowhere now. Check before you take anything out.",
+    "takeOutOfUnknown": "Where to take them out could not be read",
+    "doneBy": "Recorded as done {date} by {name}",
+    "someone": "the platform team",
+    "markDone": "Record as done",
+    "markDoneTitle": "Record this task as done?",
+    "markDoneBody": "Only when you have done it by hand. This adds an entry to the platform's record with your name and the time. It cannot be undone.",
+    "marking": "Recording",
+    "marked": "Recorded as done"
   }
 }

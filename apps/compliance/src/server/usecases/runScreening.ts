@@ -31,75 +31,78 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
     providerReference: party.sumsubApplicantId,
     names: [party.displayName],
   })
-  if (provider.status === 'completed') {
-    const placed = new Set<CandidateMatch>()
-    for (const listId of provider.listsCovered) {
-      const matches = provider.matches.filter((match) => match.listId === listId)
-      matches.forEach((match) => placed.add(match))
+  /* The screenings and their events are one write. The provider's call comes before, outside it. */
+  await ctx.system.atomically(async () => {
+    if (provider.status === 'completed') {
+      const placed = new Set<CandidateMatch>()
+      for (const listId of provider.listsCovered) {
+        const matches = provider.matches.filter((match) => match.listId === listId)
+        matches.forEach((match) => placed.add(match))
+        await ctx.system.recordScreening(ctx.orgId, {
+          partyId: party.id,
+          listId,
+          /* A provider gives no list version, so the hash of its answer stands in. */
+          listVersionHash: provider.resultHash,
+          result: matches.length > 0 ? 'possible_match' : 'clear',
+          matches,
+        })
+        lists += 1
+        found += matches.length
+      }
+      const rest = provider.matches.filter((match) => !placed.has(match))
+      if (rest.length > 0) {
+        await ctx.system.recordScreening(ctx.orgId, {
+          partyId: party.id,
+          listId: `${PROVIDER_LIST_PREFIX}${provider.provider}`,
+          listVersionHash: provider.resultHash,
+          result: 'possible_match',
+          matches: rest,
+        })
+        found += rest.length
+      }
+    }
+
+    for (const snapshot of await ctx.gateways.lists.snapshots()) {
+      const matches = screenParty({ partyId: party.id, names: [party.displayName], nationality: party.nationalityCountry }, snapshot)
       await ctx.system.recordScreening(ctx.orgId, {
         partyId: party.id,
-        listId,
-        /* A provider gives no list version, so the hash of its answer stands in. */
-        listVersionHash: provider.resultHash,
+        listId: snapshot.listId,
+        listVersionHash: snapshot.versionHash,
         result: matches.length > 0 ? 'possible_match' : 'clear',
         matches,
       })
       lists += 1
       found += matches.length
     }
-    const rest = provider.matches.filter((match) => !placed.has(match))
-    if (rest.length > 0) {
-      await ctx.system.recordScreening(ctx.orgId, {
-        partyId: party.id,
-        listId: `${PROVIDER_LIST_PREFIX}${provider.provider}`,
-        listVersionHash: provider.resultHash,
-        result: 'possible_match',
-        matches: rest,
+
+    const label = provider.status === 'completed' ? provider.label : null
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: 'screening.run',
+      summary: label !== null ? `Screening run (${label})` : 'Screening run',
+      payload: { partyId: party.id, lists, provider: provider.provider, providerStatus: provider.status },
+    })
+    if (provider.status === 'not_available') {
+      await emit(ctx, {
+        subjectType: 'party',
+        subjectId: party.id,
+        kind: 'screening.provider_not_available',
+        summary: 'Provider screening was not recorded, so screening is incomplete',
+        payload: { reason: provider.reason },
+        officerOnly: true,
       })
-      found += rest.length
     }
-  }
-
-  for (const snapshot of await ctx.gateways.lists.snapshots()) {
-    const matches = screenParty({ partyId: party.id, names: [party.displayName], nationality: party.nationalityCountry }, snapshot)
-    await ctx.system.recordScreening(ctx.orgId, {
-      partyId: party.id,
-      listId: snapshot.listId,
-      listVersionHash: snapshot.versionHash,
-      result: matches.length > 0 ? 'possible_match' : 'clear',
-      matches,
-    })
-    lists += 1
-    found += matches.length
-  }
-
-  const label = provider.status === 'completed' ? provider.label : null
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: 'screening.run',
-    summary: label !== null ? `Screening run (${label})` : 'Screening run',
-    payload: { partyId: party.id, lists, provider: provider.provider, providerStatus: provider.status },
+    if (found > 0) {
+      await emit(ctx, {
+        subjectType: 'party',
+        subjectId: party.id,
+        kind: 'screening.possible_match',
+        summary: found === 1 ? 'One possible match needs a decision' : `${found} possible matches need a decision`,
+        payload: { partyId: party.id, found },
+        officerOnly: true,
+      })
+    }
   })
-  if (provider.status === 'not_available') {
-    await emit(ctx, {
-      subjectType: 'party',
-      subjectId: party.id,
-      kind: 'screening.provider_not_available',
-      summary: 'Provider screening was not recorded, so screening is incomplete',
-      payload: { reason: provider.reason },
-      officerOnly: true,
-    })
-  }
-  if (found > 0) {
-    await emit(ctx, {
-      subjectType: 'party',
-      subjectId: party.id,
-      kind: 'screening.possible_match',
-      summary: found === 1 ? 'One possible match needs a decision' : `${found} possible matches need a decision`,
-      payload: { partyId: party.id, found },
-      officerOnly: true,
-    })
-  }
   return { screened: true as const }
 }

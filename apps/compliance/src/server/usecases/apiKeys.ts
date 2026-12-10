@@ -100,20 +100,24 @@ export async function createApiKey(ctx: Ctx, input: CreateApiKeyInput, deps: Api
     throw new UseCaseError('conflict', 'A key with this name is already active', ['name'])
   }
   const generated = generateApiKey({ mode: deps.mode, ...(deps.random ? { random: deps.random } : {}) })
-  const row = await deps.store.keys.insert({
-    orgId: ctx.orgId,
-    name: data.name,
-    prefix: generated.prefix,
-    hash: generated.hash,
-    scopes: normaliseScopes(data.scopes),
-    mode: deps.mode,
-    createdBy: user.userId,
-    createdAt: ctx.now.toISOString(),
-    revokedAt: null,
-    revokedBy: null,
-    lastUsedAt: null,
+  /* One write with its event. The API's own store is a file of its own in local mode, outside the local store's transaction (open question 75 for supabase mode). */
+  const row = await ctx.system.atomically(async () => {
+    const inserted = await deps.store.keys.insert({
+      orgId: ctx.orgId,
+      name: data.name,
+      prefix: generated.prefix,
+      hash: generated.hash,
+      scopes: normaliseScopes(data.scopes),
+      mode: deps.mode,
+      createdBy: user.userId,
+      createdAt: ctx.now.toISOString(),
+      revokedAt: null,
+      revokedBy: null,
+      lastUsedAt: null,
+    })
+    await emit(ctx, { subjectType: 'api_key', subjectId: inserted.id, kind: 'api_key.created', summary: 'API key created', payload: { keyId: inserted.id, prefix: inserted.prefix, scopes: inserted.scopes } })
+    return inserted
   })
-  await emit(ctx, { subjectType: 'api_key', subjectId: row.id, kind: 'api_key.created', summary: 'API key created', payload: { keyId: row.id, prefix: row.prefix, scopes: row.scopes } })
   return { key: keyView(row), token: generated.token }
 }
 
@@ -127,7 +131,10 @@ export async function revokeApiKey(ctx: Ctx, input: RevokeApiKeyInput, deps: Api
   const row = await deps.store.keys.get(ctx.orgId, data.keyId)
   if (row === null) throw notFound()
   if (row.revokedAt !== null) return { key: keyView(row) }
-  const revoked = await deps.store.keys.update(ctx.orgId, row.id, { revokedAt: ctx.now.toISOString(), revokedBy: user.userId })
-  await emit(ctx, { subjectType: 'api_key', subjectId: row.id, kind: 'api_key.revoked', summary: 'API key revoked', payload: { keyId: row.id } })
+  const revoked = await ctx.system.atomically(async () => {
+    const updated = await deps.store.keys.update(ctx.orgId, row.id, { revokedAt: ctx.now.toISOString(), revokedBy: user.userId })
+    await emit(ctx, { subjectType: 'api_key', subjectId: row.id, kind: 'api_key.revoked', summary: 'API key revoked', payload: { keyId: row.id } })
+    return updated
+  })
   return { key: keyView(revoked) }
 }

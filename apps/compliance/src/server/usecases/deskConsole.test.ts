@@ -590,6 +590,13 @@ describe('the desk demo seed', () => {
     /* The Demo Estates buyer has uploaded a statement through their link, for the desk's document read. */
     const funds = await host.store.sourceOfFunds.list(ESTATES)
     expect(funds.some((row) => row.documentPaths.some((path) => path.startsWith(`uploads/${ESTATES}/`) && path.endsWith('.pdf')))).toBe(true)
+    /* They submit their link, and their agent runs the screening, so the desk shows a screened buyer with a Demo name. */
+    const [buyer, ...others] = await host.store.parties.list(ESTATES)
+    expect(others).toEqual([])
+    expect(buyer).toMatchObject({ displayName: expect.stringContaining('Demo'), status: 'submitted' })
+    const links = await host.store.links.list(ESTATES, { partyId: buyer?.id ?? '' })
+    expect(links.map((link) => link.usedAt !== null)).toEqual([true])
+    expect((await host.store.screenings.list(ESTATES, { partyId: buyer?.id ?? '' })).length).toBeGreaterThan(0)
     const plain = await seededHarness()
     expect((await plain.host.store.managedAssignments.list(DESK, { userId: FATIMA })).map((row) => row.clientOrgId)).toEqual([ESTATES])
     expect(await plain.host.store.sourceOfFunds.list(ESTATES)).toEqual([])

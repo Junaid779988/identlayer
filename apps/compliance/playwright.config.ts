@@ -70,6 +70,10 @@ export default defineConfig({
     { name: 'second-factor', testMatch: /second-factor\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: emergency access for platform staff, on its own server. See the top of e2e/emergency.spec.ts. */
     { name: 'emergency', testMatch: /emergency\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the platform's operator queue, on its own server. See the top of e2e/operator.spec.ts. */
+    { name: 'operator', testMatch: /operator\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the touch area of every small button at 390 and 1440, on the operator queue's server. See the top of e2e/targets.spec.ts. */
+    { name: 'targets', testMatch: /targets\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */

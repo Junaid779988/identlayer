@@ -157,35 +157,38 @@ export async function rescreenParties(ctx: Ctx): Promise<{ lists: number; screen
       /* A party never screened on this list gets its first screening the usual way (runScreening), not here. */
       if (!latest || latest.listVersionHash === snapshot.versionHash) continue
       const matches = screenParty({ partyId: party.id, names: [party.displayName], nationality: party.nationalityCountry }, snapshot)
-      await ctx.system.recordScreening(ctx.orgId, {
-        partyId: party.id,
-        listId: snapshot.listId,
-        listVersionHash: snapshot.versionHash,
-        result: matches.length > 0 ? 'possible_match' : 'clear',
-        matches,
-      })
-      screened += 1
-      const compared = compareRescreen(latest.matches, matches, prior(await ctx.store.matchDecisions.list(ctx.orgId, { partyId: party.id })))
-      newMatches += compared.newMatches.length
-      changedMatches += compared.changedMatches.length
-      await emit(ctx, {
-        subjectType: 'party',
-        subjectId: party.id,
-        kind: 'screening.rerun',
-        summary: 'Screening run again after a list changed',
-        payload: { partyId: party.id, listId: snapshot.listId, listVersionHash: snapshot.versionHash, previousVersionHash: latest.listVersionHash },
-      })
-      if (compared.anythingNew) {
-        const found = compared.newMatches.length + compared.changedMatches.length
+      /* Each screening and its events are one write. */
+      await ctx.system.atomically(async () => {
+        await ctx.system.recordScreening(ctx.orgId, {
+          partyId: party.id,
+          listId: snapshot.listId,
+          listVersionHash: snapshot.versionHash,
+          result: matches.length > 0 ? 'possible_match' : 'clear',
+          matches,
+        })
+        screened += 1
+        const compared = compareRescreen(latest.matches, matches, prior(await ctx.store.matchDecisions.list(ctx.orgId, { partyId: party.id })))
+        newMatches += compared.newMatches.length
+        changedMatches += compared.changedMatches.length
         await emit(ctx, {
           subjectType: 'party',
           subjectId: party.id,
-          kind: 'screening.possible_match',
-          summary: found === 1 ? 'One possible match needs a decision' : `${found} possible matches need a decision`,
-          payload: { partyId: party.id, found },
-          officerOnly: true,
+          kind: 'screening.rerun',
+          summary: 'Screening run again after a list changed',
+          payload: { partyId: party.id, listId: snapshot.listId, listVersionHash: snapshot.versionHash, previousVersionHash: latest.listVersionHash },
         })
-      }
+        if (compared.anythingNew) {
+          const found = compared.newMatches.length + compared.changedMatches.length
+          await emit(ctx, {
+            subjectType: 'party',
+            subjectId: party.id,
+            kind: 'screening.possible_match',
+            summary: found === 1 ? 'One possible match needs a decision' : `${found} possible matches need a decision`,
+            payload: { partyId: party.id, found },
+            officerOnly: true,
+          })
+        }
+      })
     }
   }
   return { lists: snapshots.length, screened, newMatches, changedMatches }

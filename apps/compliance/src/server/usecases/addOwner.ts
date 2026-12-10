@@ -30,29 +30,33 @@ export async function addOwner(ctx: Ctx, input: AddOwnerInput) {
   if (ctx.caller.kind === 'system') throw notPermitted()
   const parent = await partyFor(ctx, data.parentPartyId)
   if (parent.kind === 'individual') throw new UseCaseError('invalid_input', 'A person has no owners to record', ['parentPartyId'])
-  const owner = await ctx.store.parties.insert(ctx.orgId, {
-    kind: data.kind,
-    displayName: data.displayName,
-    residenceCountry: data.residenceCountry,
-    nationalityCountry: data.nationalityCountry,
-    sumsubApplicantId: null,
-    riskRating: null,
-    status: 'invited',
-  })
-  const link = await ctx.store.partyLinks.insert(ctx.orgId, {
-    parentPartyId: parent.id,
-    childPartyId: owner.id,
-    role: data.role,
-    ownershipPercent: data.ownershipPercent,
-    controlBasis: data.controlBasis,
-    isNominee: data.isNominee,
-  })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: parent.id,
-    kind: 'owner.added',
-    summary: data.kind === 'individual' ? 'Owner added' : 'Owning company added',
-    payload: { ownerPartyId: owner.id, partyLinkId: link.id, role: data.role, ownershipPercent: data.ownershipPercent, isNominee: data.isNominee },
+  /* The owner, the link to the company and the event are one write. */
+  const { owner, link } = await ctx.system.atomically(async () => {
+    const added = await ctx.store.parties.insert(ctx.orgId, {
+      kind: data.kind,
+      displayName: data.displayName,
+      residenceCountry: data.residenceCountry,
+      nationalityCountry: data.nationalityCountry,
+      sumsubApplicantId: null,
+      riskRating: null,
+      status: 'invited',
+    })
+    const link = await ctx.store.partyLinks.insert(ctx.orgId, {
+      parentPartyId: parent.id,
+      childPartyId: added.id,
+      role: data.role,
+      ownershipPercent: data.ownershipPercent,
+      controlBasis: data.controlBasis,
+      isNominee: data.isNominee,
+    })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: parent.id,
+      kind: 'owner.added',
+      summary: data.kind === 'individual' ? 'Owner added' : 'Owning company added',
+      payload: { ownerPartyId: added.id, partyLinkId: link.id, role: data.role, ownershipPercent: data.ownershipPercent, isNominee: data.isNominee },
+    })
+    return { owner: added, link }
   })
   const ownerLink =
     data.kind === 'individual'

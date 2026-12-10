@@ -39,25 +39,29 @@ export async function submitSourceOfFunds(ctx: Ctx, input: SubmitSourceOfFundsIn
       throw new UseCaseError('invalid_input', 'A document is missing from storage or has changed since it was uploaded', ['documents'])
     }
   }
-  const row = await ctx.store.sourceOfFunds.insert(ctx.orgId, {
-    partyId: party.id,
-    dealId: data.dealId,
-    kind: data.kind,
-    sourceType: data.sourceType,
-    amountAed: data.amountAed,
-    description: data.description,
-    documentPaths: data.documents.map((document) => document.path),
-    verifiedBy: null,
-    verifiedAt: null,
-  })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: data.kind === 'funds' ? 'source_of_funds.submitted' : 'source_of_wealth.submitted',
-    summary: data.kind === 'funds' ? 'Source of funds received' : 'Source of wealth received',
-    payload: { sourceOfFundsId: row.id, sourceType: data.sourceType, amountAed: data.amountAed, documents: data.documents.map(({ path, sha256 }) => ({ path, sha256 })) },
-    /* Source of wealth is an enhanced measure for a high rating: its presence would tell an agent the rating. */
-    officerOnly: data.kind === 'wealth',
+  /* The record and its event are one write. */
+  const { row } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.sourceOfFunds.insert(ctx.orgId, {
+      partyId: party.id,
+      dealId: data.dealId,
+      kind: data.kind,
+      sourceType: data.sourceType,
+      amountAed: data.amountAed,
+      description: data.description,
+      documentPaths: data.documents.map((document) => document.path),
+      verifiedBy: null,
+      verifiedAt: null,
+    })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: data.kind === 'funds' ? 'source_of_funds.submitted' : 'source_of_wealth.submitted',
+      summary: data.kind === 'funds' ? 'Source of funds received' : 'Source of wealth received',
+      payload: { sourceOfFundsId: row.id, sourceType: data.sourceType, amountAed: data.amountAed, documents: data.documents.map(({ path, sha256 }) => ({ path, sha256 })) },
+      /* Source of wealth is an enhanced measure for a high rating: its presence would tell an agent the rating. */
+      officerOnly: data.kind === 'wealth',
+    })
+    return { row }
   })
   return { sourceOfFunds: row }
 }

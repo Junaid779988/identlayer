@@ -41,26 +41,30 @@ export async function flagSuspicion(ctx: Ctx, input: FlagSuspicionInput) {
   if (report === undefined) throw new UseCaseError('not_configured', 'The sector pack has no rule for this report type')
 
   const spec = draftSpec(report, { dealId: deal?.id ?? null, partyId: data.partyId }, { grounds: data.reason, flaggedBy: officer.userId })
-  const created = await ctx.store.reports.insert(storeCaller(ctx), ctx.orgId, {
-    type: spec.type,
-    dealId: spec.dealId,
-    partyId: spec.partyId,
-    status: 'draft',
-    triggerRuleId: spec.triggerRuleId,
-    dueAt: spec.dueAt,
-    holdUntil: null,
-    goamlReference: null,
-    filedBy: null,
-    filedAt: null,
-    payload: spec.payload,
-  })
-  await emit(ctx, {
-    subjectType: 'report',
-    subjectId: created.id,
-    kind: 'report.draft_created',
-    summary: `${data.reportType} draft created after the officer flagged a suspicion`,
-    payload: { reportId: created.id, dealId: spec.dealId, partyId: spec.partyId },
-    officerOnly: true,
+  /* The draft and its event are one write. */
+  const { created } = await ctx.system.atomically(async () => {
+    const created = await ctx.store.reports.insert(storeCaller(ctx), ctx.orgId, {
+      type: spec.type,
+      dealId: spec.dealId,
+      partyId: spec.partyId,
+      status: 'draft',
+      triggerRuleId: spec.triggerRuleId,
+      dueAt: spec.dueAt,
+      holdUntil: null,
+      goamlReference: null,
+      filedBy: null,
+      filedAt: null,
+      payload: spec.payload,
+    })
+    await emit(ctx, {
+      subjectType: 'report',
+      subjectId: created.id,
+      kind: 'report.draft_created',
+      summary: `${data.reportType} draft created after the officer flagged a suspicion`,
+      payload: { reportId: created.id, dealId: spec.dealId, partyId: spec.partyId },
+      officerOnly: true,
+    })
+    return { created }
   })
   return { report: created }
 }

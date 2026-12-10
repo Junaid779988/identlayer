@@ -37,19 +37,23 @@ export async function recordRetentionEvent(ctx: Ctx, input: RecordRetentionEvent
   requireUser(ctx)
   if (!seesOfficerOnly(ctx)) throw notPermitted()
   const data = parse(recordRetentionEventInput, input)
-  const row = await ctx.store.retentionEvents.insert(ctx.orgId, {
-    subjectType: data.subjectType,
-    subjectId: data.subjectId,
-    kind: data.kind,
-    occurredOn: data.occurredOn,
-  })
-  const retention = await recomputeRetention(ctx, { subjectType: data.subjectType, subjectId: data.subjectId })
-  await emit(ctx, {
-    subjectType: data.subjectType,
-    subjectId: data.subjectId,
-    kind: 'retention.recomputed',
-    summary: 'Retention date recomputed',
-    payload: { retentionEventId: row.id, kind: data.kind, occurredOn: data.occurredOn, retainUntil: retention.retainUntil },
+  /* The retention event, the new date and its event are one write. */
+  const { row, retention } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.retentionEvents.insert(ctx.orgId, {
+      subjectType: data.subjectType,
+      subjectId: data.subjectId,
+      kind: data.kind,
+      occurredOn: data.occurredOn,
+    })
+    const retention = await recomputeRetention(ctx, { subjectType: data.subjectType, subjectId: data.subjectId })
+    await emit(ctx, {
+      subjectType: data.subjectType,
+      subjectId: data.subjectId,
+      kind: 'retention.recomputed',
+      summary: 'Retention date recomputed',
+      payload: { retentionEventId: row.id, kind: data.kind, occurredOn: data.occurredOn, retainUntil: retention.retainUntil },
+    })
+    return { row, retention }
   })
   return { retentionEvent: row, retention }
 }

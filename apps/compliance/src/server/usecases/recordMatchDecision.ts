@@ -33,64 +33,68 @@ export async function recordMatchDecision(ctx: Ctx, input: RecordMatchDecisionIn
   const open = (await matchesFor(ctx, [party.id])).find((item) => item.match.listEntryRef === data.listEntryReference)
   if (open === undefined) throw notFound()
 
-  const row = await ctx.store.matchDecisions.append(ctx.orgId, {
-    partyId: party.id,
-    listEntryReference: data.listEntryReference,
-    screeningId: open.screeningId,
-    decision: data.decision,
-    reason: data.reason,
-    decidedBy: officer.userId,
-    decidedAt: ctx.now.toISOString(),
-    listEntryHash: open.match.listEntryHash,
-  })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: 'match.decision_recorded',
-    summary:
-      data.decision === 'false_positive'
-        ? 'Match decision recorded: false positive'
-        : data.decision === 'partial'
-          ? 'Match decision recorded: partial match'
-          : 'Match decision recorded: confirmed match',
-    payload: { matchDecisionId: row.id, listEntryReference: data.listEntryReference, decision: data.decision },
-    officerOnly: true,
-  })
+  /* The match decision, the report drafts it calls for and their events are one write. */
+  const { row, reportIds } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.matchDecisions.append(ctx.orgId, {
+      partyId: party.id,
+      listEntryReference: data.listEntryReference,
+      screeningId: open.screeningId,
+      decision: data.decision,
+      reason: data.reason,
+      decidedBy: officer.userId,
+      decidedAt: ctx.now.toISOString(),
+      listEntryHash: open.match.listEntryHash,
+    })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: 'match.decision_recorded',
+      summary:
+        data.decision === 'false_positive'
+          ? 'Match decision recorded: false positive'
+          : data.decision === 'partial'
+            ? 'Match decision recorded: partial match'
+            : 'Match decision recorded: confirmed match',
+      payload: { matchDecisionId: row.id, listEntryReference: data.listEntryReference, decision: data.decision },
+      officerOnly: true,
+    })
 
-  const reportIds: string[] = []
-  if (data.decision !== 'false_positive') {
-    const pack = await packFor(ctx)
-    const deal = data.dealId === null ? null : await ctx.store.deals.get(ctx.orgId, data.dealId)
-    if (data.dealId !== null && deal === null) throw notFound()
-    /* The engine wants a deal. With none, an empty one stands in: only the decision can raise a report from it. */
-    const file: DealFile = deal ? await dealFile(ctx, deal) : { id: `party:${party.id}`, type: 'sale', tenure: 'other', payments: [] }
-    const required = requiredReports(file, [sanctionsDecision({ ...open, decision: row })], pack)
-    for (const report of required.reports) {
-      if (!report.triggers.some((trigger) => trigger.decisionIds.includes(row.id))) continue
-      const spec = draftSpec(report, { dealId: deal?.id ?? null, partyId: party.id }, { sanctionsActions: required.sanctionsActions, matchDecisionId: row.id })
-      const created = await ctx.store.reports.insert(storeCaller(ctx), ctx.orgId, {
-        type: spec.type,
-        dealId: spec.dealId,
-        partyId: spec.partyId,
-        status: 'draft',
-        triggerRuleId: spec.triggerRuleId,
-        dueAt: spec.dueAt,
-        holdUntil: null,
-        goamlReference: null,
-        filedBy: null,
-        filedAt: null,
-        payload: spec.payload,
-      })
-      reportIds.push(created.id)
-      await emit(ctx, {
-        subjectType: 'report',
-        subjectId: created.id,
-        kind: 'report.draft_created',
-        summary: `${spec.type} draft created from a match decision`,
-        payload: spec,
-        officerOnly: true,
-      })
+    const reportIds: string[] = []
+    if (data.decision !== 'false_positive') {
+      const pack = await packFor(ctx)
+      const deal = data.dealId === null ? null : await ctx.store.deals.get(ctx.orgId, data.dealId)
+      if (data.dealId !== null && deal === null) throw notFound()
+      /* The engine wants a deal. With none, an empty one stands in: only the decision can raise a report from it. */
+      const file: DealFile = deal ? await dealFile(ctx, deal) : { id: `party:${party.id}`, type: 'sale', tenure: 'other', payments: [] }
+      const required = requiredReports(file, [sanctionsDecision({ ...open, decision: row })], pack)
+      for (const report of required.reports) {
+        if (!report.triggers.some((trigger) => trigger.decisionIds.includes(row.id))) continue
+        const spec = draftSpec(report, { dealId: deal?.id ?? null, partyId: party.id }, { sanctionsActions: required.sanctionsActions, matchDecisionId: row.id })
+        const created = await ctx.store.reports.insert(storeCaller(ctx), ctx.orgId, {
+          type: spec.type,
+          dealId: spec.dealId,
+          partyId: spec.partyId,
+          status: 'draft',
+          triggerRuleId: spec.triggerRuleId,
+          dueAt: spec.dueAt,
+          holdUntil: null,
+          goamlReference: null,
+          filedBy: null,
+          filedAt: null,
+          payload: spec.payload,
+        })
+        reportIds.push(created.id)
+        await emit(ctx, {
+          subjectType: 'report',
+          subjectId: created.id,
+          kind: 'report.draft_created',
+          summary: `${spec.type} draft created from a match decision`,
+          payload: spec,
+          officerOnly: true,
+        })
+      }
     }
-  }
+    return { row, reportIds }
+  })
   return { matchDecision: row, reportIds }
 }

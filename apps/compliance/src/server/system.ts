@@ -220,43 +220,46 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
           at: at.toISOString(),
           officerOnly: true,
         })
-      for (const spec of specs) {
-        const subject = spec.dealId ?? spec.partyId ?? orgId
-        if (writer === null) {
-          await event('report', subject, 'report.draft_not_created', `A ${spec.type} draft is needed but no officer is named for this organisation`, spec)
-          continue
-        }
-        const existing = (await store.reports.list(writer, orgId, { type: spec.type })).filter(
-          (report) => report.dealId === spec.dealId && report.partyId === spec.partyId,
-        )
-        const open = existing.find(isOpen)
-        if (open) {
-          if (covers(open, spec.paymentIds)) continue
-          await store.reports.update(writer, orgId, open.id, {
-            payload: { ...spec.payload, paymentIds: spec.paymentIds },
-            dueAt: spec.dueAt ?? open.dueAt,
-            /* New facts put a ready report back to draft, so the officer reads it again before filing. */
+      /* Every draft and its event are one write. */
+      await account.atomically(async () => {
+        for (const spec of specs) {
+          const subject = spec.dealId ?? spec.partyId ?? orgId
+          if (writer === null) {
+            await event('report', subject, 'report.draft_not_created', `A ${spec.type} draft is needed but no officer is named for this organisation`, spec)
+            continue
+          }
+          const existing = (await store.reports.list(writer, orgId, { type: spec.type })).filter(
+            (report) => report.dealId === spec.dealId && report.partyId === spec.partyId,
+          )
+          const open = existing.find(isOpen)
+          if (open) {
+            if (covers(open, spec.paymentIds)) continue
+            await store.reports.update(writer, orgId, open.id, {
+              payload: { ...spec.payload, paymentIds: spec.paymentIds },
+              dueAt: spec.dueAt ?? open.dueAt,
+              /* New facts put a ready report back to draft, so the officer reads it again before filing. */
+              status: 'draft',
+            })
+            await event('report', open.id, 'report.draft_updated', `${spec.type} draft updated after a new payment`, spec)
+            continue
+          }
+          if (existing.some((report) => covers(report, spec.paymentIds))) continue
+          const created = await store.reports.insert(writer, orgId, {
+            type: spec.type,
+            dealId: spec.dealId,
+            partyId: spec.partyId,
             status: 'draft',
+            triggerRuleId: spec.triggerRuleId,
+            dueAt: spec.dueAt,
+            holdUntil: null,
+            goamlReference: null,
+            filedBy: null,
+            filedAt: null,
+            payload: { ...spec.payload, paymentIds: spec.paymentIds },
           })
-          await event('report', open.id, 'report.draft_updated', `${spec.type} draft updated after a new payment`, spec)
-          continue
+          await event('report', created.id, 'report.draft_created', `${spec.type} draft created from the recorded payments`, spec)
         }
-        if (existing.some((report) => covers(report, spec.paymentIds))) continue
-        const created = await store.reports.insert(writer, orgId, {
-          type: spec.type,
-          dealId: spec.dealId,
-          partyId: spec.partyId,
-          status: 'draft',
-          triggerRuleId: spec.triggerRuleId,
-          dueAt: spec.dueAt,
-          holdUntil: null,
-          goamlReference: null,
-          filedBy: null,
-          filedAt: null,
-          payload: { ...spec.payload, paymentIds: spec.paymentIds },
-        })
-        await event('report', created.id, 'report.draft_created', `${spec.type} draft created from the recorded payments`, spec)
-      }
+      })
     },
 
     async findLinkByTokenHash(tokenHash) {

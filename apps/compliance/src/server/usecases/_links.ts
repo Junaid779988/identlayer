@@ -42,15 +42,19 @@ export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
     now: ctx.now.getTime(),
     ...(ctx.random ? { random: ctx.random } : {}),
   })
-  const link = await ctx.store.links.insert(ctx.orgId, issued.record)
-  const url = partyLinkUrl(ctx.baseUrl, issued.token)
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: data.partyId,
-    kind: 'link.issued',
-    summary: data.email !== undefined ? 'Link sent by email' : 'Link created',
-    payload: { linkId: link.id, dealId: data.dealId, expiresAt: link.expiresAt },
+  /* The link and its event are one write; the email goes after, outside it. */
+  const link = await ctx.system.atomically(async () => {
+    const row = await ctx.store.links.insert(ctx.orgId, issued.record)
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: data.partyId,
+      kind: 'link.issued',
+      summary: data.email !== undefined ? 'Link sent by email' : 'Link created',
+      payload: { linkId: row.id, dealId: data.dealId, expiresAt: row.expiresAt },
+    })
+    return row
   })
+  const url = partyLinkUrl(ctx.baseUrl, issued.token)
   if (data.email !== undefined) {
     const org = await ctx.system.publicOrganisation(ctx.orgId)
     const values = { organisation: org?.name ?? 'identlayer', url, date: formatDateTime(link.expiresAt) }

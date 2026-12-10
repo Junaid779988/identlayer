@@ -437,22 +437,26 @@ export async function assessDealerRisk(ctx: Ctx, input: AssessDealerRiskInput) {
     visibility: reason.visibility,
     source: reason.source,
   }))
-  const row = await ctx.store.riskAssessments.append(ctx.orgId, {
-    subjectType: 'party',
-    subjectId: party.id,
-    score: assessment.score,
-    rating: assessment.rating,
-    factors,
-    engineVersion: assessment.engineVersion,
-    packVersion: assessment.packVersion,
-  })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: 'risk.assessed',
-    summary: `Risk assessed: ${assessment.rating}`,
-    payload: { riskAssessmentId: row.id, score: assessment.score, rating: assessment.rating, factorIds: factors.map((factor) => factor.factorId), context: data.context },
-    officerOnly: true,
+  /* The assessment and its event are one write. */
+  const { row } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.riskAssessments.append(ctx.orgId, {
+      subjectType: 'party',
+      subjectId: party.id,
+      score: assessment.score,
+      rating: assessment.rating,
+      factors,
+      engineVersion: assessment.engineVersion,
+      packVersion: assessment.packVersion,
+    })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: 'risk.assessed',
+      summary: `Risk assessed: ${assessment.rating}`,
+      payload: { riskAssessmentId: row.id, score: assessment.score, rating: assessment.rating, factorIds: factors.map((factor) => factor.factorId), context: data.context },
+      officerOnly: true,
+    })
+    return { row }
   })
   return { riskAssessmentId: row.id, rating: assessment.rating, score: assessment.score }
 }

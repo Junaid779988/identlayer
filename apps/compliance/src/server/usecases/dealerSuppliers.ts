@@ -52,8 +52,12 @@ async function supplierFor(ctx: Ctx, partyId: string) {
 
 async function append(ctx: Ctx, partyId: string, record: SupplierRecord, summary: string) {
   const pack = await requireDealerOrg(ctx)
-  const row = await ctx.store.riskAssessments.append(ctx.orgId, supplierRow(partyId, record, pack.version))
-  await emit(ctx, { subjectType: 'party', subjectId: partyId, kind: record.type, summary, payload: { recordId: row.id, record }, officerOnly: true })
+  /* The record and its event are one write. */
+  const { row } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.riskAssessments.append(ctx.orgId, supplierRow(partyId, record, pack.version))
+    await emit(ctx, { subjectType: 'party', subjectId: partyId, kind: record.type, summary, payload: { recordId: row.id, record }, officerOnly: true })
+    return { row }
+  })
   return row
 }
 
@@ -80,17 +84,21 @@ export async function openSupplierFile(ctx: Ctx, input: OpenSupplierFileInput): 
   const user = await requireOfficerHere(ctx)
   await requireDealerOrg(ctx)
   const data = parse(openSupplierFileInput, input)
-  const party = await ctx.store.parties.insert(ctx.orgId, {
-    kind: data.kind,
-    displayName: data.displayName,
-    residenceCountry: data.country,
-    nationalityCountry: data.kind === 'individual' ? data.country : null,
-    sumsubApplicantId: null,
-    riskRating: null,
-    status: 'supplier',
+  /* The supplier, its file and their events are one write. */
+  const { party } = await ctx.system.atomically(async () => {
+    const party = await ctx.store.parties.insert(ctx.orgId, {
+      kind: data.kind,
+      displayName: data.displayName,
+      residenceCountry: data.country,
+      nationalityCountry: data.kind === 'individual' ? data.country : null,
+      sumsubApplicantId: null,
+      riskRating: null,
+      status: 'supplier',
+    })
+    await emit(ctx, { subjectType: 'party', subjectId: party.id, kind: 'party.added', summary: 'Supplier added', payload: { kind: data.kind }, officerOnly: true })
+    await append(ctx, party.id, { type: 'supplier.opened', partyId: party.id, by: user.userId, at: ctx.now.toISOString() }, 'Supplier file opened')
+    return { party }
   })
-  await emit(ctx, { subjectType: 'party', subjectId: party.id, kind: 'party.added', summary: 'Supplier added', payload: { kind: data.kind }, officerOnly: true })
-  await append(ctx, party.id, { type: 'supplier.opened', partyId: party.id, by: user.userId, at: ctx.now.toISOString() }, 'Supplier file opened')
   return { supplierId: party.id }
 }
 

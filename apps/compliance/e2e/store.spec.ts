@@ -81,6 +81,8 @@ test.describe('the store on Postgres', () => {
     /* It names the store it really runs on (it said "Local demo store" in this mode once). */
     await expect(rows).toContainText('Supabase database with')
     await expect(rows).not.toContainText('Local demo store')
+    /* Nor anywhere in the document: the status words are no longer in the messages sent to the browser. */
+    expect(await page.content()).not.toContain('Local demo store')
   })
 
   test('a buyer link that does not exist is looked up and answered calmly', async ({ page }) => {

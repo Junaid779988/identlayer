@@ -3,7 +3,7 @@
 import { Slot, Slottable } from '@radix-ui/react-slot'
 import { LoaderCircle } from 'lucide-react'
 import type { ComponentPropsWithRef, ReactNode } from 'react'
-import { cx, focusRing, touchTarget } from './cx'
+import { cx, focusRing, smallHitArea, smallHitAreaSquare, touchTarget } from './cx'
 
 export type ButtonVariant = 'primary' | 'brand' | 'secondary' | 'quiet' | 'destructive-quiet'
 export type ButtonSize = 'sm' | 'md' | 'lg'
@@ -25,8 +25,13 @@ const disabledLook: Record<ButtonVariant, string> = {
   'destructive-quiet': 'data-[disabled]:bg-transparent data-[disabled]:text-ink-3',
 }
 
+/**
+ * sm is drawn 32px tall and takes touches on a 44px area (smallHitArea), so
+ * it meets the touch target without looking heavier. md and lg grow to 44px
+ * on coarse pointers (touchTarget).
+ */
 const sizes: Record<ButtonSize, string> = {
-  sm: 'h-8 gap-1 px-3 text-label',
+  sm: cx('h-8 gap-1 px-3 text-label', smallHitArea),
   md: 'h-10 gap-2 px-4 text-label',
   lg: 'h-12 gap-2 px-6 text-body font-medium',
 }
@@ -72,6 +77,7 @@ export function Button({
       aria-busy={loading || undefined}
       data-disabled={disabled ? '' : undefined}
       data-variant={variant}
+      data-size={size}
       onClick={inactive ? (event) => event.preventDefault() : onClick}
       className={cx(
         'relative inline-flex shrink-0 items-center justify-center rounded-control whitespace-nowrap select-none',
@@ -79,7 +85,7 @@ export function Button({
         variants[variant],
         disabledLook[variant],
         sizes[size],
-        touchTarget,
+        size !== 'sm' && touchTarget,
         focusRing,
         fullWidth && 'w-full',
         className,
@@ -117,14 +123,15 @@ export function IconButton({ label, variant = 'quiet', size = 'md', className, t
       type={type ?? 'button'}
       aria-label={label}
       title={label}
+      data-size={size}
       className={cx(
         'inline-flex shrink-0 items-center justify-center rounded-control transition-colors duration-150',
         'disabled:cursor-not-allowed disabled:text-ink-3',
         variant === 'secondary'
           ? 'border border-line bg-canvas text-ink hover:border-ink-3'
           : 'text-ink-2 hover:bg-mist hover:text-ink',
-        size === 'sm' ? 'size-8' : 'size-10',
-        '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
+        /* sm is drawn 32px square and takes touches on 44 by 44; md grows to 44 on coarse pointers. */
+        size === 'sm' ? cx('relative size-8', smallHitAreaSquare) : 'size-10 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
         focusRing,
         className,
       )}

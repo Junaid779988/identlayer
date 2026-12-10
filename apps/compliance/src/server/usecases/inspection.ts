@@ -1277,14 +1277,17 @@ export async function downloadInspectionPack(ctx: Ctx, input: InspectionPackDown
   if (data.format === 'zip') bytes = await openZip(ctx, file)
   else bytes = await opened.read(INSPECTION_INDEX_ENTRY)
   if (bytes === null) throw tampered()
-  await ctx.store.accessLog.append(ctx.orgId, { fileId: file.id, viewerUserId: officer.userId, viewerOrgId: officer.orgId, at: ctx.now.toISOString() })
-  await emit(ctx, {
-    subjectType: 'inspection_pack',
-    subjectId: file.id,
-    kind: 'inspection.downloaded',
-    summary: data.format === 'zip' ? 'Inspection pack downloaded' : 'Inspection pack index downloaded',
-    payload: { rootHash: file.rootHash, format: data.format, sha256: sha256Hex(bytes) },
-    officerOnly: true,
+  /* The access log row and its event are one write. */
+  await ctx.system.atomically(async () => {
+    await ctx.store.accessLog.append(ctx.orgId, { fileId: file.id, viewerUserId: officer.userId, viewerOrgId: officer.orgId, at: ctx.now.toISOString() })
+    await emit(ctx, {
+      subjectType: 'inspection_pack',
+      subjectId: file.id,
+      kind: 'inspection.downloaded',
+      summary: data.format === 'zip' ? 'Inspection pack downloaded' : 'Inspection pack index downloaded',
+      payload: { rootHash: file.rootHash, format: data.format, sha256: sha256Hex(bytes) },
+      officerOnly: true,
+    })
   })
   const base = `inspection-pack-${opened.index.period.from}-to-${opened.index.period.to}-${file.rootHash.slice(0, 12)}`
   return data.format === 'zip' ? { fileName: `${base}.zip`, contentType: 'application/zip', bytes } : { fileName: `${base}.pdf`, contentType: 'application/pdf', bytes }

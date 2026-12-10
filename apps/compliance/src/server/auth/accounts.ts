@@ -142,7 +142,9 @@ export function createFakeAccounts(options: {
       if (state.users.some((user) => user.email === address)) throw new AccountExistsError()
       const user = { id: randomUUID(), email: address, password: '', displayName: displayName.trim(), totp: null }
       await createAuthUser(user.id, address, user.displayName)
-      backend.write({ ...state, users: [...state.users, user] })
+      /* Read again after the wait: another person made meanwhile must not be written over. */
+      const latest = backend.read()
+      backend.write({ ...latest, users: [...latest.users, user] })
       return { ...record(user), createdAt: now().toISOString() }
     },
 

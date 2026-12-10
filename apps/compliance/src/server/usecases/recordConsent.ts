@@ -27,13 +27,18 @@ export async function recordConsent(ctx: Ctx, input: RecordConsentInput) {
   /* The holder of a company's link can act for the owners beneath it, but a consent is personal: each party gives their own. */
   if (data.partyId !== ctx.caller.partyId) throw notFound()
   const party = await partyFor(ctx, data.partyId)
-  const event = await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: CONSENT_EVENT_KIND[data.kind],
-    summary: data.kind === 'checks' ? 'Consent to the checks recorded' : 'Consent to share the file with the developer recorded',
-    payload: { kind: data.kind, textVersion: data.textVersion, locale: data.locale, linkId: ctx.caller.linkId },
+  const linkId = ctx.caller.linkId
+  /* The consent and the party's new status are one write. */
+  const { event } = await ctx.system.atomically(async () => {
+    const event = await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: CONSENT_EVENT_KIND[data.kind],
+      summary: data.kind === 'checks' ? 'Consent to the checks recorded' : 'Consent to share the file with the developer recorded',
+      payload: { kind: data.kind, textVersion: data.textVersion, locale: data.locale, linkId },
+    })
+    if (party.status === 'invited') await ctx.store.parties.update(ctx.orgId, party.id, { status: 'in_progress' })
+    return { event }
   })
-  if (party.status === 'invited') await ctx.store.parties.update(ctx.orgId, party.id, { status: 'in_progress' })
   return { consentEventId: event.hash }
 }

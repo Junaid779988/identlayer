@@ -95,23 +95,26 @@ export async function shareReusedIdentity(ctx: Ctx, input: ShareReusedIdentityIn
   })
   await ctx.gateways.storage.put({ path: reuseReceiptPath(ctx.orgId, party.id, hash), bytes: new TextEncoder().encode(JSON.stringify(receipt)), contentType: 'application/json' })
 
-  const verification = await ctx.store.verifications.insert(ctx.orgId, {
-    partyId: party.id,
-    provider: gateway.provider,
-    providerReference: shared.shareReference,
-    level: REUSED_VERIFICATION_LEVEL,
-    status: 'completed',
-    reviewAnswer: 'GREEN',
-    resultHash: hash,
-    rejectType: null,
+  /* The check, its event and the party's new status are one write. The consent is recorded before the provider is asked, on its own. */
+  await ctx.system.atomically(async () => {
+    const verification = await ctx.store.verifications.insert(ctx.orgId, {
+      partyId: party.id,
+      provider: gateway.provider,
+      providerReference: shared.shareReference,
+      level: REUSED_VERIFICATION_LEVEL,
+      status: 'completed',
+      reviewAnswer: 'GREEN',
+      resultHash: hash,
+      rejectType: null,
+    })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: IDENTITY_REUSED_EVENT,
+      summary: gateway.simulated ? 'Verified identity received through a share (simulated check)' : 'Verified identity received through a share',
+      payload: { verificationId: verification.id, shareReference: shared.shareReference, sourceVerifiedAt: pkg.verifiedAt, receiptHash: hash, documents: pkg.documents.length },
+    })
+    if (party.status === 'invited') await ctx.store.parties.update(ctx.orgId, party.id, { status: 'in_progress' })
   })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.id,
-    kind: IDENTITY_REUSED_EVENT,
-    summary: gateway.simulated ? 'Verified identity received through a share (simulated check)' : 'Verified identity received through a share',
-    payload: { verificationId: verification.id, shareReference: shared.shareReference, sourceVerifiedAt: pkg.verifiedAt, receiptHash: hash, documents: pkg.documents.length },
-  })
-  if (party.status === 'invited') await ctx.store.parties.update(ctx.orgId, party.id, { status: 'in_progress' })
   return { state: 'shared' as const, verifiedAt: pkg.verifiedAt, documents: pkg.documents.length }
 }

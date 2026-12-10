@@ -18,20 +18,24 @@ export async function recordEnhancedCheck(ctx: Ctx, input: RecordEnhancedCheckIn
   const subject =
     data.subjectType === 'party' ? await ctx.store.parties.get(ctx.orgId, data.subjectId) : await ctx.store.deals.get(ctx.orgId, data.subjectId)
   if (subject === null) throw notFound()
-  const row = await ctx.store.enhancedChecks.insert(ctx.orgId, {
-    subjectType: data.subjectType,
-    subjectId: data.subjectId,
-    measure: data.measure,
-    finding: data.finding,
-    recordedBy: officer.userId,
-  })
-  await emit(ctx, {
-    subjectType: data.subjectType,
-    subjectId: data.subjectId,
-    kind: 'enhanced_check.recorded',
-    summary: 'Enhanced check recorded',
-    payload: { enhancedCheckId: row.id, measure: data.measure },
-    officerOnly: true,
+  /* The check and its event are one write. */
+  const { row } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.enhancedChecks.insert(ctx.orgId, {
+      subjectType: data.subjectType,
+      subjectId: data.subjectId,
+      measure: data.measure,
+      finding: data.finding,
+      recordedBy: officer.userId,
+    })
+    await emit(ctx, {
+      subjectType: data.subjectType,
+      subjectId: data.subjectId,
+      kind: 'enhanced_check.recorded',
+      summary: 'Enhanced check recorded',
+      payload: { enhancedCheckId: row.id, measure: data.measure },
+      officerOnly: true,
+    })
+    return { row }
   })
   return { enhancedCheck: row }
 }

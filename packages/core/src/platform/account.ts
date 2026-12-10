@@ -49,6 +49,17 @@ export function approvedRowId(submissionId: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
+/**
+ * Officer uploads that still wait for the platform's check: no acceptance
+ * row (approvedRowId) and no return recorded for them. `returnedIds` are the
+ * subjects of `officer_approval.returned.*` events. At most one may exist per
+ * organisation (the local store and the database both refuse a second).
+ */
+export function waitingOfficerUploads(rows: readonly OfficerApprovalRow[], returnedIds: ReadonlySet<string>): OfficerApprovalRow[] {
+  const ids = new Set(rows.map((row) => row.id))
+  return rows.filter((row) => row.kind === 'officer' && row.approvedAt === null && !ids.has(approvedRowId(row.id)) && !returnedIds.has(row.id))
+}
+
 export interface OfficerApprovalReturn {
   submissionId: string
   reason: OfficerApprovalReturnReason

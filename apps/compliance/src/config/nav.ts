@@ -168,6 +168,7 @@ export const NAV = {
         { id: 'packs', href: '/admin/packs', icon: 'packs', built: true },
         { id: 'lists', href: '/admin/lists', icon: 'lists', built: true },
         { id: 'emergency', href: '/admin/emergency', icon: 'emergency', built: true },
+        { id: 'operator', href: '/admin/operator', icon: 'queue', built: true },
       ],
     }),
   ],

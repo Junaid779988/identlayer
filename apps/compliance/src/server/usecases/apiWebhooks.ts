@@ -131,18 +131,22 @@ export async function createWebhookEndpoint(ctx: Ctx, input: CreateWebhookEndpoi
   if (problem !== null) throw new UseCaseError('invalid_input', 'The address cannot receive webhooks', [URL_PROBLEM_WORDS[problem] ?? 'url: not valid'])
   const secret = generateWebhookSecret(deps.random)
   const events = WEBHOOK_EVENT_TYPES.filter((type) => data.events.includes(type))
-  const endpoint = await deps.store.endpoints.insert({
-    orgId: ctx.orgId,
-    url: data.url,
-    description: data.description === '' ? null : data.description,
-    events,
-    secret,
-    createdBy: actorId(ctx),
-    createdAt: ctx.now.toISOString(),
-    disabledAt: null,
-    disabledBy: null,
+  /* One write with its event. The API's own store is a file of its own in local mode, outside the local store's transaction (open question 75 for supabase mode). */
+  const endpoint = await ctx.system.atomically(async () => {
+    const inserted = await deps.store.endpoints.insert({
+      orgId: ctx.orgId,
+      url: data.url,
+      description: data.description === '' ? null : data.description,
+      events,
+      secret,
+      createdBy: actorId(ctx),
+      createdAt: ctx.now.toISOString(),
+      disabledAt: null,
+      disabledBy: null,
+    })
+    await emit(ctx, { subjectType: 'webhook_endpoint', subjectId: inserted.id, kind: 'webhook_endpoint.created', summary: 'Webhook endpoint added', payload: { endpointId: inserted.id, events } })
+    return inserted
   })
-  await emit(ctx, { subjectType: 'webhook_endpoint', subjectId: endpoint.id, kind: 'webhook_endpoint.created', summary: 'Webhook endpoint added', payload: { endpointId: endpoint.id, events } })
   return { endpoint, secret }
 }
 
@@ -156,11 +160,14 @@ export async function disableWebhookEndpoint(ctx: Ctx, input: DisableWebhookEndp
   const row = await deps.store.endpoints.get(ctx.orgId, data.endpointId)
   if (row === null) throw notFound()
   if (row.disabledAt !== null) return { endpoint: row }
-  const endpoint = await deps.store.endpoints.update(ctx.orgId, row.id, { disabledAt: ctx.now.toISOString(), disabledBy: actorId(ctx) })
-  for (const delivery of await deps.store.deliveries.list(ctx.orgId, { endpointId: row.id })) {
-    if (delivery.state === 'pending' || delivery.state === 'retrying') await deps.store.deliveries.update(ctx.orgId, delivery.id, { state: 'failed', nextAttemptAt: null })
-  }
-  await emit(ctx, { subjectType: 'webhook_endpoint', subjectId: row.id, kind: 'webhook_endpoint.disabled', summary: 'Webhook endpoint turned off', payload: { endpointId: row.id } })
+  const endpoint = await ctx.system.atomically(async () => {
+    const updated = await deps.store.endpoints.update(ctx.orgId, row.id, { disabledAt: ctx.now.toISOString(), disabledBy: actorId(ctx) })
+    for (const delivery of await deps.store.deliveries.list(ctx.orgId, { endpointId: row.id })) {
+      if (delivery.state === 'pending' || delivery.state === 'retrying') await deps.store.deliveries.update(ctx.orgId, delivery.id, { state: 'failed', nextAttemptAt: null })
+    }
+    await emit(ctx, { subjectType: 'webhook_endpoint', subjectId: row.id, kind: 'webhook_endpoint.disabled', summary: 'Webhook endpoint turned off', payload: { endpointId: row.id } })
+    return updated
+  })
   return { endpoint }
 }
 

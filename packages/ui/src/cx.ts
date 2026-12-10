@@ -28,3 +28,17 @@ export const hitArea = cx(
 
 /** The same for a 20px box with a 1px border: 13px on every side makes 44 by 44. */
 export const hitAreaBox = 'relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-[13px]'
+
+/**
+ * For the small buttons (size sm, 32px drawn): an invisible area 44px tall,
+ * centred on the button and as wide as it, takes the touch or the click on
+ * every pointer (brief 6.11, --site-target). The button keeps its calm 32px
+ * look and nothing around it moves. Keep 12px clear above and below it, so
+ * the area does not reach over a neighbour.
+ */
+export const smallHitArea = cx(
+  'after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2',
+)
+
+/** The same for a 32px square icon button: 44 by 44, centred, whether or not it has a border. */
+export const smallHitAreaSquare = 'after:absolute after:start-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2'

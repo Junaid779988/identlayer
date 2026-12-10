@@ -21,6 +21,7 @@ import type { LocalHost } from './local-host'
 import { DEMO_ORGS, DEMO_PEOPLE, PERSONAS, type PersonaId } from './personas'
 import { seedEngagementDemos, type EngagementSeedResult } from './seed-engagements'
 import { createSystemPort } from './system'
+import { UNDO_ATTEMPTS } from './usecases/_undo'
 import {
   addCustodyDocument,
   addOwner,
@@ -77,6 +78,14 @@ export interface SeedOptions {
    * `reusableIdentity` flag is on (src/config/flags.ts).
    */
   reuseDemo?: boolean
+  /**
+   * Also record two clean-ups on the platform's operator queue
+   * (/admin/operator), as a failed sign-up and a failed officer approval
+   * would: one account to remove, tried three times, and one membership to
+   * take out, not tried. Off by default; `IDENTLAYER_SEED_OPERATOR_DEMO=1`
+   * turns it on (e2e/operator.spec.ts does).
+   */
+  operatorDemo?: boolean
 }
 
 export interface SeedResult {
@@ -600,6 +609,18 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
     const estatesLink = await issuePartyLink(estatesAgent(), { partyId: estatesBuyer.id, dealId: estatesDeal.id, ttlHours: 24 * 14 })
     await identityThroughLink(estatesLink.token, estatesBuyer.id)
     await fundsThroughLink(estatesLink.token, estatesBuyer.id, estatesDeal.id, 'savings')
+    /* They submit, and their agent runs the screening, so the desk shows a screened buyer. */
+    await submitThroughLink(estatesLink.token)
+    tick()
+    await runScreening(estatesAgent(), { partyId: estatesBuyer.id })
+  }
+
+  /* The operator queue demo (off by default): what a failed sign-up and a failed officer approval leave for the platform team. */
+  if (options.operatorDemo ?? process.env['IDENTLAYER_SEED_OPERATOR_DEMO'] === '1') {
+    at(0, 4)
+    await system.recordOperatorTask({ kind: 'remove_account', orgId: null, userId: 'user-demo-left-after-sign-up', at: current, tries: UNDO_ATTEMPTS })
+    tick()
+    await system.recordOperatorTask({ kind: 'remove_membership', orgId: DEMO_ORGS.estates.id, userId: 'user-demo-estates-agent', at: current, tries: 0 })
   }
 
   const dealer = await seedDealer()

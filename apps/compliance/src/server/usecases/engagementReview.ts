@@ -304,17 +304,21 @@ export async function recordEngagementRedFlag(ctx: Ctx, input: RecordEngagementR
   const deal = await engagementFor(ctx, data.engagementId, pack)
   const flag = packRedFlag(pack, data.flagId)
   if (flag === null) throw new UseCaseError('invalid_input', 'Choose one of the red flags of your sector', ['flagId'])
-  const row = await ctx.store.riskAssessments.append(
-    ctx.orgId,
-    engagementRecordRow({ type: 'engagement.red_flag', engagementId: deal.id, flagId: flag.id, note: data.note, recordedBy: officer.userId, at: ctx.now.toISOString() }, await packVersionFor(pack)),
-  )
-  await emit(ctx, {
-    subjectType: ENGAGEMENT_SUBJECT,
-    subjectId: deal.id,
-    kind: 'engagement.red_flag_recorded',
-    summary: 'Red flag recorded',
-    payload: { recordId: row.id, flagId: flag.id },
-    officerOnly: true,
+  /* The record and its event are one write. */
+  const { row } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.riskAssessments.append(
+      ctx.orgId,
+      engagementRecordRow({ type: 'engagement.red_flag', engagementId: deal.id, flagId: flag.id, note: data.note, recordedBy: officer.userId, at: ctx.now.toISOString() }, await packVersionFor(pack)),
+    )
+    await emit(ctx, {
+      subjectType: ENGAGEMENT_SUBJECT,
+      subjectId: deal.id,
+      kind: 'engagement.red_flag_recorded',
+      summary: 'Red flag recorded',
+      payload: { recordId: row.id, flagId: flag.id },
+      officerOnly: true,
+    })
+    return { row }
   })
   return { recordId: row.id }
 }
@@ -338,17 +342,21 @@ export async function confirmEngagementControl(ctx: Ctx, input: ConfirmEngagemen
   const deal = await engagementFor(ctx, data.engagementId, pack)
   const control = engagementControls(pack, deal.unit ?? '').find((item) => item.id === data.controlId)
   if (control === undefined) throw new UseCaseError('invalid_input', 'Choose one of the controls of this service', ['controlId'])
-  const row = await ctx.store.riskAssessments.append(
-    ctx.orgId,
-    engagementRecordRow({ type: 'engagement.control', engagementId: deal.id, controlId: control.id, note: data.note, recordedBy: officer.userId, at: ctx.now.toISOString() }, await packVersionFor(pack)),
-  )
-  await emit(ctx, {
-    subjectType: ENGAGEMENT_SUBJECT,
-    subjectId: deal.id,
-    kind: 'engagement.control_confirmed',
-    summary: 'Control confirmed',
-    payload: { recordId: row.id, controlId: control.id },
-    officerOnly: true,
+  /* The record and its event are one write. */
+  const { row } = await ctx.system.atomically(async () => {
+    const row = await ctx.store.riskAssessments.append(
+      ctx.orgId,
+      engagementRecordRow({ type: 'engagement.control', engagementId: deal.id, controlId: control.id, note: data.note, recordedBy: officer.userId, at: ctx.now.toISOString() }, await packVersionFor(pack)),
+    )
+    await emit(ctx, {
+      subjectType: ENGAGEMENT_SUBJECT,
+      subjectId: deal.id,
+      kind: 'engagement.control_confirmed',
+      summary: 'Control confirmed',
+      payload: { recordId: row.id, controlId: control.id },
+      officerOnly: true,
+    })
+    return { row }
   })
   return { recordId: row.id }
 }
@@ -411,23 +419,26 @@ export async function assessEngagementRisk(ctx: Ctx, input: AssessEngagementRisk
     visibility: reason.visibility,
     source: reason.source,
   }))
-  const row = await ctx.store.riskAssessments.append(ctx.orgId, {
-    subjectType: 'party',
-    subjectId: client.id,
-    score: assessment.score,
-    rating: assessment.rating,
-    factors,
-    engineVersion: assessment.engineVersion,
-    packVersion: assessment.packVersion,
-  })
-  await ctx.store.parties.update(ctx.orgId, client.id, { riskRating: assessmentVisibleToAll(assessment).rating })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: client.id,
-    kind: 'risk.assessed',
-    summary: `Risk assessed: ${assessment.rating}`,
-    payload: { riskAssessmentId: row.id, score: assessment.score, rating: assessment.rating, factorIds: factors.map((factor) => factor.factorId) },
-    officerOnly: true,
+  /* The assessment, the client's rating and the event are one write. */
+  await ctx.system.atomically(async () => {
+    const row = await ctx.store.riskAssessments.append(ctx.orgId, {
+      subjectType: 'party',
+      subjectId: client.id,
+      score: assessment.score,
+      rating: assessment.rating,
+      factors,
+      engineVersion: assessment.engineVersion,
+      packVersion: assessment.packVersion,
+    })
+    await ctx.store.parties.update(ctx.orgId, client.id, { riskRating: assessmentVisibleToAll(assessment).rating })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: client.id,
+      kind: 'risk.assessed',
+      summary: `Risk assessed: ${assessment.rating}`,
+      payload: { riskAssessmentId: row.id, score: assessment.score, rating: assessment.rating, factorIds: factors.map((factor) => factor.factorId) },
+      officerOnly: true,
+    })
   })
   return { rating: assessment.rating, score: assessment.score }
 }

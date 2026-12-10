@@ -27,7 +27,7 @@ import { createMemoryFakeAuthBackend } from './auth/fake-provider'
 import { buildUserCtx } from './ctx-factory'
 import { createMemoryGateways } from './gateways'
 import { createSystemPort } from './system'
-import { chooseSector, exportInspectionPack, requestEmergencyAccess, saveOrganisationDetails, submitOfficerApproval, UseCaseError, type Ctx } from './usecases'
+import { chooseSector, deskSaveCourse, exportInspectionPack, requestEmergencyAccess, saveOrganisationDetails, submitOfficerApproval, UseCaseError, type Ctx } from './usecases'
 
 const ORG = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e'
 const PLATFORM = '1c2d3e4f-5a6b-4c7d-9e8f-0a1b2c3d4e5f'
@@ -89,7 +89,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const system = createSystemPort(bare, { atomically: (fn) => atomically(opened.client, fn) })
       const base = { gateways: { ...createMemoryGateways(), accounts }, baseUrl: TEST_BASE_URL, now: TEST_CLOCK, system }
       const asAt = (who: Caller, now: Date = TEST_CLOCK): Ctx => buildUserCtx({ ...base, now, store: storeBoundToPerson(opened.client, { userId: who.userId, aal: 'aal2' }) }, who)
-      return { opened, bare, asAt, backend }
+      const asIn = (who: Caller, orgId: string): Ctx => buildUserCtx({ ...base, store: storeBoundToPerson(opened.client, { userId: who.userId, aal: 'aal2' }) }, who, orgId)
+      return { opened, bare, asAt, asIn, backend }
     }
 
     it('eight requests for emergency access at the same moment give one grant and seven conflicts', async () => {
@@ -174,6 +175,116 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       await opened.superuser(`drop trigger demo_refuse_approval on public.officer_approvals`)
       expect(await code(submitOfficerApproval(asAt(OWNER), { officer: { kind: 'new', name: 'Demo Integrity Officer', email: 'demo.integrity.officer@example.test' }, contentType: 'application/pdf', bytes: PDF, supervisorReference: 'DEMO-MOET-9501' }))).toBe('ok')
       expect((await bare.memberships.list(ORG)).map((row) => row.role).sort()).toEqual(['officer', 'owner'])
+    }, 120_000)
+
+    it('eight uploads of the officer approval at the same moment give one waiting upload and seven conflicts', async () => {
+      const { bare, asAt } = await setUp()
+      const owner = asAt(OWNER)
+      await saveOrganisationDetails(owner, { name: 'Demo integrity-realty', tradeLicenceNumber: 'DEMO-TL-9503', licensingAuthority: 'Demo Licensing Authority', jurisdictionKind: 'mainland' })
+      await chooseSector(owner, { sectorPackId: 'ae.real_estate' })
+      const first = await submitOfficerApproval(owner, { officer: { kind: 'new', name: 'Demo Waiting Officer', email: 'demo.waiting.officer@example.test' }, contentType: 'application/pdf', bytes: PDF })
+      const system = createSystemPort(bare)
+      expect(await system.recordOfficerApprovalCheck({ orgId: ORG, submissionId: first.submissionId, outcome: 'returned', reason: 'unreadable', actorUserId: ADMIN.userId, at: new Date() })).toBe('recorded')
+      const before = (await bare.officerApprovals.list(ORG)).length
+
+      const upload = () => submitOfficerApproval(asAt(OWNER), { officer: { kind: 'current' }, contentType: 'application/pdf', bytes: PDF, supervisorReference: 'DEMO-MOET-9503' })
+      const outcomes = await Promise.all(Array.from({ length: 8 }, () => code(upload())))
+      expect(outcomes.filter((outcome) => outcome === 'ok')).toHaveLength(1)
+      expect(outcomes.filter((outcome) => outcome === 'conflict')).toHaveLength(7)
+      expect((await bare.officerApprovals.list(ORG)).length).toBe(before + 1)
+      expect((await bare.events.list(OWNER, ORG)).filter((event) => event.kind === 'officer_approval.submitted')).toHaveLength(2)
+      expect((await bare.events.verify(ORG)).ok).toBe(true)
+    }, 120_000)
+
+    it('the platform accepting and returning the same upload at the same moment records one outcome, never both', async () => {
+      const { bare, asAt, opened } = await setUp()
+      const owner = asAt(OWNER)
+      await saveOrganisationDetails(owner, { name: 'Demo integrity-realty', tradeLicenceNumber: 'DEMO-TL-9506', licensingAuthority: 'Demo Licensing Authority', jurisdictionKind: 'mainland' })
+      await chooseSector(owner, { sectorPackId: 'ae.real_estate' })
+      const { submissionId } = await submitOfficerApproval(owner, { officer: { kind: 'new', name: 'Demo Checked Officer', email: 'demo.checked.officer@example.test' }, contentType: 'application/pdf', bytes: PDF })
+      /*
+       * Both checks read "waiting" before either writes: the last read of the
+       * check waits until both have made it. PGlite runs one transaction at a
+       * time, so there the second never arrives and the wait ends after a moment.
+       */
+      let arrived = 0
+      let release: () => void = () => undefined
+      const bothRead = new Promise<void>((resolve) => {
+        release = resolve
+        setTimeout(resolve, 1_000)
+      })
+      const racing: Store = {
+        ...bare,
+        officerApprovals: {
+          ...bare.officerApprovals,
+          async get(orgId, id) {
+            const row = await bare.officerApprovals.get(orgId, id)
+            arrived += 1
+            if (arrived === 2) release()
+            await bothRead
+            return row
+          },
+        },
+      }
+      const system = createSystemPort(racing, { atomically: (fn) => atomically(opened.client, fn) })
+      const check = (outcome: 'approved' | 'returned') =>
+        system.atomically(() => system.recordOfficerApprovalCheck({ orgId: ORG, submissionId, outcome, reason: outcome === 'returned' ? 'unreadable' : null, actorUserId: ADMIN.userId, at: new Date() }))
+      const outcome = (promise: Promise<string>) => promise.catch((error: unknown) => (error instanceof Error ? error.message : 'error'))
+      const outcomes = await Promise.all([outcome(check('approved')), outcome(check('returned'))])
+      expect(outcomes.sort()).toEqual(['conflict', 'recorded'])
+      const kinds = (await bare.events.list(OWNER, ORG)).filter((event) => event.subjectId === submissionId).map((event) => event.kind)
+      const accepted = (await bare.officerApprovals.list(ORG)).some((row) => row.id === approvedRowId(submissionId))
+      const returned = kinds.filter((kind) => kind.startsWith('officer_approval.returned.')).length
+      /* Accepted and returned at once is no outcome at all: the record holds exactly one. */
+      expect(Number(accepted) + returned).toBe(1)
+      expect((await bare.events.verify(ORG)).ok).toBe(true)
+    }, 120_000)
+
+    it('two new officers named at the same moment: one is named, the other refused with no membership and no account left', async () => {
+      const { bare, asAt, backend } = await setUp()
+      const owner = asAt(OWNER)
+      await saveOrganisationDetails(owner, { name: 'Demo integrity-realty', tradeLicenceNumber: 'DEMO-TL-9504', licensingAuthority: 'Demo Licensing Authority', jurisdictionKind: 'mainland' })
+      await chooseSector(owner, { sectorPackId: 'ae.real_estate' })
+      const name = (email: string) => code(submitOfficerApproval(asAt(OWNER), { officer: { kind: 'new', name: 'Demo Racing Officer', email }, contentType: 'application/pdf', bytes: PDF }))
+      const outcomes = await Promise.all([name('demo.racing.one@example.test'), name('demo.racing.two@example.test')])
+      expect(outcomes.sort()).toEqual(['conflict', 'ok'])
+      expect((await bare.officerApprovals.list(ORG)).filter((row) => row.kind === 'officer')).toHaveLength(1)
+      expect((await bare.memberships.list(ORG)).filter((row) => row.role === 'officer')).toHaveLength(1)
+      expect(backend.read().users.filter((user) => user.email.startsWith('demo.racing.'))).toHaveLength(1)
+    }, 120_000)
+
+    it('when the desk line of a desk action cannot be written, the client record keeps none of the work', async () => {
+      const { opened, bare, asIn } = await setUp()
+      const DESK = '4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c'
+      const CLIENT = '5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d'
+      const deskOfficer: Caller = { userId: person(5), orgId: DESK, role: 'officer', orgType: 'managed_service' }
+      await opened.superuser(`insert into auth.users (id) values ($1::uuid)`, [deskOfficer.userId])
+      await bare.organisations.insert(organisation(DESK, 'integrity-desk', 'managed_service'))
+      await bare.organisations.insert({ ...organisation(CLIENT, 'integrity-client', 'brokerage'), sectorPackIds: ['ae.real_estate'] })
+      await bare.memberships.insert(DESK, { userId: deskOfficer.userId, role: 'officer', mfaRequired: true })
+      await bare.managedAssignments.insert(DESK, { clientOrgId: CLIENT, userId: deskOfficer.userId, namedAsOfficer: true })
+      const submission = crypto.randomUUID()
+      const approval = { userId: deskOfficer.userId, kind: 'officer' as const, outsourced: true, moetApprovalReference: 'DEMO-MOET-9505', documentPath: `uploads/${CLIENT}/officer/demo.pdf` }
+      await bare.officerApprovals.append(CLIENT, { id: submission, ...approval, approvedAt: null })
+      await bare.officerApprovals.append(CLIENT, { id: approvedRowId(submission), ...approval, approvedAt: TEST_CLOCK.toISOString() })
+      const client = asIn(deskOfficer, CLIENT)
+      const programmeRows = async () => (await bare.riskAssessments.list(CLIENT)).length
+      const before = await programmeRows()
+      const clientEvents = (await bare.events.list(deskOfficer, CLIENT)).length
+
+      await opened.superuser(`create function public.demo_refuse_desk_line() returns trigger language plpgsql as $$ begin if new.kind like 'desk.%' then raise exception 'Demo fault in the desk record'; end if; return new; end $$`)
+      await opened.superuser(`create trigger demo_refuse_desk_line before insert on public.events for each row execute function public.demo_refuse_desk_line()`)
+      const course = { courseId: null, title: 'Demo desk course', content: ['red_flags' as const], roles: ['agent' as const], dueBy: null, repeatMonths: null }
+      expect(await code(deskSaveCourse(client, course))).toMatch(/Demo fault in the desk record/)
+      /* The client's course and its event went back with the refused desk line. */
+      expect(await programmeRows()).toBe(before)
+      expect((await bare.events.list(deskOfficer, CLIENT)).length).toBe(clientEvents)
+      expect((await bare.events.verify(CLIENT)).ok).toBe(true)
+
+      await opened.superuser(`drop trigger demo_refuse_desk_line on public.events`)
+      expect(await code(deskSaveCourse(client, course))).toBe('ok')
+      expect(await programmeRows()).toBe(before + 1)
+      expect(await opened.superuser(`select kind from public.events where org_id = $1::uuid and kind like 'desk.%'`, [DESK])).toEqual([{ kind: 'desk.course_saved' }])
     }, 120_000)
   })
 }

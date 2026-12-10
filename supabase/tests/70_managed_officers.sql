@@ -18,7 +18,8 @@ begin
   foreach t in array array['parties', 'deals', 'payments', 'verifications', 'screenings', 'decisions', 'reports', 'report_filings', 'events', 'files', 'legal_holds'] loop
     perform tests.ok(tests.rows(format('select 1 from public.%I where org_id = %L', t, a)) > 0,
       'the managed officer assigned to a reads its ' || t);
-    perform tests.ok(tests.rows(format('select 1 from public.%I where org_id <> %L', t, a)) = 0,
+    -- The managed service's own record is theirs to read (99_desk_record_reads.sql).
+    perform tests.ok(tests.rows(format('select 1 from public.%I where org_id <> %L and org_id <> %L', t, a, tests.id('m'))) = 0,
       'and no ' || t || ' of any other organisation');
   end loop;
   perform tests.ok(tests.rows('select 1 from public.managed_assignments') = 1, 'a managed officer sees their own assignment only');

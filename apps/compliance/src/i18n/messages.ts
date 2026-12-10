@@ -43,4 +43,14 @@ export const LOCALE = 'en'
  * never travels to a person on another. A client component that needs words
  * takes them as props from its server parent.
  */
-export const clientMessages = { common, system }
+export const clientMessages = { common, system: browserSystem() }
+
+/**
+ * The system words without the status page's: /status renders on the server,
+ * and sending its rows' words to every browser put "Local demo store" in the
+ * page of an app running on the Supabase database.
+ */
+function browserSystem() {
+  const { status: _status, ...rest } = system
+  return rest
+}

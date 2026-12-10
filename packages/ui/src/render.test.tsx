@@ -72,6 +72,34 @@ describe('controls', () => {
       ),
     ).toMatch(/^<a [^>]*href="\/deals\/new"/)
   })
+  it('small buttons are drawn 32px tall and take touches on a 44px area, on every pointer', () => {
+    const small = html(
+      <ui.Button size="sm" variant="quiet">
+        Edit
+      </ui.Button>,
+    )
+    expect(small).toContain('data-size="sm"')
+    expect(small).toMatch(/class="[^"]*\bh-8\b/)
+    expect(small).toMatch(/class="[^"]*\brelative\b/)
+    expect(small).toMatch(/class="[^"]*after:absolute after:inset-x-0 after:top-1\/2 after:h-11 after:-translate-y-1\/2/)
+    /* Its look does not grow on a phone: the area does the work. */
+    expect(small).not.toContain('min-h-11')
+    const asLink = html(
+      <ui.Button size="sm" variant="quiet" asChild>
+        <a href="/deals">Deals</a>
+      </ui.Button>,
+    )
+    expect(asLink).toMatch(/^<a [^>]*class="[^"]*after:h-11/)
+    /* The other sizes keep growing to 44px on coarse pointers. */
+    expect(html(<ui.Button>Send link</ui.Button>)).toContain('[@media(pointer:coarse)]:min-h-11')
+    const icon = html(
+      <ui.IconButton label="Copy reference" size="sm">
+        c
+      </ui.IconButton>,
+    )
+    expect(icon).toMatch(/class="[^"]*\brelative size-8 after:absolute after:start-1\/2 after:top-1\/2 after:size-11/)
+    expect(icon).not.toContain('min-h-11')
+  })
   it('field wires label, hint and error to the input', () => {
     const out = html(
       <ui.Field label="Passport number" hint="As printed on the photo page." error="Enter the number without spaces.">

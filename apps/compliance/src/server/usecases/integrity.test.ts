@@ -18,7 +18,7 @@
  * The same cases on Postgres, where the steps run in one transaction:
  * ../integrity.postgres.test.ts.
  */
-import { EMERGENCY_ACCESS_GRANTED_EVENT, readZip, type Caller, type Store } from '@identlayer/core'
+import { approvedRowId, EMERGENCY_ACCESS_GRANTED_EVENT, readZip, type Caller, type Store } from '@identlayer/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import { buildUserCtx } from '../ctx-factory'
@@ -217,10 +217,23 @@ describe('naming a new officer when a later step fails', () => {
     expect(tasks).toEqual([expect.objectContaining({ kind: 'remove_account', userId: invited?.userId, at: h.now.toISOString() })])
   })
 
-  it('when the membership cannot be taken out either, that is recorded for an operator too', async () => {
+  it('in local mode the transaction takes the membership back: nothing needs removing and no operator task is written', async () => {
     const { orgId, owner } = await newBrokerage()
     const calls: string[] = []
     const ctx = buildUserCtx({ ...h.base(), store: failing(h.host.store, { approvals: true, removeMembership: true }), gateways: { ...h.gateways, accounts: accountsWith({}, calls) } }, owner)
+
+    expect(await code(submitNew(ctx))).toBe('error')
+    /* memberships.remove fails here, and was never needed. */
+    expect((await h.host.store.memberships.list(orgId)).map((row) => row.role)).toEqual(['owner'])
+    expect(calls).toEqual(['create', 'remove'])
+    expect(await h.system.operatorTasks()).toEqual([])
+  })
+
+  it('without a transaction, when the membership cannot be taken out either, that is recorded for an operator too', async () => {
+    const { orgId, owner } = await newBrokerage()
+    const calls: string[] = []
+    const system = { ...h.system, atomically: <T>(fn: () => Promise<T>) => fn() }
+    const ctx = buildUserCtx({ ...h.base(), system, store: failing(h.host.store, { approvals: true, removeMembership: true }), gateways: { ...h.gateways, accounts: accountsWith({}, calls) } }, owner)
 
     expect(await code(submitNew(ctx))).toBe('error')
     const kinds = (await h.system.operatorTasks()).map((task) => task.kind).sort()
@@ -240,6 +253,8 @@ describe('sign-up when the organisation cannot be set up', () => {
     expect(await code(signUpOrganisation({ system, accounts: accountsWith({}, calls), now: h.now }, { name: 'Demo Lost Owner', email: 'lost@demo-integrity.test', organisationName: 'Demo Lost Brokerage' }))).toBe('error')
     expect(calls).toEqual(['create', 'remove'])
     expect(await h.gateways.accounts.findByEmail('lost@demo-integrity.test')).toBeNull()
+    /* And no organisation is left with no members: the local store's transaction took it back. */
+    expect((await h.host.store.organisations.list()).filter((org) => org.name === 'Demo Lost Brokerage')).toEqual([])
   })
 
   it('a refused owner membership takes the account back too, and a failure to remove it is recorded for an operator', async () => {
@@ -248,5 +263,60 @@ describe('sign-up when the organisation cannot be set up', () => {
     expect(await code(signUpOrganisation({ system, accounts: accountsWith({ removeFails: true }, calls), now: h.now }, { name: 'Demo Lost Owner', email: 'lost@demo-integrity.test', organisationName: 'Demo Lost Brokerage' }))).toBe('conflict')
     expect(calls).toEqual(['create', 'remove', 'remove', 'remove'])
     expect((await h.system.operatorTasks()).map((task) => task.kind)).toEqual(['remove_account'])
+    expect((await h.host.store.organisations.list()).filter((org) => org.name === 'Demo Lost Brokerage')).toEqual([])
+  })
+
+  it('a failure to make the account leaves no organisation behind either', async () => {
+    const accounts: AccountsGateway = { ...h.gateways.accounts, create: async () => Promise.reject(new Error('Demo accounts service is down')) }
+    expect(await code(signUpOrganisation({ system: h.system, accounts, now: h.now }, { name: 'Demo Lost Owner', email: 'lost@demo-integrity.test', organisationName: 'Demo Lost Brokerage' }))).toBe('error')
+    expect((await h.host.store.organisations.list()).filter((org) => org.name === 'Demo Lost Brokerage')).toEqual([])
+  })
+})
+
+/* One waiting officer approval ---------------------------------------------- */
+
+describe('one officer approval waiting for its check per organisation', () => {
+  it('six uploads for the current officer at the same moment give one waiting upload, one event and five conflicts', async () => {
+    const { orgId, owner } = await newBrokerage()
+    const ctx = buildUserCtx(h.base(), owner)
+    const first = await submitNew(ctx)
+    /* The platform returns it, so the officer step is open again for the named officer. */
+    await h.system.recordOfficerApprovalCheck({ orgId, submissionId: first.submissionId, outcome: 'returned', reason: 'unreadable', actorUserId: 'user-demo-platform-admin', at: h.now })
+    const before = (await h.host.store.officerApprovals.list(orgId)).length
+    const upload = () => submitOfficerApproval(buildUserCtx(h.base(), owner), { officer: { kind: 'current' }, contentType: 'application/pdf', bytes: PDF, supervisorReference: 'DEMO-MOET-9402' })
+    const outcomes = await Promise.all(Array.from({ length: 6 }, () => code(upload())))
+    expect(outcomes.filter((outcome) => outcome === 'ok')).toHaveLength(1)
+    expect(outcomes.filter((outcome) => outcome === 'conflict')).toHaveLength(5)
+    expect((await h.host.store.officerApprovals.list(orgId)).length).toBe(before + 1)
+    const submitted = (await h.host.store.events.list(owner, orgId)).filter((event) => event.kind === 'officer_approval.submitted')
+    expect(submitted).toHaveLength(2)
+  })
+
+  it('the platform accepting and returning the same upload at the same moment records one outcome, never both', async () => {
+    const { orgId, owner } = await newBrokerage()
+    const { submissionId } = await submitNew(buildUserCtx(h.base(), owner))
+    const check = (outcome: 'approved' | 'returned') =>
+      h.system.recordOfficerApprovalCheck({ orgId, submissionId, outcome, reason: outcome === 'returned' ? 'unreadable' : null, actorUserId: 'user-demo-platform-admin', at: h.now })
+    const outcomes = await Promise.all([check('approved'), check('returned'), check('returned'), check('approved')])
+    expect(outcomes.filter((outcome) => outcome === 'recorded')).toHaveLength(1)
+    expect(outcomes.filter((outcome) => outcome === 'conflict')).toHaveLength(3)
+    const accepted = (await h.host.store.officerApprovals.list(orgId)).filter((row) => row.id === approvedRowId(submissionId)).length
+    const returned = (await h.host.store.events.list(owner, orgId)).filter((event) => event.subjectId === submissionId && event.kind.startsWith('officer_approval.returned.')).length
+    expect(accepted + returned).toBe(1)
+  })
+
+  it('two owners naming two new people at the same moment: one is named, the other is refused and their account taken back', async () => {
+    const { orgId, owner } = await newBrokerage()
+    const second: Caller = { ...owner, userId: 'user-demo-second-owner' }
+    await h.host.store.memberships.insert(orgId, { userId: second.userId, role: 'owner', mfaRequired: true })
+    const name = (who: Caller, email: string) =>
+      submitOfficerApproval(buildUserCtx(h.base(), who), { officer: { kind: 'new', name: 'Demo Racing Officer', email }, contentType: 'application/pdf', bytes: PDF })
+    const outcomes = await Promise.all([code(name(owner, 'first@demo-integrity.test')), code(name(second, 'second@demo-integrity.test'))])
+    expect(outcomes.sort()).toEqual(['conflict', 'ok'])
+    expect((await h.host.store.officerApprovals.list(orgId)).filter((row) => row.kind === 'officer')).toHaveLength(1)
+    /* One officer, not two, and the refused person's account is gone. */
+    expect((await h.host.store.memberships.list(orgId)).filter((row) => row.role === 'officer')).toHaveLength(1)
+    const left = [await h.gateways.accounts.findByEmail('first@demo-integrity.test'), await h.gateways.accounts.findByEmail('second@demo-integrity.test')]
+    expect(left.filter((account) => account !== null)).toHaveLength(1)
   })
 })

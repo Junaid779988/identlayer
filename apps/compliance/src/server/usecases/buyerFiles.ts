@@ -199,34 +199,38 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
   ]
   const manifest = buildManifest(sources)
   const storagePath = `files/${ctx.orgId}/${manifest.rootHash}`
-  for (const source of sources) await ctx.gateways.storage.put({ path: `${storagePath}/${source.path}`, bytes: source.bytes, contentType: 'application/json' })
-  const file = await ctx.store.files.append(ctx.orgId, {
-    kind: BUYER_FILE_KIND,
-    subjectId: party.partyId,
-    manifest,
-    rootHash: manifest.rootHash,
-    storagePath,
-    retainUntil: null,
-  })
+  /* The file, its PDF and the event are one write. The stored bytes go first and are addressed by their hash, so a rolled-back try leaves nothing that names them. */
+  const { file, rendition, pdfManifest } = await ctx.system.atomically(async () => {
+    for (const source of sources) await ctx.gateways.storage.put({ path: `${storagePath}/${source.path}`, bytes: source.bytes, contentType: 'application/json' })
+    const file = await ctx.store.files.append(ctx.orgId, {
+      kind: BUYER_FILE_KIND,
+      subjectId: party.partyId,
+      manifest,
+      rootHash: manifest.rootHash,
+      storagePath,
+      retainUntil: null,
+    })
 
-  const pdf = pdfFor(summary, checks, manifest.entries, manifest.rootHash, ctx.baseUrl, demoDisplayName(clearing.officerUserId))
-  const pdfManifest = pdfRenditionManifest(pdf)
-  const pdfPath = `renditions/${ctx.orgId}/${pdfManifest.rootHash}`
-  await ctx.gateways.storage.put({ path: `${pdfPath}/${BUYER_FILE_PDF_ENTRY}`, bytes: pdf, contentType: 'application/pdf' })
-  const rendition = await ctx.store.files.append(ctx.orgId, {
-    kind: BUYER_FILE_PDF_KIND,
-    subjectId: file.id,
-    manifest: pdfManifest,
-    rootHash: pdfManifest.rootHash,
-    storagePath: pdfPath,
-    retainUntil: null,
-  })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: party.partyId,
-    kind: 'file.issued',
-    summary: 'Buyer file issued',
-    payload: { fileId: file.id, rootHash: manifest.rootHash, dealId: deal.id, pdfFileId: rendition.id, pdfRootHash: pdfManifest.rootHash },
+    const pdf = pdfFor(summary, checks, manifest.entries, manifest.rootHash, ctx.baseUrl, demoDisplayName(clearing.officerUserId))
+    const pdfManifest = pdfRenditionManifest(pdf)
+    const pdfPath = `renditions/${ctx.orgId}/${pdfManifest.rootHash}`
+    await ctx.gateways.storage.put({ path: `${pdfPath}/${BUYER_FILE_PDF_ENTRY}`, bytes: pdf, contentType: 'application/pdf' })
+    const rendition = await ctx.store.files.append(ctx.orgId, {
+      kind: BUYER_FILE_PDF_KIND,
+      subjectId: file.id,
+      manifest: pdfManifest,
+      rootHash: pdfManifest.rootHash,
+      storagePath: pdfPath,
+      retainUntil: null,
+    })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.partyId,
+      kind: 'file.issued',
+      summary: 'Buyer file issued',
+      payload: { fileId: file.id, rootHash: manifest.rootHash, dealId: deal.id, pdfFileId: rendition.id, pdfRootHash: pdfManifest.rootHash },
+    })
+    return { file, rendition, pdfManifest }
   })
   return { file, fileNumber: fileNumberFor(manifest.rootHash), pdf: { fileId: rendition.id, rootHash: pdfManifest.rootHash } }
 }
@@ -281,13 +285,17 @@ export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
   const withdrawn = await withdrawnShareIds(ctx)
   const active = (await ctx.store.shares.list(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId })).filter((share) => !withdrawn.has(share.id))
   if (active.length > 0) throw new UseCaseError('conflict', 'This file is already shared with this developer')
-  const share = await ctx.store.shares.append(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId, consentEventId: consent.hash, sharedBy: officer.userId })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: file.subjectId,
-    kind: 'file.shared',
-    summary: 'Buyer file shared with the developer',
-    payload: { fileId: file.id, shareId: share.id, toOrgId: data.toOrgId, consentEventId: consent.hash },
+  /* The share and its event are one write. */
+  const { share } = await ctx.system.atomically(async () => {
+    const share = await ctx.store.shares.append(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId, consentEventId: consent.hash, sharedBy: officer.userId })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: file.subjectId,
+      kind: 'file.shared',
+      summary: 'Buyer file shared with the developer',
+      payload: { fileId: file.id, shareId: share.id, toOrgId: data.toOrgId, consentEventId: consent.hash },
+    })
+    return { share }
   })
   return { share }
 }

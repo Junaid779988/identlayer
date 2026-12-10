@@ -15,14 +15,18 @@ export async function verifySourceOfFunds(ctx: Ctx, input: VerifySourceOfFundsIn
   const data = parse(verifySourceOfFundsInput, input)
   const row = await ctx.store.sourceOfFunds.get(ctx.orgId, data.sourceOfFundsId)
   if (row === null) throw notFound()
-  const updated = await ctx.store.sourceOfFunds.update(ctx.orgId, row.id, { verifiedBy: officer.userId, verifiedAt: ctx.now.toISOString() })
-  await emit(ctx, {
-    subjectType: 'party',
-    subjectId: row.partyId,
-    kind: row.kind === 'funds' ? 'source_of_funds.verified' : 'source_of_wealth.verified',
-    summary: row.kind === 'funds' ? 'Source of funds verified by the officer' : 'Source of wealth verified by the officer',
-    payload: { sourceOfFundsId: row.id, note: data.note },
-    officerOnly: row.kind === 'wealth',
+  /* The verification and its event are one write. */
+  const { updated } = await ctx.system.atomically(async () => {
+    const updated = await ctx.store.sourceOfFunds.update(ctx.orgId, row.id, { verifiedBy: officer.userId, verifiedAt: ctx.now.toISOString() })
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: row.partyId,
+      kind: row.kind === 'funds' ? 'source_of_funds.verified' : 'source_of_wealth.verified',
+      summary: row.kind === 'funds' ? 'Source of funds verified by the officer' : 'Source of wealth verified by the officer',
+      payload: { sourceOfFundsId: row.id, note: data.note },
+      officerOnly: row.kind === 'wealth',
+    })
+    return { updated }
   })
   return { sourceOfFunds: updated }
 }

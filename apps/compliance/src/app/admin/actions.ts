@@ -1,7 +1,7 @@
 'use server'
 
 import { runAction } from '@/server/action'
-import { requestEmergencyAccess, reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
+import { markOperatorTaskDone, requestEmergencyAccess, reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
 
 const options = { surface: 'admin' as const, revalidate: ['/admin'] }
 
@@ -25,4 +25,9 @@ export async function requestEmergencyAccessAction(values: Record<string, string
   return runAction({ surface: 'admin', revalidate: ['/admin/emergency'] }, (ctx) =>
     requestEmergencyAccess(ctx, { orgId: values['orgId'] ?? '', reason: values['reason'] ?? '', hours: values['hours'] ?? '' }),
   )
+}
+
+/** Record an operator task as done: a new event on the platform's record, never a change to the task. The operator is taken from the session. */
+export async function markOperatorTaskDoneAction(taskId: string) {
+  return runAction({ surface: 'admin', revalidate: ['/admin/operator'] }, (ctx) => markOperatorTaskDone(ctx, { taskId }))
 }

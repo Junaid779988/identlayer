@@ -232,19 +232,37 @@ export async function deskConsole(ctx: Ctx): Promise<DeskConsoleView> {
 
 /* Work through the desk ----------------------------------------------------- */
 
+/*
+ * Every piece of work in the client console goes through here. It checks that
+ * the officer is still the client's named officer or approved deputy, runs
+ * the console's own use-case (which checks again and writes the client's
+ * record, access log included), and then writes the desk's record. The work
+ * and the desk's line are one write (ctx.system.atomically): in supabase mode
+ * one database transaction, in local mode the local store's. So the client's
+ * record never holds work the desk's record does not show, and a failure of
+ * the desk's line takes the client's writes back. A refusal writes nothing on
+ * either record.
+ */
+async function throughDesk<T>(ctx: Ctx, action: DeskAction, work: () => Promise<T>, subject: (result: T) => { type: string; id: string } | null): Promise<T> {
+  const { user, client } = await requireDeskClient(ctx)
+  return ctx.system.atomically(async () => {
+    const result = await work()
+    await logDeskAction(ctx, user, client.orgId, action, subject(result))
+    return result
+  })
+}
+
+const idOf = (value: unknown): string => (typeof value === 'string' ? value : '')
+
 /** "Record decision" on a deal in the client console. The decision is the managed officer's own, under requireNamedOfficer. */
 export async function deskRecordDecision(ctx: Ctx, input: RecordDecisionInput) {
-  const { user, client } = await requireDeskClient(ctx)
-  const result = await recordDecision(ctx, input)
-  await logDeskAction(ctx, user, client.orgId, 'decision_recorded', { type: result.decision.subjectType, id: result.decision.subjectId })
+  const result = await throughDesk(ctx, 'decision_recorded', () => recordDecision(ctx, input), (done) => ({ type: done.decision.subjectType, id: done.decision.subjectId }))
   return { recorded: true as const, decisionId: result.decision.id }
 }
 
 /** "Record decision" on a possible match in the client console. */
 export async function deskRecordMatchDecision(ctx: Ctx, input: RecordMatchDecisionInput) {
-  const { user, client } = await requireDeskClient(ctx)
-  await recordMatchDecision(ctx, input)
-  await logDeskAction(ctx, user, client.orgId, 'match_decision_recorded', { type: 'party', id: typeof input.partyId === 'string' ? input.partyId : '' })
+  await throughDesk(ctx, 'match_decision_recorded', () => recordMatchDecision(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
   return { recorded: true as const }
 }
 
@@ -259,25 +277,19 @@ export async function deskRecordMatchDecision(ctx: Ctx, input: RecordMatchDecisi
  * A refusal writes nothing on either record.
  */
 export async function deskFlagSuspicion(ctx: Ctx, input: FlagSuspicionInput) {
-  const { user, client } = await requireDeskClient(ctx)
-  const result = await flagSuspicion(ctx, input)
-  await logDeskAction(ctx, user, client.orgId, 'report_raised', { type: 'report', id: result.report.id })
+  const result = await throughDesk(ctx, 'report_raised', () => flagSuspicion(ctx, input), (done) => ({ type: 'report', id: done.report.id }))
   return { reportId: result.report.id }
 }
 
 /** "Mark ready to file" in the client console. */
 export async function deskMarkReportReady(ctx: Ctx, input: MarkReportReadyInput) {
-  const { user, client } = await requireDeskClient(ctx)
-  await markReportReady(ctx, input)
-  await logDeskAction(ctx, user, client.orgId, 'report_marked_ready', { type: 'report', id: input.reportId })
+  await throughDesk(ctx, 'report_marked_ready', () => markReportReady(ctx, input), () => ({ type: 'report', id: idOf(input.reportId) }))
   return { ready: true as const }
 }
 
 /** "Record filing" in the client console. The officer filed in goAML themselves; this records the reference. */
 export async function deskMarkReportFiled(ctx: Ctx, input: MarkReportFiledInput) {
-  const { user, client } = await requireDeskClient(ctx)
-  await markReportFiled(ctx, input)
-  await logDeskAction(ctx, user, client.orgId, 'report_filed', { type: 'report', id: input.reportId })
+  await throughDesk(ctx, 'report_filed', () => markReportFiled(ctx, input), () => ({ type: 'report', id: idOf(input.reportId) }))
   return { filed: true as const }
 }
 
@@ -287,36 +299,14 @@ export async function deskMarkReportFiled(ctx: Ctx, input: MarkReportFiledInput)
  * same check applies, and the work is logged on the desk's record.
  */
 export async function deskRunScreening(ctx: Ctx, input: RunScreeningInput) {
-  const { user, client } = await requireDeskClient(ctx)
-  const result = await runScreening(ctx, input)
-  await logDeskAction(ctx, user, client.orgId, 'party_screened', { type: 'party', id: input.partyId })
-  return result
+  return throughDesk(ctx, 'party_screened', () => runScreening(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
 }
 
 /** "Assess risk" in the client console (reused identities). As above. */
 export async function deskAssessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
-  const { user, client } = await requireDeskClient(ctx)
-  const result = await assessPartyRisk(ctx, input)
-  await logDeskAction(ctx, user, client.orgId, 'risk_assessed', { type: 'party', id: typeof input.partyId === 'string' ? input.partyId : '' })
-  return result
+  return throughDesk(ctx, 'risk_assessed', () => assessPartyRisk(ctx, input), () => ({ type: 'party', id: idOf(input.partyId) }))
 }
 
-/*
- * The rest of the client console: parties, monitoring, inspection and the
- * compliance programme. Each one checks that the officer is still the
- * client's named officer or approved deputy, runs the console's own use-case
- * (which checks again and writes the client's record, access log included),
- * and only after it succeeds writes the desk's record. A refusal writes
- * nothing on either record.
- */
-async function throughDesk<T>(ctx: Ctx, action: DeskAction, work: () => Promise<T>, subject: (result: T) => { type: string; id: string } | null): Promise<T> {
-  const { user, client } = await requireDeskClient(ctx)
-  const result = await work()
-  await logDeskAction(ctx, user, client.orgId, action, subject(result))
-  return result
-}
-
-const idOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 /** "Verify source of funds" on a party in the client console. A recorded judgement: verifySourceOfFunds asks for the named officer. */
 export async function deskVerifySourceOfFunds(ctx: Ctx, input: VerifySourceOfFundsInput) {

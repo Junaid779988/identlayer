@@ -288,6 +288,10 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(await code(deskRescreenParties(client))).toBe('ok')
       expect(await code(deskSaveCourse(client, { courseId: null, title: 'Demo desk course', content: ['red_flags'], roles: ['agent'], dueBy: null, repeatMonths: null }))).toBe('ok')
 
+      /* The desk's own record shows the work done through it (officer-only lines on the desk's chain, read by the desk's named officer). */
+      const activity = (await deskConsole(client)).activity.map((line) => line.action)
+      expect(activity).toEqual(expect.arrayContaining(['party_screened', 'match_decision_recorded', 'report_raised', 'report_marked_ready', 'course_saved']))
+
       /* The assistant, the desk's owner and an officer before the second factor cannot work in the client's console. */
       expect(await code(deskConsole(as(C.deskAssistant, CLIENT)))).toBe('not_permitted')
       expect(await code(deskRecordDecision(as(C.deskAssistant, CLIENT), { subjectType: 'deal', subjectId: dealId, decision: 'hold', reason: 'Demo reason' }))).toBe('not_permitted')

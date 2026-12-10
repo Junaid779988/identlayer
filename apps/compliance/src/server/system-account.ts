@@ -16,6 +16,7 @@ import {
   emergencyStateFrom,
   hashCanonical,
   mayRequestReset,
+  OfficerApprovalCheckedError,
   officerApprovalState,
   OFFICER_APPROVAL_EVENT,
   parseReturnEventKind,
@@ -23,6 +24,7 @@ import {
   SECOND_FACTOR_RESET_EVENT,
   SECOND_FACTOR_RESET_SUBJECT,
   secondFactorResets,
+  sha256Hex,
   type Caller,
   type EmergencyAccessRow,
   type OfficerApprovalReturnReason,
@@ -30,6 +32,7 @@ import {
   type OrganisationEmergencyState,
   type OrganisationRow,
   type Store,
+  localStoreAtomically,
 } from '@identlayer/core'
 import { READ_ONLY_REFUSAL } from './account-store'
 import { UseCaseError } from './usecases/_ctx'
@@ -124,10 +127,12 @@ export interface AccountSystemPort {
    * Runs `fn` so that its writes commit together or not at all. In supabase
    * mode every statement any store makes during it joins one database
    * transaction (atomically in packages/db), the person's bound store and
-   * the service role's alike. In local mode `fn` runs as it is, and the
-   * use-case's own undo steps take back what a failure left (see
-   * ./usecases/_undo.ts). Never wraps a call to an outside service: an
-   * invitation or an email cannot be rolled back.
+   * the service role's alike. In local mode the local store's own
+   * transaction (localStoreAtomically in packages/core): nothing reaches the
+   * file until `fn` succeeds, and what `fn` wrote is taken back when it
+   * throws. Never wraps a call to an outside service: an invitation or an
+   * email cannot be rolled back, so the use-case's own undo steps take back
+   * what such a call made (see ./usecases/_undo.ts).
    */
   atomically<T>(fn: () => Promise<T>): Promise<T>
   /**
@@ -137,19 +142,76 @@ export interface AccountSystemPort {
    * chain (`operator.*`), naming the person by id only. With no platform
    * organisation it is logged on the server only, and `logged` is returned.
    */
-  recordOperatorTask(input: { kind: OperatorTaskKind; orgId: string | null; userId: string; at: Date }): Promise<'recorded' | 'logged'>
-  /** The clean-ups recorded by recordOperatorTask, oldest first. */
+  recordOperatorTask(input: { kind: OperatorTaskKind; orgId: string | null; userId: string; at: Date; tries: number }): Promise<'recorded' | 'logged'>
+  /** The clean-ups recorded by recordOperatorTask, oldest first, each with whether an operator has recorded it as done. */
   operatorTasks(): Promise<OperatorTask[]>
+  /**
+   * For a membership task: the organisations where the person is officer with
+   * no approval on record for them, the ones a failed officer naming leaves
+   * (settleInvitedOfficer in ./usecases/_undo.ts). A task names the person
+   * only (its summary may hold no identifier), so the organisation is read
+   * from the record as it stands now. Null when it could not be read.
+   */
+  officerWithoutApproval(userId: string): Promise<string[] | null>
+  /**
+   * An operator records a task as done. Append-only: a new
+   * `operator.task_done` event on the platform's chain naming the task, never
+   * a change to the task's own event. `not_found` for a task that is not on
+   * the chain, `conflict` for one already recorded as done.
+   */
+  recordOperatorTaskDone(input: { taskId: string; actorUserId: string; at: Date }): Promise<'recorded' | 'not_found' | 'conflict'>
 }
 
 /** What an operator has to do by hand after a failed step. */
 export type OperatorTaskKind = 'remove_account' | 'remove_membership'
 
 export interface OperatorTask {
+  /** Stable for the task, from its kind, the person and the time it was recorded (operatorTaskId). */
+  id: string
   kind: OperatorTaskKind
   /** The person, by id. Their organisations are found from their membership rows. */
   userId: string
   at: string
+  /** How many times the app tried the removal before it recorded the task. Null for a task recorded before tries were kept. */
+  tries: number | null
+  /** When an operator recorded it as done, and who. Null while it waits. */
+  done: { at: string; actor: string } | null
+}
+
+/** The event an operator's "done" is written as, on the platform's own chain. */
+export const OPERATOR_TASK_DONE_EVENT = 'operator.task_done'
+export const OPERATOR_TASK_SUBJECT = 'operator_task'
+
+/**
+ * The task's id, derived from what its event holds (kind, person, time), in
+ * the form of a uuid: the "done" event names the task as its subject, and the
+ * Postgres store keys subjects by uuid. The same task always has the same id.
+ */
+export function operatorTaskId(kind: OperatorTaskKind, userId: string, at: string): string {
+  const hex = sha256Hex(`${kind}:${userId}:${at}`)
+  const variant = ((parseInt(hex.charAt(16), 16) & 0x3) | 0x8).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+/** The tries are kept in the task's summary, the one text an event holds besides its kind (the payload is stored as a hash). */
+function operatorTaskSummary(kind: OperatorTaskKind, tries: number): string {
+  const count = Math.max(0, Math.trunc(tries))
+  return `${OPERATOR_TASK_SUMMARY[kind]}. ${count === 0 ? 'Not tried' : count === 1 ? 'Tried once' : `Tried ${count} times`}`
+}
+
+/** The refusal of a second "done" for one task (events_operator_task_done_once, 20261210190000_operator_queue_events.sql). */
+function isSecondDone(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const { code, message } = error as { code?: unknown; message?: unknown }
+  return code === '23505' && typeof message === 'string' && message.includes('events_operator_task_done_once')
+}
+
+/** The tries a task's summary names, or null for one written before tries were kept. */
+export function triesFromSummary(summary: string): number | null {
+  if (/\. Not tried$/.test(summary)) return 0
+  if (/\. Tried once$/.test(summary)) return 1
+  const match = /\. Tried (\d+) times$/.exec(summary)
+  return match === null ? null : Number(match[1])
 }
 
 export const OPERATOR_TASK_EVENT: Record<OperatorTaskKind, string> = {
@@ -201,6 +263,39 @@ export function createAccountSystem(
     const [member] = await store.memberships.list(orgId)
     if (member === undefined) return null
     return { userId: member.userId, orgId, role: member.role, orgType: org.type }
+  }
+
+  async function organisationsOfPerson(userId: string): Promise<string[]> {
+    if (options.organisationsOfPerson !== undefined) return options.organisationsOfPerson(userId)
+    const found: string[] = []
+    for (const org of await store.organisations.list()) {
+      if ((await store.memberships.list(org.id, { userId })).length > 0) found.push(org.id)
+    }
+    return found
+  }
+
+  /** Every operator task on the platform chains, oldest first, with the first "done" recorded for it. One entry per task id. */
+  async function operatorQueue(): Promise<Array<{ task: OperatorTask; platformId: string }>> {
+    const found = new Map<string, { task: OperatorTask; platformId: string }>()
+    for (const platform of await platformOrgs()) {
+      const caller = await memberCaller(platform.id)
+      if (caller === null) continue
+      const events = await store.events.list(caller, platform.id)
+      const done = new Map<string, { at: string; actor: string }>()
+      for (const item of events) {
+        if (item.kind !== OPERATOR_TASK_DONE_EVENT || item.subjectType !== OPERATOR_TASK_SUBJECT) continue
+        const earlier = done.get(item.subjectId)
+        if (earlier === undefined || item.at < earlier.at) done.set(item.subjectId, { at: item.at, actor: item.actor })
+      }
+      for (const item of events) {
+        const kind = (Object.keys(OPERATOR_TASK_EVENT) as OperatorTaskKind[]).find((key) => OPERATOR_TASK_EVENT[key] === item.kind)
+        if (kind === undefined) continue
+        const id = operatorTaskId(kind, item.subjectId, item.at)
+        if (found.has(id)) continue
+        found.set(id, { platformId: platform.id, task: { id, kind, userId: item.subjectId, at: item.at, tries: triesFromSummary(item.summary), done: done.get(id) ?? null } })
+      }
+    }
+    return [...found.values()].sort((a, b) => (a.task.at < b.task.at ? -1 : a.task.at > b.task.at ? 1 : 0))
   }
 
   async function platformEvents(orgId: string) {
@@ -257,33 +352,61 @@ export function createAccountSystem(
       officerOnly: false,
     })
 
+  /* Supabase mode: one database transaction (getSupabaseSystemOptions). Local mode: the local store's own (localStoreAtomically). */
+  const transaction = options.atomically ?? localStoreAtomically(store) ?? (<T>(fn: () => Promise<T>) => fn())
+
   return {
     async atomically(fn) {
-      return options.atomically === undefined ? fn() : options.atomically(fn)
+      return transaction(fn)
     },
 
-    async recordOperatorTask({ kind, orgId, userId, at }) {
+    async recordOperatorTask({ kind, orgId, userId, at, tries }) {
       const [platform] = await platformOrgs()
       if (platform === undefined) {
         console.error(`[operator task] ${kind}: no platform organisation to record it in`, { orgId, userId })
         return 'logged'
       }
-      console.error(`[operator task] ${kind}`, { orgId, userId })
-      await event(platform.id, { subjectType: 'account', subjectId: userId, kind: OPERATOR_TASK_EVENT[kind], actor: 'system:integrity', summary: OPERATOR_TASK_SUMMARY[kind], payload: { kind, orgId, userId }, at })
+      console.error(`[operator task] ${kind}`, { orgId, userId, tries })
+      await event(platform.id, { subjectType: 'account', subjectId: userId, kind: OPERATOR_TASK_EVENT[kind], actor: 'system:integrity', summary: operatorTaskSummary(kind, tries), payload: { kind, orgId, userId, tries }, at })
       return 'recorded'
     },
 
     async operatorTasks() {
-      const tasks: OperatorTask[] = []
-      for (const platform of await platformOrgs()) {
-        const caller = await memberCaller(platform.id)
-        if (caller === null) continue
-        for (const item of await store.events.list(caller, platform.id)) {
-          const kind = (Object.keys(OPERATOR_TASK_EVENT) as OperatorTaskKind[]).find((key) => OPERATOR_TASK_EVENT[key] === item.kind)
-          if (kind !== undefined) tasks.push({ kind, userId: item.subjectId, at: item.at })
+      return (await operatorQueue()).map(({ task }) => task)
+    },
+
+    async officerWithoutApproval(userId) {
+      try {
+        const found: string[] = []
+        for (const orgId of await organisationsOfPerson(userId)) {
+          const officer = (await store.memberships.list(orgId, { userId })).some((row) => row.role === 'officer')
+          if (officer && (await store.officerApprovals.list(orgId, { userId })).length === 0) found.push(orgId)
         }
+        return found
+      } catch {
+        return null
       }
-      return tasks.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    },
+
+    async recordOperatorTaskDone({ taskId, actorUserId, at }) {
+      /*
+       * Read and write in one transaction: in local mode that holds every
+       * other write until it ends; in supabase mode the database keeps one
+       * "done" per task (events_operator_task_done_once), so the second of
+       * two at the same moment is refused and answered as a conflict.
+       */
+      try {
+        return await transaction(async () => {
+          const found = (await operatorQueue()).find(({ task }) => task.id === taskId)
+          if (found === undefined) return 'not_found' as const
+          if (found.task.done !== null) return 'conflict' as const
+          await event(found.platformId, { subjectType: OPERATOR_TASK_SUBJECT, subjectId: taskId, kind: OPERATOR_TASK_DONE_EVENT, actor: actorUserId, summary: 'Operator task recorded as done', payload: { taskId }, at })
+          return 'recorded' as const
+        })
+      } catch (error) {
+        if (isSecondDone(error)) return 'conflict'
+        throw error
+      }
     },
 
     async requestSecondFactorReset({ orgId, userId, at }) {
@@ -306,39 +429,38 @@ export function createAccountSystem(
       await store.organisations.update(orgId, { plan: planId })
     },
 
-    async organisationsOfPerson(userId) {
-      if (options.organisationsOfPerson !== undefined) return options.organisationsOfPerson(userId)
-      const found: string[] = []
-      for (const org of await store.organisations.list()) {
-        if ((await store.memberships.list(org.id, { userId })).length > 0) found.push(org.id)
-      }
-      return found
-    },
+    organisationsOfPerson,
 
     async createOrganisation({ name, at }) {
       const id = newOrgId()
-      await store.organisations.insert({
-        id,
-        type: 'brokerage',
-        name: name.trim(),
-        slug: slugFor(name),
-        tradeLicenceNumber: null,
-        licensingAuthority: null,
-        jurisdictionKind: null,
-        goamlOrgReference: null,
-        branding: { logoPath: null, accentColour: null },
-        sectorPackIds: [],
-        plan: null,
+      /* The organisation and its event are one write. */
+      await transaction(async () => {
+        await store.organisations.insert({
+          id,
+          type: 'brokerage',
+          name: name.trim(),
+          slug: slugFor(name),
+          tradeLicenceNumber: null,
+          licensingAuthority: null,
+          jurisdictionKind: null,
+          goamlOrgReference: null,
+          branding: { logoPath: null, accentColour: null },
+          sectorPackIds: [],
+          plan: null,
+        })
+        await event(id, { subjectType: 'organisation', subjectId: id, kind: 'organisation.created', actor: 'system:sign_up', summary: 'Organisation created', payload: { type: 'brokerage' }, at })
       })
-      await event(id, { subjectType: 'organisation', subjectId: id, kind: 'organisation.created', actor: 'system:sign_up', summary: 'Organisation created', payload: { type: 'brokerage' }, at })
       return { orgId: id }
     },
 
     async addFirstOwner({ orgId, userId, at }) {
       const org = await store.organisations.get(orgId)
       if (org === null || org.type !== 'brokerage' || (await store.memberships.list(orgId)).length > 0) return 'refused'
-      const membership = await store.memberships.insert(orgId, { userId, role: 'owner', mfaRequired: true })
-      await event(orgId, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', actor: 'system:sign_up', summary: 'Member added', payload: { role: 'owner' }, at })
+      /* The membership and its event are one write. */
+      await transaction(async () => {
+        const membership = await store.memberships.insert(orgId, { userId, role: 'owner', mfaRequired: true })
+        await event(orgId, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', actor: 'system:sign_up', summary: 'Member added', payload: { role: 'owner' }, at })
+      })
       return 'added'
     },
 
@@ -369,22 +491,30 @@ export function createAccountSystem(
       if (state.status !== 'submitted') return 'conflict'
       const submission = await store.officerApprovals.get(orgId, submissionId)
       if (submission === null) return 'not_found'
+      /* Another check of the same upload at the same moment closed it first: the store refuses this one (IL006 in the database). */
+      const checkedFirst = (error: unknown): 'conflict' => {
+        if (error instanceof OfficerApprovalCheckedError) return 'conflict'
+        throw error
+      }
       if (outcome === 'approved') {
-        const row = await store.officerApprovals.append(orgId, {
-          id: approvedRowId(submissionId),
-          userId: submission.userId,
-          kind: submission.kind,
-          outsourced: submission.outsourced,
-          moetApprovalReference: submission.moetApprovalReference,
-          documentPath: submission.documentPath,
-          approvedAt: at.toISOString(),
-        })
-        await event(orgId, { subjectType: 'officer_approval', subjectId: submissionId, kind: OFFICER_APPROVAL_EVENT.approved, actor: actorUserId, summary: 'Officer approval document checked and accepted', payload: { rowId: row.id }, at })
-        return 'recorded'
+        /* The acceptance and its event are one write. */
+        const accepted = await transaction(async () => {
+          const row = await store.officerApprovals.append(orgId, {
+            id: approvedRowId(submissionId),
+            userId: submission.userId,
+            kind: submission.kind,
+            outsourced: submission.outsourced,
+            moetApprovalReference: submission.moetApprovalReference,
+            documentPath: submission.documentPath,
+            approvedAt: at.toISOString(),
+          })
+          await event(orgId, { subjectType: 'officer_approval', subjectId: submissionId, kind: OFFICER_APPROVAL_EVENT.approved, actor: actorUserId, summary: 'Officer approval document checked and accepted', payload: { rowId: row.id }, at })
+          return 'recorded' as const
+        }).catch(checkedFirst)
+        return accepted
       }
       if (reason === null) return 'conflict'
-      await event(orgId, { subjectType: 'officer_approval', subjectId: submissionId, kind: returnEventKind(reason), actor: actorUserId, summary: 'Officer approval document returned', payload: { reason }, at })
-      return 'recorded'
+      return event(orgId, { subjectType: 'officer_approval', subjectId: submissionId, kind: returnEventKind(reason), actor: actorUserId, summary: 'Officer approval document returned', payload: { reason }, at }).then(() => 'recorded' as const, checkedFirst)
     },
 
     async usageByOrganisation({ from, to }) {

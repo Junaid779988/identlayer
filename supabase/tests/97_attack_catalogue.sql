@@ -27,7 +27,7 @@ declare
     'app.is_aal2()', 'app.org_type(uuid)', 'app.has_org_role(uuid,membership_role[])', 'app.is_member(uuid)',
     'app.has_brokerage_role(uuid,membership_role[])', 'app.is_managed_officer(uuid,boolean)', 'app.is_platform_admin()',
     'app.has_emergency_access(uuid)', 'app.can_read_org(uuid)', 'app.can_manage_org(uuid)', 'app.is_agent(uuid)',
-    'app.is_officer(uuid)', 'app.can_decide(uuid)', 'app.can_read_reports(uuid)', 'app.can_write_reports(uuid)',
+    'app.is_officer(uuid)', 'app.can_decide(uuid)', 'app.can_read_reports(uuid)', 'app.reads_own_desk_record(uuid)', 'app.can_write_reports(uuid)',
     'app.agent_sees_deal(uuid)', 'app.agent_sees_party(uuid,uuid)', 'app.agent_sees_party(uuid)',
     'app.agent_sees_subject(uuid,text,uuid)', 'app.file_shared_with_me(uuid)', 'app.file_shared_with_org(uuid,uuid)',
     'app.can_read_file(uuid,uuid,file_kind,file_subject_kind,uuid)', 'app.can_read_file(uuid)',
