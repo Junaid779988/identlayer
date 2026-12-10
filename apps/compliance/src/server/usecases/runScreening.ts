@@ -50,12 +50,13 @@ export async function runScreening(ctx: Ctx, input: RunScreeningInput) {
         found += matches.length
       }
       const rest = provider.matches.filter((match) => !placed.has(match))
-      if (rest.length > 0) {
+      /* A provider that claims no pack list still screened the party: its own row records that, clear or not. */
+      if (rest.length > 0 || provider.listsCovered.length === 0) {
         await ctx.system.recordScreening(ctx.orgId, {
           partyId: party.id,
           listId: `${PROVIDER_LIST_PREFIX}${provider.provider}`,
           listVersionHash: provider.resultHash,
-          result: 'possible_match',
+          result: rest.length > 0 ? 'possible_match' : 'clear',
           matches: rest,
         })
         found += rest.length

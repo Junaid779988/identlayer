@@ -721,7 +721,8 @@ describe('the developer', () => {
 
   it('records a retention event with an event of its own', async () => {
     await recordRetentionEvent(h.as('officer'), { subjectType: 'deal', subjectId: h.seed.deals.cleared, kind: 'occasional_transaction_completed', occurredOn: '2026-12-01' })
-    const events = (await h.as('officer').store.events.list(h.as('officer').caller as never, REALTY, { kind: 'retention.recomputed' })) as EventRecord[]
+    /* The seed's declined deal has its own (recordDecision writes a retention event when a relationship ends). */
+    const events = ((await h.as('officer').store.events.list(h.as('officer').caller as never, REALTY, { kind: 'retention.recomputed' })) as EventRecord[]).filter((event) => event.subjectId === h.seed.deals.cleared)
     expect(events).toHaveLength(1)
   })
 })

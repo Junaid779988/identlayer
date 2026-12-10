@@ -15,6 +15,7 @@ import billing from '../messages/en/billing.json'
 import common from '../messages/en/common.json'
 import consoleMessages from '../messages/en/console.json'
 import dealer from '../messages/en/dealer.json'
+import email from '../messages/en/email.json'
 import desk from '../messages/en/desk.json'
 import developer from '../messages/en/developer.json'
 import files from '../messages/en/files.json'
@@ -29,10 +30,10 @@ import auditors from '../messages/en/auditors.json'
 import system from '../messages/en/system.json'
 import workspace from '../messages/en/workspace.json'
 
-export const MESSAGE_SURFACES = ['marketing', 'link', 'workspace', 'console', 'developer', 'files', 'desk', 'admin', 'billing', 'auth', 'onboarding', 'system', 'common', 'inspection', 'programme', 'api', 'reuse', 'dealer', 'csp', 'auditors'] as const
+export const MESSAGE_SURFACES = ['marketing', 'link', 'workspace', 'console', 'developer', 'files', 'desk', 'admin', 'billing', 'auth', 'onboarding', 'system', 'common', 'inspection', 'programme', 'api', 'reuse', 'dealer', 'csp', 'auditors', 'email'] as const
 export type MessageSurface = (typeof MESSAGE_SURFACES)[number]
 
-export const messages = { marketing, link, workspace, console: consoleMessages, developer, files, desk, admin, billing, auth, onboarding, system, common, inspection, programme, api, reuse, dealer, csp, auditors } satisfies Record<MessageSurface, unknown>
+export const messages = { marketing, link, workspace, console: consoleMessages, developer, files, desk, admin, billing, auth, onboarding, system, common, inspection, programme, api, reuse, dealer, csp, auditors, email } satisfies Record<MessageSurface, unknown>
 export type Messages = typeof messages
 
 export const LOCALE = 'en'

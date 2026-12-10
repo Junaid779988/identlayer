@@ -238,12 +238,12 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                         errors={errors}
                         fields={[
                           {
-                            kind: 'select',
+                            kind: 'pick',
                             name: 'flagId',
                             label: t('officer.flagChoice'),
-                            placeholder: t('officer.flagChoicePlaceholder'),
                             required: t('officer.flagRequired'),
-                            options: view.redFlags.groups.flatMap((group) => group.flags.map((flag) => ({ value: flag.id, label: `${group.group}: ${flag.text}` }))),
+                            options: view.redFlags.groups.flatMap((group) => group.flags.map((flag) => ({ value: flag.id, label: flag.text, group: group.group }))),
+                            words: { search: t('officer.flagSearch'), searchHint: t('officer.flagSearchHint'), shown: t('officer.flagShown'), noMatch: t('officer.flagNoMatch') },
                           },
                           { kind: 'textarea', name: 'note', label: t('officer.flagNote'), required: t('officer.flagNoteRequired'), rows: 3, maxLength: 4000 },
                         ]}

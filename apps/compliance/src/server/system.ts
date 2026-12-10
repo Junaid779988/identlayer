@@ -11,8 +11,11 @@
  * with the service role. The interface stays as it is.
  */
 import {
+  compareRescreen,
   fileNumberFor,
   hashCanonical,
+  latestVerification,
+  type CandidateMatch,
   type Caller,
   type IssuedFileRow,
   type LinkRow,
@@ -24,7 +27,7 @@ import {
   type Store,
   type VerificationRow,
 } from '@identlayer/core'
-import { createAccountSystem, refuseUnlessActive, type AccountSystemPort } from './system-account'
+import { createAccountSystem, refuseUnlessActive, SIGN_UP_ACTOR, type AccountSystemPort } from './system-account'
 
 export interface ReportDraftSpec {
   type: ReportRowType
@@ -36,6 +39,22 @@ export interface ReportDraftSpec {
   /** Ids of the payments behind the draft, used to tell a new trigger from one already reported. */
   paymentIds: string[]
   payload: Record<string, unknown>
+}
+
+export interface ProviderScreeningRefresh {
+  partyId: string
+  provider: string
+  /** Pack lists the provider's answer covers, each stored as its own row with no candidate. */
+  listsCovered: string[]
+  /** The provider's own list id (`provider:<name>`), where every candidate is filed. */
+  listId: string
+  listVersionHash: string
+  matches: CandidateMatch[]
+  /** Why the provider was asked again: a review result or ongoing monitoring. */
+  reason: 'review' | 'ongoing_aml'
+  /** `system:<name>` or a person's id, for the events. */
+  actor: string
+  at: Date
 }
 
 export interface SharedFile {
@@ -57,6 +76,10 @@ export interface PublicOrganisation {
   id: string
   name: string
   accentColour: string | null
+  /** Where the brokerage's logo is stored (workspaceSettings.ts), or null. Read back only through brandingLogo. */
+  logoPath: string | null
+  /** The organisation's settings as stored. Read through resolveWorkspaceSettings in core. */
+  settings: Record<string, unknown>
 }
 
 export interface SystemPort extends AccountSystemPort {
@@ -69,7 +92,7 @@ export interface SystemPort extends AccountSystemPort {
   syncReportDrafts(orgId: string, specs: readonly ReportDraftSpec[], at: Date): Promise<void>
   /** Find a party link by the hash of its token, in whichever organisation holds it. */
   findLinkByTokenHash(tokenHash: string): Promise<{ orgId: string; link: LinkRow } | null>
-  /** Find the verification a provider reference belongs to, for webhooks. */
+  /** Find the newest verification a provider reference belongs to, for webhooks. */
   findVerification(providerReference: string): Promise<{ orgId: string; verification: VerificationRow } | null>
   /** The name and accent colour a buyer sees on a link page. Nothing else about the organisation. */
   publicOrganisation(orgId: string): Promise<PublicOrganisation | null>
@@ -86,6 +109,7 @@ export interface SystemPort extends AccountSystemPort {
    */
   findIssuedFiles(query: { rootHash?: string; fileNumber?: string; kind?: string; subjectId?: string; orgId?: string }): Promise<Array<{ fromOrg: { id: string; name: string }; file: IssuedFileRow }>>
   /** The developer organisations a brokerage can share a buyer file with: ids and names only. */
+  /** Developer organisations a brokerage may share a buyer file with: not those that made themselves through sign-up (open question 144). */
   developerOrganisations(): Promise<Array<{ id: string; name: string }>>
   /** Organisations for the platform admin: names, types, plans and member counts. No officer-only content. */
   organisationsOverview(): Promise<OrganisationOverview[]>
@@ -101,6 +125,19 @@ export interface SystemPort extends AccountSystemPort {
    * in the organisation.
    */
   recordScreening(orgId: string, row: Pick<ScreeningRow, 'partyId' | 'listId' | 'listVersionHash' | 'result' | 'matches'>): Promise<void>
+  /**
+   * Store the provider's screening again after the provider said something
+   * changed (a review result, or ongoing monitoring), for a party the
+   * use-case has already looked up. Sets the new candidates against the last
+   * screening on the provider's own list and the match decisions on record
+   * (core's compareRescreen), writes one row per list, and appends officer-only
+   * events: `screening.provider_refreshed` always, `screening.possible_match`
+   * for a first screening with candidates, and `screening.monitoring_alert`
+   * when a later one brings a new candidate or a changed entry. It decides
+   * nothing and returns nothing, so the webhook that prompted it learns
+   * nothing either.
+   */
+  recordProviderScreeningRefresh(orgId: string, input: ProviderScreeningRefresh): Promise<void>
   /**
    * Store the start of an identity check, and the provider's reference on the
    * party, for a party the use-case has already looked up for the person
@@ -174,6 +211,68 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
       await refuseUnlessActive(await account.emergencyState(orgId))
       if ((await store.parties.get(orgId, row.partyId)) === null) throw new Error('No such party in this organisation')
       await store.screenings.insert(orgId, { partyId: row.partyId, listId: row.listId, listVersionHash: row.listVersionHash, result: row.result, matches: row.matches })
+    },
+
+    async recordProviderScreeningRefresh(orgId, input) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      if ((await store.parties.get(orgId, input.partyId)) === null) throw new Error('No such party in this organisation')
+      const event = (kind: string, summary: string, payload: unknown) =>
+        store.events.append(orgId, {
+          subjectType: 'party',
+          subjectId: input.partyId,
+          kind,
+          actor: input.actor,
+          summary,
+          payloadHash: hashCanonical(payload),
+          at: input.at.toISOString(),
+          officerOnly: true,
+        })
+      /* The rows and their events are one write. */
+      await account.atomically(async () => {
+        const earlier = (await store.screenings.list(orgId, { partyId: input.partyId }))
+          .filter((row) => row.listId === input.listId)
+          .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+        const previous = earlier[earlier.length - 1] ?? null
+        const decisions = (await store.matchDecisions.list(orgId, { partyId: input.partyId })).map((row) => ({
+          partyId: row.partyId,
+          listEntryRef: row.listEntryReference,
+          decision: row.decision,
+          reason: row.reason,
+          decidedBy: row.decidedBy,
+          decidedAt: row.decidedAt,
+          listEntryHash: row.listEntryHash,
+        }))
+        const compared = compareRescreen(previous?.matches ?? [], input.matches, decisions)
+        for (const listId of input.listsCovered) {
+          await store.screenings.insert(orgId, { partyId: input.partyId, listId, listVersionHash: input.listVersionHash, result: 'clear', matches: [] })
+        }
+        await store.screenings.insert(orgId, {
+          partyId: input.partyId,
+          listId: input.listId,
+          listVersionHash: input.listVersionHash,
+          result: input.matches.length > 0 ? 'possible_match' : 'clear',
+          matches: input.matches,
+        })
+        await event('screening.provider_refreshed', input.reason === 'ongoing_aml' ? 'Provider screening read again after ongoing monitoring' : 'Provider screening read after the identity review', {
+          provider: input.provider,
+          reason: input.reason,
+          listVersionHash: input.listVersionHash,
+          candidates: input.matches.length,
+        })
+        if (previous === null) {
+          const open = compared.newMatches.length + compared.changedMatches.length
+          if (open > 0) {
+            await event('screening.possible_match', open === 1 ? 'One possible match needs a decision' : `${open} possible matches need a decision`, { partyId: input.partyId, found: open })
+          }
+        } else if (compared.anythingNew) {
+          const refs = [...compared.newMatches, ...compared.changedMatches].map((match) => match.listEntryRef)
+          await event(
+            'screening.monitoring_alert',
+            refs.length === 1 ? 'Ongoing monitoring found a new or changed possible match' : `Ongoing monitoring found ${refs.length} new or changed possible matches`,
+            { provider: input.provider, newMatches: compared.newMatches.length, changedMatches: compared.changedMatches.length, listEntryRefs: refs },
+          )
+        }
+      })
     },
 
     async recordVerificationStart(orgId, row) {
@@ -272,7 +371,8 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
 
     async findVerification(providerReference) {
       for (const org of await store.organisations.list()) {
-        const [verification] = await store.verifications.list(org.id, { providerReference })
+        /* The newest check on this applicant: a resubmission is a new check on the same applicant, and earlier ended checks stay as they were. */
+        const verification = latestVerification(await store.verifications.list(org.id, { providerReference }))
         if (verification) return { orgId: org.id, verification }
       }
       return null
@@ -281,7 +381,7 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
     async publicOrganisation(orgId) {
       const org = await store.organisations.get(orgId)
       if (org === null) return null
-      return { id: org.id, name: org.name, accentColour: org.branding.accentColour ?? null }
+      return { id: org.id, name: org.name, accentColour: org.branding.accentColour ?? null, logoPath: org.branding.logoPath ?? null, settings: org.settings ?? {} }
     },
 
     async consentRecorded(orgId, partyId, kind) {
@@ -332,7 +432,24 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
     },
 
     async developerOrganisations() {
-      return (await store.organisations.list({ type: 'developer' })).map((org) => ({ id: org.id, name: org.name })).sort((a, b) => a.name.localeCompare(b.name))
+      /*
+       * Developers a brokerage may share buyer files with. Not one that made
+       * itself through sign-up: anyone can sign up as a developer under any
+       * name, including a real developer's, and a buyer file holds the
+       * buyer's identity. Those wait until the platform team makes or
+       * confirms the organisation (open question 144). Read from the
+       * organisation's own chain, as its owner.
+       */
+      const listed: Array<{ id: string; name: string }> = []
+      for (const org of await store.organisations.list({ type: 'developer' })) {
+        const members = await store.memberships.list(org.id)
+        const reader = members.find((row) => row.role === 'owner') ?? members[0]
+        if (reader === undefined) continue
+        const created = await store.events.list({ userId: reader.userId, orgId: org.id, role: reader.role, orgType: org.type }, org.id, { subjectType: 'organisation', kind: 'organisation.created' })
+        if (created.some((item) => item.actor === SIGN_UP_ACTOR)) continue
+        listed.push({ id: org.id, name: org.name })
+      }
+      return listed.sort((a, b) => a.name.localeCompare(b.name))
     },
 
     async organisationsOverview() {

@@ -1,13 +1,15 @@
 import { z } from 'zod'
 import { dealFor, parse, partyFor, requireWriter, type Ctx } from './_ctx'
-import { createPartyLink, PARTY_LINK_DEFAULT_TTL_HOURS, PARTY_LINK_MAX_TTL_HOURS } from './_links'
+import { createPartyLink, PARTY_LINK_MAX_TTL_HOURS } from './_links'
+import { defaultLinkLifetimeHours } from './workspaceSettings'
 
 export { PARTY_LINK_DEFAULT_TTL_HOURS, PARTY_LINK_MAX_TTL_HOURS, PARTY_LINK_PURPOSE, partyLinkUrl } from './_links'
 
 export const issuePartyLinkInput = z.object({
   partyId: z.string().min(1),
   dealId: z.string().min(1).nullable().default(null),
-  ttlHours: z.number().int().positive().max(PARTY_LINK_MAX_TTL_HOURS).default(PARTY_LINK_DEFAULT_TTL_HOURS),
+  /** When not given, the brokerage's link default (Settings, link defaults; workspaceSettings.ts). */
+  ttlHours: z.number().int().positive().max(PARTY_LINK_MAX_TTL_HOURS).optional(),
   /** When given, the link is also sent by email. */
   email: z.email().optional(),
 })
@@ -27,5 +29,6 @@ export async function issuePartyLink(ctx: Ctx, input: IssuePartyLinkInput) {
   const data = parse(issuePartyLinkInput, input)
   const party = await partyFor(ctx, data.partyId)
   if (data.dealId !== null) await dealFor(ctx, data.dealId)
-  return createPartyLink(ctx, { partyId: party.id, dealId: data.dealId, ttlHours: data.ttlHours, email: data.email })
+  const ttlHours = data.ttlHours ?? (await defaultLinkLifetimeHours(ctx))
+  return createPartyLink(ctx, { partyId: party.id, dealId: data.dealId, ttlHours, email: data.email })
 }

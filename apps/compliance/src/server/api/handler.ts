@@ -197,14 +197,17 @@ export async function handleApiRequest(request: Request, operation: ApiOperation
   if (idempotencyKey !== null) {
     if (!isValidIdempotencyKey(idempotencyKey)) return refuse('invalid_request', ['Idempotency-Key: use 1 to 255 visible characters with no spaces'])
     fingerprint = requestFingerprint(operation.method, new URL(request.url).pathname, body)
-    const decision = idempotencyDecision(await deps.store.idempotency.get(key.orgId, idempotencyKey), fingerprint, new Date(clock))
+    const seen = await deps.store.idempotency.get(key.orgId, idempotencyKey)
+    const decision = idempotencyDecision(seen, fingerprint, new Date(clock))
     if (decision.kind === 'mismatch') return refuse('idempotency_key_reused')
     if (decision.kind === 'in_progress') return refuse('idempotency_in_progress', [], undefined, { 'retry-after': '2' })
     if (decision.kind === 'replay') {
       replayed = true
       return finish(decision.status, decision.body, { 'idempotent-replayed': 'true' })
     }
-    await deps.store.idempotency.put({ orgId: key.orgId, key: idempotencyKey, fingerprint, state: 'running', createdAt: new Date(clock).toISOString(), status: null, body: null })
+    /* Claimed in one step against what was read: of two requests sent at once with this key, one runs and the other is told to retry. */
+    const claimed = await deps.store.idempotency.claim({ orgId: key.orgId, key: idempotencyKey, fingerprint, state: 'running', createdAt: new Date(clock).toISOString(), status: null, body: null }, seen)
+    if (!claimed) return refuse('idempotency_in_progress', [], undefined, { 'retry-after': '2' })
   }
 
   ctx = buildApiCtx(base, key.orgId)

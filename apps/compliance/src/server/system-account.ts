@@ -71,9 +71,14 @@ export interface OrganisationUsage {
 }
 
 export interface AccountSystemPort {
-  /** Create a brokerage for a new sign-up. It has no members until addFirstOwner. */
-  createOrganisation(input: { name: string; at: Date }): Promise<{ orgId: string }>
-  /** Make the person who signed up the owner. Refused once the organisation has any member. */
+  /**
+   * Create an organisation: a brokerage or developer for a new sign-up, or
+   * any of brokerage, developer or managed service when the platform team
+   * makes one (platformAdmin.ts, with `actor` the person). It has no members
+   * until addFirstOwner.
+   */
+  createOrganisation(input: { name: string; at: Date; type?: 'brokerage' | 'developer' | 'managed_service'; actor?: string }): Promise<{ orgId: string }>
+  /** Make the person who signed up (or was invited by the platform team) the owner. Refused once the organisation has any member. */
   addFirstOwner(input: { orgId: string; userId: string; at: Date }): Promise<'added' | 'refused'>
   /** Every organisation, with its officer approval and emergency state. */
   platformOrganisations(): Promise<PlatformOrganisation[]>
@@ -136,6 +141,27 @@ export interface AccountSystemPort {
    */
   atomically<T>(fn: () => Promise<T>): Promise<T>
   /**
+   * Managed service desks for the platform team (platformDesks.ts): each desk
+   * with its officers (by id and role) and their assignments to client
+   * brokerages, and the brokerages a desk could take on. Names and roles
+   * only; nothing of a client's records.
+   */
+  managedDesks(): Promise<ManagedDeskOverview[]>
+  /**
+   * Add a person who already has an account to a desk as its officer or
+   * deputy. The membership and its event are one write. `refused` unless the
+   * organisation is a managed service and the person is not in it yet.
+   */
+  addDeskOfficer(input: { managedOrgId: string; userId: string; role: 'officer' | 'deputy_officer'; actor: string; at: Date }): Promise<'added' | 'refused' | 'not_found'>
+  /**
+   * Assign a desk officer to a client, as its named officer or to assist,
+   * change how they are assigned, or end the assignment. The row change and
+   * its events (on the client's chain and the desk's, both officer-only) are
+   * one write. A client has one named desk officer at a time: naming a
+   * second is a `conflict` until the first is changed or ended.
+   */
+  setManagedAssignment(input: { managedOrgId: string; clientOrgId: string; userId: string; assignment: 'named' | 'assisting' | 'none'; actor: string; reasonHash: string; at: Date }): Promise<'recorded' | 'unchanged' | 'not_found' | 'conflict' | 'refused'>
+  /**
    * Record, for the platform team, a clean-up a use-case could not finish
    * after a failed step: an account to remove from the sign-in service, or a
    * membership to take out. Written to the platform organisation's own
@@ -161,6 +187,19 @@ export interface AccountSystemPort {
    */
   recordOperatorTaskDone(input: { taskId: string; actorUserId: string; at: Date }): Promise<'recorded' | 'not_found' | 'conflict'>
 }
+
+export interface ManagedDeskOverview {
+  orgId: string
+  name: string
+  officers: Array<{ userId: string; role: 'owner' | 'admin' | 'officer' | 'deputy_officer' | 'agent' | 'viewer' }>
+  assignments: Array<{ id: string; clientOrgId: string; clientName: string; userId: string; namedAsOfficer: boolean; since: string }>
+}
+
+/** The events of a desk assignment change, on the client's chain and on the desk's. Officer-only: an agent of the client is not told who staffs its compliance. */
+export const DESK_ASSIGNMENT_EVENT = { made: 'desk.assignment_made', changed: 'desk.assignment_changed', ended: 'desk.assignment_ended', officerAdded: 'desk.officer_added' } as const
+
+/** The actor of an organisation made by its own sign-up (createOrganisation's default). */
+export const SIGN_UP_ACTOR = 'system:sign_up'
 
 /** What an operator has to do by hand after a failed step. */
 export type OperatorTaskKind = 'remove_account' | 'remove_membership'
@@ -355,9 +394,98 @@ export function createAccountSystem(
   /* Supabase mode: one database transaction (getSupabaseSystemOptions). Local mode: the local store's own (localStoreAtomically). */
   const transaction = options.atomically ?? localStoreAtomically(store) ?? (<T>(fn: () => Promise<T>) => fn())
 
+  const officerEvent = (orgId: string, input: { subjectType: string; subjectId: string; kind: string; actor: string; summary: string; payload: unknown; at: Date }) =>
+    store.events.append(orgId, {
+      subjectType: input.subjectType,
+      subjectId: input.subjectId,
+      kind: input.kind,
+      actor: input.actor,
+      summary: input.summary,
+      payloadHash: hashCanonical(input.payload),
+      at: input.at.toISOString(),
+      officerOnly: true,
+    })
+
   return {
     async atomically(fn) {
       return transaction(fn)
+    },
+
+    async managedDesks() {
+      const desks: ManagedDeskOverview[] = []
+      const names = new Map((await store.organisations.list()).map((org) => [org.id, org.name]))
+      for (const desk of await store.organisations.list({ type: 'managed_service' })) {
+        const members = await store.memberships.list(desk.id)
+        const rows = await store.managedAssignments.list(desk.id)
+        desks.push({
+          orgId: desk.id,
+          name: desk.name,
+          officers: members.map((row) => ({ userId: row.userId, role: row.role })),
+          assignments: rows
+            .map((row) => ({ id: row.id, clientOrgId: row.clientOrgId, clientName: names.get(row.clientOrgId) ?? '', userId: row.userId, namedAsOfficer: row.namedAsOfficer, since: row.createdAt }))
+            .sort((a, b) => a.clientName.localeCompare(b.clientName) || (a.since < b.since ? -1 : 1)),
+        })
+      }
+      return desks.sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    async addDeskOfficer({ managedOrgId, userId, role, actor, at }) {
+      const desk = await store.organisations.get(managedOrgId)
+      if (desk === null) return 'not_found'
+      if (desk.type !== 'managed_service') return 'refused'
+      if ((await store.memberships.list(managedOrgId, { userId })).length > 0) return 'refused'
+      /* The membership and its event are one write. */
+      await transaction(async () => {
+        const membership = await store.memberships.insert(managedOrgId, { userId, role, mfaRequired: true })
+        await event(managedOrgId, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', actor, summary: 'Member added', payload: { role }, at })
+      })
+      return 'added'
+    },
+
+    async setManagedAssignment({ managedOrgId, clientOrgId, userId, assignment, actor, reasonHash, at }) {
+      const desk = await store.organisations.get(managedOrgId)
+      const client = await store.organisations.get(clientOrgId)
+      if (desk === null || client === null) return 'not_found'
+      if (desk.type !== 'managed_service' || client.type !== 'brokerage') return 'refused'
+      const member = (await store.memberships.list(managedOrgId, { userId })).find((row) => row.role === 'officer' || row.role === 'deputy_officer')
+      if (member === undefined) return 'refused'
+      /* A deputy assists; only an officer is named for a client (the officer approval names one officer: requireNamedOfficer, open question 58). */
+      if (assignment === 'named' && member.role !== 'officer') return 'refused'
+      return transaction(async () => {
+        /* Read inside the write, so two changes at the same moment cannot both name an officer. */
+        const [current] = await store.managedAssignments.list(managedOrgId, { clientOrgId, userId })
+        const wantNamed = assignment === 'named'
+        if (assignment !== 'none' && current !== undefined && current.namedAsOfficer === wantNamed) return 'unchanged' as const
+        if (assignment === 'none' && current === undefined) return 'unchanged' as const
+        if (wantNamed) {
+          for (const other of await store.organisations.list({ type: 'managed_service' })) {
+            const named = (await store.managedAssignments.list(other.id, { clientOrgId })).find((row) => row.namedAsOfficer && !(other.id === managedOrgId && row.userId === userId))
+            if (named !== undefined) return 'conflict' as const
+          }
+        }
+        let rowId: string
+        let kind: string
+        let summary: string
+        if (assignment === 'none') {
+          rowId = (current as { id: string }).id
+          await store.managedAssignments.remove(managedOrgId, rowId)
+          kind = DESK_ASSIGNMENT_EVENT.ended
+          summary = 'Desk officer assignment ended'
+        } else if (current === undefined) {
+          rowId = (await store.managedAssignments.insert(managedOrgId, { clientOrgId, userId, namedAsOfficer: wantNamed })).id
+          kind = DESK_ASSIGNMENT_EVENT.made
+          summary = wantNamed ? 'Desk officer assigned as the named officer' : 'Desk officer assigned to assist'
+        } else {
+          rowId = current.id
+          await store.managedAssignments.update(managedOrgId, rowId, { namedAsOfficer: wantNamed })
+          kind = DESK_ASSIGNMENT_EVENT.changed
+          summary = wantNamed ? 'Desk officer is now the named officer' : 'Desk officer now assists'
+        }
+        const payload = { managedOrgId, clientOrgId, userId, assignment, reasonHash }
+        await officerEvent(clientOrgId, { subjectType: 'managed_assignment', subjectId: rowId, kind, actor, summary, payload, at })
+        await officerEvent(managedOrgId, { subjectType: 'managed_assignment', subjectId: rowId, kind, actor, summary, payload, at })
+        return 'recorded' as const
+      })
     },
 
     async recordOperatorTask({ kind, orgId, userId, at, tries }) {
@@ -431,13 +559,13 @@ export function createAccountSystem(
 
     organisationsOfPerson,
 
-    async createOrganisation({ name, at }) {
+    async createOrganisation({ name, at, type = 'brokerage', actor = SIGN_UP_ACTOR }) {
       const id = newOrgId()
       /* The organisation and its event are one write. */
       await transaction(async () => {
         await store.organisations.insert({
           id,
-          type: 'brokerage',
+          type,
           name: name.trim(),
           slug: slugFor(name),
           tradeLicenceNumber: null,
@@ -448,14 +576,14 @@ export function createAccountSystem(
           sectorPackIds: [],
           plan: null,
         })
-        await event(id, { subjectType: 'organisation', subjectId: id, kind: 'organisation.created', actor: 'system:sign_up', summary: 'Organisation created', payload: { type: 'brokerage' }, at })
+        await event(id, { subjectType: 'organisation', subjectId: id, kind: 'organisation.created', actor, summary: 'Organisation created', payload: { type }, at })
       })
       return { orgId: id }
     },
 
     async addFirstOwner({ orgId, userId, at }) {
       const org = await store.organisations.get(orgId)
-      if (org === null || org.type !== 'brokerage' || (await store.memberships.list(orgId)).length > 0) return 'refused'
+      if (org === null || org.type === 'platform' || (await store.memberships.list(orgId)).length > 0) return 'refused'
       /* The membership and its event are one write. */
       await transaction(async () => {
         const membership = await store.memberships.insert(orgId, { userId, role: 'owner', mfaRequired: true })

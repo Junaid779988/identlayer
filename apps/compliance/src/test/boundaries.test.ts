@@ -206,6 +206,28 @@ describe('pages under a surface', () => {
   })
 })
 
+describe('scheduler routes', () => {
+  /*
+   * Every route a scheduler calls takes the one jobs secret (jobSecret:
+   * IDENTLAYER_JOBS_SECRET, or CRON_SECRET), so one scheduler setting reaches
+   * them all. The billing usage route read IDENTLAYER_JOBS_SECRET alone.
+   */
+  const jobRoutes = ui.filter((file) => /^app\/api\/(v1\/)?jobs\/.*route\.ts$/.test(rel(file)))
+
+  it('finds them', () => {
+    expect(jobRoutes.map(rel)).toContain('app/api/jobs/billing-usage/route.ts')
+    expect(jobRoutes.map(rel)).toContain('app/api/v1/jobs/[job]/route.ts')
+  })
+
+  it('check the shared jobs secret', () => {
+    const problems = jobRoutes.filter((file) => {
+      const text = fs.readFileSync(file, 'utf8')
+      return !/\bjobAuthorised\(/.test(text) || !/\bjobSecret\(\)/.test(text) || /process\.env\[/.test(text)
+    })
+    expect(problems.map(rel)).toEqual([])
+  })
+})
+
 describe('the public API under /api/v1', () => {
   /*
    * An API route answers a key holder, never a session. Every operation goes
@@ -218,6 +240,7 @@ describe('the public API under /api/v1', () => {
     'app/api/v1/openapi.json/route.ts': /openApiDocument\(/,
     'app/api/v1/[...rest]/route.ts': /apiNotFound\(/,
     'app/api/v1/jobs/webhooks/route.ts': /if \(!jobAuthorised\([^)]*\)[^)]*\)\) return apiNotFound/,
+    'app/api/v1/jobs/[job]/route.ts': /if \(!jobAuthorised\([^)]*\)[^)]*\)\) return apiNotFound/,
   }
 
   it('finds the handlers', () => {

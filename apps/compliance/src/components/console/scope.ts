@@ -39,6 +39,9 @@ export interface ConsoleActions {
   issueBuyerFile: (dealId: string, partyId: string, values: FormValues) => Result
   shareBuyerFile: (fileId: string, partyId: string, values: FormValues) => Result
   withdrawShare: (shareId: string, partyId: string, values: FormValues) => Result
+  /** Legal holds on a record. Optional: a surface without them shows the retention panel read-only. */
+  placeLegalHold?: (subjectType: 'deal' | 'party', subjectId: string, values: FormValues) => Result
+  releaseLegalHold?: (subjectType: 'deal' | 'party', subjectId: string, holdId: string, values: FormValues) => Result
   screenReusedParty: (partyId: string, values: FormValues) => Result
   assessReusedParty: (partyId: string, dealId: string | null, values: FormValues) => Result
   rescreen: (values: FormValues) => Result

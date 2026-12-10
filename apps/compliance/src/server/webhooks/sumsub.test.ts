@@ -83,3 +83,31 @@ describe('sumsub webhook', () => {
     expect(await passed()).toHaveLength(0)
   })
 })
+
+describe('sumsub webhook: signature algorithms and monitoring', () => {
+  const sha1 = (payload: unknown) => {
+    const rawBody = JSON.stringify(payload)
+    return { rawBody, headers: { 'x-payload-digest': createHmac('sha1', SECRET).update(rawBody).digest('hex'), 'x-payload-digest-alg': 'HMAC_SHA1_HEX' } }
+  }
+
+  it('refuses the legacy SHA-1 digest unless it is switched on', async () => {
+    expect((await handleSumsubWebhook(sha1({ type: 'applicantReviewed', applicantId: reference }), deps)).status).toBe(401)
+    expect((await handleSumsubWebhook(sha1({ type: 'applicantReviewed', applicantId: reference }), { ...deps, allowLegacySha1: true })).body.outcome).toBe('applied')
+  })
+
+  it('accepts a SHA-512 digest', async () => {
+    const rawBody = JSON.stringify({ type: 'applicantReviewed', applicantId: reference })
+    const headers = { 'x-payload-digest': createHmac('sha512', SECRET).update(rawBody).digest('hex'), 'x-payload-digest-alg': 'HMAC_SHA512_HEX' }
+    expect((await handleSumsubWebhook({ rawBody, headers }, deps)).body.outcome).toBe('applied')
+  })
+
+  it('reads the provider screening again after a review or an ongoing monitoring webhook, and not after others', async () => {
+    const officerKinds = async () => ((await h.as('officer').store.events.list(h.as('officer').caller as never, REALTY, { subjectId: partyId })) as EventRecord[]).map((event) => event.kind)
+    await handleSumsubWebhook(signed({ type: 'applicantCreated', applicantId: reference }), deps)
+    expect(await officerKinds()).not.toContain('screening.provider_refreshed')
+    await handleSumsubWebhook(signed({ type: 'applicantPending', applicantId: reference, reviewMode: 'ongoingAml' }), deps)
+    expect((await officerKinds()).filter((kind) => kind === 'screening.provider_refreshed')).toHaveLength(1)
+    /* Same answer to Sumsub whatever the screening found. */
+    expect((await handleSumsubWebhook(signed({ type: 'applicantOnHold', applicantId: reference }), deps)).body).toEqual({ received: true, outcome: 'applied' })
+  })
+})

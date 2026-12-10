@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { emit, notPermitted, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
-import { createPartyLink, PARTY_LINK_DEFAULT_TTL_HOURS } from './_links'
+import { createPartyLink } from './_links'
+import { defaultLinkLifetimeHours } from './workspaceSettings'
 
 export const addOwnerInput = z.object({
   /** The company or arrangement the owner sits directly under. It may itself be an owner of the customer. */
@@ -60,7 +61,7 @@ export async function addOwner(ctx: Ctx, input: AddOwnerInput) {
   })
   const ownerLink =
     data.kind === 'individual'
-      ? await createPartyLink(ctx, { partyId: owner.id, dealId: data.dealId, ttlHours: PARTY_LINK_DEFAULT_TTL_HOURS, email: data.email })
+      ? await createPartyLink(ctx, { partyId: owner.id, dealId: data.dealId, ttlHours: await defaultLinkLifetimeHours(ctx), email: data.email })
       : null
   return { owner, partyLink: link, ownerLink }
 }

@@ -109,6 +109,13 @@ export interface ApiStore {
   idempotency: {
     get(orgId: string, key: string): Promise<IdempotencyRow | null>
     put(row: IdempotencyRow): Promise<void>
+    /**
+     * Writes `row` only if the stored answer for its key is still `seen` (what
+     * `get` returned, or null for none), in one step. False when another
+     * request wrote first: two requests sent at once with the same key must
+     * not both run (review, 10 December 2026).
+     */
+    claim(row: IdempotencyRow, seen: IdempotencyRow | null): Promise<boolean>
   }
   /** Append-only. */
   requests: {
@@ -118,6 +125,14 @@ export interface ApiStore {
   snapshots: {
     get(orgId: string): Promise<WebhookSnapshot | null>
     put(orgId: string, snapshot: WebhookSnapshot): Promise<void>
+    /**
+     * Moves the snapshot from `seen` (what `get` returned, or null for none)
+     * to `next` and queues `deliveries`, in one step. False, with nothing
+     * written, when another dispatch moved it first: two dispatches at once
+     * must not queue the same change twice under two event ids (review,
+     * 10 December 2026).
+     */
+    advance(orgId: string, seen: WebhookSnapshot | null, next: WebhookSnapshot, deliveries: Array<New<WebhookDeliveryRow>>): Promise<boolean>
   }
 }
 
@@ -247,6 +262,20 @@ export async function createApiStore(options: { path?: string; now?: () => Date;
         data.idempotency.push(copy(row))
         await save()
       },
+      async claim(row, seen) {
+        /* Compare and write with no await between them, so nothing else runs in the middle. */
+        const current = data.idempotency.find((item) => item.orgId === row.orgId && item.key === row.key) ?? null
+        const same =
+          current === null || seen === null
+            ? current === seen
+            : current.createdAt === seen.createdAt && current.state === seen.state && current.fingerprint === seen.fingerprint && current.status === seen.status
+        if (!same) return false
+        const cutoff = now().getTime() - 24 * 60 * 60 * 1000
+        data.idempotency = data.idempotency.filter((item) => !(item.orgId === row.orgId && item.key === row.key) && Date.parse(item.createdAt) >= cutoff)
+        data.idempotency.push(copy(row))
+        await save()
+        return true
+      },
     },
     requests: {
       async append(row) {
@@ -265,6 +294,15 @@ export async function createApiStore(options: { path?: string; now?: () => Date;
       async put(orgId, snapshot) {
         data.snapshots[orgId] = copy(snapshot)
         await save()
+      },
+      async advance(orgId, seen, next, deliveries) {
+        /* Compare and write with no await between them. */
+        const current = data.snapshots[orgId] ?? null
+        if (JSON.stringify(current) !== JSON.stringify(seen)) return false
+        data.snapshots[orgId] = copy(next)
+        for (const row of deliveries) data.deliveries.push(stamp<WebhookDeliveryRow>(row))
+        await save()
+        return true
       },
     },
   }

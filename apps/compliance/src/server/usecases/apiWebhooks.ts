@@ -241,21 +241,23 @@ export async function deliverDueWebhooks(orgId: string, deps: ApiDeps, now: Date
 export async function dispatchWebhookEvents(ctx: Ctx, deps: ApiDeps): Promise<{ events: number; tried: number }> {
   requireApiClient(ctx)
   const current = await apiDealsWithPayments(ctx)
-  const previous = (await deps.store.snapshots.get(ctx.orgId)) ?? EMPTY_WEBHOOK_SNAPSHOT
-  const events = diffWebhookSnapshots(previous, current)
+  const seen = await deps.store.snapshots.get(ctx.orgId)
+  const events = diffWebhookSnapshots(seen ?? EMPTY_WEBHOOK_SNAPSHOT, current)
   const endpoints = (await deps.store.endpoints.list(ctx.orgId)).filter((row) => row.disabledAt === null)
   const at = ctx.now.toISOString()
+  const queued: Array<Parameters<ApiDeps['store']['deliveries']['insert']>[0]> = []
   for (const event of events) {
     const envelope = webhookEnvelope(event, `evt_${(deps.newEventId ?? randomUUID)()}`, at)
     const body = JSON.stringify(envelope)
     for (const endpoint of endpoints) {
       if (!endpoint.events.includes(event.type)) continue
-      await deps.store.deliveries.insert({ orgId: ctx.orgId, endpointId: endpoint.id, eventId: envelope.id, eventType: event.type, body, createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
+      queued.push({ orgId: ctx.orgId, endpointId: endpoint.id, eventId: envelope.id, eventType: event.type, body, createdAt: at, state: 'pending', attempts: [], nextAttemptAt: at })
     }
   }
-  await deps.store.snapshots.put(ctx.orgId, snapshotOf(current))
+  /* The new snapshot and its deliveries are one write, made only if no other dispatch moved the snapshot since it was read. */
+  const advanced = await deps.store.snapshots.advance(ctx.orgId, seen, snapshotOf(current), queued)
   const tried = await deliverDueWebhooks(ctx.orgId, deps, ctx.now)
-  return { events: events.length, tried }
+  return { events: advanced ? events.length : 0, tried }
 }
 
 export const redeliverWebhookInput = z.object({ deliveryId: z.string().min(1).max(200) }).strict()

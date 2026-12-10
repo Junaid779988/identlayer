@@ -149,9 +149,16 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     for (const [field, column] of columnsOf(name)) {
       if (name === 'shares' && field === 'consentEventId') parts.push(`coalesce(consent_event_hash, consent_event_id::text) as "consentEventId"`)
       else if (name === 'deals' && field === 'agentUserId') parts.push(`case when api_client then '${API_CLIENT_USER_ID}' else agent_user_id::text end as "agentUserId"`)
+      /* A hold is kept off the status column; only those who may read it get on_hold back (20261210200000_hold_kept_from_status.sql). */
+      else if ((name === 'deals' || name === 'parties') && field === 'status') parts.push(`${heldStatus(name)} as "status"`)
       else parts.push(selectExpression(field, column))
     }
     return parts.join(', ')
+  }
+
+  /** The status as the caller may see it: `on_hold` when they may read the hold row under row-level security, the stored word otherwise. */
+  function heldStatus(name: 'deals' | 'parties'): string {
+    return `app.status_as_seen('${name === 'deals' ? 'deal' : 'party'}', ${name}.id, ${name}.status)`
   }
 
   function decodeRow<T>(name: TableName, raw: AnyRow): T {
@@ -199,6 +206,11 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
         continue
       }
       if (column.kind === 'uuid' && !isUuid(value)) return null
+      if ((name === 'deals' || name === 'parties') && field === 'status') {
+        params.push(String(value))
+        clauses.push(`${heldStatus(name)} = $${params.length}::text`)
+        continue
+      }
       if (name === 'riskAssessments' && field === 'subjectId') {
         params.push(isUuid(value) ? String(value).toLowerCase() : String(value))
         clauses.push(`subject_key = $${params.length}::text`)

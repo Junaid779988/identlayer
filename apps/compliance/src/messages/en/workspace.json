@@ -92,7 +92,23 @@
       "finished": "Finished"
     },
     "none": "No deals fit this view. Try another filter or clear the search.",
-    "empty": "No deals yet. Start one and send your first buyer link."
+    "empty": "No deals yet. Start one and send your first buyer link.",
+    "dense": "Dense table",
+    "viewNotSaved": "This view could not be saved for next time. It still applies now.",
+    "table": {
+      "caption": "Deals, one row each",
+      "deal": "Deal",
+      "reference": "Reference",
+      "parties": "Parties",
+      "next": "Next step",
+      "status": "Status",
+      "price": "Price",
+      "started": "Started",
+      "sort": "Sort",
+      "sortedAscending": "Sorted ascending. Sort descending.",
+      "sortedDescending": "Sorted descending. Clear sorting.",
+      "noReference": "None"
+    }
   },
   "dealNew": {
     "title": "New deal",
@@ -389,7 +405,56 @@
     "save": "Save colour",
     "saving": "Saving colour",
     "saved": "Colour saved",
-    "readOnly": "Only the owner or an admin can change these settings."
+    "readOnly": "Only the owner or an admin can change these settings.",
+    "logoTitle": "Logo",
+    "logoDescription": "Your logo sits at the top of every buyer link and on buyer files issued from now on. Files already issued keep what they had.",
+    "logoCurrent": "Logo in use",
+    "logoNone": "No logo yet. Links show your name and colour.",
+    "logoWhere": "Shown at up to 64 pixels tall on the link and 44 points tall on the buyer file.",
+    "logoTile": "Choose a PNG or JPEG",
+    "logoHint": "At most {kb} KB. Each side between {min} and {max} pixels.",
+    "logoUpload": "Upload logo",
+    "logoUploading": "Uploading logo",
+    "logoSaved": "Logo saved",
+    "logoRemove": "Remove logo",
+    "logoRemoveFile": "Remove {file}",
+    "logoRemoving": "Removing logo",
+    "logoRemoved": "Logo removed",
+    "logoRefused": {
+      "empty": "Choose a file first.",
+      "size": "This file is over {kb} KB. Save a smaller version and try again.",
+      "type": "This is not a PNG or JPEG. Save the logo in one of those and try again.",
+      "format": "Save the logo as an 8-bit PNG that is not interlaced, or as a colour or grey JPEG.",
+      "unreadable": "This file could not be read as an image. Save it again and try once more.",
+      "too_small": "This logo is too small. Each side needs at least {min} pixels.",
+      "too_large": "This logo is too large. Each side can be at most {max} pixels.",
+      "shape": "This logo is too long and thin. One side can be at most {ratio} times the other."
+    },
+    "linkTitle": "Link defaults",
+    "linkDescription": "How long a new buyer or seller link stays open. It applies to links sent from this workspace from now on. A link sent through the API can still set its own time.",
+    "linkLabel": "A new link stays open for",
+    "linkHint": "Links close at the end of this time or once used, whichever is first. This is our setting, not a rule from the Ministry.",
+    "linkSave": "Save link lifetime",
+    "linkSaved": "Link lifetime saved",
+    "lifetime": {
+      "h24": "One day",
+      "h48": "Two days",
+      "h72": "Three days",
+      "h168": "One week",
+      "h336": "Two weeks",
+      "default": "Our default",
+      "longest": "The longest a link can stay open"
+    },
+    "notificationsTitle": "Notifications",
+    "notificationsDescription": "The emails we send on a schedule. Links you send and invitations always go out.",
+    "notificationsSave": "Save email preferences",
+    "notificationsSaved": "Email preferences saved",
+    "notification": {
+      "officerReminders": "Morning reminders to compliance officers",
+      "officerRemindersHint": "A morning email when something is due soon. It says only the date, never what is due.",
+      "agentUpdates": "Daily updates to agents",
+      "agentUpdatesHint": "Each agent hears which of their deals moved, and nothing more."
+    }
   },
   "formError": {
     "invalid_input": "Something in the form is not right. Check the fields and try again.",

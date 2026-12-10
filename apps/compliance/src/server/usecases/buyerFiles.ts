@@ -1,4 +1,6 @@
 import {
+  logoPdfImage,
+  type PdfImage,
   BUYER_FILE_ENTRIES,
   BUYER_FILE_KIND,
   BUYER_FILE_PDF_ENTRY,
@@ -30,6 +32,9 @@ import type { SystemPort } from '../system'
 import { dealFor, emit, notFound, notPermitted, parse, partyFor, requireNamedOfficer, requireUser, seesOfficerOnly, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { agentDealView } from './dealStatusForAgent'
 import { CONSENT_EVENT_KIND } from './recordConsent'
+import { retentionOf } from './recomputeRetention'
+import { brandingLogo, brandingLogoOf } from './workspaceSettings'
+import { LOGO_ZLIB } from '../logo-zlib'
 
 /**
  * Buyer files (brief, sections 8 and 15; milestone M5).
@@ -111,7 +116,7 @@ function propertyText(summary: BuyerFileSummary): string | null {
 
 const TONE: Record<BuyerFileSummary['status'], BuyerFileTone> = { cleared: 'cleared', with_compliance: 'progress', declined: 'declined' }
 
-function pdfFor(summary: BuyerFileSummary, checks: BuyerFileChecks, entries: IssuedFileRow['manifest']['entries'], rootHash: string, baseUrl: string, clearedBy: string | null): Uint8Array {
+function pdfFor(summary: BuyerFileSummary, checks: BuyerFileChecks, entries: IssuedFileRow['manifest']['entries'], rootHash: string, baseUrl: string, clearedBy: string | null, brokerageLogo: PdfImage | null = null): Uint8Array {
   const fileNumber = fileNumberFor(rootHash)
   const property = propertyText(summary)
   const issued = formatDate(summary.issuedAt)
@@ -121,6 +126,7 @@ function pdfFor(summary: BuyerFileSummary, checks: BuyerFileChecks, entries: Iss
     rootHash,
     createdAt: summary.issuedAt,
     logo: { mark: LOGO_LOCKUP_MARK, word: LOGO_LOCKUP_WORD, width: LOGO_LOCKUP_WIDTH, height: LOGO_LOCKUP_HEIGHT },
+    brokerageLogo,
     documentLabel: words.pdf.documentLabel,
     fileNumberLabel: words.pdf.fileNumber,
     title: summary.buyer,
@@ -199,6 +205,15 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
   ]
   const manifest = buildManifest(sources)
   const storagePath = `files/${ctx.orgId}/${manifest.rootHash}`
+  const { retainUntil } = await retentionOf(ctx, 'party', party.partyId)
+  /* The brokerage's logo as it stands at issue (workspaceSettings.ts). A logo that cannot be drawn leaves the file without it rather than stopping the issue. */
+  const stored = await brandingLogo(ctx)
+  let brokerageLogo: PdfImage | null = null
+  try {
+    brokerageLogo = stored === null ? null : logoPdfImage(stored.bytes, LOGO_ZLIB)
+  } catch {
+    brokerageLogo = null
+  }
   /* The file, its PDF and the event are one write. The stored bytes go first and are addressed by their hash, so a rolled-back try leaves nothing that names them. */
   const { file, rendition, pdfManifest } = await ctx.system.atomically(async () => {
     for (const source of sources) await ctx.gateways.storage.put({ path: `${storagePath}/${source.path}`, bytes: source.bytes, contentType: 'application/json' })
@@ -208,10 +223,11 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
       manifest,
       rootHash: manifest.rootHash,
       storagePath,
-      retainUntil: null,
+      /* The buyer's retention date at issue, from the pack's rule; null (keep) until an event starts the period. */
+      retainUntil,
     })
 
-    const pdf = pdfFor(summary, checks, manifest.entries, manifest.rootHash, ctx.baseUrl, demoDisplayName(clearing.officerUserId))
+    const pdf = pdfFor(summary, checks, manifest.entries, manifest.rootHash, ctx.baseUrl, demoDisplayName(clearing.officerUserId), brokerageLogo)
     const pdfManifest = pdfRenditionManifest(pdf)
     const pdfPath = `renditions/${ctx.orgId}/${pdfManifest.rootHash}`
     await ctx.gateways.storage.put({ path: `${pdfPath}/${BUYER_FILE_PDF_ENTRY}`, bytes: pdf, contentType: 'application/pdf' })
@@ -221,7 +237,7 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
       manifest: pdfManifest,
       rootHash: pdfManifest.rootHash,
       storagePath: pdfPath,
-      retainUntil: null,
+      retainUntil,
     })
     await emit(ctx, {
       subjectType: 'party',
@@ -272,6 +288,10 @@ export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
   const data = parse(shareBuyerFileInput, input)
   if ((await ctx.system.organisationType(data.toOrgId)) !== 'developer') {
     throw new UseCaseError('invalid_input', 'A buyer file can be shared with a developer only', ['toOrgId'])
+  }
+  /* Only a developer the platform team made or confirmed, the same list the officer chooses from: a self-made one could carry any name (system.ts). */
+  if (!(await ctx.system.developerOrganisations()).some((org) => org.id === data.toOrgId)) {
+    throw new UseCaseError('invalid_input', 'This developer cannot receive buyer files yet', ['toOrgId'])
   }
   const file = await ctx.store.files.get(ctx.orgId, data.fileId)
   if (file === null || file.kind !== BUYER_FILE_KIND) throw notFound()
@@ -512,6 +532,8 @@ export interface SharedBuyerFileView {
   checks: BuyerFileChecks['steps'] | null
   entries: Array<{ path: string; size: number; sha256: string }>
   hasPdf: boolean
+  /** The brokerage's logo as a data: address, or null (workspaceSettings.ts). */
+  brokerageLogo: string | null
 }
 
 export const sharedFileForDeveloperInput = z.object({ fileId: z.string().min(1) })
@@ -536,6 +558,7 @@ export async function sharedFileForDeveloper(ctx: Ctx, input: SharedFileForDevel
     checks: opened.ok ? opened.checks.steps : null,
     entries: opened.ok ? file.manifest.entries.map((entry) => ({ path: entry.path, size: entry.size, sha256: entry.sha256 })) : [],
     hasPdf: renditions.length > 0,
+    brokerageLogo: opened.ok ? ((await brandingLogoOf(ctx, fromOrg.id))?.src ?? null) : null,
   }
 }
 

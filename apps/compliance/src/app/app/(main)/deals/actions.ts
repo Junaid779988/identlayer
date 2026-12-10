@@ -3,7 +3,9 @@
 import type { FormValues } from '@/components/console/OfficerForm'
 import { parseAmount } from '@/components/workspace/amount'
 import { runAction } from '@/server/action'
-import { addParty, issuePartyLink, recordPayment, startDeal, UseCaseError, type StartDealInput } from '@/server/usecases'
+import { addParty, issuePartyLink, recordPayment, requireUser, startDeal, UseCaseError, type StartDealInput } from '@/server/usecases'
+import { DEAL_VIEWS, VIEW_PREFERENCE_COOKIE, withDealView, type DealView } from '@identlayer/core'
+import { cookies } from 'next/headers'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 const PATHS = ['/app', '/app/deals', '/app/parties'] as const
@@ -56,5 +58,26 @@ export async function recordPaymentAction(dealId: string, values: FormValues) {
       paidOn: paidOn === '' ? null : paidOn,
     })
     return { recorded: true as const }
+  })
+}
+
+/**
+ * Remember cards or the dense table for the person signed in. The person is
+ * taken from the session (the gate), never from the browser; the cookie maps
+ * each person's id to their choice (core workspace-settings.ts).
+ */
+export async function setDealViewAction(view: DealView) {
+  return runAction({ surface: 'workspace' }, async (ctx) => {
+    const user = requireUser(ctx)
+    if (!(DEAL_VIEWS as readonly string[]).includes(view)) throw new UseCaseError('invalid_input', 'Choose cards or the table')
+    const jar = await cookies()
+    jar.set(VIEW_PREFERENCE_COOKIE, withDealView(jar.get(VIEW_PREFERENCE_COOKIE)?.value, user.userId, view), {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 365,
+      secure: process.env.NODE_ENV === 'production' && process.env.IDENTLAYER_INSECURE_COOKIES !== '1',
+    })
+    return { view }
   })
 }

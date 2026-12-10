@@ -80,6 +80,20 @@ export interface CandidateMatch {
   matchedPartyName: string
   matchedEntryName: string
   reasons: MatchReason[]
+  /**
+   * What a screening provider said about the hit, shown to the officer as the
+   * provider's view and never applied (./sumsub-mapping.ts). Absent on our own
+   * screening's candidates.
+   */
+  provider?: {
+    name: string
+    /** The provider's own call on the hit, for example Sumsub's `matchStatus`. Null when it gave none. */
+    matchStatus: string | null
+    riskLabels: string[]
+    sourceNames: string[]
+    /** True when the hit came from the provider's ongoing monitoring. */
+    fromOngoingMonitoring: boolean
+  }
 }
 
 /**

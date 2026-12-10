@@ -24,6 +24,24 @@ export type PdfOp =
   | { kind: 'path'; d: string; x: number; y: number; scale: number; fill?: PdfColour; stroke?: PdfColour; lineWidth?: number }
   /** A clickable area that opens an address. */
   | { kind: 'link'; x: number; y: number; width: number; height: number; url: string }
+  /** A raster image drawn into the box (./logo.ts builds one from a PNG or JPEG). */
+  | { kind: 'image'; x: number; y: number; width: number; height: number; image: PdfImage }
+
+/**
+ * A raster image as the PDF holds it (ISO 32000-1, 8.9.5 "Image dictionaries"):
+ * its size in pixels, colour space, the filter its data is already encoded
+ * with (DCTDecode for JPEG bytes as they are, FlateDecode for zlib data), and
+ * an optional 8-bit alpha channel, written as a soft mask (11.6.5.3).
+ */
+export interface PdfImage {
+  pixelWidth: number
+  pixelHeight: number
+  colourSpace: 'DeviceRGB' | 'DeviceGray'
+  filter: 'DCTDecode' | 'FlateDecode'
+  data: Uint8Array
+  /** FlateDecode data of one grey sample per pixel, or null. */
+  alpha: Uint8Array | null
+}
 
 export interface PdfInfo {
   title: string
@@ -355,12 +373,17 @@ function paintOp(fill: PdfColour | undefined, stroke: PdfColour | undefined): st
   return fill && stroke ? 'B' : fill ? 'f' : stroke ? 'S' : 'n'
 }
 
-function contentFor(ops: readonly PdfOp[], height: number): { stream: string; links: Array<Extract<PdfOp, { kind: 'link' }>> } {
+function contentFor(ops: readonly PdfOp[], height: number): { stream: string; links: Array<Extract<PdfOp, { kind: 'link' }>>; images: PdfImage[] } {
   const n = pdfNumber
   const out: string[] = []
   const links: Array<Extract<PdfOp, { kind: 'link' }>> = []
+  const images: PdfImage[] = []
   for (const op of ops) {
     switch (op.kind) {
+      case 'image':
+        images.push(op.image)
+        out.push('q', `${n(op.width)} 0 0 ${n(op.height)} ${n(op.x)} ${n(height - op.y - op.height)} cm`, `/Im${images.length} Do`, 'Q')
+        break
       case 'text':
         out.push('BT', `/${FONT_NAME[op.font]} ${n(op.size)} Tf`, `${colour(op.colour)} rg`, `${n(op.x)} ${n(height - op.y)} Td`, `${pdfString(op.text)} Tj`, 'ET')
         break
@@ -386,7 +409,13 @@ function contentFor(ops: readonly PdfOp[], height: number): { stream: string; li
         break
     }
   }
-  return { stream: out.join('\n'), links }
+  return { stream: out.join('\n'), links, images }
+}
+
+function binaryText(bytes: Uint8Array): string {
+  let text = ''
+  for (let index = 0; index < bytes.length; index += 8192) text += String.fromCharCode(...bytes.subarray(index, index + 8192))
+  return text
 }
 
 function latin1Bytes(text: string): Uint8Array {
@@ -420,14 +449,25 @@ export function renderPdf(spec: PdfSpec): Uint8Array {
   const info = add(`<< ${infoParts.join(' ')} >>`)
   const kids: number[] = []
   for (const pageOps of spec.pages) {
-    const { stream, links } = contentFor(pageOps, spec.height)
+    const { stream, links, images } = contentFor(pageOps, spec.height)
     const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`)
+    const imageIds = images.map((image) => {
+      const mask =
+        image.alpha === null
+          ? null
+          : add(`<< /Type /XObject /Subtype /Image /Width ${image.pixelWidth} /Height ${image.pixelHeight} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${image.alpha.length} >>\nstream\n${binaryText(image.alpha)}\nendstream`)
+      const maskText = mask === null ? '' : ` /SMask ${mask} 0 R`
+      return add(
+        `<< /Type /XObject /Subtype /Image /Width ${image.pixelWidth} /Height ${image.pixelHeight} /ColorSpace /${image.colourSpace} /BitsPerComponent 8 /Filter /${image.filter}${maskText} /Length ${image.data.length} >>\nstream\n${binaryText(image.data)}\nendstream`,
+      )
+    })
     const annots = links.map((link) =>
       add(
         `<< /Type /Annot /Subtype /Link /Rect [${[link.x, spec.height - link.y - link.height, link.x + link.width, spec.height - link.y].map(pdfNumber).join(' ')}] /Border [0 0 0] /A << /S /URI /URI ${pdfString(link.url)} >> >>`,
       ),
     )
-    const resources = `/Resources << /Font << /F1 ${fonts[0]} 0 R /F2 ${fonts[1]} 0 R /F3 ${fonts[2]} 0 R >> >>`
+    const xobjects = imageIds.length > 0 ? ` /XObject << ${imageIds.map((id, index) => `/Im${index + 1} ${id} 0 R`).join(' ')} >>` : ''
+    const resources = `/Resources << /Font << /F1 ${fonts[0]} 0 R /F2 ${fonts[1]} 0 R /F3 ${fonts[2]} 0 R >>${xobjects} >>`
     const annotText = annots.length > 0 ? ` /Annots [${annots.map((id) => `${id} 0 R`).join(' ')}]` : ''
     kids.push(add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${pdfNumber(spec.width)} ${pdfNumber(spec.height)}] ${resources} /Contents ${content} 0 R${annotText} >>`))
   }

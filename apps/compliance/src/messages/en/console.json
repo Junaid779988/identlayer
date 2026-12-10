@@ -733,5 +733,49 @@
         "other": "Other records"
       }
     }
+  },
+  "retention": {
+    "title": "Retention",
+    "body": "How long this record must be kept, from the sector pack's rule. A legal hold keeps it whatever the date.",
+    "tab": "Retention",
+    "keepUntil": "Keep until {date}",
+    "keepNoDate": "Keep: no end date yet",
+    "noDateBody": "None of the events the retention period runs from has happened yet.",
+    "basis": "Counted from: {event} on {date}",
+    "events": "Events on record",
+    "noEvents": "No retention events recorded.",
+    "event": {
+      "relationship_ended": "Relationship ended",
+      "occasional_transaction_completed": "One-off transaction completed",
+      "inspection_completed": "Inspection completed",
+      "investigation_completed": "Investigation completed",
+      "final_judgment": "Final judgment",
+      "entity_dissolved": "Company or arrangement dissolved"
+    },
+    "purgeOff": "Removal after the retention date is off until the owner approves it. Nothing is removed.",
+    "holds": "Legal holds",
+    "noHolds": "No legal hold has been placed.",
+    "holdLive": "Legal hold in place",
+    "holdReleased": "Released",
+    "holdPlaced": "Placed by {name} on {date}",
+    "holdReleasedBy": "Released by {name} on {date}: {reason}",
+    "officerOnly": "Only officers and the owner see legal holds.",
+    "place": {
+      "open": "Place a legal hold",
+      "reason": "Reason",
+      "reasonHint": "For example the court order or the authority's request. Only officers and the owner read it.",
+      "reasonRequired": "Write the reason for the hold",
+      "submit": "Place legal hold",
+      "submitting": "Placing legal hold",
+      "done": "Legal hold placed"
+    },
+    "release": {
+      "open": "Release the legal hold",
+      "reason": "Reason for the release",
+      "reasonRequired": "Write the reason for the release",
+      "submit": "Release legal hold",
+      "submitting": "Releasing legal hold",
+      "done": "Legal hold released"
+    }
   }
 }

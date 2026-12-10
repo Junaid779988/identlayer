@@ -42,7 +42,23 @@ Send the key as `Authorization: Bearer <key>`.
 | `DELETE /api/v1/webhook-endpoints/{endpointId}` | `webhooks:manage` | `disableWebhookEndpoint` |
 | `GET /api/v1/openapi.json` | none | the document |
 
-Any other path under `/api/v1` answers `404 not_found` in the error shape. `POST /api/v1/jobs/webhooks` is the scheduler's call (below), not part of the public contract.
+Any other path under `/api/v1` answers `404 not_found` in the error shape. The scheduled jobs under `/api/v1/jobs/<job>` are the scheduler's calls, not part of the public contract.
+
+## Scheduled jobs
+
+`GET` or `POST /api/v1/jobs/<job>` with `Authorization: Bearer <secret>`, where the secret is `IDENTLAYER_JOBS_SECRET`, or `CRON_SECRET` when that is not set (at least 16 characters). Without a matching secret, and for an unknown job, the answer is `404 not_found`. The schedule is `JOBS` in `packages/core/src/platform/jobs.ts` and `apps/compliance/vercel.json` (times in UTC; Vercel Cron is the default, hosting is the owner's choice, question 138).
+
+| Job | UTC | Dubai | What it does |
+|---|---|---|---|
+| `lists` | 00:00 | 04:00 | Checks a new list file against the one in use (the 80 per cent rule). Downloads nothing until a source is confirmed (139). |
+| `rescreen` | 00:30 | 04:30 | Re-screens every party of an active brokerage that is not draft, declined or exited and was not screened in the last 20 hours (question 8: daily is our choice; 141). |
+| `reminders` | 03:00 | 07:00 | Emails officers and deputies about report deadlines 2 days ahead, on the day and when missed (140). |
+| `links` | 03:15 | 07:15 | Records a `link.expired` event once for each party link past its expiry. |
+| `notifications` | 03:30 | 07:30 | One update a day to each agent about their deals' statuses, and a note to a developer when a buyer file is shared with them. |
+| `webhooks` | 03:45 | 07:45 | Webhook dispatch (below). Runs on every call. |
+| `retention` | 22:00 | 02:00 | Counts records past their retention date, under a legal hold or with no date. Purges nothing while the purge is off (137). |
+
+Each daily job runs once per Dubai date: a second call the same day answers `{"status":"already_done"}`, and a call made while the same day's run is still going answers `{"status":"in_progress"}` and does nothing (a run that failed, or started and went silent for 15 minutes, lets the next call try again). Every run is logged (`app.job_runs` in supabase mode, `.data/jobs.json` locally) with counts only, never names. The answer is `{"job","runKey","status","counts"}`, with 500 when the run failed.
 
 Route handlers live in `apps/compliance/src/app/api/v1/**` and are one line each: `serveOperation(request, id, params)`. The table of operations is `apps/compliance/src/server/api/operations.ts`; the pipeline is `handler.ts`; the document is `openapi.ts`. A unit test checks that the document and the operation table agree, and that every key an answer carries is in its schema.
 
@@ -103,7 +119,7 @@ Only four, all agent-safe (`webhook-events.ts`):
 
 Events are found by comparing snapshots of the API client's own agent view (`diffWebhookSnapshots`). A webhook can therefore never say more than a `GET` by the same client would. A REAR draft, a match or an officer's work changes nothing in that view, so it sends nothing.
 
-Dispatch runs after every API call for the caller's organisation, when an owner presses "Check for new events" in settings, and when the scheduler calls `POST /api/v1/jobs/webhooks` with `Authorization: Bearer <IDENTLAYER_JOBS_SECRET>` (at least 16 characters; without it the route answers 404). Changes made in the workspace or by a party through their link reach webhooks at the next of these.
+Dispatch runs after every API call for the caller's organisation, when an owner presses "Check for new events" in settings, and when the scheduler calls `/api/v1/jobs/webhooks` with the jobs secret (above; without it the route answers 404). Changes made in the workspace or by a party through their link reach webhooks at the next of these.
 
 ### Message
 
@@ -129,12 +145,14 @@ Any 2xx within 5 seconds is delivered. Anything else is tried again after 1 minu
 
 ## Storage
 
-Keys, endpoints, deliveries, idempotency records, webhook snapshots and the request log are in the API store (`packages/core/src/platform/api-store.ts`), a JSON file `api.json` in the data directory in local mode. In `supabase` mode the store is a seam (`getSupabaseApiStore` in `apps/compliance/src/server/api/deps.ts`) and every API call answers `503 not_configured` until it is filled. See `docs/OPEN_QUESTIONS.md`.
+Keys, endpoints, deliveries, idempotency records, webhook snapshots and the request log are in the API store (`packages/core/src/platform/api-store.ts`), a JSON file `api.json` in the data directory in local mode. In `supabase` mode they are in their own tables (`supabase/migrations/20261210201000_api_records.sql`, schema `api_records`) through the Postgres API store (`packages/db/src/api-store.ts`, `getSupabaseApiStore` in `apps/compliance/src/server/api/deps.ts`). Only the server's role reaches them: the schema is not exposed through the Data API, nobody signed in holds a right on it, and row-level security is on and forced with no policy. The request log is append-only for every role; a key is revoked once and an endpoint turned off once, and neither changes otherwise; a delivery keeps what it sends and its attempts are only added to. Without `SUPABASE_DB_URL` every API call answers `503 not_configured`.
 
 ## Tests
 
 - `packages/core/src/platform/api.test.ts`, `webhook.test.ts`: keys, scopes, cursors, idempotency, error shapes, resource whitelists, signing, event diffing, retry schedule, URL checks.
 - `apps/compliance/src/server/api/api.test.ts`: the whole pipeline against a seeded store, including scope and revoked refusals, idempotent retry, REAR twin equality across answers and webhooks, signatures, retries, and the OpenAPI document.
+- `apps/compliance/src/server/api/api.postgres.test.ts`: the same suite again with the API's records in the Postgres API store (PGlite, or the server named by `IDENTLAYER_TEST_DATABASE_URL`).
+- `packages/db/src/api-store.test.ts`: the API store's rules on the local and the Postgres store, who reaches the tables, and what never changes.
 - `apps/compliance/src/server/usecases/apiSettings.test.ts`: the settings use-cases.
 - `apps/compliance/e2e/api.spec.ts`: the same acceptance through the running app, with a local webhook receiver.
 

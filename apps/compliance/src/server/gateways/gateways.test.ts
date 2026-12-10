@@ -115,7 +115,7 @@ describe('billing', () => {
   })
 
   it('keeps checkout closed until prices are set', async () => {
-    await expect(createBillingGateway().startCheckout({ orgId: 'o', planId: 'brokerage', returnUrl: 'https://demo.identlayer.test' })).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(createBillingGateway().startCheckout({ orgId: 'o', planId: 'brokerage', seats: 1, customerId: null, returnUrl: 'https://demo.identlayer.test' })).rejects.toBeInstanceOf(NotConfiguredError)
   })
 })
 

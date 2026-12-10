@@ -8,17 +8,35 @@
  *   SUMSUB_LEVEL_<PARTY KIND>_<TIER>      level names, for example
  *                                         SUMSUB_LEVEL_INDIVIDUAL_STANDARD,
  *                                         SUMSUB_LEVEL_COMPANY_ENHANCED
+ *   SUMSUB_SCREENING_LISTS                optional: the sector pack's list ids
+ *                                         (comma separated) the Sumsub
+ *                                         contract confirms its screening
+ *                                         covers. Empty until the contract
+ *                                         says so (open question 132).
  *
  * Nothing here has been run against a live Sumsub account (open question 22).
+ * Pages read for this file, 10 December 2026:
+ *   https://docs.sumsub.com/reference/get-aml-case-data
+ *   https://docs.sumsub.com/reference/link-beneficiary-to-company-kyb-20
+ *   https://docs.sumsub.com/reference/get-information-about-document-images
+ *   https://docs.sumsub.com/reference/get-document-images
+ *   https://docs.sumsub.com/reference/add-verification-documents (document types)
  */
 import {
+  amlHitsToCandidates,
   createSumsubClient,
   hashSumsubResult,
   resolveLevelName,
+  screeningRejectLabels,
+  selectDocumentImages,
+  SUMSUB_DOCUMENTS_FOR_PACK_DOCUMENT,
+  sumsubBeneficiaryRole,
+  SumsubApiError,
   type SumsubClient,
+  type SumsubFetch,
   type SumsubLevelConfig,
 } from '@identlayer/core'
-import { NotConfiguredError, type IdentityGateway, type PartyKind, type RiskTier } from './types'
+import { NotConfiguredError, type IdentityGateway, type PartyKind, type ProviderDocument, type RiskTier } from './types'
 
 export const SUMSUB_PROVIDER = 'sumsub'
 
@@ -46,10 +64,25 @@ export function sumsubLevelsFromEnv(env: NodeJS.ProcessEnv = process.env): Sumsu
   return levels
 }
 
+/** The list id provider candidates are filed under when no pack list is confirmed (runScreening's `provider:` prefix). */
+export const SUMSUB_PROVIDER_LIST_ID = `provider:${SUMSUB_PROVIDER}`
+
+/** The pack list ids the contract confirms Sumsub's screening covers, from SUMSUB_SCREENING_LISTS. */
+export function sumsubListsCoveredFromEnv(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env['SUMSUB_SCREENING_LISTS'] ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+}
+
 export interface SumsubGatewayOptions {
   env?: NodeJS.ProcessEnv
   /** Injected in tests. Defaults to a client built from the environment on first use. */
   client?: SumsubClient
+  /** Injected in tests to reach a fake Sumsub server. Defaults to the global fetch. */
+  fetch?: SumsubFetch
+  /** Clock for request signatures, injected in tests. */
+  now?: () => number
 }
 
 export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}): IdentityGateway {
@@ -60,7 +93,7 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
     const appToken = env['SUMSUB_APP_TOKEN']
     const secretKey = env['SUMSUB_SECRET_KEY']
     if (!appToken || !secretKey) throw new NotConfiguredError('Sumsub (SUMSUB_APP_TOKEN and SUMSUB_SECRET_KEY)')
-    client = createSumsubClient({ appToken, secretKey, fetch: (url, init) => fetch(url, init) })
+    client = createSumsubClient({ appToken, secretKey, fetch: options.fetch ?? ((url, init) => fetch(url, init)), ...(options.now ? { now: options.now } : {}) })
     return client
   }
 
@@ -93,6 +126,24 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
       const completed = status.reviewStatus === 'completed'
       const answer = status.reviewResult?.reviewAnswer
       const rejectType = status.reviewResult?.reviewRejectType
+      /*
+       * A rejection with a screening label (https://docs.sumsub.com/docs/rejection-labels:
+       * SANCTIONS, PEP, ADVERSE_MEDIA, CRIMINAL, COMPROMISED_PERSONS) is a
+       * screening finding. It is held for the officer and given as pending:
+       * a failed check would tell the agent and the person (rule 3).
+       */
+      const screeningLabels = completed && answer === 'RED' ? screeningRejectLabels(status.reviewResult?.rejectLabels ?? []) : []
+      if (screeningLabels.length > 0) {
+        return {
+          status: 'pending',
+          reviewAnswer: null,
+          rejectLabels: [],
+          rejectType: null,
+          resultHash: hashSumsubResult(status),
+          label: null,
+          heldForOfficer: { reason: 'screening_rejection', labels: screeningLabels },
+        }
+      }
       return {
         status: completed ? 'completed' : 'pending',
         /* "reviewAnswer affects the applicant only when reviewStatus: completed." */
@@ -104,18 +155,82 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
         label: null,
       }
     },
-    async screen() {
+    async screen(input) {
       /*
-       * Seam. The Sumsub endpoint that returns screening hits has not been
-       * read, so it is not implemented (docs/OPEN_QUESTIONS.md item 22c).
-       * Until it is, the provider's screening cannot be recorded here, and a
-       * party's checks stay incomplete instead of being assumed clear.
+       * The provider's screening is the applicant's AML case:
+       * GET /resources/api/applicants/{applicantId}/amlCase
+       * (https://docs.sumsub.com/reference/get-aml-case-data). Sumsub runs it
+       * as a step of the level; the app does not start one (the paid
+       * "Run AML check" is in the client and called by nothing, open
+       * question 133).
        */
-      return {
-        status: 'not_available',
-        provider: SUMSUB_PROVIDER,
-        reason: 'The Sumsub screening result endpoint has not been read yet, so provider screening is not recorded.',
+      if (input.providerReference === null) {
+        return { status: 'not_available', provider: SUMSUB_PROVIDER, reason: 'The party has no Sumsub applicant yet, so there is no AML case to read.' }
       }
+      let amlCase
+      try {
+        amlCase = await sumsub().getAmlCase(input.providerReference)
+      } catch (error) {
+        /* The page's error example is a 404 "HTTP 404 Not Found". Read as "no case yet" (open question 132). */
+        if (error instanceof SumsubApiError && error.status === 404) {
+          return { status: 'not_available', provider: SUMSUB_PROVIDER, reason: 'Sumsub holds no AML case for this applicant yet.' }
+        }
+        throw error
+      }
+      const resultHash = hashSumsubResult(amlCase)
+      const matches = amlHitsToCandidates({
+        amlCase,
+        partyId: input.partyId,
+        partyName: input.names[0] ?? '',
+        listId: SUMSUB_PROVIDER_LIST_ID,
+        listVersionHash: resultHash,
+      })
+      /*
+       * Sumsub's hits do not say which of the pack's lists they come from. So
+       * a list the contract confirms is claimed as covered only when the case
+       * has no hit at all: with any hit, every list stays unclaimed and the
+       * hits are filed under the provider's own list for the officer.
+       */
+      const listsCovered = matches.length === 0 ? sumsubListsCoveredFromEnv(env) : []
+      return { status: 'completed', provider: SUMSUB_PROVIDER, listsCovered, matches, resultHash, label: null }
+    },
+    async linkOwner(input) {
+      /*
+       * Link existing applicant as beneficiary:
+       * POST /resources/applicants/{companyApplicantId}/fixedInfo/companyInfo/beneficiaries
+       * with `applicantId` and `types`, and no `beneficiaryInfo`
+       * (https://docs.sumsub.com/reference/link-beneficiary-to-company-kyb-20).
+       */
+      const role = sumsubBeneficiaryRole(input)
+      const linked = await sumsub().linkBeneficiary(input.companyReference, { applicantId: input.ownerReference, ...role })
+      return { beneficiaryId: linked.id ?? null }
+    },
+    async fetchDocuments(input) {
+      const wanted = input.packDocumentIds.flatMap((packDocumentId) => (SUMSUB_DOCUMENTS_FOR_PACK_DOCUMENT[packDocumentId] ?? []).map((kind) => ({ packDocumentId, kind })))
+      if (wanted.length === 0) return []
+      const images = await sumsub().getDocumentImages(input.providerReference)
+      const documents: ProviderDocument[] = []
+      for (const { packDocumentId, kind } of wanted) {
+        for (const image of selectDocumentImages(images.items, [kind])) {
+          /* One image can answer several of the pack's documents (an owner's ID card is both their own and the company's owner ID). It is fetched once. */
+          const known = documents.find((document) => document.providerImageId === image.id)
+          if (known !== undefined) {
+            if (!known.packDocumentIds.includes(packDocumentId)) known.packDocumentIds.push(packDocumentId)
+            continue
+          }
+          const content = await sumsub().downloadDocumentImage(input.providerReference, image.id)
+          documents.push({
+            providerImageId: image.id,
+            packDocumentIds: [packDocumentId],
+            idDocType: image.idDocDef?.idDocType ?? null,
+            idDocSubType: image.idDocDef?.idDocSubType ?? null,
+            country: image.idDocDef?.country ?? null,
+            contentType: content.contentType,
+            bytes: content.bytes,
+          })
+        }
+      }
+      return documents
     },
   }
 }

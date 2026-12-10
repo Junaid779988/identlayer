@@ -11,7 +11,7 @@ import { toActionResult, type ActionResult } from '@/server/action-result'
 import { getSignUpDeps, localAccountExists } from '@/server/context'
 import { dataMode } from '@/server/env'
 import { ACCOUNT_COOKIE, PERSONA_COOKIE } from '@/server/session'
-import { signUpOrganisation } from '@/server/usecases'
+import { pathAfterSignUp, signUpOrganisation } from '@/server/usecases'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -26,9 +26,10 @@ export async function signUpAction(values: Record<string, string>): Promise<Acti
   return toActionResult(
     async () => {
       const deps = await getSignUpDeps()
-      const { userId } = await signUpOrganisation(deps, { name: text(values['name']), email: text(values['email']), organisationName: text(values['organisation']) })
+      const kind = text(values['kind']) === 'developer' ? 'developer' : 'brokerage'
+      const { userId } = await signUpOrganisation(deps, { name: text(values['name']), email: text(values['email']), organisationName: text(values['organisation']), organisationKind: kind })
       await startSession(userId)
-      return { next: '/onboarding' }
+      return { next: pathAfterSignUp(kind) }
     },
     (error) => console.error('[sign-up] unexpected error:', error instanceof Error ? error.name : 'unknown'),
   )

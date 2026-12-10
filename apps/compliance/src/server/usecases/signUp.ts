@@ -8,6 +8,8 @@ export const signUpInput = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.email().max(254),
   organisationName: z.string().trim().min(2).max(160),
+  /** A brokerage (the default) or a developer receiving buyer files (brief, section 4: "Developer portal"). */
+  organisationKind: z.enum(['brokerage', 'developer']).default('brokerage'),
 })
 export type SignUpInput = z.input<typeof signUpInput>
 
@@ -18,8 +20,13 @@ export interface SignUpDeps {
   now: Date
 }
 
+/** Where a new owner goes after sign-up: a brokerage to onboarding (licence, officer, team), a developer straight to its portal. */
+export function pathAfterSignUp(kind: 'brokerage' | 'developer'): string {
+  return kind === 'developer' ? '/developer/settings' : '/onboarding'
+}
+
 /**
- * Start a new brokerage: the organisation, the account of the person signing
+ * Start a new brokerage or developer organisation: the organisation, the account of the person signing
  * up, and their membership as its owner. Everything else (licence, sector,
  * officer, team, plan) is onboarding, which picks up from what is on record.
  *
@@ -45,7 +52,7 @@ export async function signUpOrganisation(deps: SignUpDeps, input: SignUpInput): 
   let madeUserId: string | null = null
   try {
     return await deps.system.atomically(async () => {
-      const { orgId } = await deps.system.createOrganisation({ name: data.organisationName, at: deps.now })
+      const { orgId } = await deps.system.createOrganisation({ name: data.organisationName, at: deps.now, type: data.organisationKind })
       const account = await deps.accounts.create({ orgId, displayName: data.name, email: data.email })
       madeUserId = account.userId
       if ((await deps.system.addFirstOwner({ orgId, userId: account.userId, at: deps.now })) !== 'added') {

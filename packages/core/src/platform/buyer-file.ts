@@ -15,7 +15,8 @@
  */
 import { buildManifest, type Manifest, type ManifestEntry } from './manifest'
 import { isSha256Hex } from './hash'
-import { A4, renderPdf, textWidth, wrapText, type PdfColour, type PdfFont, type PdfOp } from './pdf'
+import { A4, renderPdf, textWidth, wrapText, type PdfColour, type PdfFont, type PdfImage, type PdfOp } from './pdf'
+import { fitInto } from './logo'
 
 /** The entries of a buyer file, in the manifest. */
 export const BUYER_FILE_ENTRIES = { summary: 'summary.json', checks: 'checks.json' } as const
@@ -131,6 +132,8 @@ export interface BuyerFilePdfModel {
   /** ISO time of issue. Also the PDF's creation date. */
   createdAt: string
   logo: BuyerFileLogo
+  /** The brokerage's own logo (./logo.ts), drawn above the title on the first page. Absent when it has none. */
+  brokerageLogo?: PdfImage | null
   documentLabel: string
   fileNumberLabel: string
   title: string
@@ -227,6 +230,13 @@ export function buyerFilePdfPages(model: BuyerFilePdfModel): PdfOp[][] {
   }
 
   newPage()
+
+  /* The brokerage's logo, when it has one: at most 160 by 44, its shape kept. */
+  if (model.brokerageLogo) {
+    const size = fitInto(model.brokerageLogo.pixelWidth, model.brokerageLogo.pixelHeight, 160, 44)
+    ops.push({ kind: 'image', x: MARGIN, y, width: size.width, height: size.height, image: model.brokerageLogo })
+    y += size.height + 8
+  }
 
   /* Title, subtitle and status. */
   paragraph(model.title, 'bold', 22, INK, CONTENT, MARGIN, 28)

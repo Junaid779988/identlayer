@@ -71,6 +71,16 @@ describe('file numbers and root hashes', () => {
 })
 
 describe('the buyer file PDF', () => {
+  it('draws the brokerage logo above the title on the first page only, in its own shape', () => {
+    const image = { pixelWidth: 200, pixelHeight: 100, colourSpace: 'DeviceRGB' as const, filter: 'FlateDecode' as const, data: new Uint8Array([1, 2, 3]), alpha: null }
+    const pages = buyerFilePdfPages({ ...model, brokerageLogo: image })
+    const drawn = pages.flat().filter((op) => op.kind === 'image')
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0]).toMatchObject({ width: 88, height: 44 })
+    expect(pages[0]?.some((op) => op.kind === 'image')).toBe(true)
+    expect(buyerFilePdfPages(model).flat().some((op) => op.kind === 'image')).toBe(false)
+  })
+
   it('is the same bytes every time for the same model', () => {
     expect(sha256Hex(renderBuyerFilePdf(model))).toBe(sha256Hex(renderBuyerFilePdf(model)))
     expect(sha256Hex(renderBuyerFilePdf({ ...model, title: 'Demo Buyer Other' }))).not.toBe(sha256Hex(renderBuyerFilePdf(model)))

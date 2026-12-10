@@ -83,6 +83,9 @@ begin
     (tests.id(p || '.company1'), org, 'company', 'Demo Holdings One', 'AE', agent1),
     (tests.id(p || '.ubo1'), org, 'individual', 'Demo Owner One', 'AE', agent1),
     (tests.id(p || '.buyer2'), org, 'individual', 'Demo Buyer Two', 'AE', agent2);
+  -- The owner of company 1 is on hold: the hold goes to status_holds, the
+  -- status stays as it was (20261210200000_hold_kept_from_status.sql).
+  update public.parties set status = 'on_hold' where id = tests.id(p || '.ubo1');
 
   insert into public.party_links (id, org_id, parent_party_id, child_party_id, role, ownership_percent, control_basis)
   values (tests.id(p || '.link1'), org, tests.id(p || '.company1'), tests.id(p || '.ubo1'), 'shareholder', 60, 'shares');

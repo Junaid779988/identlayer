@@ -1,0 +1,145 @@
+import { packDocumentsForParty, sha256Hex } from '@identlayer/core'
+import { z } from 'zod'
+import { actorId, emit, notFound, notPermitted, packFor, parse, partyFor, storeCaller, UseCaseError, type Ctx } from './_ctx'
+import { partyPlaces, requireOfficerHere } from './_console'
+import { PROVIDER_LIST_PREFIX } from './runScreening'
+
+export const refreshProviderScreeningInput = z.object({
+  partyId: z.string().min(1),
+  /** `review`: the provider finished its review. `ongoing_aml`: its ongoing monitoring changed something. */
+  reason: z.enum(['review', 'ongoing_aml']),
+})
+export type RefreshProviderScreeningInput = z.input<typeof refreshProviderScreeningInput>
+
+/**
+ * Read the provider's screening again and record it: after the provider's
+ * review (its screening runs as part of the check, so it may not exist when
+ * the party submits), and when its ongoing monitoring says something changed.
+ *
+ * Run by the provider's webhook (a system actor) or by an officer. The
+ * provider's answer is set against the last one and the match decisions on
+ * record by the system port, which raises an officer-only monitoring alert
+ * for a new candidate or a changed entry. Nothing here decides a match, and
+ * the answer is the same whatever was found.
+ */
+export async function refreshProviderScreening(ctx: Ctx, input: RefreshProviderScreeningInput) {
+  if (ctx.caller.kind === 'link') throw notPermitted()
+  if (ctx.caller.kind === 'user') await requireOfficerHere(ctx)
+  const data = parse(refreshProviderScreeningInput, input)
+  const party = await partyFor(ctx, data.partyId)
+  const provider = await ctx.gateways.identity.screen({
+    partyId: party.id,
+    partyKind: party.kind,
+    providerReference: party.sumsubApplicantId,
+    names: [party.displayName],
+  })
+  /* The provider's call is above, outside the write. */
+  await ctx.system.atomically(async () => {
+    if (provider.status === 'not_available') {
+      await emit(ctx, {
+        subjectType: 'party',
+        subjectId: party.id,
+        kind: 'screening.provider_not_available',
+        summary: 'Provider screening was not recorded, so screening is incomplete',
+        payload: { reason: provider.reason, prompt: data.reason },
+        officerOnly: true,
+      })
+      return
+    }
+    await ctx.system.recordProviderScreeningRefresh(ctx.orgId, {
+      partyId: party.id,
+      provider: provider.provider,
+      listsCovered: provider.listsCovered,
+      listId: `${PROVIDER_LIST_PREFIX}${provider.provider}`,
+      listVersionHash: provider.resultHash,
+      matches: provider.matches,
+      reason: data.reason,
+      actor: actorId(ctx),
+      at: ctx.now,
+    })
+  })
+  return { refreshed: true as const }
+}
+
+export const copyProviderDocumentsInput = z.object({
+  partyId: z.string().min(1),
+  /** The report whose required documents the copies are for. It must be about this party or its deal. */
+  reportId: z.string().min(1),
+})
+export type CopyProviderDocumentsInput = z.input<typeof copyProviderDocumentsInput>
+
+const EXTENSION_BY_TYPE: Readonly<Record<string, string>> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }
+
+/** Where a provider's copy of a party's document is kept: by organisation, party and content hash, as uploads are. */
+export function providerDocumentPath(orgId: string, partyId: string, sha256: string, contentType: string | null): string {
+  const extension = EXTENSION_BY_TYPE[(contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? ''] ?? 'bin'
+  return `provider-documents/${orgId}/${partyId}/${sha256}.${extension}`
+}
+
+/**
+ * Copy a party's identity documents from the provider into our own storage,
+ * only where the sector pack asks for them: the report's type must list
+ * documents (`requiredDocuments`) that this party's documents answer
+ * (packDocumentsForParty in core). Brief, section 12: "Copy documents into our
+ * storage only where the sector pack requires it."
+ *
+ * An officer prepares this; it decides nothing. Each stored copy is an
+ * officer-only event on the party (it is made for a report), with the path and
+ * hash. The provider's call comes first, then the bytes are stored, then the
+ * events are written; a copy stored twice lands on the same path.
+ */
+export async function copyProviderDocuments(ctx: Ctx, input: CopyProviderDocumentsInput) {
+  await requireOfficerHere(ctx)
+  const data = parse(copyProviderDocumentsInput, input)
+  const party = await partyFor(ctx, data.partyId)
+  const report = await ctx.store.reports.get(storeCaller(ctx), ctx.orgId, data.reportId)
+  if (report === null) throw notFound()
+  const places = await partyPlaces(ctx)
+  const root = places.rootOf(party.id)
+  const onDeal = report.dealId !== null && places.dealsOf(root).some((deal) => deal.id === report.dealId)
+  if (!(report.partyId === party.id || report.partyId === root || onDeal)) throw notFound()
+
+  const pack = await packFor(ctx)
+  const type = pack.reportTypes.find((item) => item.code === report.type)
+  const ownerRoles = (await ctx.store.partyLinks.list(ctx.orgId, { childPartyId: party.id })).map((link) => link.role)
+  const packDocumentIds = packDocumentsForParty(type?.requiredDocuments ?? [], { kind: party.kind, ownerRoles })
+  if (packDocumentIds.length === 0) {
+    throw new UseCaseError('blocked', 'The sector pack asks for no document from this party for this report, so nothing is copied.')
+  }
+  const fetchDocuments = ctx.gateways.identity.fetchDocuments
+  if (fetchDocuments === undefined || party.sumsubApplicantId === null) {
+    throw new UseCaseError('blocked', 'The identity provider holds no documents for this party.')
+  }
+  const documents = await fetchDocuments.call(ctx.gateways.identity, { providerReference: party.sumsubApplicantId, packDocumentIds })
+  const stored: Array<{ path: string; sha256: string; packDocumentIds: string[]; providerImageId: string; idDocType: string | null; idDocSubType: string | null; country: string | null }> = []
+  for (const document of documents) {
+    const sha256 = sha256Hex(document.bytes)
+    const path = providerDocumentPath(ctx.orgId, party.id, sha256, document.contentType)
+    const put = await ctx.gateways.storage.put({ path, bytes: document.bytes, ...(document.contentType !== null ? { contentType: document.contentType } : {}) })
+    stored.push({ path: put.path, sha256: put.sha256, packDocumentIds: document.packDocumentIds, providerImageId: document.providerImageId, idDocType: document.idDocType, idDocSubType: document.idDocSubType, country: document.country })
+  }
+  await ctx.system.atomically(async () => {
+    for (const item of stored) {
+      await emit(ctx, {
+        subjectType: 'party',
+        subjectId: party.id,
+        kind: 'document.copied_from_provider',
+        summary: 'Document copied from the identity provider for a report',
+        payload: { ...item, reportId: report.id, provider: ctx.gateways.identity.provider },
+        officerOnly: true,
+      })
+    }
+    const missing = packDocumentIds.filter((id) => !stored.some((item) => item.packDocumentIds.includes(id)))
+    if (missing.length > 0) {
+      await emit(ctx, {
+        subjectType: 'party',
+        subjectId: party.id,
+        kind: 'document.not_at_provider',
+        summary: missing.length === 1 ? 'One document the report needs was not found at the identity provider' : `${missing.length} documents the report needs were not found at the identity provider`,
+        payload: { reportId: report.id, packDocumentIds: missing },
+        officerOnly: true,
+      })
+    }
+  })
+  return { copied: stored.length, missing: packDocumentIds.filter((id) => !stored.some((item) => item.packDocumentIds.includes(id))) }
+}

@@ -1,0 +1,229 @@
+/**
+ * A fake Sumsub at the HTTP boundary, for tests: a real HTTP server on the
+ * loopback address that checks each request's signature the way
+ * https://docs.sumsub.com/reference/authentication describes, and answers the
+ * endpoints the gateway calls with bodies shaped as the docs' response
+ * examples (read 10 December 2026):
+ *
+ *   POST /resources/applicants?levelName=                  create-applicant (applicant profile as in get-applicant-data)
+ *   POST /resources/sdkIntegrations/levels/-/websdkLink     generate-websdk-external-link: { url }
+ *   GET  /resources/applicants/{id}/status                  get-applicant-review-status
+ *   POST /resources/applicants/{id}/fixedInfo/companyInfo/beneficiaries
+ *                                                           link-beneficiary-to-company-kyb-20
+ *   GET  /resources/api/applicants/{id}/amlCase             get-aml-case-data (404 body from its error example when there is no case)
+ *   POST /resources/applicants/{id}/recheck/aml             run-aml-check: { ok: 1 }
+ *   GET  /resources/applicants/{id}/metadata/resources      get-information-about-document-images
+ *   GET  /resources/applicants/{id}/resources/{imageId}     get-document-images (binary, Content-Type set)
+ *
+ * The client insists on https, so tests pass the gateway `fakeSumsub.fetch`,
+ * which sends the same signed request to this server instead of
+ * api.sumsub.com. Nothing else about the request changes.
+ *
+ * Webhooks are built with `signedWebhook`, shaped as the examples on
+ * https://docs.sumsub.com/docs/user-verification-webhooks and signed as
+ * https://docs.sumsub.com/docs/webhook-manager ("Verify webhook sender") says.
+ */
+import { createHash, createHmac } from 'node:crypto'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { SUMSUB_API_BASE_URL, type SumsubAmlCase, type SumsubFetch } from '@identlayer/core'
+
+export const FAKE_SUMSUB_APP_TOKEN = 'demo-app-token'
+export const FAKE_SUMSUB_SECRET_KEY = 'demo-secret-key'
+export const FAKE_SUMSUB_WEBHOOK_SECRET = 'demo-webhook-secret'
+
+export interface FakeApplicant {
+  id: string
+  externalUserId: string
+  levelName: string
+  type: string | null
+  reviewStatus: string
+  reviewResult: { reviewAnswer: string; rejectLabels?: string[]; reviewRejectType?: string } | null
+  beneficiaries: Array<Record<string, unknown>>
+  amlCase: SumsubAmlCase | null
+  images: Array<{ id: string; idDocType: string; idDocSubType: string | null; country: string; contentType: string; bytes: Uint8Array; deactivated?: boolean }>
+}
+
+export interface FakeSumsubRequest {
+  method: string
+  path: string
+  body: string
+}
+
+export interface FakeSumsub {
+  /** Use as the gateway's `fetch`: the request is signed for api.sumsub.com and delivered here. */
+  fetch: SumsubFetch
+  requests: FakeSumsubRequest[]
+  applicants: Map<string, FakeApplicant>
+  byExternalUserId(externalUserId: string): FakeApplicant | undefined
+  /**
+   * Finish the review as Sumsub would. A RED review is FINAL unless
+   * `rejectType` says RETRY, with the label `FORGERY` unless others are given
+   * (labels from https://docs.sumsub.com/docs/rejection-labels).
+   */
+  review(applicantId: string, answer: 'GREEN' | 'RED', rejectType?: 'RETRY' | 'FINAL', rejectLabels?: string[]): void
+  close(): Promise<void>
+}
+
+function hexId(seed: string): string {
+  /* "a random combination of 24 digits and lowercase Latin characters" */
+  return createHash('sha256').update(seed).digest('hex').slice(0, 24)
+}
+
+const NOT_FOUND = { code: 404, correlationId: '43251cefe02b3ea2484df0a10e364a12', errorCode: 0, description: 'HTTP 404 Not Found' }
+const SIGNATURE_MISMATCH = { description: 'Request signature mismatch', code: 401, correlationId: 'req-demo', errorCode: 4003, errorName: 'app-token-signature mismatch' }
+
+export async function startFakeSumsub(options: { now?: () => number } = {}): Promise<FakeSumsub> {
+  const now = options.now ?? Date.now
+  const applicants = new Map<string, FakeApplicant>()
+  const requests: FakeSumsubRequest[] = []
+
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8')
+      const url = req.url ?? '/'
+      const method = req.method ?? 'GET'
+      requests.push({ method, path: url, body })
+      const json = (status: number, value: unknown) => {
+        res.writeHead(status, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(value))
+      }
+      /* Signature check: ts + METHOD + path with query + body, HMAC-SHA256 hex with the secret key. */
+      const ts = String(req.headers['x-app-access-ts'] ?? '')
+      const expected = createHmac('sha256', FAKE_SUMSUB_SECRET_KEY).update(ts + method + url + body).digest('hex')
+      if (req.headers['x-app-token'] !== FAKE_SUMSUB_APP_TOKEN || req.headers['x-app-access-sig'] !== expected) return json(401, SIGNATURE_MISMATCH)
+      /* "within 1 minute of server time" */
+      if (Math.abs(Number(ts) - Math.floor(now() / 1000)) > 60) return json(401, SIGNATURE_MISMATCH)
+
+      const [pathname, queryText] = url.split('?')
+      const query = new URLSearchParams(queryText ?? '')
+      const parsed = body.length > 0 ? (JSON.parse(body) as Record<string, unknown>) : {}
+      let match: RegExpMatchArray | null
+
+      if (method === 'POST' && pathname === '/resources/applicants') {
+        const externalUserId = String(parsed['externalUserId'] ?? '')
+        const id = hexId(`applicant:${externalUserId}`)
+        if (applicants.has(id)) return json(409, { description: `Applicant with external user id '${externalUserId}' already exists: ${id}`, code: 409, correlationId: 'req-demo' })
+        const applicant: FakeApplicant = {
+          id,
+          externalUserId,
+          levelName: query.get('levelName') ?? '',
+          type: typeof parsed['type'] === 'string' ? parsed['type'] : null,
+          reviewStatus: 'init',
+          reviewResult: null,
+          beneficiaries: [],
+          amlCase: null,
+          images: [],
+        }
+        applicants.set(id, applicant)
+        return json(200, { id, createdAt: '2026-12-10 08:00:00', clientId: 'demo_client', inspectionId: id, externalUserId, info: {}, applicantPlatform: 'API', type: applicant.type ?? 'individual', review: { reviewStatus: 'init' } })
+      }
+      if (method === 'POST' && pathname === '/resources/sdkIntegrations/levels/-/websdkLink') {
+        return json(200, { url: `https://in.sumsub.com/websdk/p/demo${hexId(String(parsed['userId'] ?? '')).slice(0, 12)}` })
+      }
+      if ((match = /^\/resources\/applicants\/([0-9a-z]+)\/status$/.exec(pathname ?? '')) && method === 'GET') {
+        const applicant = applicants.get(match[1] ?? '')
+        if (!applicant) return json(404, NOT_FOUND)
+        return json(200, {
+          reviewId: 'anGLu',
+          attemptId: 'MAnCa',
+          attemptCnt: 0,
+          levelName: applicant.levelName,
+          createDate: '2026-12-10 08:00:00+0000',
+          ...(applicant.reviewResult ? { reviewDate: '2026-12-10 08:05:00+0000', reviewResult: applicant.reviewResult } : {}),
+          reviewStatus: applicant.reviewStatus,
+          priority: 0,
+        })
+      }
+      if ((match = /^\/resources\/applicants\/([0-9a-z]+)\/fixedInfo\/companyInfo\/beneficiaries$/.exec(pathname ?? '')) && method === 'POST') {
+        const company = applicants.get(match[1] ?? '')
+        if (!company) return json(404, NOT_FOUND)
+        if (!Array.isArray(parsed['types']) || parsed['types'].length === 0) return json(400, { description: 'types is required', code: 400, correlationId: 'req-demo' })
+        if (('applicantId' in parsed) === ('beneficiaryInfo' in parsed)) return json(400, { description: 'Give applicantId or beneficiaryInfo', code: 400, correlationId: 'req-demo' })
+        const beneficiary = { id: `ben-${hexId(JSON.stringify(parsed)).slice(0, 8)}`, ...parsed }
+        company.beneficiaries.push(beneficiary)
+        return json(200, beneficiary)
+      }
+      if ((match = /^\/resources\/api\/applicants\/([0-9a-z]+)\/amlCase$/.exec(pathname ?? '')) && method === 'GET') {
+        const applicant = applicants.get(match[1] ?? '')
+        if (!applicant || applicant.amlCase === null) return json(404, NOT_FOUND)
+        return json(200, applicant.amlCase)
+      }
+      if ((match = /^\/resources\/applicants\/([0-9a-z]+)\/recheck\/aml$/.exec(pathname ?? '')) && method === 'POST') {
+        return applicants.has(match[1] ?? '') ? json(200, { ok: 1 }) : json(404, NOT_FOUND)
+      }
+      if ((match = /^\/resources\/applicants\/([0-9a-z]+)\/metadata\/resources$/.exec(pathname ?? '')) && method === 'GET') {
+        const applicant = applicants.get(match[1] ?? '')
+        if (!applicant) return json(404, NOT_FOUND)
+        const items = applicant.images.map((image) => ({
+          id: image.id,
+          previewId: `${image.id}0`,
+          addedDate: '2026-12-10 08:02:00',
+          fileMetadata: { fileName: `${image.idDocType.toLowerCase()}.jpg`, fileType: image.contentType.split('/')[1] ?? 'jpeg', fileSize: image.bytes.byteLength, resolution: { width: 1280, height: 720 } },
+          idDocDef: { country: image.country, idDocType: image.idDocType, idDocSubType: image.idDocSubType },
+          reviewResult: { reviewAnswer: 'GREEN' },
+          attemptId: 'eaHEj',
+          source: 'docapture',
+          ...(image.deactivated === true ? { deactivated: true } : {}),
+        }))
+        return json(200, { items, totalItems: items.length })
+      }
+      if ((match = /^\/resources\/applicants\/([0-9a-z]+)\/resources\/([0-9]+)$/.exec(pathname ?? '')) && method === 'GET') {
+        const image = applicants.get(match[1] ?? '')?.images.find((item) => item.id === match?.[2])
+        if (!image) return json(404, NOT_FOUND)
+        res.writeHead(200, { 'content-type': image.contentType })
+        res.end(Buffer.from(image.bytes))
+        return
+      }
+      return json(404, NOT_FOUND)
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  const origin = `http://127.0.0.1:${port}`
+
+  const fetchHere: SumsubFetch = async (url, init) => {
+    if (!url.startsWith(SUMSUB_API_BASE_URL)) throw new Error(`The fake Sumsub only answers ${SUMSUB_API_BASE_URL}`)
+    return fetch(origin + url.slice(SUMSUB_API_BASE_URL.length), init)
+  }
+
+  return {
+    fetch: fetchHere,
+    requests,
+    applicants,
+    byExternalUserId: (externalUserId) => [...applicants.values()].find((item) => item.externalUserId === externalUserId),
+    review(applicantId, answer, rejectType = 'FINAL', rejectLabels = ['FORGERY']) {
+      const applicant = applicants.get(applicantId)
+      if (!applicant) throw new Error('No such fake applicant')
+      applicant.reviewStatus = 'completed'
+      applicant.reviewResult = answer === 'GREEN' ? { reviewAnswer: 'GREEN' } : { reviewAnswer: 'RED', rejectLabels, reviewRejectType: rejectType }
+    },
+    close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
+  }
+}
+
+/** A webhook as Sumsub sends it: raw JSON body, `x-payload-digest` and `x-payload-digest-alg`. */
+export function signedWebhook(payload: Record<string, unknown>, secret = FAKE_SUMSUB_WEBHOOK_SECRET): { rawBody: string; headers: Record<string, string> } {
+  const rawBody = JSON.stringify(payload)
+  return { rawBody, headers: { 'x-payload-digest': createHmac('sha256', secret).update(rawBody).digest('hex'), 'x-payload-digest-alg': 'HMAC_SHA256_HEX' } }
+}
+
+/** The fields every user verification webhook carries, from the examples on user-verification-webhooks. */
+export function webhookFor(applicant: FakeApplicant, type: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    applicantId: applicant.id,
+    inspectionId: applicant.id,
+    applicantType: applicant.type ?? 'individual',
+    correlationId: `req-${hexId(type + applicant.id + JSON.stringify(extra)).slice(0, 12)}`,
+    levelName: applicant.levelName,
+    externalUserId: applicant.externalUserId,
+    type,
+    sandboxMode: false,
+    reviewStatus: applicant.reviewStatus,
+    createdAtMs: '2026-12-10 08:05:00.000',
+    clientId: 'demo_client',
+    ...extra,
+  }
+}

@@ -43,6 +43,7 @@ export default async function SignUpPage() {
             { kind: 'text', type: 'email', name: 'email', label: t('signUp.email'), hint: t('signUp.emailHint'), required: t('signUp.required.email'), maxLength: 254, autoComplete: 'email' },
             { kind: 'text', type: 'password', name: 'password', label: t('signUp.service.password'), hint: t('signUp.service.passwordHint'), required: t('signUp.service.required.password'), maxLength: 256, autoComplete: 'new-password' },
             { kind: 'text', name: 'organisation', label: t('signUp.organisation'), hint: t('signUp.organisationHint'), required: t('signUp.required.organisation'), maxLength: 160, autoComplete: 'organization' },
+            { kind: 'radio', name: 'kind', label: t('signUp.kind'), defaultValue: 'brokerage', options: [{ value: 'brokerage', label: t('signUp.kindBrokerage'), hint: t('signUp.kindBrokerageHint') }, { value: 'developer', label: t('signUp.kindDeveloper'), hint: t('signUp.kindDeveloperHint') }] },
           ]}
         />
         <p className="flex flex-wrap items-center gap-3 text-body text-ink-2">
@@ -66,7 +67,7 @@ export default async function SignUpPage() {
           <AccountForm
             testId="sign-up-form"
             action={signUpAction}
-            next="/onboarding"
+            followNext
             submit={t('signUp.submit')}
             submitting={t('signUp.submitting')}
             done={t('signUp.done')}
@@ -83,6 +84,7 @@ export default async function SignUpPage() {
               { kind: 'text', name: 'name', label: t('signUp.name'), hint: t('signUp.nameHint'), required: t('signUp.required.name'), maxLength: 120, autoComplete: 'name' },
               { kind: 'text', type: 'email', name: 'email', label: t('signUp.email'), hint: t('signUp.emailHint'), required: t('signUp.required.email'), maxLength: 254, autoComplete: 'email' },
               { kind: 'text', name: 'organisation', label: t('signUp.organisation'), hint: t('signUp.organisationHint'), required: t('signUp.required.organisation'), maxLength: 160, autoComplete: 'organization' },
+              { kind: 'radio', name: 'kind', label: t('signUp.kind'), defaultValue: 'brokerage', options: [{ value: 'brokerage', label: t('signUp.kindBrokerage'), hint: t('signUp.kindBrokerageHint') }, { value: 'developer', label: t('signUp.kindDeveloper'), hint: t('signUp.kindDeveloperHint') }] },
             ]}
           />
         </div>

@@ -1,14 +1,15 @@
 /** Shared by the two use-cases that create a party link: issuePartyLink and addOwner. */
-import { issueLink } from '@identlayer/core'
+import { issueLink, LINK_LIFETIME_DEFAULT_HOURS, LINK_LIFETIME_MAX_HOURS } from '@identlayer/core'
 import { formatDateTime } from '../../i18n/format'
 import system from '../../messages/en/system.json'
+import { partyLinkHtml } from '../email/templates'
 import { emit, rootsOf, UseCaseError, type Ctx } from './_ctx'
 
 /** The one purpose a party link has today: completing that party's own checks. */
 export const PARTY_LINK_PURPOSE = 'party_checks'
-/** How long a link lives unless the brokerage chooses otherwise. Our default, not a rule. */
-export const PARTY_LINK_DEFAULT_TTL_HOURS = 72
-export const PARTY_LINK_MAX_TTL_HOURS = 24 * 14
+/** How long a link lives unless the brokerage chooses otherwise (core workspace-settings.ts). Our default, not a rule (open question 142). */
+export const PARTY_LINK_DEFAULT_TTL_HOURS = LINK_LIFETIME_DEFAULT_HOURS
+export const PARTY_LINK_MAX_TTL_HOURS = LINK_LIFETIME_MAX_HOURS
 
 export function partyLinkUrl(baseUrl: string, token: string): string {
   return `${baseUrl}/l/${token}`
@@ -58,11 +59,14 @@ export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
   if (data.email !== undefined) {
     const org = await ctx.system.publicOrganisation(ctx.orgId)
     const values = { organisation: org?.name ?? 'identlayer', url, date: formatDateTime(link.expiresAt) }
+    const text = fill(system.email.partyLink.text, values)
     await ctx.gateways.email.send({
       to: data.email,
       tag: 'party_link',
       subject: fill(system.email.partyLink.subject, values),
-      text: fill(system.email.partyLink.text, values),
+      text,
+      /* The same words with the brokerage's accent (../email/templates.ts). */
+      html: partyLinkHtml({ organisation: values.organisation, accent: org?.accentColour ?? null, text, url }),
       sentAt: ctx.now.toISOString(),
     })
   }

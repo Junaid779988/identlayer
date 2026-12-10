@@ -48,7 +48,7 @@ export async function signUpWithSupabase(
   let orgId: string
   try {
     orgId = await deps.system.atomically(async () => {
-      const made = await deps.system.createOrganisation({ name: data.organisationName, at: deps.now })
+      const made = await deps.system.createOrganisation({ name: data.organisationName, at: deps.now, type: data.organisationKind })
       if ((await deps.system.addFirstOwner({ orgId: made.orgId, userId: created.userId, at: deps.now })) !== 'added') {
         throw new UseCaseError('conflict', 'The organisation could not be set up. Try again.')
       }

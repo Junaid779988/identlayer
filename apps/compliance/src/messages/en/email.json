@@ -1,0 +1,48 @@
+{
+  "common": {
+    "footer": "Sent by identlayer for {organisation}. Please do not reply to this email.",
+    "dealLabel": "{community}, unit {unit}",
+    "dealLabelCommunity": "{community}",
+    "dealLabelAdded": "Deal added {date}"
+  },
+  "partyLink": {
+    "heading": "Complete your checks",
+    "action": "Start your checks"
+  },
+  "agentUpdate": {
+    "subject": "{organisation}: where your deals stand",
+    "heading": "Where your deals stand",
+    "intro": "Here is what changed on your deals in the last day.",
+    "status": {
+      "with_compliance": "{deal}: with compliance",
+      "cleared": "{deal}: cleared",
+      "declined": "{deal}: declined"
+    },
+    "linkExpired": "{deal}: a link ran out before it was used. Send a new one from the deal.",
+    "action": "Open your deals",
+    "footer": "You get this email because you are the agent on these deals at {organisation}. Sent by identlayer."
+  },
+  "officerReminder": {
+    "subject": {
+      "due_soon": "{organisation}: a deadline is close",
+      "due_today": "{organisation}: a deadline is today",
+      "overdue": "{organisation}: a deadline has passed"
+    },
+    "heading": {
+      "due_soon": "A deadline is close",
+      "due_today": "A deadline is today",
+      "overdue": "A deadline has passed"
+    },
+    "body": "Something in your compliance queue is due on {date} (Dubai time). Sign in to see what it is.",
+    "privacy": "This email says no more than that on purpose, because emails can be forwarded.",
+    "action": "Open the queue",
+    "footer": "Sent to the compliance officers of {organisation} by identlayer."
+  },
+  "developerFileShared": {
+    "subject": "{brokerage} shared a buyer file with you",
+    "heading": "A buyer file was shared with you",
+    "body": "{brokerage} shared a buyer file with {developer}. Sign in to the developer portal to open it. Each time it is opened is logged.",
+    "action": "Open the developer portal",
+    "footer": "Sent to the members of {developer} by identlayer."
+  }
+}

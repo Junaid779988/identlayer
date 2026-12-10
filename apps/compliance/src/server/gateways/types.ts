@@ -43,6 +43,13 @@ export interface VerificationResult {
   /** Hash of the provider's answer in canonical form, stored on the verification. */
   resultHash: string
   label: string | null
+  /**
+   * Set when the provider ended the check for a screening reason (a sanctions,
+   * PEP or adverse media finding). The result is then given as `pending`, so
+   * nothing the agent or the person sees changes, and the use-case tells the
+   * officer alone. Telling them would tip them off.
+   */
+  heldForOfficer?: { reason: 'screening_rejection'; labels: string[] }
 }
 
 export interface ProviderScreeningInput {
@@ -65,6 +72,30 @@ export type ProviderScreening =
     }
   | { status: 'not_available'; provider: string; reason: string }
 
+/** An owner of a company, to be linked to the company at the provider. */
+export interface LinkOwnerInput {
+  /** The provider's applicant id of the company. */
+  companyReference: string
+  /** The provider's applicant id of the owner. */
+  ownerReference: string
+  role: import('@identlayer/core').PartyLinkRow['role']
+  ownershipPercent: number | null
+  controlBasis: import('@identlayer/core').PartyLinkRow['controlBasis']
+}
+
+/** A document image copied from the provider, with what the provider says it is. */
+export interface ProviderDocument {
+  providerImageId: string
+  /** The sector pack's document ids this image answers, for example `individual.id_document`. */
+  packDocumentIds: string[]
+  idDocType: string | null
+  idDocSubType: string | null
+  /** Alpha-3 country code of the issuing country, as the provider gives it. */
+  country: string | null
+  contentType: string | null
+  bytes: Uint8Array
+}
+
 export interface IdentityGateway {
   readonly provider: string
   readonly simulated: boolean
@@ -77,6 +108,18 @@ export interface IdentityGateway {
    * the demo can show each outcome. A real provider has no such method.
    */
   simulateIdentity?(input: { partyId: string; outcome: SimulatedIdentityOutcome }): void
+  /**
+   * Link an owner's check to the company's at the provider, so the provider
+   * sees the company and its owners as one structure. Absent where the
+   * provider has no such link (the simulator).
+   */
+  linkOwner?(input: LinkOwnerInput): Promise<{ beneficiaryId: string | null }>
+  /**
+   * The provider's copies of the documents a sector pack asks for, by the
+   * pack's document id. Ids with no known provider document type are left
+   * out. Absent where the provider holds no documents (the simulator).
+   */
+  fetchDocuments?(input: { providerReference: string; packDocumentIds: string[] }): Promise<ProviderDocument[]>
 }
 
 /** The three ways the simulated identity check can end. Shown to the person as demo choices. */
@@ -101,6 +144,11 @@ export interface EmailMessage {
   tag: string
   /** The time of the request that sent it (`ctx.now`), so the outbox is the same for the same clock. */
   sentAt?: string
+  /**
+   * Sent as Resend's `Idempotency-Key` so a retried job does not send twice
+   * (resend 6.43.0 types: IdempotentRequest.idempotencyKey). No personal data.
+   */
+  idempotencyKey?: string
 }
 
 export interface EmailGateway {
@@ -145,6 +193,20 @@ export interface BillingPlan {
   verificationsIncluded: number | null
   overagePerVerificationAed: number | null
   managedService: boolean
+  /** The environment variable holding the plan's Stripe base price id (licensed, per seat). */
+  stripePriceEnv: string
+  /** The environment variable holding the plan's Stripe overage price id (metered). */
+  stripeOveragePriceEnv: string
+}
+
+/** A plan as it can be bought now: the amounts Stripe holds for its prices, and whether checkout is open for it. */
+export interface PlanOffer {
+  planId: string
+  /** From the Stripe price (`Price.unit_amount`), in AED. Null when no price id is set, the price is not in AED, or billing is not connected. */
+  monthlyPriceAed: number | null
+  overagePerVerificationAed: number | null
+  /** True only when billing is connected and the plan's base price id is set. */
+  checkoutReady: boolean
 }
 
 export interface BillingInvoice {
@@ -152,21 +214,82 @@ export interface BillingInvoice {
   /** ISO date the invoice was issued. */
   issuedOn: string
   amountAed: number | null
-  status: 'paid' | 'open' | 'void'
+  status: 'paid' | 'open' | 'void' | 'uncollectible'
   /** The provider's page for the invoice, when there is one. */
   url: string | null
 }
 
+/** A subscription as the provider holds it now, mapped to our plans. */
+export interface BillingSubscriptionSnapshot {
+  id: string
+  customerId: string
+  status: string
+  /** The plan whose configured base price is on the subscription, or null. */
+  planId: string | null
+  /** The quantity of that price: seats bought. */
+  quantity: number | null
+  managedService: boolean
+  periodStart: string | null
+  periodEnd: string | null
+  /** The organisation id we put in the subscription's metadata at checkout, when present. */
+  orgId: string | null
+}
+
+/** What a verified webhook delivery names. Nothing else from the body is used. */
+export interface BillingWebhookEvent {
+  id: string
+  type: string
+  livemode: boolean
+  subscriptionId: string | null
+  customerId: string | null
+  /** `client_reference_id` of a completed checkout, which we set to the organisation id. */
+  orgId: string | null
+}
+
+/** The signature on a webhook delivery did not verify. */
+export class BillingSignatureError extends Error {
+  constructor() {
+    super('The webhook signature did not verify')
+    this.name = 'BillingSignatureError'
+  }
+}
+
 export interface BillingGateway {
-  /** `not_configured` until prices are set and Stripe keys are given. Checkout and the portal stay closed until then. */
+  /** `not_configured` until Stripe keys are given. Checkout and the portal stay closed until then. */
   mode: 'not_configured' | 'stripe'
   plans(): BillingPlan[]
-  /** Start a checkout for a plan. Throws NotConfiguredError until prices and Stripe are set. */
-  startCheckout(input: { orgId: string; planId: string; returnUrl: string }): Promise<{ url: string }>
-  /** Open the provider's billing portal for the organisation. Throws NotConfiguredError until Stripe is set. */
-  openPortal(input: { orgId: string; returnUrl: string }): Promise<{ url: string }>
-  /** Invoices issued to the organisation, newest first. Empty while billing is not configured. */
-  invoices(orgId: string): Promise<BillingInvoice[]>
+  /** Each plan's amounts from Stripe and whether checkout is open for it. */
+  offers(): Promise<PlanOffer[]>
+  /** Start a checkout for a plan. Throws NotConfiguredError until Stripe and the plan's price id are set. */
+  startCheckout(input: { orgId: string; planId: string; seats: number; customerId: string | null; returnUrl: string }): Promise<{ url: string }>
+  /** Open the provider's billing portal for a customer. Throws NotConfiguredError until Stripe is set. */
+  openPortal(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>
+  /** Invoices issued to the customer, newest first. Empty without a customer or while billing is not configured. */
+  invoices(customerId: string | null): Promise<BillingInvoice[]>
+  /** The subscription as the provider holds it now. A webhook is only a prompt to call this. */
+  subscription(subscriptionId: string): Promise<BillingSubscriptionSnapshot>
+  /** Verify a webhook delivery's signature over the raw body. Throws BillingSignatureError, or NotConfiguredError without a webhook secret. */
+  readWebhook(rawBody: string, signature: string | null): BillingWebhookEvent
+  /** True when overage can be reported: a meter event name is configured. */
+  usageReporting(): boolean
+  /** Report overage for a customer as a meter event. */
+  reportUsage(input: { customerId: string; value: number; identifier: string; at: Date }): Promise<void>
+}
+
+/**
+ * Our own billing records (packages/core/src/platform/billing.ts): append-only,
+ * one per provider event or usage report. A file in local mode, a table in
+ * supabase mode (app.billing_records).
+ */
+export interface BillingRecords {
+  /** `duplicate` when a record with the same source id exists: nothing is written. */
+  append(row: import('@identlayer/core').NewBillingRecord): Promise<'recorded' | 'duplicate'>
+  /** The organisation's records, oldest first. */
+  list(orgId: string): Promise<import('@identlayer/core').BillingRecord[]>
+  /** Organisations with at least one subscription on record. */
+  orgIds(): Promise<string[]>
+  /** The organisation a provider customer belongs to, from the records. */
+  orgOfCustomer(customerId: string): Promise<string | null>
 }
 
 /* Accounts ---------------------------------------------------------------- */
@@ -235,6 +358,8 @@ export interface Gateways {
   email: EmailGateway
   storage: StorageGateway
   billing: BillingGateway
+  /** Our records of what billing told us: subscription snapshots and usage reports. */
+  billingRecords: BillingRecords
   accounts: AccountsGateway
   /** Reusable identity sharing (M10), behind the `reusableIdentity` flag. A simulator in local mode, a seam in production. */
   reuse: import('./identity-reuse').ReusableIdentityGateway

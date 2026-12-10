@@ -1,8 +1,9 @@
 /**
  * What the API route handlers and the settings page need: the API store, the
  * per-key rate limiter, the webhook sender and a base for contexts. Server
- * only. In `supabase` mode the API store is a seam and every API call answers
- * 503 `not_configured` until it is filled (docs/API.md).
+ * only. In `supabase` mode the API store is the Postgres one in packages/db
+ * (open question 75); without SUPABASE_DB_URL every API call answers 503
+ * `not_configured` (docs/API.md).
  */
 import 'server-only'
 import { API_RATE_LIMIT_PER_MINUTE, createApiStore, createSlidingWindowRateLimiter, type ApiStore, type RateLimiter } from '@identlayer/core'
@@ -10,16 +11,23 @@ import path from 'node:path'
 import type { CtxBase } from '../ctx-factory'
 import { getStore } from '../data'
 import { baseUrl, dataDir, dataMode } from '../env'
-import { getGateways, NotConfiguredError } from '../gateways'
+import { getGateways } from '../gateways'
+import { getSupabaseSqlClient } from '../auth/database'
+import { createPostgresApiStore } from '@identlayer/db'
 import { createSystemPort } from '../system'
 import type { ApiDeps, WebhookRequest, WebhookSendResult } from '../usecases'
 import { buildApiCtx } from './ctx'
 
-const slot = globalThis as unknown as { __identlayerApiStore?: Promise<ApiStore>; __identlayerApiLimiter?: RateLimiter }
+const slot = globalThis as unknown as { __identlayerApiStore?: Promise<ApiStore>; __identlayerSupabaseApiStore?: ApiStore; __identlayerApiLimiter?: RateLimiter }
 
-/** Seam for `supabase` mode: the API tables beside the rest of the schema. */
+/**
+ * `supabase` mode: the API's own tables (supabase/migrations/20261210201000_api_records.sql)
+ * on the same connection as the store, as the service role. Without
+ * SUPABASE_DB_URL this throws NotConfiguredError and every API call answers 503.
+ */
 export async function getSupabaseApiStore(): Promise<ApiStore> {
-  throw new NotConfiguredError('The API store in Supabase mode')
+  slot.__identlayerSupabaseApiStore ??= createPostgresApiStore(getSupabaseSqlClient())
+  return slot.__identlayerSupabaseApiStore
 }
 
 function apiStore(): Promise<ApiStore> {

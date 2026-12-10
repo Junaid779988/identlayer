@@ -90,3 +90,41 @@ alter default privileges for role postgres in schema public
   grant all on sequences to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public
   grant all on functions to anon, authenticated, service_role;
+
+-- Schema storage: the two tables of Supabase Storage the migrations touch,
+-- with the columns of the `Bucket` and `FileObjectV2` types in
+-- @supabase/storage-js 2.120.0 (dist/index.d.mts) that they use. Row-level
+-- security is on and the API roles hold the table rights, so the policies in
+-- 20261210201100_private_storage.sql alone decide what a signed-in person
+-- reads. Here the migration role owns the tables so it may add policies; on a
+-- hosted project that is open question 124.
+create schema if not exists storage;
+grant usage on schema storage to anon, authenticated, service_role, postgres;
+
+create table if not exists storage.buckets (
+  id text primary key,
+  name text not null unique,
+  owner uuid,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[],
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text references storage.buckets (id),
+  name text,
+  owner uuid,
+  metadata jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (bucket_id, name)
+);
+
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+alter table storage.buckets owner to postgres;
+alter table storage.objects owner to postgres;
+grant select, insert, update, delete on storage.buckets, storage.objects to anon, authenticated, service_role;

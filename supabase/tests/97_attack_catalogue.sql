@@ -32,6 +32,8 @@ declare
     'app.agent_sees_subject(uuid,text,uuid)', 'app.file_shared_with_me(uuid)', 'app.file_shared_with_org(uuid,uuid)',
     'app.can_read_file(uuid,uuid,file_kind,file_subject_kind,uuid)', 'app.can_read_file(uuid)',
     'app.is_my_live_emergency_access(uuid,uuid)',
+    -- Runs as the caller: on_hold back to whoever reads the hold under row-level security.
+    'app.status_as_seen(subject_kind,uuid,text)',
     -- Pure functions of their arguments.
     'app.sha256_hex(text)', 'app.event_hash(text,text)',
     'app.event_canonical_text(text,timestamp with time zone,text,boolean,uuid,text,bigint,uuid,text,text)',
@@ -51,6 +53,7 @@ begin
   loop
     name_ := replace(f.name, 'public.membership_role', 'membership_role');
     name_ := replace(replace(name_, 'public.file_kind', 'file_kind'), 'public.file_subject_kind', 'file_subject_kind');
+    name_ := replace(name_, 'public.subject_kind', 'subject_kind');
 
     perform tests.ok(f.proconfig is not null and 'search_path=""' = any (f.proconfig),
       f.name || ': has an empty search_path, so no name inside it can be redirected');

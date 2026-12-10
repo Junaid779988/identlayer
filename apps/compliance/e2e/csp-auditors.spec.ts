@@ -98,9 +98,23 @@ for (const sector of SECTORS) {
       await expect(str.locator('[data-source="FL-044"]').first()).toBeVisible()
       await shown(page, 'record-red-flag').locator('summary').click()
       const form = shown(page, 'red-flag-form')
-      await form.getByRole('combobox').click()
-      const option = page.getByRole('option').first()
-      state.flagText = ((await option.textContent()) ?? '').split(': ').slice(1).join(': ').trim()
+      /* The picker searches: every word typed must match, the count says how many show, and no match says so. */
+      const picker = form.getByTestId('pick-flagId')
+      const all = picker.getByRole('radio')
+      const total = await all.count()
+      expect(total).toBeGreaterThan(5)
+      const firstId = (await all.first().getAttribute('id')) ?? ''
+      const firstLabel = ((await picker.locator(`label[for="${firstId}"]`).evaluate((node) => node.firstChild?.textContent ?? '')) ?? '').trim()
+      const word = firstLabel.split(/\s+/).find((item) => item.length > 6) ?? firstLabel.split(/\s+/)[0] ?? ''
+      await picker.getByTestId('pick-flagId-search').fill(word)
+      await expect(picker.getByTestId('pick-flagId-count')).not.toHaveText(`Showing ${String(total)} of ${String(total)}`)
+      await expect(picker.getByRole('radio').first()).toBeVisible()
+      await picker.getByTestId('pick-flagId-search').fill('zzqx nothing matches this')
+      await expect(picker.getByTestId('pick-flagId-none')).toBeVisible()
+      await picker.getByTestId('pick-flagId-search').fill(word)
+      const option = picker.getByRole('radio').first()
+      const optionId = (await option.getAttribute('id')) ?? ''
+      state.flagText = ((await picker.locator(`label[for="${optionId}"]`).evaluate((node) => node.firstChild?.textContent ?? '')) ?? '').trim()
       expect(state.flagText.length).toBeGreaterThan(10)
       await option.click()
       await form.getByLabel(/What you saw/).fill(state.note)

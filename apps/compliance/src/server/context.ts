@@ -191,6 +191,7 @@ export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env)
     system: shared.system ?? createSystemPort(shared.store),
     contextFor: (orgId) => getSystemContext(orgId, SUMSUB_WEBHOOK_ACTOR),
     refuseTestEvents: env['NODE_ENV'] === 'production' && dataMode() !== 'local',
+    allowLegacySha1: env['SUMSUB_WEBHOOK_ALLOW_LEGACY_SHA1'] === 'true',
   }
 }
 

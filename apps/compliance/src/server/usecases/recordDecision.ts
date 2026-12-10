@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { proceedFacts } from './_facts'
+import { retentionDay, writeRetentionEvent } from './recomputeRetention'
 
 export const recordDecisionInput = z.object({
   subjectType: z.enum(['deal', 'party']),
@@ -71,6 +72,15 @@ export async function recordDecision(ctx: Ctx, input: RecordDecisionInput) {
     const outcome = data.decision === 'proceed' || data.decision === 'proceed_after_enhanced_checks' ? 'cleared' : 'declined'
     if (deal) await ctx.store.deals.update(ctx.orgId, deal.id, { status: outcome })
     if (party) await ctx.store.parties.update(ctx.orgId, party.id, { status: outcome })
+    /*
+     * Declining and exiting end the relationship on the day of the decision,
+     * one of the events the pack's retention period runs from
+     * (relationship_ended; ER-100 for real estate). The date moves again if a
+     * later event is recorded.
+     */
+    if (data.decision === 'decline' || data.decision === 'exit_relationship') {
+      await writeRetentionEvent(ctx, { subjectType: data.subjectType, subjectId: data.subjectId, kind: 'relationship_ended', occurredOn: retentionDay(ctx) })
+    }
     /* Everyone on the deal may see that a decision exists and which way it went. The kind and the reason stay with officers. */
     await emit(ctx, {
       subjectType: data.subjectType,

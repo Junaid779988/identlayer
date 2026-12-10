@@ -1,0 +1,267 @@
+/**
+ * Supabase storage in supabase mode (createSupabaseStorage), through the real
+ * supabase-js client with a fake HTTP layer in place of the project.
+ *
+ * The fake answers the requests @supabase/storage-js 2.120.0 makes, read from
+ * its source and types (node_modules/@supabase/storage-js/dist/index.mjs and
+ * index.d.mts):
+ *  - upload: POST <url>/storage/v1/object/<bucket>/<path>, the bytes as the
+ *    body, headers `x-upsert` and `content-type`; it reads `Id` and `Key` from
+ *    the JSON answer (uploadOrUpdate);
+ *  - download: GET <url>/storage/v1/object/<bucket>/<path>, the bytes as the
+ *    answer (download, BlobDownloadBuilder);
+ *  - signed link: POST <url>/storage/v1/object/sign/<bucket>/<path> with
+ *    `{ expiresIn }`, answered `{ signedURL }`, which the client prefixes with
+ *    the storage address (createSignedUrl);
+ *  - an error: a non-2xx answer whose JSON `statusCode`, `code` and `message`
+ *    become StorageApiError's fields (handleError).
+ * The answers' own shapes beyond those fields are not confirmed against a
+ * hosted project (open question 125).
+ *
+ * The checksum ledger runs in memory here, and on PGlite (private_files.objects)
+ * in the last block.
+ */
+import { createStorageLedger } from '@identlayer/db'
+import { createServerTestDatabase, createTestDatabase } from '@identlayer/db/testing'
+import { sha256Hex } from '@identlayer/core'
+import { describe, expect, it } from 'vitest'
+import {
+  bucketFor,
+  createMemoryChecksums,
+  createSupabaseStorage,
+  OFFICER_BUCKET,
+  RECORDS_BUCKET,
+  SIGNED_URL_MAX_TTL_SECONDS,
+  StorageIntegrityError,
+  StorageOverwriteError,
+  StoragePathError,
+  storageClientFromEnv,
+  type StorageChecksums,
+} from './storage'
+import { NotConfiguredError } from './types'
+
+const PROJECT = 'https://demo-project.supabase.co'
+const SERVICE_KEY = 'demo-service-role-key'
+const ORG = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c01'
+const PARTY = 'b2c3d4e5-f6a7-4b8c-9d0e-000000000001'
+
+interface Seen {
+  method: string
+  path: string
+  headers: Headers
+  body: Uint8Array | null
+}
+
+/** Supabase Storage as far as storage-js 2.120.0 talks to it. `errors` picks the status the project answers errors with. */
+function fakeProject(options: { errors?: 'http' | 'status-400' } = {}) {
+  const objects = new Map<string, Uint8Array>()
+  const seen: Seen[] = []
+  const error = (status: number, statusCode: string, code: string, message: string) =>
+    new Response(JSON.stringify({ statusCode, code, error: code, message }), {
+      status: options.errors === 'status-400' ? 400 : status,
+      headers: { 'content-type': 'application/json' },
+    })
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const request = new Request(input, init)
+    const url = new URL(request.url)
+    const body = request.method === 'GET' || request.method === 'HEAD' ? null : new Uint8Array(await request.arrayBuffer())
+    seen.push({ method: request.method, path: decodeURI(url.pathname), headers: request.headers, body })
+    if (url.origin !== PROJECT) return error(404, '404', 'NotFound', 'Unknown host')
+    if (request.headers.get('authorization') !== `Bearer ${SERVICE_KEY}`) return error(403, '403', 'Unauthorized', 'Invalid key')
+    const route = decodeURI(url.pathname).replace(/^\/storage\/v1\//, '')
+    if (request.method === 'POST' && route.startsWith('object/sign/')) {
+      const key = route.slice('object/sign/'.length)
+      if (!objects.has(key)) return error(404, '404', 'NoSuchKey', 'Object not found')
+      const { expiresIn } = JSON.parse(new TextDecoder().decode(body ?? new Uint8Array())) as { expiresIn: number }
+      return Response.json({ signedURL: `/object/sign/${key}?token=demo-token-${expiresIn}` })
+    }
+    if (request.method === 'POST' && route.startsWith('object/')) {
+      const key = route.slice('object/'.length)
+      if (objects.has(key) && request.headers.get('x-upsert') !== 'true') return error(409, '409', 'Duplicate', 'The resource already exists')
+      objects.set(key, body ?? new Uint8Array())
+      return Response.json({ Id: `demo-${objects.size}`, Key: key })
+    }
+    if (request.method === 'GET' && route.startsWith('object/')) {
+      const bytes = objects.get(route.slice('object/'.length))
+      if (bytes === undefined) return error(404, '404', 'NoSuchKey', 'Object not found')
+      return new Response(new Uint8Array(bytes).buffer as ArrayBuffer, { status: 200, headers: { 'content-type': 'application/octet-stream' } })
+    }
+    return error(400, '400', 'InvalidRequest', 'Not served by the fake')
+  }
+  return { objects, seen, fetch }
+}
+
+async function world(options: { errors?: 'http' | 'status-400'; checksums?: StorageChecksums } = {}) {
+  const project = fakeProject(options)
+  const client = await storageClientFromEnv({ SUPABASE_URL: PROJECT, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }, project.fetch as typeof fetch)
+  const checksums = options.checksums ?? createMemoryChecksums()
+  return { project, checksums, storage: createSupabaseStorage({ client, checksums }) }
+}
+
+const bytes = (text: string) => new TextEncoder().encode(text)
+const upload = `uploads/${ORG}/${PARTY}/${sha256Hex(bytes('Demo statement'))}.pdf`
+
+describe('Supabase storage: buckets', () => {
+  it('keeps officer material and the organisation records apart, and unknown kinds with officer material', () => {
+    for (const path of [upload, `uploads/${ORG}/officer/x.pdf`, `inspection/${ORG}/h/pack.json`, `inspection-zips/${ORG}/h/inspection.zip`, `reuse/${ORG}/${PARTY}/h.json`, `other/${ORG}/x`]) {
+      expect(bucketFor(path), path).toBe(OFFICER_BUCKET)
+    }
+    for (const path of [`files/${ORG}/h/deal.json`, `renditions/${ORG}/h/buyer-file.pdf`, `programme/${ORG}/policies/h.pdf`]) expect(bucketFor(path), path).toBe(RECORDS_BUCKET)
+    expect(() => bucketFor('../uploads/x')).toThrow(StoragePathError)
+  })
+})
+
+describe('Supabase storage: writing', () => {
+  it('uploads with the service key, never overwriting, into the right private bucket, and records the checksum', async () => {
+    const { project, checksums, storage } = await world()
+    const stored = await storage.put({ path: upload, bytes: bytes('Demo statement'), contentType: 'application/pdf' })
+    expect(stored).toEqual({ path: upload, sha256: sha256Hex(bytes('Demo statement')), size: 14 })
+    const [request] = project.seen
+    expect(request?.method).toBe('POST')
+    expect(request?.path).toBe(`/storage/v1/object/${OFFICER_BUCKET}/${upload}`)
+    expect(request?.headers.get('x-upsert')).toBe('false')
+    expect(request?.headers.get('content-type')).toBe('application/pdf')
+    expect(request?.headers.get('authorization')).toBe(`Bearer ${SERVICE_KEY}`)
+    expect(new TextDecoder().decode(request?.body ?? new Uint8Array())).toBe('Demo statement')
+    expect(await checksums.find(OFFICER_BUCKET, upload)).toMatchObject({ sha256: stored.sha256, size: 14 })
+
+    await storage.put({ path: `files/${ORG}/h/deal.json`, bytes: bytes('{}'), contentType: 'application/json' })
+    expect(project.seen.at(-1)?.path).toBe(`/storage/v1/object/${RECORDS_BUCKET}/files/${ORG}/h/deal.json`)
+  })
+
+  it('stores the same file once, and refuses different bytes at a stored path', async () => {
+    const { project, storage } = await world()
+    await storage.put({ path: upload, bytes: bytes('Demo statement') })
+    await storage.put({ path: upload, bytes: bytes('Demo statement') })
+    expect(project.seen.filter((request) => request.method === 'POST')).toHaveLength(1)
+    await expect(storage.put({ path: upload, bytes: bytes('Demo forged statement') })).rejects.toBeInstanceOf(StorageOverwriteError)
+    expect(new TextDecoder().decode(project.objects.get(`${OFFICER_BUCKET}/${upload}`))).toBe('Demo statement')
+  })
+
+  for (const errors of ['http', 'status-400'] as const) {
+    it(`after an upload whose record failed, keeps the same file and refuses another (errors as ${errors})`, async () => {
+      const { project, checksums, storage } = await world({ errors })
+      project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo statement'))
+      await storage.put({ path: upload, bytes: bytes('Demo statement') })
+      expect(await checksums.find(OFFICER_BUCKET, upload)).not.toBeNull()
+      const other = `uploads/${ORG}/${PARTY}/other.pdf`
+      project.objects.set(`${OFFICER_BUCKET}/${other}`, bytes('Demo planted file'))
+      await expect(storage.put({ path: other, bytes: bytes('Demo statement') })).rejects.toBeInstanceOf(StorageOverwriteError)
+      expect(await checksums.find(OFFICER_BUCKET, other)).toBeNull()
+    })
+  }
+
+  it('reads a taken path from the error code alone (ResourceAlreadyExists, named in StorageApiError.code of storage-js 2.120.0)', async () => {
+    const project = fakeProject()
+    const fetchByCode = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const answer = await project.fetch(input, init)
+      if (answer.status !== 409) return answer
+      return new Response(JSON.stringify({ statusCode: '400', code: 'ResourceAlreadyExists', error: 'ResourceAlreadyExists', message: 'The resource already exists' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    const client = await storageClientFromEnv({ SUPABASE_URL: PROJECT, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }, fetchByCode as typeof fetch)
+    const checksums = createMemoryChecksums()
+    const storage = createSupabaseStorage({ client, checksums })
+    project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo statement'))
+    await storage.put({ path: upload, bytes: bytes('Demo statement') })
+    expect(await checksums.find(OFFICER_BUCKET, upload)).not.toBeNull()
+    const other = `uploads/${ORG}/${PARTY}/other.pdf`
+    project.objects.set(`${OFFICER_BUCKET}/${other}`, bytes('Demo planted file'))
+    await expect(storage.put({ path: other, bytes: bytes('Demo statement') })).rejects.toBeInstanceOf(StorageOverwriteError)
+  })
+
+  it('refuses a path that climbs out before any request', async () => {
+    const { project, storage } = await world()
+    await expect(storage.put({ path: `uploads/${ORG}/../x.pdf`, bytes: bytes('x') })).rejects.toBeInstanceOf(StoragePathError)
+    await expect(storage.get('/etc/passwd')).rejects.toBeInstanceOf(StoragePathError)
+    expect(project.seen).toHaveLength(0)
+  })
+})
+
+describe('Supabase storage: reading checks the checksum', () => {
+  it('returns the bytes that were stored', async () => {
+    const { project, storage } = await world()
+    await storage.put({ path: upload, bytes: bytes('Demo statement') })
+    expect(new TextDecoder().decode((await storage.get(upload)) ?? new Uint8Array())).toBe('Demo statement')
+    expect(project.seen.at(-1)).toMatchObject({ method: 'GET', path: `/storage/v1/object/${OFFICER_BUCKET}/${upload}` })
+  })
+
+  for (const errors of ['http', 'status-400'] as const) {
+    it(`refuses changed, unrecorded and lost files, and answers null for nothing (errors as ${errors})`, async () => {
+      const { project, storage } = await world({ errors })
+      await storage.put({ path: upload, bytes: bytes('Demo statement') })
+      project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo statemenT'))
+      await expect(storage.get(upload)).rejects.toBeInstanceOf(StorageIntegrityError)
+      project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo statement and more'))
+      await expect(storage.get(upload)).rejects.toThrow(/does not match/)
+
+      const planted = `uploads/${ORG}/${PARTY}/planted.pdf`
+      project.objects.set(`${OFFICER_BUCKET}/${planted}`, bytes('Demo planted file'))
+      await expect(storage.get(planted)).rejects.toThrow(/no recorded checksum/)
+
+      project.objects.delete(`${OFFICER_BUCKET}/${upload}`)
+      await expect(storage.get(upload)).rejects.toThrow(/missing/)
+
+      expect(await storage.get(`uploads/${ORG}/${PARTY}/never.pdf`)).toBeNull()
+    })
+  }
+})
+
+describe('Supabase storage: signed links', () => {
+  it('expire in minutes: a longer request is cut to five minutes', async () => {
+    const { project, storage } = await world()
+    await storage.put({ path: upload, bytes: bytes('Demo statement') })
+    const url = await storage.signedUrl(upload, 3600)
+    expect(url).toBe(`${PROJECT}/storage/v1/object/sign/${OFFICER_BUCKET}/${upload}?token=demo-token-${SIGNED_URL_MAX_TTL_SECONDS}`)
+    const sign = project.seen.at(-1)
+    expect(sign?.path).toBe(`/storage/v1/object/sign/${OFFICER_BUCKET}/${upload}`)
+    expect(JSON.parse(new TextDecoder().decode(sign?.body ?? new Uint8Array()))).toEqual({ expiresIn: 300 })
+    expect(await storage.signedUrl(upload, 60)).toContain('demo-token-60')
+    expect(await storage.signedUrl(upload, 0)).toContain('demo-token-1')
+    expect(await storage.signedUrl(upload, Number.NaN)).toContain('demo-token-300')
+  })
+
+  it('are given only for a file the app recorded', async () => {
+    const { project, storage } = await world()
+    project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo planted file'))
+    expect(await storage.signedUrl(upload, 60)).toBeNull()
+    expect(project.seen).toHaveLength(0)
+  })
+})
+
+describe('Supabase storage: not configured', () => {
+  it('fails closed without the project address and service key, and sends nothing', async () => {
+    await expect(storageClientFromEnv({})).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(storageClientFromEnv({ SUPABASE_URL: PROJECT })).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(storageClientFromEnv({ SUPABASE_URL: 'http://demo.example', SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY })).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(createSupabaseStorage({ checksums: createMemoryChecksums() }).put({ path: upload, bytes: bytes('x') })).rejects.toBeInstanceOf(NotConfiguredError)
+  })
+})
+
+function ledgerSuite(name: string, open: typeof createTestDatabase) {
+  describe(name, () => {
+    it('records each file once in private_files.objects and checks reads against it', async () => {
+      const db = await open()
+      try {
+        const { project, storage } = await world({ checksums: createStorageLedger(db.client) })
+        await storage.put({ path: upload, bytes: bytes('Demo statement'), contentType: 'application/pdf' })
+        await storage.put({ path: upload, bytes: bytes('Demo statement') })
+        const rows = await db.superuser(`select bucket, path, sha256, size::text as size, content_type from private_files.objects`)
+        expect(rows).toEqual([{ bucket: OFFICER_BUCKET, path: upload, sha256: sha256Hex(bytes('Demo statement')), size: '14', content_type: 'application/pdf' }])
+        await expect(storage.put({ path: upload, bytes: bytes('Demo forged statement') })).rejects.toBeInstanceOf(StorageOverwriteError)
+        project.objects.set(`${OFFICER_BUCKET}/${upload}`, bytes('Demo forged statement'))
+        await expect(storage.get(upload)).rejects.toBeInstanceOf(StorageIntegrityError)
+        const changed = await db.superuser(`update private_files.objects set sha256 = $1`, [sha256Hex(bytes('Demo forged statement'))]).then(() => 'changed', (error: { code?: string }) => error.code)
+        expect(changed).toBe('IL001')
+      } finally {
+        await db.close()
+      }
+    }, 120_000)
+  })
+}
+
+ledgerSuite('Supabase storage: the checksum ledger (PGlite)', createTestDatabase)
+const serverUrl = process.env['IDENTLAYER_TEST_DATABASE_URL']
+if (serverUrl !== undefined && serverUrl.length > 0) ledgerSuite('Supabase storage: the checksum ledger (Postgres server)', () => createServerTestDatabase(serverUrl))

@@ -291,3 +291,92 @@ describe('webhooks', () => {
     expect(seenStore.size()).toBe(0)
   })
 })
+
+/* AML case, document images and their download (read 10 December 2026). */
+
+/** The first response example on https://docs.sumsub.com/reference/get-aml-case-data, comments removed. */
+const AML_CASE_EXAMPLE = {
+  id: '67ee727396ecd60b9d001461',
+  createdAt: '2025-04-03 11:35:16',
+  targetEntityType: 'applicant',
+  targetEntityId: '67ee726a96ecd60b9d001439',
+  vendorAttribution: 'Powered by ComplyAdvantage CSOM',
+  ongoingMonitoring: { enabled: false },
+  review: { reviewAnswer: 'GREEN' },
+  riskLabels: ['crime', 'adverseMedia', 'terrorism', 'fitnessProbity', 'pep'],
+  hits: [
+    {
+      id: '8BX9MTAENC6WJOI',
+      name: 'John Doe',
+      entityType: 'individual',
+      birthDates: ['1961-09-16'],
+      birthYears: ['1961'],
+      sources: [
+        { type: 'watchlist', name: 'United States New York Department of Corrections Most Wanted', url: 'https://doccs.ny.gov/osi-most-wanted', startDate: '2019-09-11 00:00:00', endDate: '2020-06-03 00:00:00' },
+      ],
+      review: { matchStatus: 'false_positive', whitelisted: false, modifiedAt: '2025-04-03 11:35:27', ruleId: 'dismissLowScoreHits', rulesChainId: '68d1f2a3b4c5d6e7f8a9b0c1' },
+      riskLabels: ['crime'],
+    },
+  ],
+}
+
+describe('client: AML and documents', () => {
+  it('reads the AML case at the documented path, signed', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: AML_CASE_EXAMPLE }))
+    const amlCase = await client(fetch).getAmlCase('67ee726a96ecd60b9d001439')
+    expect(amlCase.hits?.[0]?.id).toBe('8BX9MTAENC6WJOI')
+    expect(amlCase.review?.reviewAnswer).toBe('GREEN')
+    const call = calls[0] as Call
+    expect(call.method).toBe('GET')
+    expect(call.url).toBe('https://api.sumsub.com/resources/api/applicants/67ee726a96ecd60b9d001439/amlCase')
+    expect(call.body).toBeUndefined()
+    expectSigned(call)
+  })
+
+  it('throws a SumsubApiError for the documented 404 answer', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 404, body: { code: 404, correlationId: '43251cefe02b3ea2484df0a10e364a12', errorCode: 0, description: 'HTTP 404 Not Found' } }))
+    const error = await client(fetch).getAmlCase('demo-applicant').catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(SumsubApiError)
+    expect((error as SumsubApiError).status).toBe(404)
+  })
+
+  it('runs an AML check with no body and reads { ok: 1 }', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { ok: 1 } }))
+    expect(await client(fetch).runAmlCheck('demo-applicant')).toEqual({ ok: 1 })
+    const call = calls[0] as Call
+    expect(call.method).toBe('POST')
+    expect(call.url).toBe('https://api.sumsub.com/resources/applicants/demo-applicant/recheck/aml')
+    expect(call.body).toBeUndefined()
+    expectSigned(call)
+  })
+
+  it('lists document images at the path in the page heading', async () => {
+    const items = [{ id: '393800000', previewId: '1264200000', addedDate: '2024-10-01 16:31:51', fileMetadata: { fileName: 'docapture_manual_front_side.jpg', fileType: 'jpeg', fileSize: 255588, resolution: { width: 1280, height: 720 } }, idDocDef: { country: 'PRT', idDocType: 'DRIVERS', idDocSubType: 'FRONT_SIDE' }, attemptId: 'eaHEj', source: 'docapture' }]
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { items, totalItems: 1 } }))
+    const answer = await client(fetch).getDocumentImages('demo-applicant')
+    expect(answer.items[0]?.idDocDef?.idDocType).toBe('DRIVERS')
+    expect((calls[0] as Call).url).toBe('https://api.sumsub.com/resources/applicants/demo-applicant/metadata/resources')
+    expectSigned(calls[0] as Call)
+  })
+
+  it('downloads an image as bytes with its content type', async () => {
+    const calls: Call[] = []
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0x00])
+    const fetch: SumsubFetch = async (url, init) => {
+      calls.push({ url, method: init.method, headers: init.headers })
+      return { ok: true, status: 200, text: async () => '', arrayBuffer: async () => bytes.buffer.slice(0), headers: { get: (name: string) => (name.toLowerCase() === 'content-type' ? 'image/jpeg' : null) } }
+    }
+    const content = await client(fetch).downloadDocumentImage('5f649369aee05c75ea500000', '1045510331')
+    expect([...content.bytes]).toEqual([...bytes])
+    expect(content.contentType).toBe('image/jpeg')
+    expect((calls[0] as Call).url).toBe('https://api.sumsub.com/resources/applicants/5f649369aee05c75ea500000/resources/1045510331')
+    expectSigned(calls[0] as Call)
+  })
+
+  it('refuses a download when the fetch cannot read bytes, and reports a failed download as an API error', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: '' }))
+    await expect(client(fetch).downloadDocumentImage('a', 'b')).rejects.toThrow(/binary/)
+    const { fetch: failing } = fakeFetch(() => ({ status: 404, body: { code: 404, description: 'HTTP 404 Not Found' } }))
+    await expect(client(failing).downloadDocumentImage('a', 'b')).rejects.toBeInstanceOf(SumsubApiError)
+  })
+})

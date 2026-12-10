@@ -7,7 +7,7 @@ import { LinkFlow } from '@/components/link/LinkFlow'
 import { ReuseStep } from '@/components/reuse/ReuseStep'
 import { formatDate, formatDateTime } from '@/i18n/format'
 import { getLinkContext } from '@/server/context'
-import { linkFlowView, reuseOfferForLink } from '@/server/usecases'
+import { brandingLogo, linkFlowView, reuseOfferForLink } from '@/server/usecases'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,16 +53,25 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
   /* M10, behind the reusableIdentity flag: the reuse step in front of the flow. `none` leaves the page as it was. */
   const reuse = await reuseOfferForLink(opened.ctx)
   const organisation = view.organisation.name
+  /* The brokerage's logo, checked again as it is read, inlined as a data: address so the page loads nothing else (and the token never travels in a Referer). */
+  const logo = await brandingLogo(opened.ctx)
   return (
     <BrandScope accent={view.organisation.accentColour}>
       <Sheet
         testId="link-open"
         header={
-          <header className="flex min-w-0 items-center gap-3">
-            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-label text-white">
-              {organisation.trim().charAt(0).toUpperCase()}
-            </span>
-            <span className="truncate text-label text-ink">{organisation}</span>
+          <header className="flex min-w-0 items-center gap-3" data-testid="link-brand">
+            {logo !== null ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a data: address checked on the server.
+              <img src={logo.src} alt={organisation} width={logo.width} height={logo.height} className="h-10 w-auto max-w-[200px] object-contain" data-testid="link-logo" />
+            ) : (
+              <>
+                <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-label text-white">
+                  {organisation.trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="truncate text-label text-ink">{organisation}</span>
+              </>
+            )}
           </header>
         }
         footer={

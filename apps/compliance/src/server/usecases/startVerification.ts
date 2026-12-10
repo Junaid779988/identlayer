@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { emit, parse, partyFor, requireWriter, type Ctx } from './_ctx'
+import { linkProviderOwners } from './_providerOwners'
 
 export const startVerificationInput = z.object({
   partyId: z.string().min(1),
@@ -43,5 +44,7 @@ export async function startVerification(ctx: Ctx, input: StartVerificationInput)
     })
     return written
   })
+  /* A new applicant at the provider: link it to its company, or its owners to it (company with owners, M3). */
+  if (party.sumsubApplicantId === null) await linkProviderOwners(ctx, party, started.providerReference)
   return { verificationId: verification.id, hostedUrl: started.hostedUrl, label: started.label }
 }

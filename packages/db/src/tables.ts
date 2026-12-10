@@ -55,6 +55,7 @@ export const TABLES = {
       jurisdictionKind: enumOf('jurisdiction_kind', 'jurisdiction_kind'),
       goamlOrgReference: text('goaml_org_reference'),
       branding: json('branding'),
+      settings: json('settings'),
       sectorPackIds: textarr('sector_pack_ids'),
       plan: text('plan'),
     },
@@ -243,6 +244,9 @@ export const TABLES = {
     reason: text('reason'),
     placedBy: uuid('placed_by'),
     releasedAt: ts('released_at'),
+    /* 20261210210000_retention_and_jobs.sql: who released the hold and why. */
+    releasedBy: uuid('released_by'),
+    releaseReason: text('release_reason'),
   }),
   emergencyAccess: org('emergency_access', {
     platformUserId: uuid('platform_user_id'),

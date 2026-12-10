@@ -20,7 +20,7 @@ export function createResendEmailGateway(env: NodeJS.ProcessEnv = process.env): 
         text: message.text,
         ...(message.html !== undefined ? { html: message.html } : {}),
         tags: [{ name: 'kind', value: message.tag }],
-      })
+      }, message.idempotencyKey !== undefined ? { idempotencyKey: message.idempotencyKey } : undefined)
       /* The error name only: Resend's message can quote the recipient. */
       if (error !== null || data === null) throw new Error(`Email was not sent (${error?.name ?? 'unknown'})`)
       return { id: data.id }
@@ -46,6 +46,9 @@ export function createOutboxEmailGateway(options: { file?: string; now?: () => D
   return {
     async send(message) {
       const all = read()
+      /* The same idempotency key is one email, as the provider treats it. */
+      const same = message.idempotencyKey === undefined ? undefined : all.find((row) => row.idempotencyKey === message.idempotencyKey)
+      if (same !== undefined) return { id: same.id }
       const stored: StoredEmail = { ...message, id: `outbox-${all.length + 1}`, sentAt: message.sentAt ?? now().toISOString() }
       if (options.file === undefined) memory.push(stored)
       else {

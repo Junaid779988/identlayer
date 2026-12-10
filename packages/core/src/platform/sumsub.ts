@@ -71,6 +71,10 @@ export interface SumsubResponse {
   ok: boolean
   status: number
   text(): Promise<string>
+  /** Needed only for binary answers (document images). The global fetch Response has it. */
+  arrayBuffer?(): Promise<ArrayBuffer>
+  /** Needed only for binary answers, to read `Content-Type`. The global fetch Response has it. */
+  headers?: { get(name: string): string | null }
 }
 
 /** The part of `fetch` the client uses. The global fetch fits. */
@@ -277,6 +281,100 @@ export interface LinkBeneficiaryInput {
   beneficiaryInfo?: Record<string, unknown>
 }
 
+/**
+ * AML case, from https://docs.sumsub.com/reference/get-aml-case-data
+ * (read 10 December 2026, "Response explained" and both response examples).
+ * Root: `id`, `createdAt` (`YYYY-MM-DD HH:MM:SS`, UTC), `targetEntityType`
+ * (always `applicant`), `targetEntityId`, `vendorAttribution`,
+ * `ongoingMonitoring.enabled`, `review.reviewAnswer` (`RED`, `YELLOW`,
+ * `GREEN`), `riskLabels`, `hits`. Vendor specific blocks (`quantifindInfo`)
+ * pass through unparsed.
+ */
+const amlHitSourceSchema = z.looseObject({
+  /** `watchlist`, `media` or `related`. */
+  type: z.string().optional(),
+  url: z.string().optional(),
+  name: z.string().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  publishedDate: z.string().optional(),
+  title: z.string().optional(),
+  annotation: z.string().optional(),
+})
+const amlHitSchema = z.looseObject({
+  /** The hit id (`hitId`), "required for updating the hit review". */
+  id: z.string(),
+  name: z.string().optional(),
+  /** `individual` or `company`. */
+  entityType: z.string().optional(),
+  birthDates: z.array(z.string()).optional(),
+  birthYears: z.array(z.string()).optional(),
+  /** "UTC time the ongoing monitoring result was last updated". Present on hits that came from ongoing monitoring. */
+  monitoringUpdatedAt: z.string().optional(),
+  sources: z.array(amlHitSourceSchema).optional(),
+  review: z
+    .looseObject({
+      /** `unknown`, `potential_match`, `false_positive` or `true_positive`. */
+      matchStatus: z.string().optional(),
+      whitelisted: z.boolean().optional(),
+      modifiedAt: z.string().optional(),
+      reviewerName: z.string().optional(),
+      ruleId: z.string().optional(),
+      rulesChainId: z.string().optional(),
+    })
+    .optional(),
+  riskLabels: z.array(z.string()).optional(),
+})
+export type SumsubAmlHit = z.infer<typeof amlHitSchema>
+const amlCaseSchema = z.looseObject({
+  id: z.string(),
+  createdAt: z.string().optional(),
+  targetEntityType: z.string().optional(),
+  targetEntityId: z.string().optional(),
+  vendorAttribution: z.string().optional(),
+  ongoingMonitoring: z.looseObject({ enabled: z.boolean().optional() }).optional(),
+  review: z.looseObject({ reviewAnswer: z.string().optional() }).optional(),
+  riskLabels: z.array(z.string()).optional(),
+  hits: z.array(amlHitSchema).optional(),
+})
+export type SumsubAmlCase = z.infer<typeof amlCaseSchema>
+
+/** The success answer of https://docs.sumsub.com/reference/run-aml-check: `{ "ok": 1 }`. */
+const okSchema = z.looseObject({ ok: z.number() })
+
+/**
+ * Image list, from https://docs.sumsub.com/reference/get-information-about-document-images
+ * (read 10 December 2026, "Response explained" and the response example):
+ * `items` and `totalItems`; each item has `id`, `previewId`, `addedDate`,
+ * `fileMetadata` (`fileName`, `fileType`, `fileSize`, `resolution`),
+ * `idDocDef` (`country` alpha-3, `idDocType`, `idDocSubType`), `reviewResult`,
+ * `attemptId`, `source` and `deactivated`.
+ */
+const documentImageSchema = z.looseObject({
+  id: z.string(),
+  previewId: z.string().optional(),
+  addedDate: z.string().optional(),
+  fileMetadata: z
+    .looseObject({ fileName: z.string().optional(), fileType: z.string().optional(), fileSize: z.number().optional() })
+    .optional(),
+  idDocDef: z
+    .looseObject({ country: z.string().nullish(), idDocType: z.string().nullish(), idDocSubType: z.string().nullish() })
+    .optional(),
+  reviewResult: reviewResultSchema.optional(),
+  attemptId: z.string().optional(),
+  source: z.string().optional(),
+  deactivated: z.boolean().optional(),
+})
+export type SumsubDocumentImage = z.infer<typeof documentImageSchema>
+const documentImagesSchema = z.looseObject({ items: z.array(documentImageSchema), totalItems: z.number().optional() })
+export type SumsubDocumentImages = z.infer<typeof documentImagesSchema>
+
+/** A downloaded image: the bytes as sent and the `Content-Type` header, which "precisely describes the response mime-type". */
+export interface SumsubDocumentContent {
+  bytes: Uint8Array
+  contentType: string | null
+}
+
 export interface SumsubClient {
   createApplicant(input: CreateApplicantInput): Promise<SumsubApplicant>
   generateAccessToken(input: GenerateAccessTokenInput): Promise<SumsubAccessToken>
@@ -284,6 +382,10 @@ export interface SumsubClient {
   getApplicantData(applicantId: string): Promise<SumsubApplicant>
   getApplicantReviewStatus(applicantId: string): Promise<SumsubReviewStatus>
   linkBeneficiary(companyApplicantId: string, input: LinkBeneficiaryInput): Promise<SumsubLinkedBeneficiary>
+  getAmlCase(applicantId: string): Promise<SumsubAmlCase>
+  runAmlCheck(applicantId: string): Promise<{ ok: number }>
+  getDocumentImages(applicantId: string): Promise<SumsubDocumentImages>
+  downloadDocumentImage(applicantId: string, imageId: string): Promise<SumsubDocumentContent>
 }
 
 function withQuery(path: string, query: Record<string, string | undefined>): string {
@@ -309,18 +411,34 @@ export function createSumsubClient(config: SumsubConfig): SumsubClient {
   }
   const now = config.now ?? Date.now
 
-  async function request<T>(method: SumsubMethod, pathWithQuery: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  async function send(method: SumsubMethod, pathWithQuery: string, body: unknown, accept: string): Promise<SumsubResponse> {
     /* The body is serialised once and the same string is signed and sent. */
     const bodyText = body === undefined ? undefined : JSON.stringify(body)
     const ts = String(Math.floor(now() / 1000))
     const headers: Record<string, string> = {
-      Accept: 'application/json',
+      Accept: accept,
       [SUMSUB_HEADERS.appToken]: config.appToken,
       [SUMSUB_HEADERS.timestamp]: ts,
       [SUMSUB_HEADERS.signature]: signSumsubRequest({ secretKey: config.secretKey, ts, method, pathWithQuery, body: bodyText }),
     }
     if (bodyText !== undefined) headers['Content-Type'] = 'application/json'
-    const response = await config.fetch(baseUrl + pathWithQuery, { method, headers, ...(bodyText !== undefined ? { body: bodyText } : {}) })
+    return config.fetch(baseUrl + pathWithQuery, { method, headers, ...(bodyText !== undefined ? { body: bodyText } : {}) })
+  }
+
+  async function failure(response: SumsubResponse): Promise<SumsubApiError> {
+    let parsed: unknown = null
+    try {
+      const text = await response.text()
+      parsed = text.length === 0 ? null : JSON.parse(text)
+    } catch {
+      parsed = null
+    }
+    const errorBody = errorBodySchema.safeParse(parsed)
+    return new SumsubApiError(response.status, errorBody.success ? errorBody.data : null)
+  }
+
+  async function request<T>(method: SumsubMethod, pathWithQuery: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+    const response = await send(method, pathWithQuery, body, 'application/json')
     const text = await response.text()
     let parsed: unknown = null
     try {
@@ -409,6 +527,55 @@ export function createSumsubClient(config: SumsubConfig): SumsubClient {
       if (hasApplicant === hasInfo) throw new Error('Give either applicantId or beneficiaryInfo, not both and not neither')
       const path = `/resources/applicants/${requireId(companyApplicantId, 'companyApplicantId')}/fixedInfo/companyInfo/beneficiaries`
       return request('POST', path, input, linkedBeneficiarySchema)
+    },
+
+    /**
+     * Get AML case data: GET /resources/api/applicants/{applicantId}/amlCase
+     * https://docs.sumsub.com/reference/get-aml-case-data
+     * "Returns the most recent active AML case for an applicant." Needs the
+     * "View AML screening" permission; 100 requests a minute. The page does
+     * not say what comes back when the applicant has no case yet (open
+     * question 132): a 404 is read as "no case" by the gateway.
+     */
+    async getAmlCase(applicantId) {
+      return request('GET', `/resources/api/applicants/${requireId(applicantId, 'applicantId')}/amlCase`, undefined, amlCaseSchema)
+    },
+
+    /**
+     * Run AML check: POST /resources/applicants/{applicantId}/recheck/aml
+     * https://docs.sumsub.com/reference/run-aml-check
+     * No body. Answers `{ "ok": 1 }`. "Call this endpoint for approved
+     * applicants only." Each call carries an additional fee, so nothing in
+     * the app calls it on its own (open question 133).
+     */
+    async runAmlCheck(applicantId) {
+      return request('POST', `/resources/applicants/${requireId(applicantId, 'applicantId')}/recheck/aml`, undefined, okSchema)
+    },
+
+    /**
+     * Get information about document images: GET /resources/applicants/{applicantId}/metadata/resources
+     * https://docs.sumsub.com/reference/get-information-about-document-images
+     * The path is the one in the page's heading and OpenAPI definition. The
+     * page's cURL example leaves out `/resources` at the front (open question 134).
+     */
+    async getDocumentImages(applicantId) {
+      return request('GET', `/resources/applicants/${requireId(applicantId, 'applicantId')}/metadata/resources`, undefined, documentImagesSchema)
+    },
+
+    /**
+     * Get document images: GET /resources/applicants/{applicantId}/resources/{imageId}
+     * https://docs.sumsub.com/reference/get-document-images
+     * "The response will contain a binary content representing the document.
+     * The Content-Type response header precisely describes the response mime-type."
+     * The original is asked for: `preview` is left out.
+     */
+    async downloadDocumentImage(applicantId, imageId) {
+      const path = `/resources/applicants/${requireId(applicantId, 'applicantId')}/resources/${requireId(imageId, 'imageId')}`
+      const response = await send('GET', path, undefined, '*/*')
+      if (!response.ok) throw await failure(response)
+      if (typeof response.arrayBuffer !== 'function') throw new Error('The fetch given to the Sumsub client cannot read binary answers')
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      return { bytes, contentType: response.headers?.get('content-type') ?? null }
     },
   }
 }
@@ -548,10 +715,16 @@ const webhookPayloadSchema = z.looseObject({
   sandboxMode: z.boolean().optional(),
   testMode: z.boolean().optional(),
   reviewStatus: z.string().optional(),
+  /**
+   * "Optional field that may be present if Ongoing Monitoring is enabled":
+   * `ongoingAml` or `ongoingDocExpired` (applicantPending, applicantReviewed
+   * and applicantOnHold tables on the same page, read 10 December 2026).
+   */
   reviewMode: z.string().optional(),
   reviewResult: reviewResultSchema.optional(),
   createdAtMs: z.string().optional(),
   clientId: z.string().optional(),
+  tags: z.array(z.string()).optional(),
 })
 export type SumsubWebhookPayload = z.infer<typeof webhookPayloadSchema>
 

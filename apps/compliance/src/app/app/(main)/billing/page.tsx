@@ -16,14 +16,31 @@ export const dynamic = 'force-dynamic'
 /** The period runs to the start of next month, exclusive. People read the last day that counts. */
 const lastDayOf = (exclusiveEnd: string): string => new Date(Date.parse(exclusiveEnd) - 86_400_000).toISOString()
 
-const INVOICE_STATUS = { paid: 'cleared', open: 'hold', void: 'declined' } as const
+const INVOICE_STATUS = { paid: 'cleared', open: 'hold', void: 'declined', uncollectible: 'declined' } as const
 
-export default async function BillingPage() {
+/** Stripe's subscription statuses (`Subscription.Status` in the stripe package's types), as a pill. */
+const SUBSCRIPTION_STATUS = {
+  active: 'cleared',
+  trialing: 'cleared',
+  past_due: 'hold',
+  incomplete: 'progress',
+  paused: 'hold',
+  canceled: 'declined',
+  incomplete_expired: 'declined',
+  unpaid: 'declined',
+} as const
+type KnownStatus = keyof typeof SUBSCRIPTION_STATUS
+const isKnownStatus = (status: string): status is KnownStatus => Object.hasOwn(SUBSCRIPTION_STATUS, status)
+
+export default async function BillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const gate = await requireRole('billing')
   if (!gate.ok) return gate.reason === 'signed_out' ? null : <NotForYou surface="billing" user={gate.user} reason={gate.reason} embedded />
   const page = await getPageContext('billing')
   if (page === null) return null
   const view = await billingOverview(page.ctx)
+  const checkoutDone = (await searchParams)['checkout'] === 'done'
+  const subscription = view.subscription
+  const subscriptionStatus = subscription === null ? null : isKnownStatus(subscription.status) ? subscription.status : null
   const t = await getTranslations('billing')
   const c = await getTranslations('common')
   const errors: AccountErrorWords = {
@@ -54,6 +71,12 @@ export default async function BillingPage() {
           </Note>
         ) : null}
 
+        {checkoutDone && !(subscription?.live ?? false) ? (
+          <Note icon={<Info size={20} strokeWidth={1.75} />} testId="checkout-done">
+            <span>{t('home.checkoutDone')}</span>
+          </Note>
+        ) : null}
+
         <div className="grid gap-6 md:grid-cols-12">
           <div className="flex flex-col gap-3 rounded-summary bg-cobalt-50 p-8 md:col-span-6" data-testid="current-plan">
             <p className="text-label text-ink-2">{t('home.current')}</p>
@@ -70,6 +93,26 @@ export default async function BillingPage() {
                 </p>
               </>
             )}
+            {subscription !== null ? (
+              <div className="flex flex-col items-start gap-2" data-testid="subscription" data-status={subscription.status}>
+                <StatusPill
+                  size="sm"
+                  status={subscriptionStatus === null ? 'hold' : SUBSCRIPTION_STATUS[subscriptionStatus]}
+                  label={t(`subscription.status.${subscriptionStatus ?? 'other'}`)}
+                />
+                <p className="text-body text-ink-2 tabular-nums" data-testid="seats">
+                  {subscription.seats.limit === null
+                    ? t('home.seatsNoLimit', { used: plural(subscription.seats.used).n })
+                    : t('home.seatsUsed', { used: plural(subscription.seats.used).n, limit: plural(subscription.seats.limit).n })}
+                </p>
+                {subscription.periodEnd !== null && subscription.live ? <p className="text-body text-ink-2 tabular-nums">{t('home.periodEnds', { date: formatDate(lastDayOf(subscription.periodEnd)) })}</p> : null}
+                {subscription.managedService && subscription.live ? (
+                  <p className="text-body text-ink-2" data-testid="managed-service">
+                    {t('home.managedOn')}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <dl className="grid grid-cols-2 gap-6 rounded-index border border-line bg-canvas p-7 md:col-span-6" data-testid="usage">
             <div className="flex flex-col gap-1">
@@ -85,6 +128,11 @@ export default async function BillingPage() {
               {'. '}
               {t('home.usageIncluded', { count: view.usage.verificationsIncluded === null ? t('home.notSetShort') : plural(view.usage.verificationsIncluded).n })}
             </p>
+            {view.usage.overageReported > 0 ? (
+              <p className="col-span-2 text-caption text-ink-2 tabular-nums" data-testid="overage">
+                {t('home.overageReported', { count: plural(view.usage.overageReported).n })}
+              </p>
+            ) : null}
           </dl>
         </div>
 
@@ -93,7 +141,7 @@ export default async function BillingPage() {
             <h2 id="plans-title" className="text-card text-ink">
               {t('home.plansTitle')}
             </h2>
-            <p className="text-body text-ink-2">{t('home.plansBody')}</p>
+            <p className="text-body text-ink-2">{view.gateway === 'stripe' ? t('home.plansBodyLive') : t('home.plansBody')}</p>
           </div>
           <ul className="grid gap-6 md:grid-cols-2" data-testid="plans">
             {view.plans.map((plan) => {
@@ -113,8 +161,13 @@ export default async function BillingPage() {
                       <li>{t('home.verifications', { count: plan.verificationsIncluded === null ? t('home.notSetShort') : plural(plan.verificationsIncluded).n })}</li>
                       {plan.managedService ? <li>{t('home.managed')}</li> : null}
                     </ul>
+                    {view.gateway === 'stripe' && !plan.checkoutReady ? <p className="text-caption text-ink-2">{t('home.planCheckoutClosed')}</p> : null}
                     <div className="mt-auto">
-                      <ActionButton action={startCheckoutAction.bind(null, plan.id)} label={t('home.choose')} working={t('home.choosing')} errors={errors} variant="secondary" testId={`checkout-${plan.id}`} />
+                      {subscription?.live ?? false ? (
+                        <p className="text-body text-ink-2">{t('home.changeInPortal')}</p>
+                      ) : (
+                        <ActionButton action={startCheckoutAction.bind(null, plan.id)} label={t('home.choose')} working={t('home.choosing')} errors={errors} variant="secondary" testId={`checkout-${plan.id}`} />
+                      )}
                     </div>
                   </IndexCard>
                 </li>

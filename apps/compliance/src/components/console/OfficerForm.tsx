@@ -5,6 +5,8 @@ import { CircleAlert } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { ActionResult } from '@/server/action-result'
+import { Pick } from './Pick'
+import type { PickOption } from './pick-filter'
 
 type Base = { name: string; label: string; hint?: string; /** Shown when the field is left empty. Set it to make the field required. */ required?: string }
 export type FormFieldSpec =
@@ -14,6 +16,11 @@ export type FormFieldSpec =
   | (Base & { kind: 'radio'; options: { value: string; label: string; hint?: string; disabled?: boolean }[]; defaultValue?: string })
   | (Base & { kind: 'select'; options: { value: string; label: string }[]; placeholder: string; optionalLabel?: string })
   | (Base & { kind: 'checkboxes'; options: { value: string; label: string }[] })
+  /** A long list to choose one from, with a search above it (the M13 red flag picker). */
+  | (Base & { kind: 'pick'; options: PickOption[]; words: PickWords })
+
+/** The words of a 'pick' field. `shown` holds {shown} and {total}. */
+export type PickWords = { search: string; searchHint: string; shown: string; noMatch: string }
 
 export type FormValues = Record<string, string | string[]>
 
@@ -138,6 +145,12 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
             return (
               <Field key={field.name} {...shared} optionalLabel={field.optionalLabel}>
                 <Select name={field.name} value={text} options={field.options} placeholder={field.placeholder} onValueChange={(next) => set(field.name, next)} />
+              </Field>
+            )
+          case 'pick':
+            return (
+              <Field key={field.name} {...shared} group>
+                <Pick name={field.name} value={text} options={field.options} words={field.words} onValueChange={(next) => set(field.name, next)} />
               </Field>
             )
           case 'checkboxes': {

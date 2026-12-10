@@ -11,9 +11,9 @@
  *    through their link, the receiving officer reads it on a store bound to
  *    them, and nothing of the first brokerage's work crosses.
  *
- * The API's own records (keys, endpoints, deliveries, the request log) live
- * in the API store, which is still a seam in supabase mode (open question 75):
- * here it is the in-memory one. The reusable identity flag opens only for demo
+ * The API's own records (keys, endpoints, deliveries, idempotency answers,
+ * the request log, snapshots) live in the Postgres API store
+ * (packages/db/src/api-store.ts), as in supabase mode. The reusable identity flag opens only for demo
  * organisations (src/config/flags.ts), whose ids are not uuids, so this file
  * opens it for its own; the reuse gateway is the simulator under the name the
  * database takes, as for the identity check.
@@ -21,7 +21,8 @@
  * On PGlite with every migration and, when IDENTLAYER_TEST_DATABASE_URL names
  * a throwaway Postgres server (docs/SUPABASE.md), on that server too.
  */
-import { createApiStore, createSlidingWindowRateLimiter, isReusedVerification, verifyWebhookSignature, type ApiStore, type Caller, type EventRecord } from '@identlayer/core'
+import { createSlidingWindowRateLimiter, isReusedVerification, verifyWebhookSignature, type ApiStore, type Caller, type EventRecord } from '@identlayer/core'
+import { createPostgresApiStore } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TEST_CLOCK } from '../../test/harness'
@@ -102,7 +103,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
     async function setUp() {
       db = await open()
       const world = await boundWorld(db, ORGS, Object.values(C))
-      const store: ApiStore = await createApiStore({ now: () => TEST_CLOCK })
+      /* The API's own records on Postgres, as getSupabaseApiStore() gives them in supabase mode (open question 75). */
+      const store: ApiStore = createPostgresApiStore(db.client, { now: () => TEST_CLOCK })
       const sent: WebhookRequest[] = []
       const deps: ApiDeps = {
         store,

@@ -48,6 +48,10 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
           <div className="flex flex-col gap-12" data-testid="developer-file">
             <div className="flex flex-col gap-4">
               <BackLink href="/developer">{t('file.back')}</BackLink>
+              {file.brokerageLogo !== null ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a data: address checked on the server.
+                <img src={file.brokerageLogo} alt={file.brokerage} className="h-10 w-auto max-w-[200px] self-start object-contain" data-testid="file-brokerage-logo" />
+              ) : null}
               <PageHeader
                 title={summary.buyer}
                 subtitle={subtitle}

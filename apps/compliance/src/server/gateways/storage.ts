@@ -1,4 +1,4 @@
-/** Private file storage: local disk in local mode, Supabase storage behind a seam. */
+/** Private file storage: local disk in local mode, private Supabase storage buckets in supabase mode. */
 import { sha256Hex } from '@identlayer/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -68,14 +68,242 @@ export function createMemoryStorage(): StorageGateway & { paths(): string[] } {
   }
 }
 
+/* Supabase storage --------------------------------------------------------- */
+
 /**
- * Seam for `supabase` mode. To fill in: a private bucket, uploads through the
- * service client, and `createSignedUrl(path, min(ttl, SIGNED_URL_MAX_TTL_SECONDS))`.
- * Callers already go through the StorageGateway interface, so nothing else changes.
+ * The two private buckets (supabase/migrations/20261210201100_private_storage.sql).
+ * Officer material: what a party uploads, the officer approval document,
+ * reused identity documents and inspection packs (which hold reports). The
+ * organisation's records: buyer files, their PDFs and programme documents.
  */
-export function createSupabaseStorage(): StorageGateway {
-  const refuse = (): never => {
-    throw new NotConfiguredError('Supabase storage')
+export const OFFICER_BUCKET = 'identlayer-officer'
+export const RECORDS_BUCKET = 'identlayer-records'
+const RECORD_PREFIXES = new Set(['files', 'renditions', 'programme'])
+
+/** The bucket a path belongs in, by its first segment. Anything not known to be a record is officer material, the narrower of the two. */
+export function bucketFor(path: string): typeof OFFICER_BUCKET | typeof RECORDS_BUCKET {
+  const first = safeStoragePath(path).split('/')[0] ?? ''
+  return RECORD_PREFIXES.has(first) ? RECORDS_BUCKET : OFFICER_BUCKET
+}
+
+/** A stored file whose bytes do not match the checksum recorded when it was stored, or one the app has no record of storing. Nothing is returned. */
+export class StorageIntegrityError extends Error {
+  constructor(reason: 'mismatch' | 'unrecorded' | 'missing') {
+    super(
+      reason === 'mismatch'
+        ? 'A stored file does not match its recorded checksum'
+        : reason === 'unrecorded'
+          ? 'A stored file has no recorded checksum'
+          : 'A recorded file is missing from storage',
+    )
+    this.name = 'StorageIntegrityError'
   }
-  return { put: async () => refuse(), get: async () => refuse(), signedUrl: async () => refuse() }
+}
+
+/** A path that already holds a different file. Files are never replaced (evidence is append-only). */
+export class StorageOverwriteError extends Error {
+  constructor() {
+    super('A different file is already stored at this path')
+    this.name = 'StorageOverwriteError'
+  }
+}
+
+/** Where the checksum of every stored file is kept (in supabase mode: private_files.objects, createStorageLedger in packages/db). */
+export interface StorageChecksums {
+  find(bucket: string, path: string): Promise<{ sha256: string; size: number } | null>
+  record(entry: { bucket: string; path: string; sha256: string; size: number; contentType?: string | null }): Promise<'recorded' | 'exists'>
+}
+
+/** In memory, for tests. */
+export function createMemoryChecksums(): StorageChecksums & { entries(): Array<{ bucket: string; path: string; sha256: string }> } {
+  const rows = new Map<string, { bucket: string; path: string; sha256: string; size: number }>()
+  return {
+    find: async (bucket, path) => rows.get(`${bucket}/${path}`) ?? null,
+    async record(entry) {
+      const key = `${entry.bucket}/${entry.path}`
+      if (rows.has(key)) return 'exists'
+      rows.set(key, { bucket: entry.bucket, path: entry.path, sha256: entry.sha256, size: entry.size })
+      return 'recorded'
+    },
+    entries: () => [...rows.values()],
+  }
+}
+
+/**
+ * The part of supabase-js's storage client this gateway calls, as
+ * @supabase/storage-js 2.120.0 types it (dist/index.d.mts, StorageFileApi):
+ * `upload(path, fileBody, fileOptions)`, `download(path)` (a Blob) and
+ * `createSignedUrl(path, expiresIn)`. Each answers `{ data, error }`.
+ */
+export interface StorageFileApiLike {
+  upload(path: string, body: Uint8Array, options: { contentType?: string; upsert: boolean; cacheControl: string }): Promise<{ data: { path: string } | null; error: StorageErrorLike | null }>
+  download(path: string): PromiseLike<{ data: Blob | null; error: StorageErrorLike | null }>
+  createSignedUrl(path: string, expiresIn: number): Promise<{ data: { signedUrl: string } | null; error: StorageErrorLike | null }>
+}
+
+/** StorageApiError in storage-js 2.120.0: `status` (HTTP), `statusCode` and `code` (from the answer's body). */
+interface StorageErrorLike {
+  message: string
+  status?: number
+  statusCode?: string
+  code?: string
+}
+
+export interface StorageClientLike {
+  from(bucket: string): StorageFileApiLike
+}
+
+/**
+ * Not found, read as storage-js 2.120.0 reads it in `exists()`: code
+ * `NoSuchKey`, or HTTP 404. The `statusCode` "404" form is also taken.
+ */
+function notFound(error: StorageErrorLike): boolean {
+  return error.code === 'NoSuchKey' || error.status === 404 || error.statusCode === '404'
+}
+
+/**
+ * Already there: HTTP 409, `statusCode` "409", or the code `ResourceAlreadyExists`
+ * (an upload with `upsert: false` to a taken path). The code is one the
+ * StorageApiError.code comment of storage-js 2.120.0 names (dist/index.d.mts).
+ * Whichever the project sends, the file there is downloaded and compared.
+ */
+function alreadyThere(error: StorageErrorLike): boolean {
+  return error.status === 409 || error.statusCode === '409' || error.code === 'ResourceAlreadyExists'
+}
+
+class StorageRequestError extends Error {
+  constructor(what: string, error: StorageErrorLike) {
+    /* The provider's message names the path at most, never a key. */
+    super(`Storage ${what} failed (${error.status ?? 'no status'}): ${error.message}`)
+    this.name = 'StorageRequestError'
+  }
+}
+
+export interface SupabaseStorageOptions {
+  /** The storage client: supabase-js's `client.storage`. Built from the environment when left out. */
+  client?: StorageClientLike
+  /** Where checksums are kept. Defaults to private_files.objects on SUPABASE_DB_URL. */
+  checksums?: StorageChecksums
+}
+
+/**
+ * `supabase` mode: two private buckets, uploads by the server with the
+ * service role key, signed links of at most SIGNED_URL_MAX_TTL_SECONDS, and a
+ * checksum check on every read.
+ *
+ *  - put: the bytes' SHA-256 is computed here. A path already recorded with
+ *    the same bytes is not uploaded again; with different bytes it is refused
+ *    (StorageOverwriteError). Uploads never overwrite (`upsert: false`); the
+ *    checksum is recorded after the upload succeeds.
+ *  - get: the recorded checksum is read first, then the file; bytes that do not
+ *    match, a file with no record, or a recorded file that is gone, throw
+ *    StorageIntegrityError. A path with neither answers null, as the local
+ *    store does.
+ *  - signedUrl: only for a recorded file, for min(ttl, 300) seconds.
+ *
+ * Built lazily: without SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or
+ * SUPABASE_DB_URL for the checksums) each call throws NotConfiguredError, as
+ * the seam did.
+ */
+export function createSupabaseStorage(options: SupabaseStorageOptions = {}): StorageGateway {
+  let client: Promise<StorageClientLike> | null = null
+  let checksums: Promise<StorageChecksums> | null = null
+  const storage = (): Promise<StorageClientLike> => {
+    if (options.client !== undefined) return Promise.resolve(options.client)
+    client ??= storageClientFromEnv().catch((error: unknown) => {
+      client = null
+      throw error
+    })
+    return client
+  }
+  const ledger = (): Promise<StorageChecksums> => {
+    if (options.checksums !== undefined) return Promise.resolve(options.checksums)
+    checksums ??= ledgerFromEnv().catch((error: unknown) => {
+      checksums = null
+      throw error
+    })
+    return checksums
+  }
+
+  async function download(bucket: string, path: string): Promise<Uint8Array | null> {
+    const { data, error } = await (await storage()).from(bucket).download(path)
+    if (error !== null) {
+      if (notFound(error)) return null
+      throw new StorageRequestError('download', error)
+    }
+    if (data === null) return null
+    return new Uint8Array(await data.arrayBuffer())
+  }
+
+  return {
+    async put(input): Promise<StoredObject> {
+      const path = safeStoragePath(input.path)
+      const bucket = bucketFor(path)
+      const bytes = new Uint8Array(input.bytes)
+      const sha256 = sha256Hex(bytes)
+      const stored: StoredObject = { path, sha256, size: bytes.byteLength }
+      const known = await (await ledger()).find(bucket, path)
+      if (known !== null) {
+        if (known.sha256 === sha256) return stored
+        throw new StorageOverwriteError()
+      }
+      const { error } = await (await storage())
+        .from(bucket)
+        .upload(path, bytes, { contentType: input.contentType ?? 'application/octet-stream', upsert: false, cacheControl: '0' })
+      if (error !== null) {
+        if (!alreadyThere(error)) throw new StorageRequestError('upload', error)
+        /* Stored before, but not recorded (a write that failed after the upload). Keep it only if it is the same file. */
+        const there = await download(bucket, path)
+        if (there === null || sha256Hex(there) !== sha256) throw new StorageOverwriteError()
+      }
+      const recorded = await (await ledger()).record({ bucket, path, sha256, size: bytes.byteLength, contentType: input.contentType ?? null })
+      if (recorded === 'exists') {
+        const now = await (await ledger()).find(bucket, path)
+        if (now?.sha256 !== sha256) throw new StorageOverwriteError()
+      }
+      return stored
+    },
+    async get(relative) {
+      const path = safeStoragePath(relative)
+      const bucket = bucketFor(path)
+      const known = await (await ledger()).find(bucket, path)
+      const bytes = await download(bucket, path)
+      if (known === null && bytes === null) return null
+      if (known === null) throw new StorageIntegrityError('unrecorded')
+      if (bytes === null) throw new StorageIntegrityError('missing')
+      if (bytes.byteLength !== known.size || sha256Hex(bytes) !== known.sha256) throw new StorageIntegrityError('mismatch')
+      return bytes
+    },
+    async signedUrl(relative, ttlSeconds) {
+      const path = safeStoragePath(relative)
+      const bucket = bucketFor(path)
+      if ((await (await ledger()).find(bucket, path)) === null) return null
+      const seconds = Math.max(1, Math.min(Math.floor(Number.isFinite(ttlSeconds) ? ttlSeconds : SIGNED_URL_MAX_TTL_SECONDS), SIGNED_URL_MAX_TTL_SECONDS))
+      const { data, error } = await (await storage()).from(bucket).createSignedUrl(path, seconds)
+      if (error !== null) {
+        if (notFound(error)) return null
+        throw new StorageRequestError('signing', error)
+      }
+      return data?.signedUrl ?? null
+    },
+  }
+}
+
+/** supabase-js's storage client on SUPABASE_URL with the service role key. Server only; the key never leaves the server. */
+export async function storageClientFromEnv(env: Readonly<Record<string, string | undefined>> = process.env, fetchImpl?: typeof fetch): Promise<StorageClientLike> {
+  const { isAcceptableProjectUrl, supabaseServiceRoleKey, SUPABASE_SETTINGS } = await import('../auth/config')
+  const url = env[SUPABASE_SETTINGS.url]?.trim().replace(/\/+$/, '') ?? ''
+  const serviceKey = supabaseServiceRoleKey(env)
+  if (!isAcceptableProjectUrl(url) || serviceKey === null) throw new NotConfiguredError('Supabase storage (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)')
+  const { createClient } = await import('@supabase/supabase-js')
+  const supabase = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    ...(fetchImpl !== undefined ? { global: { fetch: fetchImpl } } : {}),
+  })
+  return supabase.storage as unknown as StorageClientLike
+}
+
+async function ledgerFromEnv(): Promise<StorageChecksums> {
+  const [{ getSupabaseSqlClient }, { createStorageLedger }] = await Promise.all([import('../auth/database'), import('@identlayer/db')])
+  return createStorageLedger(getSupabaseSqlClient())
 }

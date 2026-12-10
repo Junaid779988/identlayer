@@ -12,6 +12,7 @@ import { currentOfficerApprovals, getSectorPack, type MembershipRow, type Role, 
 import { z } from 'zod'
 import workspace from '../../messages/en/workspace.json'
 import { demoDisplayName } from '../personas'
+import { requireSeatForInvite } from './billingAccount'
 import { emit, notPermitted, organisation, parse, requireUser, requireWriter, UseCaseError, type Ctx, type UserActor } from './_ctx'
 
 /* Who may manage ----------------------------------------------------------- */
@@ -139,6 +140,8 @@ const fill = (template: string, values: Record<string, string>): string => templ
 export async function inviteMember(ctx: Ctx, input: InviteMemberInput): Promise<{ sent: true }> {
   requireTeamAdmin(ctx)
   const data = parse(inviteMemberInput, input)
+  /* Seats come from the subscription's quantity: refused when every seat is taken (billingAccount.ts). */
+  await requireSeatForInvite(ctx)
   const org = await organisation(ctx)
   const values = { organisation: org.name, role: workspace.team.role[data.role], url: `${ctx.baseUrl}/sign-up` }
   await ctx.gateways.email.send({
@@ -219,10 +222,10 @@ export type UpdateBrandingInput = z.input<typeof updateBrandingInput>
 export async function updateBranding(ctx: Ctx, input: UpdateBrandingInput): Promise<{ accentColour: string | null }> {
   requireTeamAdmin(ctx)
   const data = parse(updateBrandingInput, input)
-  const org = await organisation(ctx)
   const accentColour = data.accentColour === null ? null : `#${data.accentColour.replace(/^#/, '').toUpperCase()}`
-  /* The colour and its event are one write. */
+  /* The colour and its event are one write, the row read inside it so a logo saved at the same moment is kept. */
   await ctx.system.atomically(async () => {
+    const org = await organisation(ctx)
     await ctx.store.organisations.update(ctx.orgId, { branding: { ...org.branding, accentColour } })
     await emit(ctx, { subjectType: 'organisation', subjectId: ctx.orgId, kind: 'organisation.branding_changed', summary: 'Link page colour changed', payload: { accentColour } })
   })

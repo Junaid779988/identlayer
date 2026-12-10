@@ -9,6 +9,7 @@ import { dealForDecision, UseCaseError, type DealForDecision } from '@/server/us
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
 import { RaiseReportSection } from '@/components/console/RaiseReport'
+import { RetentionPanel } from '@/components/console/RetentionPanel'
 import { recordId } from '@/components/shell/record'
 
 const DECISION_STATUS = { proceed: 'cleared', proceed_after_enhanced_checks: 'cleared', decline: 'declined', exit_relationship: 'declined', hold: 'hold' } as const
@@ -167,6 +168,8 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 </ol>
               </Section>
             ) : null}
+
+            <RetentionPanel scope={scope} subjectType="deal" subjectId={view.deal.dealId} />
 
             {raise}
           </div>

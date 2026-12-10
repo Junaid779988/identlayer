@@ -46,6 +46,8 @@ export default defineConfig({
     { name: 'files', testMatch: /files\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: sign-up, onboarding, billing, admin and desk, on its own server. See the top of e2e/account.spec.ts. */
     { name: 'account', testMatch: /account\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: billing state on record and seats on invitations, on its own server. See the top of e2e/billing.spec.ts. */
+    { name: 'billing', testMatch: /billing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: one deal from first link to the developer's access log, across every surface. See the top of e2e/story.spec.ts. */
     { name: 'story', testMatch: /story\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the inspection pack export (M7), on its own server. See the top of e2e/inspection.spec.ts. */
@@ -74,6 +76,12 @@ export default defineConfig({
     { name: 'operator', testMatch: /operator\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the touch area of every small button at 390 and 1440, on the operator queue's server. See the top of e2e/targets.spec.ts. */
     { name: 'targets', testMatch: /targets\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the workspace pass (deal views, settings, logo, developer sign-up, managed desks), on its own server. See the top of e2e/workspace-settings.spec.ts. */
+    { name: 'workspace-settings', testMatch: /workspace-settings\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: M6 acceptance, sign-up to the first buyer link in under 15 minutes, timed. See the top of e2e/m6.spec.ts. */
+    { name: 'm6', testMatch: /\/m6\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: retention and legal holds on a console record (jobs pass), on its own server. See the top of e2e/retention.spec.ts. */
+    { name: 'retention', testMatch: /retention\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */

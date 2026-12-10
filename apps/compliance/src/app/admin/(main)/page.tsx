@@ -7,6 +7,10 @@ import { PLANS } from '@/config/plans'
 import { plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { platformOrganisations } from '@/server/usecases'
+import { OfficerForm } from '@/components/console/OfficerForm'
+import { FormDisclosure } from '@/components/workspace/parts'
+import { createOrganisationAction } from '@/app/admin/actions'
+import { adminErrors } from '@/app/admin/errors'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,6 +35,31 @@ export default async function AdminHome() {
         <SummaryCard className="md:col-span-3" tone={paused > 0 ? 'declined' : 'cleared'} label={t('home.summaryPaused')} figure={plural(paused).n} />
       </div>
       <Note icon={<ShieldCheck size={20} strokeWidth={1.75} />}>{t('common.privacy')}</Note>
+      <FormDisclosure label={t('create.title')} description={t('create.description')} testId="create-organisation">
+        <OfficerForm
+          testId="create-organisation-form"
+          action={createOrganisationAction}
+          submit={t('create.submit')}
+          submitting={t('create.submitting')}
+          done={t('create.done')}
+          errors={adminErrors(t)}
+          fields={[
+            {
+              kind: 'radio',
+              name: 'type',
+              label: t('create.type'),
+              defaultValue: 'managed_service',
+              options: [
+                { value: 'managed_service', label: t('create.typeManaged'), hint: t('create.typeManagedHint') },
+                { value: 'developer', label: t('create.typeDeveloper'), hint: t('create.typeDeveloperHint') },
+              ],
+            },
+            { kind: 'text', name: 'name', label: t('create.name'), required: t('create.nameRequired'), maxLength: 160 },
+            { kind: 'text', name: 'ownerName', label: t('create.ownerName'), required: t('create.ownerNameRequired'), maxLength: 120 },
+            { kind: 'text', name: 'ownerEmail', label: t('create.ownerEmail'), required: t('create.ownerEmailRequired'), maxLength: 254 },
+          ]}
+        />
+      </FormDisclosure>
       {organisations.length === 0 ? (
         <EmptyState illustration={<OrbitIllustration />} message={t('home.empty')} />
       ) : (

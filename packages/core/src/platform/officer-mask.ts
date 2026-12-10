@@ -7,8 +7,8 @@
  * match, a rating or a written reason away through other collections:
  *
  *  - screenings read "completed" with no matches;
- *  - match decisions, risk assessments, enhanced checks and legal holds read
- *    as empty; match decisions and decisions may still be appended (the
+ *  - match decisions, risk assessments, enhanced checks, legal holds and
+ *    retention events read as empty; match decisions and decisions may still be appended (the
  *    store underneath decides who may), the other three may not be written;
  *  - source of wealth is hidden, because it is asked for only when the rating
  *    is high; source of funds stays;
@@ -71,6 +71,8 @@ export function maskOfficerMaterial(store: Store): Store {
     riskAssessments: { ...hidden(), append: async () => refuse() },
     enhancedChecks: { ...hidden(), insert: async () => refuse(), update: async () => refuse(), remove: async () => refuse() },
     legalHolds: { ...hidden(), insert: async () => refuse(), update: async () => refuse(), remove: async () => refuse() },
+    /* A retention event can be investigation_completed, inspection_completed or final_judgment: it would give an investigation away. */
+    retentionEvents: { ...hidden(), insert: async () => refuse(), update: async () => refuse(), remove: async () => refuse() },
     decisions: {
       get: async (org, id) => {
         const row = await store.decisions.get(org, id)

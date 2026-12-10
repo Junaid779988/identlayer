@@ -62,6 +62,12 @@ export interface OrganisationRow {
   jurisdictionKind: 'mainland' | 'commercial_free_zone' | null
   goamlOrgReference: string | null
   branding: { logoPath?: string | null; accentColour?: string | null }
+  /**
+   * Link defaults and notification preferences (./workspace-settings.ts).
+   * Stored as given: always read through resolveWorkspaceSettings. Absent on
+   * rows made before the column existed.
+   */
+  settings?: Record<string, unknown>
   sectorPackIds: string[]
   plan: string | null
 }
@@ -301,7 +307,7 @@ export interface AccessLogRow extends StoreRow {
 export interface RetentionEventRow extends StoreRow {
   subjectType: string
   subjectId: string
-  kind: 'relationship_ended' | 'occasional_transaction_completed' | 'inspection_completed' | 'final_judgment' | 'entity_dissolved'
+  kind: 'relationship_ended' | 'occasional_transaction_completed' | 'inspection_completed' | 'investigation_completed' | 'final_judgment' | 'entity_dissolved'
   /** `YYYY-MM-DD`. */
   occurredOn: string
 }
@@ -312,6 +318,10 @@ export interface LegalHoldRow extends StoreRow {
   reason: string
   placedBy: string
   releasedAt: string | null
+  /** Who released the hold. Set with `releasedAt`, once; absent on rows written before it was kept. */
+  releasedBy?: string | null
+  /** The officer's written reason for the release. */
+  releaseReason?: string | null
 }
 
 /* Collections */

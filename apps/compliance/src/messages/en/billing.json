@@ -22,7 +22,16 @@
     "usagePeriod": "From {from} to {to}",
     "choose": "Start checkout",
     "choosing": "Opening checkout",
-    "currentBadge": "Current plan"
+    "currentBadge": "Current plan",
+    "plansBodyLive": "Amounts come from our payment provider. Checkout opens for each plan once its price is set.",
+    "planCheckoutClosed": "Checkout for this plan opens once its price is set.",
+    "seatsUsed": "Seats taken: {used} of {limit}",
+    "seatsNoLimit": "Seats taken: {used}",
+    "periodEnds": "This period ends on {date}",
+    "managedOn": "Our managed compliance service is part of your plan",
+    "overageReported": "Extra identity checks reported this period: {count}",
+    "checkoutDone": "Checkout is finished. Your plan shows here once the payment provider confirms it.",
+    "changeInPortal": "To change your plan or seats, open the payment portal."
   },
   "demo": {
     "title": "Billing is not connected",
@@ -41,7 +50,8 @@
     "status": {
       "paid": "Paid",
       "open": "Open",
-      "void": "Void"
+      "void": "Void",
+      "uncollectible": "Not collected"
     },
     "view": "View invoice"
   },
@@ -52,11 +62,29 @@
     "blocked": "This cannot be done yet.",
     "conflict": "This changed since the page opened. Reload it and try again.",
     "not_configured": "This opens once prices are set and payments are connected. Nothing was charged.",
-    "error": "Nothing happened. Try again."
+    "error": "Nothing happened. Try again.",
+    "alreadySubscribed": "Your plan is already active. Change it in the payment portal.",
+    "noCustomer": "The payment portal opens once you have chosen a plan at checkout.",
+    "seatsFull": "Every seat on your plan is taken. The owner can add seats in the payment portal.",
+    "planEnded": "Your plan has ended, so nobody new can join. The owner can start a plan again in billing."
   },
   "plans": {
     "brokerage": "Brokerage",
     "brokerageManaged": "Brokerage with managed service",
     "developer": "Developer"
+  },
+  "subscription": {
+    "title": "Plan status",
+    "status": {
+      "active": "Active",
+      "trialing": "Trial",
+      "past_due": "Payment overdue",
+      "canceled": "Ended",
+      "incomplete": "Waiting for payment",
+      "incomplete_expired": "Not started",
+      "unpaid": "Unpaid",
+      "paused": "Paused",
+      "other": "Status not known"
+    }
   }
 }

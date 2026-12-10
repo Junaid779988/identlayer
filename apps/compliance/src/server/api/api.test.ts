@@ -42,9 +42,18 @@ interface World {
   makeKey(scopes: string[], name?: string): Promise<{ token: string; id: string }>
 }
 
+/**
+ * The API store the world uses: the local one, or another set by a file that
+ * runs this whole suite again on it (api.postgres.test.ts, the Postgres API
+ * store of supabase mode).
+ */
+const API_TEST_STORE = Symbol.for('identlayer.apiTestStore')
+type ApiTestStoreFactory = (now: () => Date) => Promise<ApiStore>
+const apiTestStore = (globalThis as { [API_TEST_STORE]?: ApiTestStoreFactory })[API_TEST_STORE]
+
 async function world(options: { limit?: number } = {}): Promise<World> {
   const h = await seededHarness()
-  const store = await createApiStore({ now: () => h.now })
+  const store = apiTestStore !== undefined ? await apiTestStore(() => h.now) : await createApiStore({ now: () => h.now })
   const sent: Sent[] = []
   const answer = { status: 204 }
   const deps: ApiDeps = {
@@ -233,6 +242,31 @@ describe('the API as an agent-level client', () => {
     expect(events.filter((event) => event.actor === API_CLIENT_USER_ID).map((event) => event.kind)).toEqual(expect.arrayContaining(['deal.created', 'party.added', 'link.issued', 'payment.recorded']))
   })
 
+  it('runs two requests sent at once with the same idempotency key only once', async () => {
+    /* Both requests read "no answer yet" before either writes that it is running: the race of two servers. */
+    const read = w.store.idempotency.get.bind(w.store.idempotency)
+    let waiting: Array<() => void> = []
+    w.store.idempotency.get = async (orgId, key) => {
+      const row = await read(orgId, key)
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve)
+        if (waiting.length === 2) {
+          for (const go of waiting) go()
+          waiting = []
+        }
+      })
+      return row
+    }
+    const [a, b] = await Promise.all([
+      w.call('createDeal', { key: token, body: newDeal, idempotencyKey: 'sent-twice' }),
+      w.call('createDeal', { key: token, body: newDeal, idempotencyKey: 'sent-twice' }),
+    ])
+    w.store.idempotency.get = read
+    expect([a.status, b.status].sort()).toEqual([201, 409])
+    expect([a, b].find((answer) => answer.status === 409)?.body.error.code).toBe('idempotency_in_progress')
+    expect(await w.h.host.store.deals.list(ORG, { agentUserId: API_CLIENT_USER_ID })).toHaveLength(1)
+  })
+
   it('does not create a second deal on an idempotent retry, and refuses the key for another request', async () => {
     const first = await w.call('createDeal', { key: token, body: newDeal, idempotencyKey: 'retry-me' })
     const second = await w.call('createDeal', { key: token, body: newDeal, idempotencyKey: 'retry-me' })
@@ -374,6 +408,39 @@ describe('webhooks', () => {
     expect(JSON.parse(sent.body)).toMatchObject({ object: 'event', type: 'deal.created', apiVersion: 'v1', data: { deal: { object: 'deal' } } })
     expect(sent.headers['identlayer-event-type']).toBe('deal.created')
   })
+
+  it('queue one delivery of an event when two dispatches run at once', async () => {
+    const w = await world()
+    const { token } = await w.makeKey(ALL)
+    /* A deal the last snapshot does not have yet. */
+    const snapshots = w.store.snapshots
+    const { get, put, advance } = snapshots
+    snapshots.put = async () => undefined
+    snapshots.advance = async () => false
+    await w.call('createDeal', { key: token, body: newDeal })
+    snapshots.put = put
+    snapshots.advance = advance
+    await createWebhookEndpoint(w.h.as('owner'), { url: 'http://localhost:4999/once', events: ['deal.created'] }, w.deps)
+    /* Two dispatches (two API calls on two servers) both read the old snapshot before either writes the new one. */
+    let waiting: Array<() => void> = []
+    snapshots.get = async (orgId) => {
+      const seen = await get.call(snapshots, orgId)
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve)
+        if (waiting.length === 2) {
+          for (const go of waiting) go()
+          waiting = []
+        }
+      })
+      return seen
+    }
+    const { dispatchWebhookEvents } = await import('../usecases')
+    await Promise.all([dispatchWebhookEvents(buildApiCtx(w.h.base(), ORG), w.deps), dispatchWebhookEvents(buildApiCtx(w.h.base(), ORG), w.deps)])
+    snapshots.get = get
+    const deliveries = (await w.store.deliveries.list(ORG)).filter((row) => row.eventType === 'deal.created')
+    expect(deliveries).toHaveLength(1)
+    expect(new Set(w.sent.map((request) => request.headers['identlayer-event-id'])).size).toBe(1)
+  }, 30_000)
 
   it('send only the events an endpoint asked for, and a party finishing their steps', async () => {
     const w = await world()
