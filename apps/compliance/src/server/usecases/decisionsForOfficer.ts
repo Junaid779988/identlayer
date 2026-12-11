@@ -4,6 +4,7 @@ import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
 import { actorView, dealRef, mayDecide, newestFirst, requireOfficerView, sourceView, type ActorView, type DealRef, type SourceView } from './_console'
 import { dealFile, proceedFacts } from './_facts'
+import { dealReportParties, reportContextFor } from './_countries'
 
 /**
  * What the engine makes of a deal, as a recommendation. It never decides:
@@ -191,7 +192,7 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
   }
   const payments = await ctx.store.payments.list(ctx.orgId, { dealId: deal.id })
   /* The same call recordPayment makes to draft threshold reports: the deal's own payments, no officer decisions. */
-  const fired = requiredReports(await dealFile(ctx, deal), [], pack).reports
+  const fired = requiredReports(await dealFile(ctx, deal), [], pack, reportContextFor(pack, await dealReportParties(ctx, deal.id))).reports
   const reportsOf = (paymentId: string): ReportTypeCode[] => fired.filter((report) => report.triggers.some((trigger) => trigger.paymentIds.includes(paymentId))).map((report) => report.reportType)
   const decisions = newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'deal', subjectId: deal.id }))
   const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { subjectId: deal.id })) as EventRecord[]

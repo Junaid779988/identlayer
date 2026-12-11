@@ -239,8 +239,14 @@ export function AppShell({
           footer below it (search, the person, sign out) stay in view. The
           nav's padding, taken back by its negative margin, leaves room for
           the 2px focus ring and its 2px offset inside the scrolling box.
+          Its scroll padding (site pass, 11 December 2026) keeps that room
+          when Tab scrolls a link into view: without it the browser put the
+          link flush with the box's edge and cut its ring ("Inspection pack"
+          on the desk's client console rail at 1440 by 900, found by
+          e2e/keyboard-sectors.spec.ts; WCAG 2.2 SC 2.4.11, CSS Scroll Snap 1
+          "scroll-padding" applies to scrolling an element into view).
         */}
-        <nav aria-label={labels.navigation} className="-mx-1 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 py-1" data-rail-nav="">
+        <nav aria-label={labels.navigation} className="-mx-1 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 py-1 scroll-py-1" data-rail-nav="">
           <Rail sections={sections} collapsed={collapsed} linkComponent={linkComponent} />
         </nav>
         {railFooter !== undefined || railFooterCollapsed !== undefined ? (

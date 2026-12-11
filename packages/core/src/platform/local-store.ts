@@ -9,13 +9,14 @@
  */
 import { randomUUID } from 'node:crypto'
 import { appendEvent, redactForRole, verifyChain, type EventRecord } from './events'
-import { callerSeesOfficerOnly, roleMayDecide, type Caller } from './roles'
+import { callerSeesOfficerOnly, type Caller } from './roles'
+import { mayDecideFor, type DeciderFacts } from './deciders'
 import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, statusNeedsDecision, StatusNeedsDecisionError, type HoldWriter, type LocalStatusHolds, type StatusHoldRow } from './status-holds'
 import { holdsSeat, invitationsSentBy, invitationState, mayInvite, maySendInvitation, registerLocalInvitations, senderWithdrawal, type InvitationRow, type InvitationsPort, type SenderWithdrawalReason } from './invitations'
 import { hashCanonical } from './hash'
 import { dubaiDateOfInstant } from './dubai-date'
 import { isIsoDate } from './jobs'
-import { approvedRowId, OFFICER_APPROVAL_EVENT, waitingOfficerUploads } from './account'
+import { approvedRowId, OFFICER_APPROVAL_EVENT, officerApprovalState, waitingOfficerUploads } from './account'
 import {
   assertEmergencyGrantShape,
   EMERGENCY_ACCESS_GRANTED_EVENT,
@@ -36,6 +37,8 @@ import {
   providerScreeningIsStale,
   ReportAccessError,
   ReportFiledError,
+  ReportTriggerTakenError,
+  LegalHoldRecordError,
   ExpectedPaymentMethodsWrittenError,
   RowNotFoundError,
   StaleProviderScreeningError,
@@ -43,6 +46,7 @@ import {
   type AppendOnlyCollection,
   type DecisionRow,
   type IssuedFileRow,
+  type LegalHoldRow,
   type ManagedAssignmentRow,
   type MembershipRow,
   type MutableCollection,
@@ -489,12 +493,40 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     return seesOfficerOnly(claimed, orgId) || readsUnderEmergency(claimed, orgId)
   }
 
+  /**
+   * app.can_decide (app.decides_for in the database): core decidersOf on the
+   * store's own rows (writes pass, 11 December 2026). Before, this asked only
+   * whether the caller held an officer or deputy role here or a named desk
+   * assignment, so a former officer, an officer while a newer upload waits,
+   * or a desk officer no accepted approval names could record a decision or
+   * a filing here, though the app refused them (requireNamedOfficer).
+   * Synchronous, so the check and the write it guards have no await between
+   * them, as the database's lock (app.lock_deciders) keeps them together.
+   */
   function mayDecide(claimed: Caller, orgId: string): boolean {
     const caller = confirmed(claimed)
-    if (caller === null || !roleMayDecide(caller.role)) return false
-    if (caller.orgType === 'developer' || caller.orgType === 'platform') return false
-    if (caller.orgId === orgId) return true
-    return caller.orgType === 'managed_service' && assignment(caller, orgId)?.namedAsOfficer === true
+    if (caller === null) return false
+    /* An organisation not on record counts as the caller claims for their own, as confirmed() reads a caller. */
+    const stored = rows('organisations').find((row) => row['id'] === orgId) as unknown as OrganisationRow | undefined
+    const orgType = stored?.type ?? (caller.orgId === orgId ? caller.orgType : undefined)
+    if (orgType === undefined) return false
+    const memberships = rows('memberships') as unknown as MembershipRow[]
+    const desks = new Map((rows('organisations') as unknown as OrganisationRow[]).filter((row) => row.type === 'managed_service').map((row) => [row.id, row]))
+    const desk: Array<DeciderFacts['desk'][number]> = []
+    for (const row of rows('managedAssignments') as unknown as ManagedAssignmentRow[]) {
+      if (row.clientOrgId !== orgId || !desks.has(row.orgId)) continue
+      for (const membership of memberships) {
+        if (membership.orgId === row.orgId && membership.userId === row.userId) desk.push({ deskOrgId: row.orgId, userId: row.userId, deskRole: membership.role, namedAsOfficer: row.namedAsOfficer })
+      }
+    }
+    const facts: DeciderFacts = {
+      orgId,
+      orgType,
+      members: memberships.filter((row) => row.orgId === orgId).map((row) => ({ userId: row.userId, role: row.role })),
+      desk,
+      approval: officerApprovalState(listRows<OfficerApprovalRow>('officerApprovals', orgId)),
+    }
+    return mayDecideFor(facts, caller)
   }
 
   const DECISION_KINDS: readonly string[] = ['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship', 'hold']
@@ -699,6 +731,9 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       async insert(caller, orgId, row) {
         if (!seesOfficerOnly(caller, orgId)) throw new ReportAccessError()
         assertNotFiling(row)
+        /* One report per trigger (reports_one_per_trigger in the database). Checked and written with no await between them. */
+        const key = row.triggerKey ?? null
+        if (key !== null && listRows<ReportRow>('reports', orgId).some((report) => (report.triggerKey ?? null) === key)) throw new ReportTriggerTakenError()
         return addRow<ReportRow>('reports', orgId, row)
       },
       async update(caller, orgId, id, patch) {
@@ -706,6 +741,12 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         assertNotFiling(patch)
         const current = find('reports', orgId, id)
         if (current !== undefined && current['status'] === 'filed') throw new ReportFiledError('A filed report cannot be changed')
+        /* Marked ready only by someone who may decide now, as reports_update and app.reports_ready_by_decider in the database. */
+        if (patch.status !== undefined && patch.status !== 'draft' && !mayDecide(caller, orgId)) throw new ReportAccessError()
+        /* The trigger a draft was made for is fixed (app.reports_ready_by_decider). */
+        if (current !== undefined && patch.triggerKey !== undefined && (patch.triggerKey ?? null) !== (current['triggerKey'] ?? null)) {
+          throw new ReportFiledError('The trigger a report was drafted for cannot be changed')
+        }
         return patchRow<ReportRow>('reports', orgId, id, patch)
       },
     },
@@ -807,7 +848,42 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       },
     },
     retentionEvents: mutable('retentionEvents'),
-    legalHolds: mutable('legalHolds'),
+    /*
+     * A legal hold is evidence, as app.legal_holds_guard
+     * (20261210210000_retention_and_jobs.sql) keeps it: never removed, placed
+     * live, its placing never rewritten, released once with a reason (review
+     * of the writes pass, 11 December 2026). Checked and written with no
+     * await between them.
+     */
+    legalHolds: {
+      ...readable<LegalHoldRow>('legalHolds'),
+      async insert(orgId, row) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const extra = row as Partial<LegalHoldRow>
+        if (row.releasedAt !== null || (extra.releasedBy ?? null) !== null || (extra.releaseReason ?? null) !== null) {
+          throw new LegalHoldRecordError('A legal hold is placed live and released as a second step')
+        }
+        return addRow<LegalHoldRow>('legalHolds', orgId, row)
+      },
+      async update(orgId, id, patch) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const current = find('legalHolds', orgId, id) as unknown as LegalHoldRow | undefined
+        if (current === undefined) throw new RowNotFoundError('legalHolds')
+        if (current.releasedAt !== null) throw new LegalHoldRecordError('This legal hold is already released')
+        for (const key of Object.keys(patch)) {
+          if (key !== 'releasedAt' && key !== 'releasedBy' && key !== 'releaseReason') throw new LegalHoldRecordError('Only the release of a legal hold may be recorded')
+        }
+        const releasedAt = patch.releasedAt ?? null
+        const releaseReason = typeof patch.releaseReason === 'string' ? patch.releaseReason.trim() : ''
+        if (releasedAt === null || releaseReason.length === 0 || (patch.releasedBy ?? null) === null) {
+          throw new LegalHoldRecordError('A release records when, by whom and why')
+        }
+        return patchRow<LegalHoldRow>('legalHolds', orgId, id, patch)
+      },
+      async remove() {
+        throw new LegalHoldRecordError('A legal hold is never deleted')
+      },
+    },
 
     /* The database's checks on emergency_access, and its audit trigger, done here for the local mode. */
     emergencyAccess: {

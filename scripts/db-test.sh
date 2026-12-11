@@ -352,6 +352,97 @@ after_uploads="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select count(*) from pu
 rm -f "$LOG.uploads"
 say "  ok    eight uploads at once by the owner give one waiting upload"
 
+# A decision and a new officer approval row at the same moment (writes pass,
+# 20261211121500_every_decider_write.sql). Both take the organisation's
+# decider lock, so whichever comes second waits for the first to commit and
+# reads what it wrote: a decision sent while an upload is uncommitted is
+# refused once the upload commits, and an upload sent while a decision is
+# uncommitted is written after it, stamped later.
+say "A decision and an officer approval at the same moment"
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null <<'SQL'
+insert into auth.users (id, email)
+select tests.id(u), u || '@demo.invalid' from unnest(array['cw_owner', 'cw_officer', 'cw_other']) as u;
+insert into public.organisations (id, type, name, slug, jurisdiction_kind, licensing_authority, sector_pack_ids, plan) values
+  (tests.id('cw'), 'brokerage', 'Demo Race Realty', 'demo-race-realty', 'mainland', 'Demo authority', '{ae.real_estate}', 'demo');
+insert into public.memberships (id, org_id, user_id, role, mfa_required) values
+  (tests.id('cw_owner.m'), tests.id('cw'), tests.id('cw_owner'), 'owner', true),
+  (tests.id('cw_officer.m'), tests.id('cw'), tests.id('cw_officer'), 'officer', true),
+  (tests.id('cw_other.m'), tests.id('cw'), tests.id('cw_other'), 'officer', true);
+insert into public.parties (id, org_id, kind, display_name, residence_country, created_by) values
+  (tests.id('cw.buyer'), tests.id('cw'), 'individual', 'Demo Race Buyer', 'AE', tests.id('cw_owner'));
+select tests.approve_officer('cw', 'cw_officer');
+SQL
+decision_sql="insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (tests.id('cw'), 'party', tests.id('cw.buyer'), 'proceed', 'Demo race reason', tests.id('cw_officer'));"
+upload_sql="insert into public.officer_approvals (org_id, user_id, kind, moet_approval_reference, created_by) values (tests.id('cw'), tests.id('cw_other'), 'officer', 'DEMO-MOET-RACE', tests.id('cw_owner'));"
+
+# 1. The upload is written first and held open; the decision is sent meanwhile.
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.race" <<SQL &
+begin;
+select tests.login('cw_owner', 'aal2');
+$upload_sql
+select pg_sleep(1.5);
+commit;
+SQL
+first=$!
+"${PSQL_SUPER[@]}" -d "$DATABASE" -c "select pg_sleep(0.5)" >/dev/null
+decision_failed=0
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>"$LOG.decision" <<SQL || decision_failed=1
+\set VERBOSITY verbose
+begin;
+select tests.login('cw_officer', 'aal2');
+$decision_sql
+commit;
+SQL
+wait "$first" || { sed 's/^/        /' "$LOG.race" >&2; rm -f "$LOG.race" "$LOG.decision"; fail "the upload session failed"; }
+grep -q 'IL002' "$LOG.decision" || decision_failed=0
+[ "$decision_failed" -eq 1 ] || { sed 's/^/        /' "$LOG.decision" >&2; rm -f "$LOG.race" "$LOG.decision"; fail "a decision sent while a new upload was uncommitted was not refused by the decider rule"; }
+
+# 2. The upload is returned and a new accepted approval names the officer
+#    again; the decision is written first and held open; the
+#    upload is sent meanwhile.
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null <<'SQL'
+insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash)
+select w.org_id, 'officer_approval', w.submission_id, 'officer_approval.returned.unreadable', 'system:platform', 'Officer approval document returned', tests.hash('race-return')
+from app.officer_approval_waiting w where w.org_id = tests.id('cw');
+select tests.approve_officer('cw', 'cw_officer');
+SQL
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.race" <<SQL &
+begin;
+select tests.login('cw_officer', 'aal2');
+$decision_sql
+select pg_sleep(1.5);
+commit;
+SQL
+first=$!
+"${PSQL_SUPER[@]}" -d "$DATABASE" -c "select pg_sleep(0.5)" >/dev/null
+"${PSQL_SUPER[@]}" -d "$DATABASE" >/dev/null 2>>"$LOG.race" <<SQL || { sed 's/^/        /' "$LOG.race" >&2; rm -f "$LOG.race" "$LOG.decision"; fail "the upload sent beside an uncommitted decision failed"; }
+begin;
+select tests.login('cw_owner', 'aal2');
+$upload_sql
+commit;
+SQL
+wait "$first" || { sed 's/^/        /' "$LOG.race" >&2; rm -f "$LOG.race" "$LOG.decision"; fail "the decision session failed"; }
+rm -f "$LOG.race" "$LOG.decision"
+
+cat >"$LOG.sql" <<SQL
+select tests.ok(
+  (select count(*) from public.decisions where org_id = tests.id('cw')) = 1,
+  'one decision: the one sent beside an uncommitted upload was refused, the one written first stands');
+select tests.ok(
+  (select max(created_at) from public.officer_approvals where org_id = tests.id('cw'))
+    > (select decided_at from public.decisions where org_id = tests.id('cw')),
+  'the upload that waited for the decision is stamped after it');
+select tests.ok(app.approved_officer(tests.id('cw')) is null, 'and nobody decides while the second upload waits');
+select tests.ok(public.verify_event_chain(tests.id('cw')) is null, 'the chain verifies after the race');
+SQL
+if "${PSQL_SUPER[@]}" -d "$DATABASE" -f "$LOG.sql" >"$LOG" 2>&1; then
+  say "  ok    a decision beside an uncommitted upload is refused; an upload beside an uncommitted decision is stamped after it"
+else
+  sed 's/^/        /' "$LOG" >&2; rm -f "$LOG.sql"
+  fail "a decision and an officer approval at the same moment"
+fi
+rm -f "$LOG.sql"
+
 passed="$("${PSQL_SUPER[@]}" -d "$DATABASE" -Atc "select case when is_called then last_value else 0 end from tests.passed")"
 [ "$passed" -gt 0 ] || fail "no assertions ran"
 

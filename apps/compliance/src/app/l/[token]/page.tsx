@@ -12,6 +12,7 @@ import { sectorColourOf } from '@/config/console-sector'
 import { ReuseStep } from '@/components/reuse/ReuseStep'
 import { formatDate, formatDateTime } from '@/i18n/format'
 import { openLinkPage } from '@/server/context'
+import { failIfArmed } from '@/server/test-failure'
 import { brandingLogo, linkFlowView, linkSectorOf, reuseOfferForLink } from '@/server/usecases'
 
 export const dynamic = 'force-dynamic'
@@ -83,6 +84,8 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
   }
 
   const opened = page
+  /* Test only (IDENTLAYER_TEST_ERROR_PAGES, src/server/test-failure.ts): reaches this segment's error.tsx, and so the link layout's words, through a real failed request (payloads pass). Off, nothing is read. */
+  failIfArmed('link')
   const view = await linkFlowView(opened.ctx)
   const { link: messages, reuse: reuseMessages } = await getMessages()
   const { copy, sector } = sectorCopy(await linkSectorOf(opened.ctx), messages as LinkMessages)

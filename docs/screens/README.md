@@ -22,7 +22,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 | `account` | M6. Launch (accounts) | Sign-in, sign-up, the second factor screens, onboarding with the officer approval, plan and team, a paused organisation, billing; the platform admin (approvals, lists, packs, plans, usage, organisation) and emergency access (brief 5, outside the milestones); the desk's home, client and queue as first built (M9). |
 | `billing-hardening` | M6. Launch (billing) | Billing with the portal closed, sign-up with a developer chosen, the pricing plans. |
 | `team` | M6. Launch (team) | The join page, a withdrawn invitation, the team's invitations and resend, an open checkout, unmatched billing events. |
-| `site-v2` | M6. Launch (marketing site) | Every marketing address at 390 and 1440, the thirteen guides (ten for brokers, one each for dealers, company service providers and accountants since the checks pass) and their drawings; `og/` holds the social share images; `seo/` holds four pages (contact, a guide, privacy, real estate) at both widths, which no spec in `e2e` writes and no changelog entry names. |
+| `site-v2` | M6. Launch (marketing site) | Every marketing address at 390 and 1440, the thirteen guides (ten for brokers, one each for dealers, company service providers and accountants since the checks pass) and their drawings; `og/` holds the social share images, one per inner page and guide; `seo/` holds four pages (contact, a guide, privacy, real estate) at both widths, which no spec in `e2e` writes and no changelog entry names. |
 | `site-sectors` | M6. Launch (marketing site), sector pages for M12 and M13 | The three sector pages beside real estate, coming next, the sectors list and phone menu, security, inspection, the home's sectors and the global error page. |
 | `inspection` | M7. Inspection pack | The pack page empty and filled, what a pack holds, exported packs and their history, the pack preview with integrity and access, the owner's view and export, and the history as a dense table (lists pass). |
 | `programme` | M8. Compliance programme | Business risk assessment (builder, versions), policies (register, versions), training (courses, team), each empty and filled; the register, the team and the versions as dense tables, and the course and policy version empty states with their jump buttons (lists pass, `LISTS_SHOTS=1` in `dense-lists.spec.ts`). |
@@ -48,6 +48,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 - `e2e/account.spec.ts` (`ACCOUNT_SHOTS=1`, screens pass) writes the onboarding steps, `billing-new`, `console-not-approved`, `organisation-paused` and the platform admin's pages to `account`; `e2e/second-factor.spec.ts` (`SECOND_FACTOR_SHOTS`, Postgres) the supabase-mode sign-up and second factor screens, the gate asking to set an app up (`second-factor-gate-set-up`) and `team-reset`; `e2e/reuse.spec.ts` (`REUSE_SCREENS`) the reuse step; `e2e/name-refusals.spec.ts` (`HARDENING_SHOTS=1`) `workspace/new-deal-name-refused` and `account/sign-up-name-refused`.
 - `e2e/screens.spec.ts` (`MILESTONE=m2`) takes its pages at device scale factor 2 since the screens pass (they were at 1).
 - Checks pass (11 December 2026): `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES` for the three new guides, their drawings, the guides list and the three sector pages, into a scratch `GALLERY_DIR`) wrote the `site-v2` guide files for the dealer, company service provider and accountant guides and retook `site-v2/guides` and the three `site-sectors` sector pages; `e2e/desk-decides.spec.ts` (`DESK_DECIDES_SHOTS=1`) retook `team/desk-officer-not-recorded` and `team/desk-officer-waiting` with their details, now showing the standing as an icon and label; the other files that run writes were put back as they were. `src/test/screens-written.test.ts` fails when a file listed below is written by no spec; its list of hand-taken shots is empty.
+- Site pass (11 December 2026): `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES` for the three `-guide-link` shots and `og-cards`, into a scratch `GALLERY_DIR`) wrote `site-sectors/*-guide-link-*` (the close of each sector page with its guide link, at 390 and 1440, scale 2) and the social cards. The cards are now read from the `og:image` every page names, not from the files on record, so the ten missing cards (seven guides, three sector pages) were written; the other 17 came out the same bytes. `seo.test.ts` fails when a card the site serves is not on record and listed here.
 - `e2e/catalogue.spec.ts` (`CATALOGUE_SHOTS=1`, catalogue pass) writes the new `/design` sections to `m1` (`design-logo`, `design-index-tabs`, `design-developer-portal`, `design-shell-summary`, `design-wizard-stepper`, `design-upload-image`, `design-record-kinds`, and since the cleanup pass `design-card-states`, the index card at rest, held in its hover state and selected) and the root error page to `site-sectors/global-error`.
 - `e2e/polish.spec.ts` (`POLISH_SHOTS=1`) writes the inspection history as a dense table on the console and the desk (`console/inspection-history-table` and `desk/desk-inspection-history-table`, each a key screen with its `-detail`).
 
@@ -150,6 +151,8 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `decision-raise-report-390.png`, `decision-raise-report-1440.png`
 - `decision-raise-report-raise-390.png`, `decision-raise-report-raise-1440.png`
 - `decision-risk-meter-390.png`, `decision-risk-meter-1440.png`
+- `decision-country-risk-390.png`, `decision-country-risk-1440.png`
+- `decision-country-risk-detail-390.png`, `decision-country-risk-detail-1440.png`
 - `decision-risk-meter-detail-390.png`, `decision-risk-meter-detail-1440.png`
 - `decision-send-link-390.png`, `decision-send-link-1440.png`
 - `decision-send-link-ready-390.png`, `decision-send-link-ready-1440.png`
@@ -172,6 +175,8 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `party-documents-390.png`, `party-documents-1440.png`
 - `party-documents-funds-390.png`, `party-documents-funds-1440.png`
 - `party-documents-raise-390.png`, `party-documents-raise-1440.png`
+- `party-country-risk-390.png`, `party-country-risk-1440.png`
+- `party-country-risk-detail-390.png`, `party-country-risk-detail-1440.png`
 - `party-risk-meter-390.png`, `party-risk-meter-1440.png`
 - `party-risk-meter-detail-390.png`, `party-risk-meter-detail-1440.png`
 - `queue-390.png`, `queue-1440.png`
@@ -447,14 +452,17 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 ### `site-sectors`
 
 - `auditors-and-accountants-390.png`, `auditors-and-accountants-1440.png`
+- `auditors-and-accountants-guide-link-390.png`, `auditors-and-accountants-guide-link-1440.png`
 - `coming-next-390.png`, `coming-next-1440.png`
 - `corporate-service-providers-390.png`, `corporate-service-providers-1440.png`
+- `corporate-service-providers-guide-link-390.png`, `corporate-service-providers-guide-link-1440.png`
 - `global-error-390.png`, `global-error-1440.png`
 - `home-sectors-390.png`, `home-sectors-1440.png`
 - `home-sectors-detail-390.png`, `home-sectors-detail-1440.png`
 - `inspection-390.png`, `inspection-1440.png`
 - `nav-sectors-390.png`, `nav-sectors-1440.png`
 - `precious-metals-and-stones-390.png`, `precious-metals-and-stones-1440.png`
+- `precious-metals-and-stones-guide-link-390.png`, `precious-metals-and-stones-guide-link-1440.png`
 - `security-390.png`, `security-1440.png`
 
 ### `site-v2`
@@ -501,17 +509,27 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 ### `site-v2/og`
 
 - `og-about.png`
+- `og-auditors-and-accountants.png`
 - `og-coming-next.png`
 - `og-contact.png`
+- `og-corporate-service-providers.png`
+- `og-guides-accountants-in-scope.png`
 - `og-guides-beneficial-owners-25-percent.png`
+- `og-guides-company-service-providers-in-scope.png`
+- `og-guides-dealer-report-55000-dirhams.png`
+- `og-guides-enhanced-checks-high-risk-countries.png`
+- `og-guides-politically-exposed-persons.png`
 - `og-guides-real-estate-activity-report.png`
 - `og-guides-record-keeping-five-years.png`
 - `og-guides-sanctions-screening.png`
 - `og-guides-source-of-funds.png`
+- `og-guides-str-and-sar.png`
+- `og-guides-tipping-off.png`
 - `og-guides-who-supervises-real-estate-brokers.png`
 - `og-guides.png`
 - `og-how-it-works.png`
 - `og-inspection.png`
+- `og-precious-metals-and-stones.png`
 - `og-pricing.png`
 - `og-privacy.png`
 - `og-real-estate.png`

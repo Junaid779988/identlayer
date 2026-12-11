@@ -513,6 +513,10 @@ async function world(): Promise<Store> {
   for (const caller of [officerA, ownerA, adminA, agentA, viewerA, officerB, agentB, devOfficer, managed]) {
     await store.memberships.insert(caller.orgId, { userId: caller.userId, role: caller.role, mfaRequired: true })
   }
+  /* Accepted officer approvals naming each brokerage's officer: who decides is core decidersOf (writes pass). */
+  for (const caller of [officerA, officerB]) {
+    await store.officerApprovals.append(caller.orgId, { userId: caller.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-APPROVAL', documentPath: null, approvedAt: '2026-12-01T00:00:00.000Z' })
+  }
   await store.parties.insert(ORG_A, party('party-a', 'Demo Buyer A'))
   await store.parties.insert(ORG_B, party('party-b', 'Demo Buyer B'))
   return store

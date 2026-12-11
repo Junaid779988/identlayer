@@ -391,7 +391,7 @@
     "screening": {
       "title": "Whether a name is on a list.",
       "rule": "Customers, owners and related parties screened against the UAE terrorist lists and the UN Security Council consolidated list before the deal,<n>5</n> and again when a list changes.<n>6</n>",
-      "does": "identlayer screens each name and keeps each run in the file. A possible match goes to the compliance officer, who decides whether it is the same person.",
+      "does": "identlayer is written to screen each name and keep each run in the file. It holds neither list yet, because their download address and format are not confirmed, so no name is screened against them today. When screening runs, a possible match goes to the compliance officer, who decides whether it is the same person.",
       "notes": {
         "n5": "Supplemental guidance for real estate agents and brokers, 2026, sections 2.1 and 4.1.",
         "n6": "{cr74}, Article 21(2). It says \"constantly\", and on any change to a list. It gives no number of days."
@@ -601,7 +601,7 @@
     },
     "after": {
       "title": "After the decision.",
-      "body": "With the buyer’s consent, the buyer file goes to the developer, and each time they open it, it is written to the access log. Names are screened again when a list changes.",
+      "body": "With the buyer’s consent, the buyer file goes to the developer, and each time they open it, it is written to the access log.",
       "more": "What an inspector sees"
     },
     "closing": "See it on your own deal."
@@ -1373,7 +1373,7 @@
             "p4": "The freeze reaches further than the designated person's own account. It covers funds they own or control, wholly or partly, directly or through someone acting for them, and funds derived from those.<n>19</n>"
           }
         },
-        "handles": "identlayer screens each name in the file before the deal, keeps each run, and checks the names again when a list it uses changes. A possible match goes to your compliance officer, who decides whether it is the same person.",
+        "handles": "identlayer is written to screen each name in the file against the UAE and UN lists before the deal, keep each run, and screen the names again when a list changes. It holds neither list yet: their download address and file format are not confirmed, so no name is screened against them. Screening through Sumsub, our identity provider, is written but not connected, and is not counted as covering either list. When screening does run, a possible match goes to your compliance officer, who decides whether it is the same person.",
         "notes": {
           "n1": "Real estate guidance, section 2.1, page 5. It does not say how often regularly is.",
           "n2": "Real estate guidance, section 4.1, page 10.",
@@ -1721,7 +1721,7 @@
             "p3": "The guidelines list what to do for a relationship tied to a high-risk country: stricter identity checks from independent sources, the purpose and economic sense of the deal, the legitimacy of the source of wealth and funds, and any foreign politically exposed person among the people involved.<n>4</n>"
           }
         },
-        "handles": "identlayer raises the risk rating where a factor in the pack is present, and your compliance officer records which enhanced checks were done and why. The three countries of the 2026 circular are held as dated data with their source; the grey list is not loaded, because the circular does not name it.",
+        "handles": "identlayer raises the risk rating where a factor in the pack is present: a customer, owner or controller who lives in, or is a national of, one of the three countries of the 2026 circular is rated high, and the reason links to the answer it rests on. Your compliance officer records which enhanced checks were done and why. The three countries are held as dated data with their source; the grey list is not loaded, because the circular does not name it. A payment’s country and a company’s country of registration are not recorded yet, so neither is scored, and the high-risk country report is not drafted from this list until it is confirmed as the list that report follows.",
         "notes": {
           "n1": "DNFBP guidelines, section 9.3.6, page 49.",
           "n2": "{circAml2}, issuance date and introduction, page 1.",

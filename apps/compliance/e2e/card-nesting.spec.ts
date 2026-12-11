@@ -4,7 +4,9 @@
  * hold cards, but a card inside a card holds none. A card is what the card
  * components mark (`data-card`, packages/ui cards.tsx) or anything drawn with
  * a card radius by hand (src/test/card-nesting.ts, which checks the link
- * screens' component trees the same way).
+ * screens' component trees the same way). At 1440 and at 390 (payloads pass):
+ * a narrow screen stacks what sits side by side, and a panel can fold into
+ * a card there.
  *
  * Runs on the same server as sector-words (see the top of e2e/sector-words.spec.ts):
  *
@@ -45,10 +47,9 @@ async function deepCards(page: Page): Promise<string[]> {
 }
 
 test.describe.configure({ mode: 'serial' })
-test.setTimeout(240_000)
-test.use({ viewport: { width: 1440, height: 900 } })
+test.setTimeout(480_000)
 
-test('no key screen nests a card more than one level deep', async ({ page, context }) => {
+test('no key screen nests a card more than one level deep, at 1440 and at 390', async ({ page, context }) => {
   const s = seed()
   const screens: Array<[PersonaId | null, string]> = [
     [null, '/design'],
@@ -73,20 +74,27 @@ test('no key screen nests a card more than one level deep', async ({ page, conte
   ]
   await context.setExtraHTTPHeaders({ 'x-real-ip': '198.51.100.230' })
   const failures: string[] = []
-  let signedIn: PersonaId | null = null
-  for (const [persona, route] of screens) {
-    if (persona !== null && persona !== signedIn) {
-      await context.clearCookies()
-      await signInAs(page, persona)
-      signedIn = persona
+  let checked = 0
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width < 600 ? 844 : 900 })
+    let signedIn: PersonaId | null = null
+    for (const [persona, route] of screens) {
+      if (persona !== null && persona !== signedIn) {
+        await context.clearCookies()
+        await signInAs(page, persona)
+        signedIn = persona
+      }
+      await page.goto(route)
+      await streamed(page)
+      await expect(page.locator('#main-content')).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      expect(await page.evaluate(() => window.innerWidth), route).toBe(width)
+      for (const chain of await deepCards(page)) failures.push(`${width} ${route}: ${chain}`)
+      checked += 1
     }
-    await page.goto(route)
-    await streamed(page)
-    await expect(page.locator('#main-content')).toBeVisible()
-    await page.waitForLoadState('networkidle')
-    for (const chain of await deepCards(page)) failures.push(`${route}: ${chain}`)
   }
   expect(failures).toEqual([])
+  expect(checked).toBe(screens.length * 2)
 
   /* The check finds a chain when there is one: a card drawn by hand inside a row card inside an index card. */
   await page.evaluate(() => {

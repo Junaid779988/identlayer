@@ -12,6 +12,7 @@ async function seeded(): Promise<{ store: Store; ids: Record<string, string> }> 
   let tick = 0
   const store = await createLocalStore({ now: () => new Date(Date.parse('2026-12-09T09:00:00.000Z') + tick++ * 1000) })
   await store.memberships.insert(ORG, { userId: officer.userId, role: 'officer', mfaRequired: true })
+  await store.officerApprovals.append(ORG, { userId: officer.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-APPROVAL', documentPath: null, approvedAt: '2026-12-01T00:00:00.000Z' })
   await store.deals.insert(ORG, {
     id: 'deal-1', sector: 'real_estate', type: 'sale', emirate: null, community: null, unit: null,
     permitOrTitleReference: null, tenure: 'unknown', priceAed: null, status: 'open', agentUserId: null,

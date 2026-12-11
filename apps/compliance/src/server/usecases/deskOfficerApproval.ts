@@ -140,9 +140,6 @@ export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOffic
 
   const named = await ctx.system.namedDeskOfficer(ctx.orgId)
   if (named === null) throw new UseCaseError('blocked', WORDS.deskOfficerApproval.noDeskOfficer, [WORDS.deskOfficerApproval.noDeskOfficerDetail])
-  const state = await approvalState(ctx)
-  if (state.status === 'submitted') throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
-  if (standing(state, named.userId) === 'approved') throw new UseCaseError('conflict', WORDS.deskOfficerApproval.alreadyNamed)
 
   const sha256 = sha256Hex(bytes)
   const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
@@ -151,6 +148,16 @@ export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOffic
 
   try {
     const row = await ctx.system.atomically(async () => {
+      /*
+       * Read inside the write (writes pass, 11 December 2026): read before it,
+       * an upload or an acceptance committed in between was missed. The
+       * waiting upload is also refused by the store's own key
+       * (OfficerApprovalWaitingError below); that the accepted approval
+       * already names the desk officer is refused only here.
+       */
+      const state = await approvalState(ctx)
+      if (state.status === 'submitted') throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
+      if (standing(state, named.userId) === 'approved') throw new UseCaseError('conflict', WORDS.deskOfficerApproval.alreadyNamed)
       const appended = await ctx.store.officerApprovals.append(ctx.orgId, {
         userId: named.userId,
         kind: 'officer',

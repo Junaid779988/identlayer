@@ -20,7 +20,10 @@
  *  3. Viewers cannot write.
  *  4. Memberships, managed assignments, officer approvals and the organisation
  *     row itself are written only by an owner or admin of that organisation.
- *  5. A match decision is recorded only by an officer or deputy officer, and
+ *  5. A match decision, a legal hold, an event that records a decision
+ *     (core eventKindDecides) and the inspection pack's files and events are
+ *     written only by someone core decidersOf names for the organisation now
+ *     (the pack also by the brokerage's owner), and a match decision's
  *     `decidedBy` is set from the caller.
  *  6. Reports, report filings, decisions and the event list use the bound
  *     caller. A caller passed as an argument is ignored.
@@ -35,6 +38,7 @@
  *
  * Decisions and reports keep their own stricter rules in the Store underneath.
  */
+import { eventKindDecides, eventKindExportsPack, mayDecideFor, readDeciderFacts } from './deciders'
 import { roleMayDecide, type Caller, type Role } from './roles'
 import { HoldRefusedError, localStatusHolds, type HoldWriter } from './status-holds'
 import type {
@@ -42,6 +46,7 @@ import type {
   AppendOnlyCollection,
   IssuedFileRow,
   DealRow,
+  LegalHoldRow,
   MatchDecisionRow,
   MutableCollection,
   PartyRow,
@@ -59,6 +64,9 @@ export class OrgAccessError extends Error {
 }
 
 type Access = 'none' | 'member' | 'assigned'
+
+/** File kinds of the inspection pack (INSPECTION_PACK_KIND and its ZIP in the app). */
+const PACK_FILE_KINDS: readonly string[] = ['inspection_pack', 'inspection_pack_zip']
 type WriteRule = 'any' | 'admin' | 'officer'
 
 /** Roles the owner may name directly, and that stay officer roles for signed-in people (20261210284000_team_polish_review.sql). */
@@ -112,13 +120,34 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     return roleMayDecide(caller.role)
   }
 
-  /** app.can_decide: an officer or deputy of the brokerage, or the managed officer named for it. */
+  /**
+   * app.can_decide (app.decides_for, 20261211110000_deciders_follow_approval.sql):
+   * core decidersOf on the store's own rows (writes pass, 11 December 2026).
+   * Before, this asked only whether the caller held an officer or deputy
+   * role here, or a named desk assignment, so a former officer, an officer
+   * while a newer upload waits, or a desk officer no accepted approval names
+   * passed it.
+   */
   async function decidesFor(orgId: string): Promise<boolean> {
     const level = await access(orgId)
     if (level === 'none' || !roleMayDecide(caller.role) || !(await brokerage(orgId))) return false
-    if (level === 'member') return true
-    const assigned = await store.managedAssignments.list(caller.orgId, { clientOrgId: orgId, userId: caller.userId })
-    return assigned.some((row) => row.namedAsOfficer === true)
+    /* An organisation not on record counts as the caller claims for their own, as brokerage() does. */
+    const facts = await readDeciderFacts(store, orgId, orgId === caller.orgId ? caller.orgType : undefined)
+    if (facts === null) return false
+    return mayDecideFor(facts, caller)
+  }
+
+  /** The brokerage's own owner: the one person besides a decider who exports an inspection pack (app.owns_brokerage; question 180). */
+  async function ownsBrokerage(orgId: string): Promise<boolean> {
+    return (await access(orgId)) === 'member' && caller.role === 'owner' && (await brokerage(orgId))
+  }
+
+  /** A write the decider rule guards: refused, saying nothing more, unless the caller may decide (or, for the pack, owns the brokerage). */
+  async function assertDecides(orgId: string, ownerToo = false): Promise<void> {
+    await assertWrite(orgId, 'any')
+    if (await decidesFor(orgId)) return
+    if (ownerToo && (await ownsBrokerage(orgId))) return
+    throw new OrgAccessError()
   }
 
   const holds = localStatusHolds(store)
@@ -224,6 +253,12 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
 
   const files: AppendOnlyCollection<IssuedFileRow> = {
     ...appendOnly(store.files),
+    /* The inspection pack and its ZIP: the decider or the brokerage's owner (files_pack_by_decider in the database). */
+    async append(orgId, row) {
+      if (PACK_FILE_KINDS.includes(row.kind)) await assertDecides(orgId, true)
+      else await assertWrite(orgId, 'any')
+      return store.files.append(orgId, row)
+    },
     async get(orgId, id) {
       if ((await mayRead(orgId)) || (await sharedWithCaller(orgId, id))) return store.files.get(orgId, id)
       return null
@@ -244,7 +279,7 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
   const matchDecisions: AppendOnlyCollection<MatchDecisionRow> = {
     ...readable(store.matchDecisions),
     async append(orgId, row: NewStoreRow<MatchDecisionRow>) {
-      await assertWrite(orgId, 'officer')
+      await assertDecides(orgId)
       return store.matchDecisions.append(orgId, { ...row, decidedBy: caller.userId })
     },
   }
@@ -337,7 +372,12 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     },
     events: {
       async append(orgId, event) {
-        await assertWrite(orgId, 'any')
+        /* An event that records a decision, or the pack's export or download: as app.events_by_decider. */
+        /* In the signed-in person's own name, as events_insert (actor = auth.uid()). */
+        if ((eventKindDecides(event.kind) || eventKindExportsPack(event.kind)) && event.actor !== caller.userId) throw new OrgAccessError()
+        if (eventKindDecides(event.kind)) await assertDecides(orgId)
+        else if (eventKindExportsPack(event.kind)) await assertDecides(orgId, true)
+        else await assertWrite(orgId, 'any')
         return store.events.append(orgId, event)
       },
       list: async (_caller, orgId, where) => ((await mayRead(orgId)) ? store.events.list(caller, orgId, where) : []),
@@ -350,7 +390,26 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     shares: appendOnly(store.shares),
     accessLog,
     retentionEvents: mutable(store.retentionEvents),
-    legalHolds: mutable(store.legalHolds),
+    /* Placed and released only by someone who may decide now (app.legal_holds_by_decider). */
+    legalHolds: {
+      ...readable(store.legalHolds),
+      /* Placed in the signed-in person's own name (legal_holds_insert: placed_by = auth.uid()). */
+      async insert(orgId, row) {
+        await assertDecides(orgId)
+        if (row.placedBy !== caller.userId) throw new OrgAccessError()
+        return store.legalHolds.insert(orgId, row)
+      },
+      /* Released in the signed-in person's own name, whoever the patch names (app.legal_holds_guard sets released_by). */
+      async update(orgId, id, patch) {
+        await assertDecides(orgId)
+        const named: Partial<LegalHoldRow> = patch.releasedAt !== undefined && patch.releasedAt !== null ? { releasedBy: caller.userId } : {}
+        return store.legalHolds.update(orgId, id, { ...patch, ...named })
+      },
+      /* A legal hold is never deleted (app.legal_holds_guard, review of the writes pass). */
+      async remove() {
+        throw new OrgAccessError()
+      },
+    },
     /*
      * Grants are written only by the platform, through its own port on the
      * bare store. A member of the organisation reads them (the officer mask

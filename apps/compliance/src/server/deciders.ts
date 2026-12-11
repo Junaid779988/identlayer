@@ -15,23 +15,11 @@
  * paths, which may read every organisation's memberships, desk assignments
  * and officer approvals.
  */
-import { decidersOf, officerApprovalState, type Decider, type DeciderFacts, type Store } from '@identlayer/core'
+import { decidersOf, readDeciderFacts, type Decider, type DeciderFacts, type Store } from '@identlayer/core'
 
+/** Core readDeciderFacts (packages/core/src/platform/deciders.ts), shared with the caller-scoped store since the writes pass. */
 export async function deciderFacts(store: Store, orgId: string): Promise<DeciderFacts | null> {
-  const org = await store.organisations.get(orgId)
-  if (org === null) return null
-  const members = (await store.memberships.list(orgId)).map((row) => ({ userId: row.userId, role: row.role }))
-  const desk: Array<DeciderFacts['desk'][number]> = []
-  /* Every desk's assignments for this client, named or not: one whose holder is no longer an officer at the desk must not hide one who is. */
-  for (const other of await store.organisations.list({ type: 'managed_service' })) {
-    for (const assignment of await store.managedAssignments.list(other.id, { clientOrgId: orgId })) {
-      for (const membership of await store.memberships.list(other.id, { userId: assignment.userId })) {
-        desk.push({ deskOrgId: other.id, userId: assignment.userId, deskRole: membership.role, namedAsOfficer: assignment.namedAsOfficer })
-      }
-    }
-  }
-  const approval = officerApprovalState(await store.officerApprovals.list(orgId))
-  return { orgId, orgType: org.type, members, desk, approval }
+  return readDeciderFacts(store, orgId)
 }
 
 /** Everyone who may decide for the organisation now, the person the accepted approval names first. Empty for an unknown organisation. */

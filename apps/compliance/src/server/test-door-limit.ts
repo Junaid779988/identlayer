@@ -30,9 +30,33 @@ export function testDoorLimit(env: NodeJS.ProcessEnv = process.env): number | nu
   return value >= 1 && value <= 20 ? value : null
 }
 
-/** The limit a door scope counts to: the real one, or the test limit when the switch is on, lower, and the scope is one it covers. */
+/**
+ * Test only, the same guard (site pass, 11 December 2026;
+ * `e2e/link-limits.spec.ts`): with IDENTLAYER_TEST_LINK_LIMIT set to a whole
+ * number from 1 to 60, and only in local mode, the per-token party link limit
+ * (`link_row`, 60 a minute, context.ts) is that number when lower, so a
+ * browser test can flood one link in a few tries and see another link of the
+ * same organisation still open. The per-address, unknown-token and
+ * per-organisation limits are untouched.
+ */
+export const TEST_LINK_LIMIT_SWITCH = 'IDENTLAYER_TEST_LINK_LIMIT'
+
+/** The scope the link switch lowers: the per-token count of a party link. */
+export const TEST_LINK_LIMIT_SCOPES = ['link_row'] as const
+
+/** The test per-token link limit, or null when the switch is off, out of range, or the app is in supabase mode. */
+export function testLinkLimit(env: NodeJS.ProcessEnv = process.env): number | null {
+  if (dataMode(env) !== 'local') return null
+  const raw = env[TEST_LINK_LIMIT_SWITCH]
+  if (raw === undefined || !/^\d{1,2}$/.test(raw)) return null
+  const value = Number(raw)
+  return value >= 1 && value <= 60 ? value : null
+}
+
+/** The limit a door scope counts to: the real one, or a test limit when its switch is on, lower, and the scope is one it covers. */
 export function doorLimitFor(scope: string, limit: number, env: NodeJS.ProcessEnv = process.env): number {
-  const test = testDoorLimit(env)
-  if (test === null || !(TEST_DOOR_LIMIT_SCOPES as readonly string[]).includes(scope)) return limit
-  return Math.min(limit, test)
+  const door = (TEST_DOOR_LIMIT_SCOPES as readonly string[]).includes(scope) ? testDoorLimit(env) : null
+  const link = (TEST_LINK_LIMIT_SCOPES as readonly string[]).includes(scope) ? testLinkLimit(env) : null
+  const test = door ?? link
+  return test === null ? limit : Math.min(limit, test)
 }

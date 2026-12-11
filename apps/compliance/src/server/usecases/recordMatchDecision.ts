@@ -1,9 +1,10 @@
-import { requiredReports, type DealFile } from '@identlayer/core'
+import { matchDraftTriggerKey, requiredReports, type DealFile } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { dealFile, matchesFor, sanctionsDecision } from './_facts'
 import { WORDS } from './_words'
 import { draftSpec } from './_reports'
+import { dealReportParties, reportContextFor, reportParty } from './_countries'
 
 export const recordMatchDecisionInput = z.object({
   partyId: z.string().min(1),
@@ -84,11 +85,32 @@ export async function recordMatchDecision(ctx: Ctx, input: RecordMatchDecisionIn
       if (data.dealId !== null && deal === null) throw notFound()
       /* The engine wants a deal. With none, an empty one stands in: only the decision can raise a report from it. */
       const file: DealFile = deal ? await dealFile(ctx, deal) : { id: `party:${party.id}`, type: 'sale', tenure: 'other', payments: [] }
-      const required = requiredReports(file, [sanctionsDecision({ ...open, decision: row })], pack)
+      const required = requiredReports(
+        file,
+        [sanctionsDecision({ ...open, decision: row })],
+        pack,
+        reportContextFor(pack, deal ? await dealReportParties(ctx, deal.id) : [reportParty(party)]),
+      )
       for (const report of required.reports) {
         if (!report.triggers.some((trigger) => trigger.decisionIds.includes(row.id))) continue
         const spec = draftSpec(report, { dealId: deal?.id ?? null, partyId: party.id }, { sanctionsActions: required.sanctionsActions, matchDecisionId: row.id })
+        /*
+         * One draft per trigger (writes pass): the same call on the same
+         * entry version keeps the draft already on record. Two identical
+         * calls sent at once are put in order by the database's decider lock
+         * (the match decision above takes it, 20261211121500_every_decider_write.sql)
+         * and by the local store's transactions, so the second reads the
+         * first's draft here; reports_one_per_trigger refuses a second row
+         * in either store if anything got past this.
+         */
+        const triggerKey = matchDraftTriggerKey({ reportType: spec.type, partyId: party.id, dealId: spec.dealId, listEntryReference: data.listEntryReference, listEntryHash: open.match.listEntryHash, decision: data.decision })
+        const [existing] = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { triggerKey })
+        if (existing !== undefined) {
+          reportIds.push(existing.id)
+          continue
+        }
         const created = await ctx.store.reports.insert(storeCaller(ctx), ctx.orgId, {
+          triggerKey,
           type: spec.type,
           dealId: spec.dealId,
           partyId: spec.partyId,

@@ -25,6 +25,7 @@ import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireO
 import { dealerMatchRows, dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type DealerMatchRow, type SaleFacts, type SpineEntry } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision, waitingMatches as waitingMatchesOf } from './_facts'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
+import { riskCountries } from './_countries'
 
 export type DealerIdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
 type PartyKind = 'individual' | 'company' | 'legal_arrangement'
@@ -426,6 +427,8 @@ export async function assessDealerRisk(ctx: Ctx, input: AssessDealerRiskInput) {
       redFlags: data.redFlags.map((flagId) => ({ flagId, evidenceRefs: [] })),
       sanctionsDecisions,
       ...(suspicion.length > 0 ? { suspicionReported: { evidenceRefs: suspicion.map((report) => `report:${report.id}`) } } : {}),
+      /* The one list every assessment and the reports read (_countries.ts; country pass). */
+      ...riskCountries(pack),
     },
     pack,
   )

@@ -204,6 +204,8 @@ export const TABLES = {
     filedBy: uuid('filed_by'),
     filedAt: ts('filed_at'),
     payload: json('payload'),
+    /* One report per key in an organisation (reports_one_per_trigger, 20261211121500_every_decider_write.sql). */
+    triggerKey: text('trigger_key'),
   }),
   reportFilings: org('report_filings', {
     reportId: uuid('report_id'),

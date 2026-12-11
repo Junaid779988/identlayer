@@ -57,6 +57,8 @@ async function seeded(path?: string): Promise<Store> {
   }
   await store.memberships.insert(MANAGED_ORG, { userId: managedOfficer.userId, role: 'officer', mfaRequired: true })
   await store.memberships.insert(DEV_ORG, { userId: developerOfficer.userId, role: 'officer', mfaRequired: true })
+  /* The accepted officer approval names the officer: who decides is core decidersOf (writes pass). */
+  await store.officerApprovals.append(ORG, { userId: officer.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-APPROVAL', documentPath: null, approvedAt: '2026-12-01T00:00:00.000Z' })
   /* Decisions need a real subject in the organisation. */
   await store.deals.insert(ORG, {
     id: 'deal-1',
@@ -285,11 +287,29 @@ describe('decisions', () => {
 
   it('accepts a managed officer only when named for the organisation', async () => {
     const store = await seeded()
+    await store.organisations.insert({ id: ORG, type: 'brokerage', name: 'Demo Brokerage', slug: 'demo-brokerage-decisions', tradeLicenceNumber: null, licensingAuthority: null, jurisdictionKind: null, goamlOrgReference: null, branding: {}, sectorPackIds: [], plan: null })
+    await store.organisations.insert({ id: MANAGED_ORG, type: 'managed_service', name: 'Demo Managed Desk', slug: 'demo-managed-desk', tradeLicenceNumber: null, licensingAuthority: null, jurisdictionKind: null, goamlOrgReference: null, branding: {}, sectorPackIds: [], plan: null })
     const assignment = await store.managedAssignments.insert(MANAGED_ORG, { clientOrgId: ORG, userId: managedOfficer.userId, namedAsOfficer: false })
     await expect(store.decisions.append(managedOfficer, ORG, proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
     await store.managedAssignments.update(MANAGED_ORG, assignment.id, { namedAsOfficer: true })
+    /* Named by the desk, but no accepted approval names them yet (core decidersOf, question 282). */
+    await expect(store.decisions.append(managedOfficer, ORG, proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
+    await store.officerApprovals.append(ORG, { userId: managedOfficer.userId, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-APPROVAL-DESK', documentPath: null, approvedAt: '2026-12-02T00:00:00.000Z' })
     expect((await store.decisions.append(managedOfficer, ORG, proceed)).officerUserId).toBe(managedOfficer.userId)
     await expect(store.decisions.append(managedOfficer, 'org-unassigned', proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
+  })
+
+  it('follows core decidersOf: a former officer, and anyone while a newer upload waits, are refused (writes pass)', async () => {
+    const store = await seeded()
+    await store.memberships.insert(ORG, { userId: 'user-officer-2', role: 'officer', mfaRequired: true })
+    const second: Caller = { ...officer, userId: 'user-officer-2' }
+    await expect(store.decisions.append(second, ORG, proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
+    await store.officerApprovals.append(ORG, { userId: second.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-APPROVAL-2', documentPath: null, approvedAt: null })
+    for (const caller of [officer, deputy, second]) await expect(store.decisions.append(caller, ORG, proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
+    await store.officerApprovals.append(ORG, { userId: second.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-APPROVAL-2', documentPath: null, approvedAt: '2026-12-03T00:00:00.000Z' })
+    await expect(store.decisions.append(officer, ORG, proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
+    expect((await store.decisions.append(second, ORG, proceed)).officerUserId).toBe(second.userId)
+    expect((await store.decisions.append(deputy, ORG, proceed)).officerUserId).toBe(deputy.userId)
   })
 
   it('needs a written reason', async () => {

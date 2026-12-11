@@ -12,7 +12,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { approvedRowId, DecisionRefusedError, decidersOf, officerApprovalState, type OfficerApprovalRow, type OrgType, type Role } from '@identlayer/core'
+import { approvedRowId, DECIDER_EVENT_KINDS, DecisionRefusedError, decidersOf, eventKindDecides, eventKindExportsPack, PACK_EXPORT_EVENT_KINDS, officerApprovalState, type OfficerApprovalRow, type OrgType, type Role } from '@identlayer/core'
 import { acceptedApproval, DEAL, deputy, officer, ORG, owner, seedContractFixture } from './contract'
 import { createPostgresStore } from './postgres-store'
 import { createTestDatabase, type TestDatabase } from './testing/pglite'
@@ -310,6 +310,30 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         expect(names(sql), 'app.decides_for').toEqual(names(core))
       })
     }
+
+    /* Writes pass: the event kinds only a decider writes are the same list in both (app.event_kind_decides, core eventKindDecides). */
+    it('names the same event kinds as recording a decision, and the same pack kinds', async () => {
+      const kinds = [
+        ...DECIDER_EVENT_KINDS,
+        ...PACK_EXPORT_EVENT_KINDS,
+        'decision.recorded',
+        'decision.hold_recorded',
+        'decision.anything_later',
+        'decisions.recorded',
+        'note.added',
+        'report.draft_created',
+        'report.draft_not_created',
+        'risk.assessed',
+        'file.issued',
+        'officer_approval.submitted',
+        'inspection.previewed',
+      ]
+      for (const kind of kinds) {
+        const [answer] = await db.superuser(`select app.event_kind_decides($1) as decides, app.event_kind_exports_pack($1) as pack`, [kind])
+        expect(answer?.decides, kind).toBe(eventKindDecides(kind))
+        expect(answer?.pack, kind).toBe(eventKindExportsPack(kind))
+      }
+    })
   })
 }
 

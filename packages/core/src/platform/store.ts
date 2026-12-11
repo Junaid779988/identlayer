@@ -273,6 +273,14 @@ export interface ReportRow extends StoreRow {
   filedBy: string | null
   filedAt: string | null
   payload: Record<string, unknown>
+  /**
+   * The fact a draft was made for, when its writer names one: one report per
+   * key in an organisation (reports_one_per_trigger in the database,
+   * 20261211121500_every_decider_write.sql). Fixed once written. Absent or
+   * null for every report written before the writes pass and for drafts
+   * whose writer names none.
+   */
+  triggerKey?: string | null
 }
 
 /** One "Mark as filed in goAML" action. `filedBy` is set by the store from the caller. */
@@ -549,6 +557,26 @@ export class InspectionZipExistsError extends Error {
   constructor() {
     super('This inspection pack already has its ZIP')
     this.name = 'InspectionZipExistsError'
+  }
+}
+
+/** A report for this trigger is already on record (reports_one_per_trigger). Says nothing an officer cannot read. */
+export class ReportTriggerTakenError extends Error {
+  constructor() {
+    super('A report for this trigger is already on record')
+    this.name = 'ReportTriggerTakenError'
+  }
+}
+
+/**
+ * A legal hold is evidence: never removed, placed live, its placing never
+ * rewritten, released once with a reason (app.legal_holds_guard, IL001,
+ * 20261210210000_retention_and_jobs.sql). The local store's copy of that rule.
+ */
+export class LegalHoldRecordError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'LegalHoldRecordError'
   }
 }
 

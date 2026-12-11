@@ -11,8 +11,6 @@
  */
 import {
   addMonths,
-  AE_HIGH_RISK_COUNTRIES,
-  AE_HIGH_RISK_COUNTRIES_CIRCULAR,
   BRA_DIMENSION_IDS,
   BRA_DIMENSIONS,
   BRA_RULES,
@@ -44,7 +42,8 @@ import {
 } from '@identlayer/core'
 import { z } from 'zod'
 import { actorView, type ActorView, type SourceView } from './_console'
-import { notFound, parse, today, UseCaseError, type Ctx } from './_ctx'
+import { notFound, packFor, parse, today, UseCaseError, type Ctx } from './_ctx'
+import { highRiskCountriesFor } from './_countries'
 import { appendProgramme, isoDay, programmeAbilities, readProgramme, requireProgrammeReader, requireProgrammeSigner, requireProgrammeWriter, seniorManagementInput, sourceViews } from './_programme'
 import { fill, WORDS } from './_words'
 
@@ -198,22 +197,27 @@ async function stateOf(ctx: Ctx): Promise<BraState> {
 
 /** Counts from the organisation's own deals, payments and customers. Suggestions only. */
 async function suggestionsFor(ctx: Ctx): Promise<BraSuggestion[]> {
-  const [deals, payments, dealParties, parties] = await Promise.all([
+  const [deals, payments, dealParties, parties, pack] = await Promise.all([
     ctx.store.deals.list(ctx.orgId),
     ctx.store.payments.list(ctx.orgId),
     ctx.store.dealParties.list(ctx.orgId),
     ctx.store.parties.list(ctx.orgId),
+    packFor(ctx),
   ])
-  return braSuggestions(
+  /* The list every customer assessment reads (_countries.ts), so the two never disagree (review of the country pass). */
+  const list = highRiskCountriesFor(pack)
+  const suggestions = braSuggestions(
     braRecordFacts({
       deals,
       payments,
       dealParties,
       parties,
-      highRiskCountries: AE_HIGH_RISK_COUNTRIES.map((country) => country.code),
-      highRiskListAsOf: AE_HIGH_RISK_COUNTRIES_CIRCULAR.asOf,
+      highRiskCountries: list?.countries ?? [],
+      highRiskListAsOf: list?.asOf ?? '',
     }),
   )
+  /* No list for this pack: no country count to suggest, rather than a count against nothing. */
+  return list === undefined ? suggestions.filter((item) => item.kind !== 'high_risk_countries') : suggestions
 }
 
 /** The builder: where the assessment stands, the draft to work on, and the suggestions. */

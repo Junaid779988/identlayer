@@ -7,10 +7,10 @@
  */
 import { Button, EmptyState, OrbitIllustration } from '@identlayer/ui'
 import { BrandMark } from '../BrandMark'
-import type system from '@/messages/en/system.json'
+import type fallback from '@/messages/en/fallback.json'
 
-/** The page's words, `system.json` `globalError`, passed in so the spec can read them from the file. */
-export type GlobalErrorWords = (typeof system)['globalError']
+/** The page's words, `fallback.json` `globalError`, passed in so the spec can read them from the file. */
+export type GlobalErrorWords = (typeof fallback)['globalError']
 
 export function GlobalErrorBody({ retry, words }: { retry: () => void; words: GlobalErrorWords }) {
   return (

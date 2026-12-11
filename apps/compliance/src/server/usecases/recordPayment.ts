@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { dealFor, emit, packFor, parse, requireWriter, today, UseCaseError, type Ctx } from './_ctx'
 import { dealFile } from './_facts'
 import { draftSpec } from './_reports'
+import { dealReportParties, reportContextFor } from './_countries'
 
 export const recordPaymentInput = z.object({
   dealId: z.string().min(1),
@@ -66,7 +67,7 @@ export async function recordPayment(ctx: Ctx, input: RecordPaymentInput) {
 
   /* Threshold reports only. A suspicion report is never raised from data: an officer flags it. */
   try {
-    const required = requiredReports(await dealFile(ctx, deal), [], pack)
+    const required = requiredReports(await dealFile(ctx, deal), [], pack, reportContextFor(pack, await dealReportParties(ctx, deal.id)))
     /* The drafts and their events are one write: a failure leaves none of them, and the catch below records it. */
     await ctx.system.atomically(() =>
       ctx.system.syncReportDrafts(

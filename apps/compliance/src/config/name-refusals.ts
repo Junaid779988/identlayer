@@ -11,14 +11,19 @@
  * word names cannot carry. The screens show their own words for it (each
  * form's `name_refused`), and the API passes this detail as it is.
  *
- * The words are in src/messages/en/common.json (`nameRefusal`), the shared
- * words already sent to the browser (CLAUDE.md rule 8, lists pass).
+ * The words are in src/messages/en/refusals.json, a file of their own
+ * (payloads pass review, 11 December 2026): the client forms that import this
+ * file carry the whole of the JSON file it imports in their browser chunks, and
+ * when these words were keys of common.json, the account, dealer sale and
+ * officer forms' chunks carried all of it ("This area is for brokerage teams",
+ * "Buyer", the staff shell's words). src/test/client-message-json.test.ts
+ * holds every client import graph away from the other message files.
  *
  * Pure and free of server code, so client forms import it.
  */
-import common from '../messages/en/common.json'
+import refusals from '../messages/en/refusals.json'
 
-export const NAME_REFUSALS: { readonly address: string; readonly word: string } = common.nameRefusal
+export const NAME_REFUSALS: { readonly address: string; readonly word: string } = refusals.nameRefusal
 
 /**
  * The fields held to nameRefusal that are not a name, each with its own words
@@ -26,8 +31,8 @@ export const NAME_REFUSALS: { readonly address: string; readonly word: string } 
  * API said "goods: Use a different name". Neutral like NAME_REFUSALS: no
  * refused word is named.
  */
-export type RefusedField = 'name' | keyof typeof common.fieldRefusal
-export const FIELD_REFUSALS: Readonly<Record<RefusedField, { readonly address: string; readonly word: string }>> = { name: NAME_REFUSALS, ...common.fieldRefusal }
+export type RefusedField = 'name' | keyof typeof refusals.fieldRefusal
+export const FIELD_REFUSALS: Readonly<Record<RefusedField, { readonly address: string; readonly word: string }>> = { name: NAME_REFUSALS, ...refusals.fieldRefusal }
 
 /** The fields of a use-case's `invalid_input` details ("<field>: <message>") that were refused as names (any field held to nameRefusal). */
 export function refusedNameFields(details: readonly string[]): string[] {

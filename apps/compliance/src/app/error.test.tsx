@@ -67,7 +67,7 @@ describe('error pages', () => {
     const system = read('system.json')
     const words = [
       system['error']?.['body'],
-      system['globalError']?.['body'],
+      read('fallback.json')['globalError']?.['body'],
       read('common.json')['linkError']?.['body'],
       read('console.json')['formError']?.['error'],
       (read('programme.json')['shared']?.['error'] as Record<string, unknown> | undefined)?.['error'],

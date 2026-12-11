@@ -9,7 +9,9 @@
  * With IDENTLAYER_TEST_ERROR_PAGES=1, and only in local mode, a file named
  * `test-fail-page` in the local data directory makes `/dev/fail` throw, and a
  * file named `test-fail-root` makes the root layout throw on every request
- * that renders it. The test writes and removes the files. With the switch off
+ * that renders it, and one named `test-fail-link` makes an open party link
+ * page throw, for the link's own error page (payloads pass,
+ * `e2e/link-payload.spec.ts`). The test writes and removes the files. With the switch off
  * nothing is read, `/dev/fail` answers 404, and nothing changes. Set the switch on `next start`, never on
  * `next build`: the root layout also runs while the build prerenders static
  * pages, and an armed file there would fail the build.
@@ -23,7 +25,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { dataDir, dataMode } from './env'
 
-export type TestFailure = 'page' | 'root'
+export type TestFailure = 'page' | 'root' | 'link'
 
 /** The demo record the thrown error names. */
 export const TEST_FAILURE_RECORD = 'DEMO-FAIL-0001 Demo Failing Buyer'

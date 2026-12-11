@@ -5,7 +5,7 @@ import { NAV, navItemFor, SURFACE_BASE, type ShellSurface } from '../config/nav'
 import { PLANS } from '../config/plans'
 import { SURFACES } from '../server/access'
 import { formatAmount, formatDate, formatDateTime, formatNumber, plural } from './format'
-import { clientMessages, MESSAGE_SURFACES, messages } from './messages'
+import { clientMessages, linkClientMessages, MESSAGE_SURFACES, messages } from './messages'
 
 const dir = path.resolve(import.meta.dirname, '../messages/en')
 
@@ -138,11 +138,55 @@ describe('message files', () => {
 })
 
 describe('messages sent to the browser', () => {
-  it('are the shared and system words only, with no report wording', () => {
-    expect(Object.keys(clientMessages).sort()).toEqual(['common', 'system'])
-    expect(JSON.stringify(clientMessages)).not.toMatch(/\b(REAR|STR|SAR|PNMR|CNMR|goAML)\b|suspici|sanction/i)
+  /* Every client component that reads words, with the keys it reads (payloads pass). */
+  const src = path.resolve(import.meta.dirname, '..')
+  function clientFiles(at: string, found: string[] = []): string[] {
+    for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
+      const full = path.join(at, entry.name)
+      if (entry.isDirectory()) clientFiles(full, found)
+      else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
+        const text = fs.readFileSync(full, 'utf8')
+        if (/^['"]use client['"]/m.test(text) && /from 'next-intl'/.test(text)) found.push(full)
+      }
+    }
+    return found
+  }
+  const used = clientFiles(src).map((file) => {
+    const text = fs.readFileSync(file, 'utf8')
+    const namespace = /useTranslations\('([^']+)'\)/.exec(text)?.[1]
+    const keys = [...text.matchAll(/\bt\('([^']+)'/g)].map((match) => `${namespace}.${match[1]}`)
+    return { file: path.relative(src, file), link: file.includes(`${path.sep}app${path.sep}l${path.sep}`), keys }
+  })
+  const keysOf = (tree: unknown) => leaves(tree).map(([key]) => key)
+
+  it('finds the client components that read words', () => {
+    expect(used.length).toBeGreaterThan(10)
+    for (const item of used) expect(item.keys.length, item.file).toBeGreaterThan(0)
+  })
+
+  it("are exactly the keys the client components read: the root's for every page, the link's own for the party link", () => {
+    const root = new Set(used.filter((item) => !item.link).flatMap((item) => item.keys))
+    const link = new Set(used.filter((item) => item.link).flatMap((item) => item.keys))
+    expect(keysOf(clientMessages).sort()).toEqual([...root].sort())
+    expect(keysOf(linkClientMessages).sort()).toEqual([...link].sort())
+    /* Each is the message file's own text. */
+    for (const [key, value] of leaves({ ...clientMessages, ...linkClientMessages })) {
+      expect(value, key).toBe(key.split('.').reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], messages))
+    }
+  })
+
+  it('carry no report wording, no staff shell word and no real estate word', () => {
+    const text = JSON.stringify([clientMessages, linkClientMessages])
+    expect(text).not.toMatch(/\b(REAR|STR|SAR|PNMR|CNMR|goAML)\b|suspici|sanction|report/i)
+    expect(text).not.toMatch(/\b(brokers?|brokerages?|propert(y|ies)|real estate|developers?|buyers?|sellers?)\b/i)
+    expect(text).not.toMatch(/sign(ed)? (in|out)|officer|platform team/i)
+  })
+
+  it('reach the browser through the root layout and the link layout only', () => {
     const layout = fs.readFileSync(path.resolve(import.meta.dirname, '../app/layout.tsx'), 'utf8')
     expect(layout).toContain('<NextIntlClientProvider messages={clientMessages}>')
+    const linkLayout = fs.readFileSync(path.resolve(import.meta.dirname, '../app/l/[token]/layout.tsx'), 'utf8')
+    expect(linkLayout).toContain('<NextIntlClientProvider messages={linkClientMessages}>')
   })
 })
 

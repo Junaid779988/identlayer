@@ -40,6 +40,8 @@ async function world(path?: string): Promise<Store> {
   }
   await store.managedAssignments.insert(MANAGED, { clientOrgId: ORG, userId: namedManaged.userId, namedAsOfficer: true })
   await store.managedAssignments.insert(MANAGED, { clientOrgId: ORG, userId: assignedManaged.userId, namedAsOfficer: false })
+  /* The accepted officer approval names the brokerage's officer: core decidersOf (writes pass). */
+  await store.officerApprovals.append(ORG, { userId: officer.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-APPROVAL', documentPath: null, approvedAt: '2026-12-01T00:00:00.000Z' })
   /* The party reaches its outcome the way the database allows it: a proceed decision first (app.status_needs_decision). */
   await store.parties.insert(ORG, { ...party, status: 'submitted' })
   await store.decisions.append(officer, ORG, { subjectType: 'party', subjectId: party.id, decision: 'proceed', reason: 'Demo reason for the hold tests' })
@@ -79,11 +81,13 @@ describe('local store: a hold is kept off the status (hardening)', () => {
 
   it('lets only someone who may decide place a hold, with a refusal that says nothing about holds', async () => {
     const store = await world()
-    for (const caller of [agent, admin, owner, assignedManaged]) {
+    /* The desk names namedManaged, but until an accepted approval names them they do not decide (core decidersOf, writes pass). */
+    for (const caller of [agent, admin, owner, assignedManaged, namedManaged]) {
       await expect(scopeStoreToCaller(store, caller).deals.update(ORG, deal.id, { status: 'on_hold' }), caller.userId).rejects.toBeInstanceOf(OrgAccessError)
       await expect(scopeStoreToCaller(store, caller).parties.insert(ORG, { ...party, id: `party-${caller.userId}`, status: 'on_hold' })).rejects.toBeInstanceOf(OrgAccessError)
     }
     expect(await localStatusHolds(store)?.list(ORG)).toEqual([])
+    await store.officerApprovals.append(ORG, { userId: namedManaged.userId, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-APPROVAL-DESK', documentPath: null, approvedAt: '2026-12-02T00:00:00.000Z' })
     await scopeStoreToCaller(store, namedManaged).deals.update(ORG, deal.id, { status: 'on_hold' })
     expect(await localStatusHolds(store)?.list(ORG)).toHaveLength(1)
     /* A second hold refused for an agent the same way: the answer does not tell them one exists. */

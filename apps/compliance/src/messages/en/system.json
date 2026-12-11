@@ -17,13 +17,6 @@
     "body": "If you had just sent something, it may not have been saved. Try again, then check that it is there. If this keeps happening, tell your administrator.",
     "retry": "Try again"
   },
-  "globalError": {
-    "title": "This page could not load",
-    "body": "Something failed before the page could start, on our side. If you had just sent something, it may not have been saved, so check it once the page loads. Try again, or start again from the home page.",
-    "retry": "Try again",
-    "home": "Go to the home page",
-    "tab": "Something went wrong | identlayer"
-  },
   "status": {
     "title": "Status",
     "subtitle": "A plain check of the parts this app depends on",

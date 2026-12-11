@@ -4,6 +4,7 @@ import { emit, notFound, packFor, parse, requireOfficer, storeCaller, UseCaseErr
 import { WORDS } from './_words'
 import { partyObservations } from './packPartyOffer'
 import { matchesFor, partyGraph, paymentInput, sanctionsDecision } from './_facts'
+import { riskCountries } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -59,6 +60,8 @@ export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
       redFlags: data.redFlags.map((item) => ({ flagId: item.flagId, evidenceRefs: item.evidenceEventIds })),
       sanctionsDecisions,
       ...(suspicion.length > 0 ? { suspicionReported: { evidenceRefs: suspicion.map((report) => `report:${report.id}`) } } : {}),
+      /* The one list every assessment and the reports read (_countries.ts; country pass). */
+      ...riskCountries(pack),
     },
     pack,
   )

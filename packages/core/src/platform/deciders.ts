@@ -50,8 +50,9 @@
  * Pure: the caller reads the rows and passes them in.
  */
 import type { OfficerApprovalState } from './account'
-import { officerMayDecide } from './account'
+import { officerApprovalState, officerMayDecide } from './account'
 import type { Caller, OrgType, Role } from './roles'
+import type { Store } from './store'
 
 export interface DeciderFacts {
   /** The organisation decisions are recorded for. */
@@ -104,4 +105,70 @@ export function decidersOf(facts: DeciderFacts): Decider[] {
 /** Whether one person, by their own membership (`orgId` is where they are a member), may decide for the organisation now. */
 export function mayDecideFor(facts: DeciderFacts, person: Pick<Caller, 'userId' | 'orgId'>): boolean {
   return decidersOf(facts).some((decider) => decider.userId === person.userId && decider.orgId === person.orgId)
+}
+
+/**
+ * The facts `decidersOf` reads, from a store (writes pass, 11 December 2026):
+ * the organisation's type and members, every managed service desk's
+ * assignments for it with the person's role at the desk, and its officer
+ * approval rows read by `officerApprovalState`. The app's system paths
+ * (apps/compliance/src/server/deciders.ts) and the caller-scoped store
+ * (./scoped-store.ts) read it here. Null for an organisation not on record,
+ * unless `typeIfUnknown` is given: the scoped and local stores count an
+ * organisation not on record as its own member claims it to be.
+ */
+export async function readDeciderFacts(store: Store, orgId: string, typeIfUnknown?: OrgType): Promise<DeciderFacts | null> {
+  const found = await store.organisations.get(orgId)
+  if (found === null && typeIfUnknown === undefined) return null
+  const org = { type: found?.type ?? (typeIfUnknown as OrgType) }
+  const members = (await store.memberships.list(orgId)).map((row) => ({ userId: row.userId, role: row.role }))
+  const desk: Array<DeciderFacts['desk'][number]> = []
+  /* Every desk's assignments for this client, named or not: one whose holder is no longer an officer at the desk must not hide one who is. */
+  for (const other of await store.organisations.list({ type: 'managed_service' })) {
+    for (const assignment of await store.managedAssignments.list(other.id, { clientOrgId: orgId })) {
+      for (const membership of await store.memberships.list(other.id, { userId: assignment.userId })) {
+        desk.push({ deskOrgId: other.id, userId: assignment.userId, deskRole: membership.role, namedAsOfficer: assignment.namedAsOfficer })
+      }
+    }
+  }
+  const approval = officerApprovalState(await store.officerApprovals.list(orgId))
+  return { orgId, orgType: org.type, members, desk, approval }
+}
+
+/**
+ * Event kinds that record a decision: written only by someone who may decide
+ * for the organisation now. Each is emitted by a use case behind
+ * requireNamedOfficer (apps/compliance/src/server/usecases: recordDecision,
+ * recordMatchDecision, markReportReady, markReportFiled, legalHolds,
+ * verifySourceOfFunds, engagementReview, policies and businessRisk through
+ * requireProgrammeSigner). The database holds the same list
+ * (app.event_kind_decides, 20261211121500_every_decider_write.sql), and
+ * packages/db/src/deciders-parity.test.ts holds the two together.
+ */
+export const DECIDER_EVENT_KINDS: readonly string[] = [
+  'match.decision_recorded',
+  'report.marked_ready',
+  'report.filed',
+  'report_filing.recorded',
+  'legal_hold.placed',
+  'legal_hold.released',
+  'source_of_funds.verified',
+  'source_of_wealth.verified',
+  'engagement.red_flag_recorded',
+  'engagement.control_confirmed',
+  'programme.policy.approved',
+  'programme.risk_assessment.signed_off',
+]
+
+/** The inspection pack's own events: the decider or the brokerage's owner (inspection.ts, requirePackOfficer; question 180). */
+export const PACK_EXPORT_EVENT_KINDS: readonly string[] = ['inspection.exported', 'inspection.downloaded']
+
+/** Whether an event of this kind records a decision: every `decision.*` kind and DECIDER_EVENT_KINDS. */
+export function eventKindDecides(kind: string): boolean {
+  return kind.startsWith('decision.') || DECIDER_EVENT_KINDS.includes(kind)
+}
+
+/** Whether an event of this kind is the inspection pack's export or download. */
+export function eventKindExportsPack(kind: string): boolean {
+  return PACK_EXPORT_EVENT_KINDS.includes(kind)
 }

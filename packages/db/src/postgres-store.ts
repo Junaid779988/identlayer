@@ -35,6 +35,7 @@ import {
   EmergencyAccessHeldError,
   InspectionZipExistsError,
   OfficerApprovalWaitingError,
+  ReportTriggerTakenError,
   OfficerApprovalCheckedError,
   EmergencyAccessRefusedError,
   mayHoldEmergencyAccess,
@@ -621,6 +622,8 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
           ])
         } catch (error) {
           if (error instanceof DatabaseRuleError && error.code === '42501') throw new ReportAccessError()
+          /* One report per trigger (reports_one_per_trigger). */
+          if (error instanceof DatabaseRuleError && error.code === '23505' && /reports_one_per_trigger/.test(error.message)) throw new ReportTriggerTakenError()
           throw error
         }
       },
@@ -636,7 +639,8 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
         try {
           return await updateRow<ReportRow>(asCaller(caller), 'reports', orgId, id, patch, REPORT_UPDATABLE)
         } catch (error) {
-          if (error instanceof DatabaseRuleError && error.code === '42501') throw new ReportAccessError()
+          /* Marked ready by someone the decider rule refuses: the policy (42501) or, after the lock, the trigger (IL002, app.reports_ready_by_decider). */
+          if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new ReportAccessError()
           throw error
         }
       },

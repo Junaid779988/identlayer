@@ -19,6 +19,7 @@ import {
   UseCaseError,
   type Ctx,
 } from '.'
+import { WORDS } from './_words'
 
 const DEALER = DEMO_ORGS.dealer.id
 const DESK = DEMO_ORGS.desk.id
@@ -153,5 +154,33 @@ describe('a named desk officer deciding for a dealer client', () => {
     await recordDeskOfficerApproval(owner, { contentType: 'application/pdf', bytes: PDF, userId: 'user-demo-dealer-sales' } as never)
     const rows = await h.host.store.officerApprovals.list(DEALER)
     expect(rows[rows.length - 1]?.userId).toBe(FATIMA)
+  })
+})
+
+describe('the owner’s upload reads the approval inside its own write (writes pass)', () => {
+  it('waits for a platform check still open, then refuses because the accepted approval already names the desk officer', async () => {
+    await name()
+    const { submissionId } = await upload()
+    const before = (await h.host.store.officerApprovals.list(DEALER)).length
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    /* The platform's acceptance, held open in the store's transaction until the owner's upload has started. */
+    const acceptance = h.system.atomically(async () => {
+      await gate
+      await h.host.store.officerApprovals.append(DEALER, { id: approvedRowId(submissionId), userId: FATIMA, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-MOET-0282', documentPath: null, approvedAt: h.now.toISOString() })
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const second = upload().then(
+      () => 'ok',
+      (error: unknown) => (error instanceof UseCaseError ? `${error.code}: ${error.message}` : String(error)),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    release()
+    await acceptance
+    /* Read before the write, the upload saw the waiting row and said so; read inside it, it sees the acceptance. */
+    expect(await second).toBe(`conflict: ${WORDS.deskOfficerApproval.alreadyNamed}`)
+    expect((await h.host.store.officerApprovals.list(DEALER)).length).toBe(before + 1)
   })
 })

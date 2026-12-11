@@ -221,7 +221,7 @@ Every table the migrations in `supabase/migrations` create, with every field, re
 | `public.payments` | id, org_id, deal_id, payer_party_id, method, amount_aed, paid_on, third_party_payer, virtual_asset_conversion, anonymity_enhanced, created_at |
 | `public.programme_documents` | id, org_id, kind, version, body_path, approved_by, approved_at, created_at |
 | `public.report_filings` | id, org_id, report_id, goaml_reference, filed_by, filed_at, created_at, goaml_filed_on |
-| `public.reports` | id, org_id, type, deal_id, party_id, status, trigger_rule_id, due_at, hold_until, goaml_reference, filed_by, filed_at, payload, created_by, created_at |
+| `public.reports` | id, org_id, type, deal_id, party_id, status, trigger_rule_id, due_at, hold_until, goaml_reference, filed_by, filed_at, payload, created_by, created_at, trigger_key |
 | `public.retention_events` | id, org_id, subject_type, subject_id, kind, occurred_on, recorded_by, created_at |
 | `public.risk_assessments` | id, org_id, subject_type, subject_id, score, rating, factors, engine_version, pack_version, created_at, subject_ref, subject_key, append_seq |
 | `public.screenings` | id, org_id, party_id, list_id, list_version_hash, result, matches, created_at, provider_observed_at |

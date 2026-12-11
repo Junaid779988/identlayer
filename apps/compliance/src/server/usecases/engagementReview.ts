@@ -40,6 +40,7 @@ import { actorView, mayDecide, mayPrepare, requireOfficerHere, requireOfficerVie
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
 import { matchesFor, partyGraph, proceedFacts, sanctionsDecision, waitingMatches } from './_facts'
 import { riskEvidenceFinder } from './_riskEvidence'
+import { riskCountries } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -413,6 +414,8 @@ export async function assessEngagementRisk(ctx: Ctx, input: AssessEngagementRisk
       redFlags: recorded.map((item) => ({ flagId: item.flagId, evidenceRefs: item.entries.map((entry) => `record:${entry.id}`) })),
       sanctionsDecisions,
       ...(suspicion.length > 0 ? { suspicionReported: { evidenceRefs: suspicion.map((report) => `report:${report.id}`) } } : {}),
+      /* The one list every assessment and the reports read (_countries.ts; country pass). */
+      ...riskCountries(pack),
     },
     pack,
   )

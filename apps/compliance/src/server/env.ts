@@ -65,9 +65,12 @@ export function startupEnvProblems(env: NodeJS.ProcessEnv = process.env): string
   }
   /* Which header holds the client address, if any (client-address.ts, question 296): a setting that cannot be used stops the server, as a bad base address does. */
   problems.push(...clientAddressSettingProblems(env))
-  /* A test-only switch (test-door-limit.ts) is refused outright in supabase mode, where it would do nothing anyway. */
+  /* The test-only switches (test-door-limit.ts) are refused outright in supabase mode, where it would do nothing anyway. */
   if (dataMode(env) === 'supabase' && (env['IDENTLAYER_TEST_DOOR_LIMIT'] ?? '') !== '') {
     problems.push('IDENTLAYER_TEST_DOOR_LIMIT is a test-only switch for local mode. Remove it in supabase mode.')
+  }
+  if (dataMode(env) === 'supabase' && (env['IDENTLAYER_TEST_LINK_LIMIT'] ?? '') !== '') {
+    problems.push('IDENTLAYER_TEST_LINK_LIMIT is a test-only switch for local mode. Remove it in supabase mode.')
   }
   return problems
 }

@@ -17,6 +17,7 @@ import { actorView, type ActorView } from './_console'
 import { callStandingOf, dealFile, type OpenMatch } from './_facts'
 import type { MatchCall } from './matchesForOfficer'
 import { draftSpec } from './_reports'
+import { reportContextFor, reportParty } from './_countries'
 
 export const DEALER_PACK_ID = 'ae.dpms'
 
@@ -69,13 +70,8 @@ export async function saleCounterparties(ctx: Ctx, deal: DealRow): Promise<Party
  */
 export async function syncSaleReports(ctx: Ctx, deal: DealRow, pack: SectorPack, cause: { paymentId: string }): Promise<void> {
   try {
-    const parties = (await saleCounterparties(ctx, deal)).map((party) => ({
-      id: party.id,
-      kind: party.kind,
-      ...(party.residenceCountry !== null ? { residenceCountry: party.residenceCountry } : {}),
-      ...(party.nationalityCountry !== null ? { nationalityCountry: party.nationalityCountry } : {}),
-    }))
-    const required = requiredReports(await dealFile(ctx, deal), [], pack, { parties })
+    const parties = (await saleCounterparties(ctx, deal)).map(reportParty)
+    const required = requiredReports(await dealFile(ctx, deal), [], pack, reportContextFor(pack, parties))
     /* The drafts and their events are one write: a failure leaves none of them, and the catch below records it. */
     await ctx.system.atomically(() =>
       ctx.system.syncReportDrafts(

@@ -40,6 +40,8 @@ declare
     'app.sha256_hex(text)', 'app.event_hash(text,text)',
     'app.event_canonical_text(text,timestamp with time zone,text,boolean,uuid,text,bigint,uuid,text,text)',
     'app.current_actor()', 'app.visible_length(text)', 'app.mentions_report(text)',
+    -- Which event kinds record a decision: a fixed list, nothing about any row (writes pass).
+    'app.event_kind_decides(text)', 'app.event_kind_exports_pack(text)',
     -- The API.
     'public.event_timeline(uuid)', 'public.verify_event_chain(uuid)'
   ];
@@ -78,7 +80,8 @@ begin
   -- Functions that answer about other people or write for the caller.
   foreach name_ in array array[
     'app.write_event(uuid,text,uuid,text,text,text,text,boolean)', 'app.is_officer_user(uuid,uuid,boolean)',
-    'app.subject_in_org(uuid,text,uuid)', 'app.latest_decision(uuid,public.subject_kind,uuid)'
+    'app.subject_in_org(uuid,text,uuid)', 'app.latest_decision(uuid,public.subject_kind,uuid)',
+    'app.lock_deciders(uuid)', 'app.require_decider(uuid,uuid,text)', 'app.owns_brokerage(uuid,uuid)'
   ] loop
     perform tests.ok(
       not has_function_privilege('authenticated', name_, 'execute') and not has_function_privilege('service_role', name_, 'execute'),

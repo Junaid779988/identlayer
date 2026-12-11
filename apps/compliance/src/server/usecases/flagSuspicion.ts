@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
 import { dealFile } from './_facts'
 import { draftSpec } from './_reports'
+import { dealReportParties, reportContextFor } from './_countries'
 import { WORDS } from './_words'
 
 export const flagSuspicionInput = z
@@ -37,6 +38,7 @@ export async function flagSuspicion(ctx: Ctx, input: FlagSuspicionInput) {
     file,
     [{ kind: 'suspicion', id: decisionId, reportType: data.reportType, officerUserId: officer.userId, decidedOn: today(ctx) }],
     pack,
+    reportContextFor(pack, deal ? await dealReportParties(ctx, deal.id) : []),
   )
   const report = required.reports.find((item) => item.reportType === data.reportType && item.triggers.some((trigger) => trigger.decisionIds.includes(decisionId)))
   if (report === undefined) throw new UseCaseError('not_configured', 'The sector pack has no rule for this report type')

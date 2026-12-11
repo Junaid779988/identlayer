@@ -23,7 +23,10 @@
  *    `` `guides-${slug}-drawing` `` with the slug in the spec's list,
  *    `` `inspection-${PHASE}` `` with `'empty'` and `'filled'`.
  * 6. A social card (`site-v2/og/og-*.png`): e2e/gallery.spec.ts fetches
- *    and writes every card on record (`retakeCards`).
+ *    and writes the card every page names in its `og:image` (`retakeCards`;
+ *    since the site pass not only the cards already on record), and fails
+ *    on a card on record that no page names. `seo.test.ts` holds that every
+ *    card the og route serves is on record and listed.
  *
  * Rules 2 and 5 count a quoted name only where a shot is named (`writtenAt`,
  * review of the checks pass): not as the argument of a locator, an assertion

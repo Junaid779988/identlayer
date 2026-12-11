@@ -6,20 +6,20 @@
  * requests"). A production server with an unusable IDENTLAYER_BASE_URL
  * (hardening pass), and a server in any mode, `next dev` included, with an
  * unusable IDENTLAYER_CLIENT_IP_HEADER or IDENTLAYER_CLIENT_IP_HOP (doors
- * pass), stops here with a clear message (checkStartupEnv in
- * src/server/env.ts). Not during `next build`, which has no requests to serve.
+ * pass), stops at start with a clear message. Not during `next build`, which
+ * has no requests to serve.
  *
- * Next logs an error thrown here ("Failed to prepare server") and keeps the
- * process running, answering nothing useful, so the process exits instead.
+ * This file is compiled for the Edge runtime as well as Node.js, so it holds
+ * no Node.js API. The check and the `process.exit` live in
+ * ./instrumentation-node, imported only on Node.js, as Next's guide shows
+ * (node_modules/next/dist/docs/app/guides/instrumentation.md, "Importing
+ * runtime-specific code"). The test is written `process.env.NEXT_RUNTIME`,
+ * not with brackets: that is the form the build replaces with the runtime's
+ * name, so the Edge build drops the import and its warning (payloads pass).
  */
 export async function register(): Promise<void> {
-  if (process.env['NEXT_RUNTIME'] !== 'nodejs') return
-  if (process.env['NEXT_PHASE'] === 'phase-production-build') return
-  const { checkStartupEnv } = await import('./server/env')
-  try {
-    checkStartupEnv()
-  } catch (error) {
-    console.error(`[startup] ${error instanceof Error ? error.message : 'The server cannot start.'}`)
-    process.exit(1)
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { registerNode } = await import('./instrumentation-node')
+    registerNode()
   }
 }

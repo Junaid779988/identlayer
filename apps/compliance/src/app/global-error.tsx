@@ -15,10 +15,16 @@ import '@fontsource-variable/readex-pro'
 import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import { GlobalErrorBody } from '@/components/shell/GlobalErrorBody'
-import system from '@/messages/en/system.json'
+/*
+ * Its own file, not a key of system.json: a client component's JSON import is
+ * bundled whole, and system.json carried the status page's, the local
+ * outbox's and the party link email's words into this chunk, which every
+ * page loads (payloads pass; e2e/link-payload.spec.ts reads the chunks).
+ */
+import fallback from '@/messages/en/fallback.json'
 import './globals.css'
 
-const words = system.globalError
+const words = fallback.globalError
 
 /*
  * "Try again" calls `retry`, which refreshes the router and then renders

@@ -22,7 +22,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang={locale} dir="ltr">
       <body>
-        {/* Only the shared and system words go to the browser. See clientMessages. */}
+        {/* Only the words a client component reads go to the browser. See clientMessages. */}
         <NextIntlClientProvider messages={clientMessages}>{children}</NextIntlClientProvider>
       </body>
     </html>

@@ -187,8 +187,14 @@ describe('links in an email', () => {
     /* Unlisted, such a token is read as words (the hole this closes). */
     const { links: _links, ...unlisted } = linkEmail(`${BASE}/l/abc-hold-xyz`)
     expect(() => assertNoTippingOff(unlisted, ['Demo Realty'])).toThrow(TippingOffEmailError)
-    /* 36,000 checks: given room so a busy machine does not time it out (it timed out at the 5 s default in a full run). */
-  }, 60_000)
+    /*
+     * 36,000 checks at about 1.8 ms each on this machine: about 65 s alone. It
+     * timed out at the 5 s default in a full run, then at 60 s in the
+     * integration of the country, writes, payloads and site passes (alone as
+     * well as in `pnpm check`), with no change to the check. The budget is
+     * room for the work, not part of what is asserted.
+     */
+  }, 240_000)
 
   it('only our own paths, whole, may be linked', () => {
     for (const url of [`${BASE}/l/abc`, `${BASE}/invite/abc`, `${BASE}/app`, `${BASE}/console/queue`, `${BASE}/desk/queue`, `${BASE}/developer`, 'http://localhost:3381/app']) expect(isAllowedEmailLink(url), url).toBe(true)

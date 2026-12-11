@@ -14,6 +14,7 @@ import { cards, displaySize } from '../og/card'
 import { OG_TOKEN_SOURCE, OG_TOKENS } from '../og/tokens'
 import { GUIDES } from '../guides/guides'
 import { abs, article, breadcrumbs, serialise, software } from './ld'
+import { OG_SIZE } from './seo'
 import { GUIDE_PAGES, ogPath, PAGES } from './pages'
 
 const APP = path.resolve(import.meta.dirname, '../../../app')
@@ -191,6 +192,27 @@ describe('Open Graph cards', () => {
       const value = String(OG_TOKENS[name as keyof typeof OG_TOKENS])
       expect(match![1]!.trim().replace(/px$|em$/, '').toLowerCase(), token).toBe(value.toLowerCase())
     }
+  })
+
+  it('has every card on record, drawn and listed, and nothing on record that is not a card (site pass)', () => {
+    /* docs/screens/site-v2/og, written by e2e/gallery.spec.ts (GALLERY=retake, retakeCards) from the og:image each page names. */
+    const screens = path.resolve(import.meta.dirname, '../../../../../../docs/screens')
+    const record = path.join(screens, 'site-v2', 'og')
+    const index = fs.readFileSync(path.join(screens, 'README.md'), 'utf8')
+    const listed = (index.split('### `site-v2/og`')[1] ?? '').split('\n## ')[0]!.split('\n### ')[0]!
+    const expected = cards().map((card) => `og-${card.segments.join('-')}.png`).sort()
+    for (const sector of ['precious-metals-and-stones', 'corporate-service-providers', 'auditors-and-accountants']) expect(expected).toContain(`og-${sector}.png`)
+    for (const entry of GUIDE_PAGES) expect(expected).toContain(`og-guides-${entry.slug}.png`)
+    for (const file of expected) {
+      const full = path.join(record, file)
+      expect(fs.existsSync(full), `${file} on record`).toBe(true)
+      const png = fs.readFileSync(full)
+      expect(png.subarray(1, 4).toString('latin1'), file).toBe('PNG')
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual([OG_SIZE.width, OG_SIZE.height])
+      expect(png.length, file).toBeLessThan(1_500_000)
+      expect(listed, `${file} listed in docs/screens/README.md`).toContain(`\`${file}\``)
+    }
+    expect(fs.readdirSync(record).filter((name) => name.endsWith('.png')).sort()).toEqual(expected)
   })
 
   it('ships the fonts it draws with', () => {

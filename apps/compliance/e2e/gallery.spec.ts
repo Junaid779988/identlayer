@@ -34,7 +34,8 @@
  *     node_modules/.bin/playwright test --project=gallery
  *
  * GALLERY_DIR changes the root folder (default docs/screens). GALLERY_NAMES
- * (comma separated) takes only the shots of the phase with those names.
+ * (comma separated) takes only the shots of the phase with those names;
+ * `og-cards` among them takes the social cards (retake only).
  */
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import fs from 'node:fs'
@@ -281,6 +282,8 @@ function retakeShots(): Shot[] {
     } },
     /* Marketing site: sector pages, security, inspection, coming next and the Sectors menu (site-sectors). */
     ...['auditors-and-accountants', 'corporate-service-providers', 'precious-metals-and-stones', 'security', 'inspection', 'coming-next'].map((route) => ({ ...site(route, `/${route}`), dir: 'site-sectors' })),
+    /* Site pass: the close of each sector page, its "Read the guide:" link with the talk section around it (the page shots above are the first window only). */
+    ...['auditors-and-accountants', 'corporate-service-providers', 'precious-metals-and-stones'].map((route) => ({ ...site(`${route}-guide-link`, `/${route}`, { full: false, crop: '#talk' }), dir: 'site-sectors' })),
     { ...site('nav-sectors', '/'), dir: 'site-sectors', full: false, act: async (page: Page, width: number) => {
       await page.evaluate(() => window.scrollTo(0, 0))
       if (width === 390) await page.locator('.ed-menu-button').click()
@@ -299,20 +302,52 @@ function retakeShots(): Shot[] {
 
 /**
  * The social cards (/og/<path>), saved as drawn: they are images, not pages.
- * Which cards exist is read from the record (docs/screens/site-v2/og), not from
- * GALLERY_DIR, so a check run into an empty folder takes the same cards
- * (integration, 10 December 2026: the retake failed there on a missing folder).
+ * Which cards exist is read from the pages themselves: every address in the
+ * sitemap and every link on the home page (the footer's privacy notice and
+ * terms are kept out of the sitemap) is fetched, and each page whose
+ * `og:image` is one of our /og cards has that card written. Before the site
+ * pass the retake read the files already on record
+ * (docs/screens/site-v2/og), so a page added later (seven guides, three
+ * sector pages) never had its card written. A card on record that no page
+ * names fails the retake. The record is still read from docs/screens, not
+ * GALLERY_DIR, so a run into an empty folder checks the same list
+ * (integration, 10 December 2026). `src/components/marketing/site/seo.test.ts`
+ * holds the other side: every inner page and guide names its card, and the
+ * card is on record.
  */
+async function servedCards(page: Page): Promise<Map<string, string>> {
+  const sitemap = await (await page.request.get('/sitemap.xml')).text()
+  const home = await (await page.request.get('/')).text()
+  const paths = new Set<string>([
+    ...[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1] ?? '/').pathname),
+    ...[...home.matchAll(/href="(\/[a-z0-9/-]*)"/g)].map((match) => match[1] ?? '/'),
+  ])
+  const found = new Map<string, string>()
+  for (const address of paths) {
+    const response = await page.request.get(address, { maxRedirects: 0 })
+    if (response.status() !== 200 || !(response.headers()['content-type'] ?? '').startsWith('text/html')) continue
+    const image = /<meta property="og:image" content="([^"]+)"/.exec(await response.text())?.[1]
+    if (image === undefined) continue
+    const card = new URL(image.replace(/&amp;/g, '&'), 'https://identlayer.com').pathname
+    if (card.startsWith('/og/')) found.set(address, card)
+  }
+  return found
+}
+
 async function retakeCards(page: Page): Promise<void> {
   const record = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'site-v2', 'og')
   const dir = path.join(ROOT, 'site-v2', 'og')
   fs.mkdirSync(dir, { recursive: true })
-  const files = fs.readdirSync(record).filter((name) => name.startsWith('og-') && name.endsWith('.png'))
-  expect(files.length, 'social cards on record').toBeGreaterThan(0)
-  for (const file of files) {
-    const route = file.replace(/^og-/, '').replace(/\.png$/, '').replace(/^guides-/, 'guides/')
-    const response = await page.request.get(`/og/${route}`)
-    expect(response.status(), route).toBe(200)
+  const served = await servedCards(page)
+  /* Thirteen guides and the inner pages, the three sector pages among them. */
+  for (const address of ['/precious-metals-and-stones', '/corporate-service-providers', '/auditors-and-accountants', '/guides/tipping-off', '/privacy']) expect(served.get(address), address).toBe(`/og${address}`)
+  const names = new Map([...served.values()].map((card) => [`og-${card.slice('/og/'.length).replace(/\//g, '-')}.png`, card]))
+  const stale = fs.readdirSync(record).filter((name) => name.startsWith('og-') && name.endsWith('.png') && !names.has(name))
+  expect(stale, 'cards on record that no page names').toEqual([])
+  for (const [file, card] of names) {
+    const response = await page.request.get(card)
+    expect(response.status(), card).toBe(200)
+    expect(response.headers()['content-type'], card).toBe('image/png')
     fs.writeFileSync(path.join(dir, file), await response.body())
   }
 }
@@ -458,10 +493,13 @@ for (const width of WIDTHS) {
     /* GALLERY_NAMES (comma separated) takes only those shots of the phase, to retake one or two. */
     const names = (process.env['GALLERY_NAMES'] ?? '').split(',').map((name) => name.trim()).filter((name) => name !== '')
     for (const shot of shots().filter((entry) => names.length === 0 || names.includes(entry.name))) byPersona.set(shot.persona, [...(byPersona.get(shot.persona) ?? []), shot])
+    /* Site pass: GALLERY_NAMES=og-cards takes the social cards alone (with other names, beside them). */
+    const takeCards = PHASE === 'retake' && (names.length === 0 || names.includes('og-cards'))
+    if (takeCards && !byPersona.has(null)) byPersona.set(null, [])
     for (const [persona, list] of byPersona) {
       const page = await signIn(browser, persona, width)
       for (const shot of list) await take(page, shot, width)
-      if (PHASE === 'retake' && persona === null && width === 1440 && names.length === 0) await retakeCards(page)
+      if (takeCards && persona === null && width === 1440) await retakeCards(page)
       await page.context().close()
     }
   })

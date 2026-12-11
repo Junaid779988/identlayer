@@ -111,6 +111,8 @@ export default defineConfig({
     { name: 'empty-states', testMatch: /\/empty-states\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the risk meter to brief 6.7 on the console, dealer and provider officer files, each reason linking to its evidence, and its states on /design (risk pass), on its own server. See the top of e2e/risk-meter.spec.ts. */
     { name: 'risk-meter', testMatch: /\/risk-meter\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: a buyer living in a listed country rated with the country reason on the risk meter, at 390 and 1440 (country pass), on its own server with scripts/country-risk-fixtures.ts. See the top of e2e/country-risk.spec.ts. */
+    { name: 'country-risk', testMatch: /\/country-risk\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the supplier file's screening matches, each a risk reason's evidence (sumsub pass), on its own server with scripts/supplier-match-fixtures.ts. See the top of e2e/supplier-matches.spec.ts. */
     { name: 'supplier-matches', testMatch: /\/supplier-matches\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the dealer customer and supplier files' matches, each naming its party and its call and opening the console's match review, and the sales desk refused (matches pass), on its own server with scripts/dealer-match-fixtures.ts. See the top of e2e/dealer-matches.spec.ts. */
@@ -143,6 +145,8 @@ export default defineConfig({
     { name: 'surfaces', testMatch: /\/surfaces\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: rate limits on the walkthrough forms and the invitation page and actions, the selected card marked by its opening control only, and the note on links while no officer is named (doors pass), on its own server with IDENTLAYER_TEST_DOOR_LIMIT=3. See the top of e2e/doors.spec.ts. */
     { name: 'doors', testMatch: /\/doors\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: one party link flooded past its own per-token limit while another link of the same organisation still opens (site pass), on its own server with scripts/link-e2e-fixtures.ts and IDENTLAYER_TEST_LINK_LIMIT=3. See the top of e2e/link-limits.spec.ts. */
+    { name: 'link-limits', testMatch: /\/link-limits\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: brief 6.5 measured on the drawn page (bounding boxes) at 390 and 1440: sign-up, the invitation page, every onboarding step, the buyer link and every marketing page (screens pass), on its own server with scripts/link-e2e-fixtures.ts. See the top of e2e/measured-spacing.spec.ts. */
     { name: 'measured-spacing', testMatch: /\/measured-spacing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the link panel's real expiry under a lifetime other than the default (address pass), on its own server. See the top of e2e/address.spec.ts. */
@@ -154,6 +158,10 @@ export default defineConfig({
     { name: 'sector-words', testMatch: /\/sector-words\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: brief 6.6, no card nested more than one level deep, on the DOM of key screens of every surface (sector pass), on the same server as sector-words. See the top of e2e/card-nesting.spec.ts. */
     { name: 'card-nesting', testMatch: /\/card-nesting\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: what a party link page of another sector sends to the browser, its payload and its script chunks (payloads pass), on the same server as sector-words. See the top of e2e/link-payload.spec.ts. */
+    { name: 'link-payload', testMatch: /\/link-payload\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: brief section 1's time measure for a dealer's customer, a corporate services client and an accounting client, modelled over slow 4G like buyer-time (payloads pass). See the top of e2e/sector-time.spec.ts. */
+    { name: 'sector-time', testMatch: /\/sector-time\.spec\.ts$/, use: { ...devices['iPhone 13'], browserName: 'chromium' } },
     { name: 'catalogue', testMatch: /\/catalogue\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: a match call sent from a review drawn before its list entry changed is refused and nothing is written (checks pass), with scripts/restartable-server.mjs and scripts/stale-call-fixtures.ts. See the top of e2e/stale-call.spec.ts. */
     { name: 'stale-call', testMatch: /\/stale-call\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
