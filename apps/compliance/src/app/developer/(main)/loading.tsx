@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl'
 export default function Loading() {
   const t = useTranslations('common')
   return (
-    <div className="flex flex-col gap-8" role="status" aria-busy="true" data-testid="developer-loading">
+    <div className="flex flex-col gap-16" role="status" aria-busy="true" data-testid="developer-loading">
       <span className="sr-only">{t('loading')}</span>
       <div aria-hidden className="flex flex-col gap-3">
         <div className="h-8 w-2/3 max-w-reading rounded-control bg-line motion-safe:animate-pulse" />

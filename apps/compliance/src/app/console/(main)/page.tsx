@@ -13,6 +13,7 @@ import { consoleScope } from '@/app/console/scope'
 import { plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { consoleHomeForOfficer, officerApprovalForOrg, type QueueItem } from '@/server/usecases'
+import { sectorPage } from '@/app/console/rail'
 
 /** Who sees "New deal" on the console home: the console's people who may start a deal (brief 5). */
 const NEW_DEAL_ROLES: ReadonlySet<string> = new Set(['officer', 'deputy_officer', 'owner'])
@@ -29,6 +30,7 @@ type View = 'all' | ConsoleQueueView
  * also the line under the view links.
  */
 export default async function ConsoleHome({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
+  await sectorPage('/console')
   const page = await getPageContext('console')
   if (page === null) return null
   const home = await consoleHomeForOfficer(page.ctx)
@@ -54,7 +56,7 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-16">
         <DenseHeader
           title={greeting.name === null ? t(`home.greetingPlain.${greeting.part}`) : t(`home.greeting.${greeting.part}`, { name: greeting.name })}
           /* Brief 7.1: "Four things need you today". The count is the Today view's (reports to file without delay, and anything due today or past its date in Dubai), the figure on the "Due today" card; up to nine is written as a word. */
@@ -130,8 +132,8 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
             ) : (
               <DenseSwitch
                 view={listView}
-                cards={<QueueList t={t} c={c} items={view === 'all' ? queue.slice(0, HOME_QUEUE_LENGTH) : items[view]} />}
-                table={<QueueTable t={t} c={c} items={view === 'all' ? queue.slice(0, HOME_QUEUE_LENGTH) : items[view]} caption={t(`home.views.${view}.caption`)} />}
+                cards={<QueueList t={t} c={c} returnPath="/console" items={view === 'all' ? queue.slice(0, HOME_QUEUE_LENGTH) : items[view]} />}
+                table={<QueueTable t={t} c={c} returnPath="/console" items={view === 'all' ? queue.slice(0, HOME_QUEUE_LENGTH) : items[view]} caption={t(`home.views.${view}.caption`)} />}
               />
             )}
           </div>

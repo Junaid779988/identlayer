@@ -76,7 +76,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         const errors = formErrors(t)
 
         return (
-          <div className="flex flex-col gap-12" data-testid="deal-page">
+          <div className="flex flex-col gap-16" data-testid="deal-page">
             <div className="flex flex-col gap-4">
               <BackLink href="/app/deals">{t('deal.back')}</BackLink>
               <PageHeader
@@ -87,7 +87,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             </div>
             {!file.canWrite ? <ReadOnlyNote>{t('deal.readOnly')}</ReadOnlyNote> : null}
 
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
               <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <SummaryCard tone="cobalt" label={t('deal.nextTitle')} data-testid="deal-next">
                   <div className="flex flex-col gap-3">
@@ -172,7 +172,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                       {t('deal.paymentsEmpty')}
                     </p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="payments">
+                    <ul className="flex flex-col gap-6" data-testid="payments">
                       {file.payments.map((payment) => (
                         <li key={payment.id}>
                           <RowCard className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">

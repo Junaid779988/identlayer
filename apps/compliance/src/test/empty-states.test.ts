@@ -85,7 +85,7 @@ const REGISTER: Record<string, Entry> = {
   'app/dealer/officer/error.tsx#0': { recovers: 'Try again.' },
   'app/desk/error.tsx#0': { recovers: 'Try again.' },
   'app/developer/error.tsx#0': { recovers: 'Try again.' },
-  'app/global-error.tsx#0': { recovers: 'Try again.' },
+  'components/shell/GlobalErrorBody.tsx#0': { recovers: 'Try again, from the root error page (`app/global-error.tsx` draws this body).' },
   'app/onboarding/error.tsx#0': { recovers: 'Try again.' },
   'app/provider/(staff)/error.tsx#0': { recovers: 'Try again.' },
   'app/provider/officer/error.tsx#0': { recovers: 'Try again.' },

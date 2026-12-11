@@ -52,7 +52,7 @@ const STATUS_ORDER: Record<PolicyRowView['status'], number> = { missing: 0, revi
 
 function PolicyCards({ t, base, rows }: { t: ProgrammeT; base: string; rows: readonly PolicyRowView[] }) {
   return (
-    <ul className="flex flex-col gap-3" data-testid="policy-register">
+    <ul className="flex flex-col gap-6" data-testid="policy-register">
       {rows.map((row) => (
         <li key={row.topicId}>
           <PolicyRow t={t} base={base} row={row} />
@@ -110,7 +110,7 @@ export async function PoliciesScreen({ scope }: { scope: ConsoleScope }) {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('policies.title')} subtitle={t('policies.subtitle')} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />

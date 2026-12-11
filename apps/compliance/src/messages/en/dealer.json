@@ -382,5 +382,19 @@
       "not_applicable": "Does not apply",
       "could_not_complete": "Could not complete"
     }
+  },
+  "consoleWords": {
+    "record": "Sale",
+    "noRecord": "No sale linked",
+    "untitled": "Sale without a description of goods yet",
+    "openRecord": "Open the sale",
+    "titleLabel": "What was sold",
+    "referenceLabel": "Invoice reference",
+    "amountLabel": "Sale amount",
+    "group": "Sale",
+    "enhancedRequired": "The rating is high, so the sale cannot proceed until the checks below are on record.",
+    "backToRecord": "Back to the sale",
+    "profileMismatch": "The sale does not fit what the party earns or owns",
+    "backHome": "Back to the dealer queue"
   }
 }

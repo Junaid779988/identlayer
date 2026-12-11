@@ -47,12 +47,12 @@ export default async function DeveloperSettingsPage() {
   const price = billing === null ? null : formatAmount(billing.monthlyPriceAed);
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader
         title={t("settings.title")}
         subtitle={t("settings.subtitle")}
       />
-      <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
+      <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
         <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
           <FileSection id="organisation" title={t("settings.organisation")}>
             <IndexCard>

@@ -14,7 +14,7 @@ const STATUS = { draft: 'progress', ready: 'hold', filed: 'cleared' } as const
 
 function ReportRows({ t, c, base, reports, testId }: { t: ConsoleT; c: CommonT; base: string; reports: readonly ReportSummary[]; testId: string }) {
   return (
-    <ul className="flex flex-col gap-3" data-testid={testId}>
+    <ul className="flex flex-col gap-6" data-testid={testId}>
       {reports.map((report) => (
         <li key={report.id} data-report-type={report.type}>
           <RowCard interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
@@ -107,7 +107,7 @@ export async function ReportsScreen({ scope }: { scope: ConsoleScope }) {
   const listView = await consoleViewFor(scope)
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('reports.title')} subtitle={t('reports.subtitle', plural(drafts.length + ready.length))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />

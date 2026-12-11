@@ -113,7 +113,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
         const finished = view.engagement.status === 'cleared' || view.engagement.status === 'declined'
 
         return (
-          <div className="flex flex-col gap-12" data-testid="officer-engagement" data-pack={workspace.packId}>
+          <div className="flex flex-col gap-16" data-testid="officer-engagement" data-pack={workspace.packId}>
             <div className="flex flex-col gap-4">
               <Link asChild quiet className="self-start text-label">
                 <NextLink href="/provider/officer">{t('officer.back')}</NextLink>
@@ -128,8 +128,8 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
               </p>
             </div>
 
-            <div className="grid gap-12 lg:grid-cols-12">
-              <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+              <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <Section id="service" title={t('service.label')}>
                   <IndexCard tab={serviceLabel(t, view.service.id)} sector={view.sector}>
                     <div className="flex flex-col gap-3">
@@ -140,7 +140,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                 </Section>
 
                 <Section id="parties" title={t('officer.partiesTitle')}>
-                  <ul className="flex flex-col gap-3" data-testid="officer-parties">
+                  <ul className="flex flex-col gap-6" data-testid="officer-parties">
                     {view.parties.map((party) => (
                       <li key={party.partyId} id={`party-${encodeURIComponent(party.partyId)}`} className="flex scroll-mt-24 flex-col gap-3 rounded-row border border-line bg-canvas p-4">
                         <div className="flex flex-col gap-1">
@@ -171,7 +171,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                   {view.controls.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.controlsEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="controls">
+                    <ul className="flex flex-col gap-6" data-testid="controls">
                       {view.controls.map((control) => (
                         <li key={control.id} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4" data-control={control.id}>
                           <div className="flex flex-wrap items-center gap-2">
@@ -210,7 +210,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                   {view.redFlags.recorded.length === 0 ? (
                     <p className="text-body text-ink-2" data-testid="red-flags-empty">{t('officer.recordedEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="red-flags-recorded">
+                    <ul className="flex flex-col gap-6" data-testid="red-flags-recorded">
                       {view.redFlags.recorded.map((item) => (
                         <li key={item.flagId} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-flag={item.flagId}>
                           <p className="flex items-start gap-2 text-label text-ink">
@@ -369,7 +369,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                   {view.decisions.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.decisionsEmpty')}</p>
                   ) : (
-                    <ol className="flex flex-col gap-3" data-testid="decision-history">
+                    <ol className="flex flex-col gap-6" data-testid="decision-history">
                       {view.decisions.map((row) => (
                         <li key={row.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                           <div className="flex flex-wrap items-center gap-3">
@@ -411,7 +411,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                 <Section id="reporting" title={t('officer.reportingTitle')} description={t('officer.reportingDescription')}>
                   <div className="flex flex-col gap-4" data-testid="reporting">
                     <h3 className="text-label text-ink">{t('officer.raisedByOfficer')}</h3>
-                    <ul className="flex flex-col gap-3">
+                    <ul className="flex flex-col gap-6">
                       {view.reporting.officerRaised.map((route) => (
                         <RouteCard key={route.reportType} t={t} route={route} />
                       ))}
@@ -419,7 +419,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                     {view.reporting.fromChecks.length > 0 ? (
                       <>
                         <h3 className="text-label text-ink">{t('officer.fromChecks')}</h3>
-                        <ul className="flex flex-col gap-3">
+                        <ul className="flex flex-col gap-6">
                           {view.reporting.fromChecks.map((route) => (
                             <RouteCard key={route.reportType} t={t} route={route} />
                           ))}

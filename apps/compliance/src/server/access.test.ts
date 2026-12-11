@@ -179,5 +179,9 @@ describe('console rail by sector (dealer pass)', () => {
     expect(consoleRailKindFor({ orgId: DEMO_ORGS.dealer.id, sectorPackId: 'ae.real_estate' })).toBe('brokerage')
     expect(consoleRailKindFor({ orgId: DEMO_ORGS.dealer.id, sectorPackId: null })).toBe('brokerage')
     expect(consoleRailKindFor({ orgId: DEMO_ORGS.dealer.id })).toBeNull()
+    /* Sector pass: a provider officer (ae.csp, ae.auditors) gets the engagement rail, while their workspace is open to the organisation. */
+    expect(consoleRailKindFor({ orgId: DEMO_ORGS.csp.id, sectorPackId: 'ae.csp' })).toBe('provider')
+    expect(consoleRailKindFor({ orgId: DEMO_ORGS.auditors.id, sectorPackId: 'ae.auditors' })).toBe('provider')
+    expect(consoleRailKindFor({ orgId: 'org-real-provider', sectorPackId: 'ae.csp' })).toBe('brokerage')
   })
 })

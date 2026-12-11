@@ -70,7 +70,7 @@ export default async function DealerQueuePage() {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView({ surface: 'console' })}>
-    <div className="flex flex-col gap-12" data-testid="dealer-queue">
+    <div className="flex flex-col gap-16" data-testid="dealer-queue">
       <DenseHeader title={t('officer.queue.title')} subtitle={t('officer.queue.subtitle')} toggleLabel={k('dense.toggle')} saveFailed={k('dense.notSaved')} />
       {/* 6 + 3 + 3 of twelve columns (brief 6.5): the reports lead, the rest follow. */}
       <div className="grid gap-6 md:grid-cols-12">
@@ -109,7 +109,7 @@ export default async function DealerQueuePage() {
               />
             }
             cards={
-          <ul className="flex flex-col gap-3" data-testid="dealer-reports">
+          <ul className="flex flex-col gap-6" data-testid="dealer-reports">
             {queue.reports.map((report) => (
               <li key={report.reportId} data-testid="dealer-report" data-type={report.type} data-sale={report.sale?.saleId ?? ''}>
                 <RowCard asChild status="hold" statusLabel={t(`officer.reportStatus.${report.status}`)}>
@@ -158,7 +158,7 @@ export default async function DealerQueuePage() {
               />
             }
             cards={
-          <ul className="flex flex-col gap-3" data-testid="sales-waiting">
+          <ul className="flex flex-col gap-6" data-testid="sales-waiting">
             {queue.salesWaiting.map((item) => (
               <li key={item.sale.saleId}>
                 <RowCard asChild>
@@ -205,7 +205,7 @@ export default async function DealerQueuePage() {
               />
             }
             cards={
-          <ul className="flex flex-col gap-3" data-testid="dealer-customers">
+          <ul className="flex flex-col gap-6" data-testid="dealer-customers">
             {queue.customersWaiting.map((item) => (
               <li key={item.customerId}>
                 <RowCard asChild>

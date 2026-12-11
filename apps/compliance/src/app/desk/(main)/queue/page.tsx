@@ -85,7 +85,7 @@ export default async function DeskQueue() {
       initialView={listView}
       saveView={saveDeskView}
     >
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-16">
         <DenseHeader
           title={t("queue.title")}
           subtitle={t("queue.subtitle", plural(view.items.length))}
@@ -125,7 +125,7 @@ export default async function DeskQueue() {
               />
             }
             cards={
-              <ul className="flex flex-col gap-3" data-testid="desk-queue">
+              <ul className="flex flex-col gap-6" data-testid="desk-queue">
                 {view.items.map(({ clientOrgId, clientName, item }) => {
                   const what = t(`kind.${item.kind}`);
                   return (

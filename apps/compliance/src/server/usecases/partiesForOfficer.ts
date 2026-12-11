@@ -140,7 +140,8 @@ export interface OfficerPartyView {
     measures: { checkId: string; text: string; source: SourceView; done: boolean }[]
     recorded: { id: string; measure: string; finding: string; recordedBy: ActorView; at: string }[]
   }
-  events: { id: string; at: string; actor: ActorView; summary: string; hash: string }[]
+  /** `kind` lets a page reword a stored summary in its sector's words (sector pass); the stored summary itself never changes. */
+  events: { id: string; at: string; actor: ActorView; kind: string; summary: string; hash: string }[]
   canDecide: boolean
   canPrepare: boolean
 }
@@ -278,7 +279,7 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
         at: row.createdAt,
       })),
     },
-    events: events.map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), summary: event.summary, hash: event.hash })),
+    events: events.map((event) => ({ id: event.hash, at: event.at, actor: actorView(event.actor), kind: event.kind, summary: event.summary, hash: event.hash })),
     canDecide: await mayDecide(ctx),
     canPrepare: mayPrepare(ctx),
   }

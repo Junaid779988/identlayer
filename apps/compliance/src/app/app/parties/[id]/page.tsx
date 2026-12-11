@@ -26,14 +26,14 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
         const line = linkLine(t, party.link)
 
         return (
-          <div className="flex flex-col gap-12" data-testid="party-page">
+          <div className="flex flex-col gap-16" data-testid="party-page">
             <div className="flex flex-col gap-4">
               <BackLink href="/app/parties">{t('party.back')}</BackLink>
               <PageHeader title={party.displayName} subtitle={t(`kind.${party.kind}`)} action={<StagePill t={t} stage={party.stage} size="md" />} />
             </div>
 
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
-              <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+              <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <div className="grid gap-6 md:grid-cols-2">
                   <IndexCard tab={t('party.identityTitle')} sector="lagoon" className="flex h-full flex-col gap-4">
                     <StatusPill status={IDENTITY_PILL[party.steps.identity]} label={t(`party.identity.${party.steps.identity}`)} />

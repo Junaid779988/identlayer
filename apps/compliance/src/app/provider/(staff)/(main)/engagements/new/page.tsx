@@ -19,7 +19,7 @@ export default async function NewEngagementPage() {
   const w = await getTranslations('workspace')
 
   return (
-    <div className="flex flex-col gap-12" data-pack={workspace.packId}>
+    <div className="flex flex-col gap-16" data-pack={workspace.packId}>
       <div className="flex flex-col gap-4">
         <BackLink href="/provider">{t('new.back')}</BackLink>
         <PageHeader title={t('new.title')} subtitle={t('new.subtitle')} />

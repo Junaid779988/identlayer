@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl'
 export default function Loading() {
   const t = useTranslations('common')
   return (
-    <div className="flex flex-col gap-8" role="status" aria-busy="true" data-testid="console-loading">
+    <div className="flex flex-col gap-16" role="status" aria-busy="true" data-testid="console-loading">
       <span className="sr-only">{t('loading')}</span>
       <div aria-hidden className="flex flex-col gap-3">
         <div className="h-8 w-2/3 max-w-reading rounded-control bg-line motion-safe:animate-pulse" />
@@ -19,7 +19,7 @@ export default function Loading() {
         <div className="h-32 rounded-summary bg-line motion-safe:animate-pulse md:col-span-3" />
         <div className="h-32 rounded-summary bg-line motion-safe:animate-pulse md:col-span-3" />
       </div>
-      <div aria-hidden className="flex flex-col gap-3">
+      <div aria-hidden className="flex flex-col gap-6">
         <div className="h-16 rounded-row bg-line motion-safe:animate-pulse" />
         <div className="h-16 rounded-row bg-line motion-safe:animate-pulse" />
         <div className="h-16 rounded-row bg-line motion-safe:animate-pulse" />

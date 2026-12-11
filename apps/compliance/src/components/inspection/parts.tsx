@@ -119,7 +119,7 @@ export function RefusalCard({ t, reason }: { t: InspectionT; reason: 'not_named_
 
 export function PackRows({ t, packs, base = '/console' }: { t: InspectionT; packs: readonly InspectionPackSummary[]; base?: string }) {
   return (
-    <ul className="flex flex-col gap-3" data-testid="inspection-packs">
+    <ul className="flex flex-col gap-6" data-testid="inspection-packs">
       {packs.map((pack) => {
         const period = pack.period ? periodText(t, pack.period) : t('history.periodUnknown')
         return (

@@ -30,6 +30,14 @@ import {
 } from '@identlayer/core'
 import { createAccountSystem, developerStanding, refuseUnlessActive, type AccountSystemPort } from './system-account'
 
+/** What recordOwnerLink writes: who caused it, the summary and the hash of ownerLinkedPayload. */
+export interface OwnerLinkEvent {
+  actor: string
+  summary: string
+  payloadHash: string
+  at: string
+}
+
 export interface ReportDraftSpec {
   type: ReportRowType
   dealId: string | null
@@ -102,16 +110,38 @@ export interface SystemPort extends AccountSystemPort {
   /** Whether a party gave this consent through its own link. Yes or no only: the link flow reads it, and the event history stays closed to link holders. */
   /**
    * The payload hashes of the `verification.owner_linked` events on a company,
-   * officer-only ones included, read as the organisation's officer
-   * (reportWriter). Only hashes: the owner-link write checks it under the
-   * organisation's lock so a link is recorded once whoever writes it, a link
-   * holder who reads no events included (review of the sumsub pass, 10
-   * December 2026: Sumsub's companyStructureChanged webhook for our own link
-   * call could land between the call and the link holder's write, and the
-   * link holder could not see the webhook's officer-only event). Nobody is
-   * told what it found.
+   * read as the organisation's officer (officerReader: its officer, deputy
+   * officer or a managed officer named for it). Only hashes: the owner-link
+   * write checks it under the organisation's lock so a link is recorded once
+   * whoever writes it, a link holder who reads no events included (review of
+   * the sumsub pass, 10 December 2026: Sumsub's companyStructureChanged
+   * webhook for our own link call could land between the call and the link
+   * holder's write, and the link holder could not see the webhook's
+   * officer-only event). Nobody is told what it found.
+   *
+   * `null` when the organisation has no officer: the events are officer-only,
+   * so nobody else is read as, the owner included (owner links pass, 10
+   * December 2026; before, the owner was read as, who under row-level security
+   * reads no officer-only event outside a brokerage, so a recorded link could
+   * be written again). A caller defers, as the companyStructureChanged
+   * webhook does (`deferred_no_officer`, question 246): the record is the
+   * pending reconcile, run the moment a first officer is named.
    */
-  ownerLinkHashes(orgId: string, companyId: string): Promise<string[]>
+  ownerLinkHashes(orgId: string, companyId: string): Promise<string[] | null>
+  /**
+   * The one write of a `verification.owner_linked` event (owner links pass,
+   * 10 December 2026). Always officer-only, as the companyStructureChanged
+   * webhook writes its links: every path that records an owner link (a link
+   * holder's check, an officer's retry, "Screen again" on the console or the
+   * desk, the daily job, the first officer's run, the webhook) comes here
+   * through recordOwnerLinkOnce (usecases/_providerOwners.ts). Inside one
+   * transaction under the organisation's lock: the company's link hashes are
+   * read as the officer and the event is written only when the record does
+   * not hold `payloadHash`. With no officer it writes nothing and answers
+   * `deferred_no_officer`. Refused, like every write, while the platform
+   * holds the organisation (question 246).
+   */
+  recordOwnerLink(orgId: string, companyId: string, event: OwnerLinkEvent): Promise<'recorded' | 'already_recorded' | 'deferred_no_officer'>
   consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
   /** What kind of organisation an id names, or null when there is none. Used to check who a file may be shared with. */
   organisationType(orgId: string): Promise<OrganisationRow['type'] | null>
@@ -222,6 +252,44 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
       if (membership) return { userId: assigned.userId, orgId: other.id, role: membership.role, orgType: 'managed_service' }
     }
     return null
+  }
+
+  /**
+   * Who reads officer-only data for a system operation: the organisation's
+   * officer, then its deputy, then a managed officer named for it. Never the
+   * owner or anyone else (owner links pass, 10 December 2026): with none of
+   * them, null, and the caller defers.
+   */
+  async function officerReader(orgId: string): Promise<Caller | null> {
+    const org = await store.organisations.get(orgId)
+    if (org === null) return null
+    const members = await store.memberships.list(orgId)
+    for (const role of ['officer', 'deputy_officer'] as const) {
+      const member = members.find((row) => row.role === role)
+      if (member) return { userId: member.userId, orgId, role, orgType: org.type }
+    }
+    /*
+     * Every named assignment, not only the first: one whose holder is no longer
+     * an officer at the desk must not hide one who is. The same set officersOf
+     * (jobs/run.ts) finds, so the webhook's gate and this reader agree (review
+     * of the owner links pass, 11 December 2026).
+     */
+    for (const other of await store.organisations.list({ type: 'managed_service' })) {
+      for (const assigned of (await store.managedAssignments.list(other.id, { clientOrgId: orgId })).filter((row) => row.namedAsOfficer)) {
+        const membership = (await store.memberships.list(other.id, { userId: assigned.userId })).find(
+          (row) => row.role === 'officer' || row.role === 'deputy_officer',
+        )
+        if (membership) return { userId: assigned.userId, orgId: other.id, role: membership.role, orgType: 'managed_service' }
+      }
+    }
+    return null
+  }
+
+  async function ownerLinkHashesAsOfficer(orgId: string, companyId: string): Promise<string[] | null> {
+    const reader = await officerReader(orgId)
+    if (reader === null) return null
+    const events = await store.events.list(reader, orgId, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked' })
+    return events.flatMap((event) => ('payloadHash' in event && typeof event.payloadHash === 'string' ? [event.payloadHash] : []))
   }
 
   const account = createAccountSystem(store, options)
@@ -429,10 +497,28 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
     },
 
     async ownerLinkHashes(orgId, companyId) {
-      const reader = await reportWriter(orgId)
-      if (reader === null) return []
-      const events = await store.events.list(reader, orgId, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked' })
-      return events.flatMap((event) => ('payloadHash' in event && typeof event.payloadHash === 'string' ? [event.payloadHash] : []))
+      return ownerLinkHashesAsOfficer(orgId, companyId)
+    },
+
+    async recordOwnerLink(orgId, companyId, event) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      return account.atomically(async () => {
+        await account.lockOrganisation(orgId)
+        const held = await ownerLinkHashesAsOfficer(orgId, companyId)
+        if (held === null) return 'deferred_no_officer'
+        if (held.includes(event.payloadHash)) return 'already_recorded'
+        await store.events.append(orgId, {
+          subjectType: 'party',
+          subjectId: companyId,
+          kind: 'verification.owner_linked',
+          actor: event.actor,
+          summary: event.summary,
+          payloadHash: event.payloadHash,
+          at: event.at,
+          officerOnly: true,
+        })
+        return 'recorded'
+      })
     },
 
     async organisationType(orgId) {

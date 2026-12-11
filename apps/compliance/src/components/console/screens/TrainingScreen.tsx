@@ -188,7 +188,7 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('training.title')} subtitle={t('training.subtitle')} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />
@@ -216,7 +216,7 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
           <DenseSwitch
             view={listView}
             cards={
-              <ul className="flex flex-col gap-3" data-testid="training-team">
+              <ul className="flex flex-col gap-6" data-testid="training-team">
                 {view.team.map((member) => (
                   <li key={member.userId}>
                     <MemberRow t={t} member={member} courses={courseTitles} />
@@ -236,7 +236,7 @@ export async function TrainingScreen({ scope }: { scope: ConsoleScope }) {
           <DenseSwitch
             view={listView}
             cards={
-              <ul className="flex flex-col gap-3" data-testid="training-courses">
+              <ul className="flex flex-col gap-6" data-testid="training-courses">
                 {view.courses.map((course) => (
                   <li key={course.courseId}>
                     <CourseRow t={t} base={scope.base} course={course} />

@@ -7,6 +7,7 @@ import { formatDate, formatDateTime, plural } from '@/i18n/format'
 import type { ActorView, DeadlineView, DealRef, ListLabel, QueueItem, SourceView } from '@/server/usecases'
 import type { FormErrorWords } from './OfficerForm'
 import { LevelIcon } from '@/components/shell/LevelIcon'
+import { withMatchReturn } from '@/config/return-paths'
 
 export type ConsoleT = Awaited<ReturnType<typeof getTranslations<'console'>>>
 export type CommonT = Awaited<ReturnType<typeof getTranslations<'common'>>>
@@ -234,10 +235,11 @@ export function FilterLinks({ label, items }: { label: string; items: readonly {
 
 /* Queue ----------------------------------------------------------------- */
 
-export function queueHref(item: QueueItem, base = '/console'): string {
+/** `returnPath`: the page the queue is on, carried to a match review for its back link (config/return-paths.ts, sector pass). */
+export function queueHref(item: QueueItem, base = '/console', returnPath?: string): string {
   switch (item.kind) {
     case 'match_review':
-      return matchHref(item.partyId ?? '', item.listEntryReference, base)
+      return returnPath === undefined ? matchHref(item.partyId ?? '', item.listEntryReference, base) : withMatchReturn(matchHref(item.partyId ?? '', item.listEntryReference, base), returnPath)
     case 'report':
       return `${base}/reports/${encodeURIComponent(item.reportId)}`
     case 'decision_needed':
@@ -269,9 +271,9 @@ export function queueDetail(t: ConsoleT, item: QueueItem): string | null {
 }
 
 /** Queue items as row cards: where, what, how long is left, and the one next step. */
-export function QueueList({ t, c, items }: { t: ConsoleT; c: CommonT; items: readonly QueueItem[] }) {
+export function QueueList({ t, c, items, returnPath }: { t: ConsoleT; c: CommonT; items: readonly QueueItem[]; returnPath?: string }) {
   return (
-    <ul className="flex flex-col gap-3" data-testid="queue">
+    <ul className="flex flex-col gap-6" data-testid="queue">
       {items.map((item) => {
         const detail = queueDetail(t, item)
         const held = item.kind === 'decision_needed' && item.onHold
@@ -291,7 +293,7 @@ export function QueueList({ t, c, items }: { t: ConsoleT; c: CommonT; items: rea
               <div className="flex shrink-0 flex-wrap items-start gap-4 md:justify-end">
                 <DeadlineBadge t={t} deadline={item.deadline} />
                 <Link asChild className="text-label">
-                  <NextLink href={queueHref(item)}>
+                  <NextLink href={queueHref(item, '/console', returnPath)}>
                     {item.kind === 'report' || item.kind === 'identity_failed' ? t('action.open') : t('action.review')}
                     <span className="sr-only">{t('action.about', { what: queueWhat(t, item) })}</span>
                   </NextLink>

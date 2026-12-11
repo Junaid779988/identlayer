@@ -129,7 +129,7 @@ export function DealsBoard({
   ]
 
   return (
-    <div className="flex flex-col gap-12" data-view={view} data-testid="deals-board">
+    <div className="flex flex-col gap-16" data-view={view} data-testid="deals-board">
       <div className="flex flex-col gap-3">
         <PageHeader title={words.title} subtitle={words.subtitle} action={action} denseToggle={{ label: words.dense, checked: view === 'table', onCheckedChange: choose }} />
         {failed ? (

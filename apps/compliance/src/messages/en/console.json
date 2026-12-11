@@ -273,7 +273,12 @@
     },
     "backTo": {
       "dealerCustomer": "Back to the customer file",
-      "dealerSupplier": "Back to the supplier file"
+      "dealerSupplier": "Back to the supplier file",
+      "home": "Back to the console home",
+      "queue": "Back to the queue",
+      "party": "Back to the party",
+      "decision": "Back to the deal",
+      "monitoring": "Back to monitoring"
     }
   },
   "parties": {

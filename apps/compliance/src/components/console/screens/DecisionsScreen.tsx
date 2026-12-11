@@ -66,7 +66,7 @@ export async function DecisionsScreen({ scope }: { scope: ConsoleScope }) {
   const listView = await consoleViewFor(scope)
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('decisions.title')} subtitle={t('decisions.subtitle', plural(ready.length))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
@@ -97,7 +97,7 @@ export async function DecisionsScreen({ scope }: { scope: ConsoleScope }) {
                   />
                 }
                 cards={
-              <ul className="flex flex-col gap-3" data-testid="decisions-waiting">
+              <ul className="flex flex-col gap-6" data-testid="decisions-waiting">
                 {waiting.map((item) => (
                   <li key={item.deal.dealId}>
                     <RowCard interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6" {...(item.onHold ? { status: 'hold' as const, statusLabel: t('subjectStatus.on_hold') } : {})}>
@@ -149,7 +149,7 @@ export async function DecisionsScreen({ scope }: { scope: ConsoleScope }) {
                   />
                 }
                 cards={
-              <ol className="flex flex-col gap-3" data-testid="decisions-recorded">
+              <ol className="flex flex-col gap-6" data-testid="decisions-recorded">
                 {recorded.map((row) => (
                   <li key={row.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">

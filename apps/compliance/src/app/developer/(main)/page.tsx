@@ -20,7 +20,7 @@ export default async function DeveloperHome({ searchParams }: { searchParams: Pr
   const brokers = new Set(files.map((file) => file.fromOrgId)).size
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader
         title={t('home.title')}
         subtitle={query === '' ? t('home.subtitle', plural(files.length)) : t('home.subtitleSearch')}

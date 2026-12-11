@@ -1,7 +1,8 @@
 import { EmptyState, Link, matchStatus, OverlapIllustration, RowCard, StatusPill } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
-import { actorName, DeadlineBadge, dealTitle, listName, matchHref, Section, type CommonT, type ConsoleT } from '@/components/console/parts'
+import { actorName, DeadlineBadge, listName, matchHref, Section, type ConsoleT } from '@/components/console/parts'
+import { sectorNouns, type SectorNouns } from '@/components/console/sectorNouns'
 import { formatDate, plural } from '@/i18n/format'
 import type { ConsoleScope } from '@/components/console/scope'
 import { matchesForOfficer, type MatchSummary } from '@/server/usecases'
@@ -14,10 +15,10 @@ function who(t: ConsoleT, match: MatchSummary): string {
 }
 
 /** One match as a dense table row: the same facts as its row card. */
-function matchRow(t: ConsoleT, c: CommonT, base: string, match: MatchSummary, decided: boolean): ConsoleRow {
+function matchRow(t: ConsoleT, nouns: SectorNouns, base: string, match: MatchSummary, decided: boolean): ConsoleRow {
   const name = who(t, match)
   const list = listName(t, match.list)
-  const deal = dealTitle(t, c, match.deal)
+  const deal = nouns.title(match.deal)
   const strength = match.band === 'strong' ? t('dense.matches.strong') : t('dense.matches.possible')
   return {
     id: `${match.partyId}:${match.listEntryReference}`,
@@ -52,16 +53,17 @@ function matchRow(t: ConsoleT, c: CommonT, base: string, match: MatchSummary, de
 export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
   const { waiting, decided } = await matchesForOfficer(scope.ctx)
   const t = await getTranslations('console')
-  const c = await getTranslations('common')
+  /* Sector pass: the record a match is on reads as a deal, a sale or an engagement (components/console/sectorNouns.ts). */
+  const nouns = await sectorNouns(scope)
 
-  const column = (id: string, sortable = true): ConsoleColumn => ({ id, header: t(`dense.matches.${id}` as 'dense.matches.who'), sortable })
+  const column = (id: string, sortable = true): ConsoleColumn => ({ id, header: id === 'deal' ? nouns.record : t(`dense.matches.${id}` as 'dense.matches.who'), sortable })
   const waitingColumns = [column('who'), column('list'), column('entry'), column('strength'), column('deal'), column('deadline'), column('open', false)]
   const decidedColumns = [column('who'), column('list'), column('entry'), column('call'), column('decided'), column('open', false)]
 
   const listView = await consoleViewFor(scope)
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('matches.title')} subtitle={t('matches.subtitle', plural(waiting.length))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
@@ -76,16 +78,16 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
             ) : (
               <DenseSwitch
                 view={listView}
-                table={<ConsoleTable testId="matches-waiting-table" words={tableWords(t, t('dense.matches.captionWaiting'))} columns={waitingColumns} rows={waiting.map((match) => matchRow(t, c, scope.base, match, false))} />}
+                table={<ConsoleTable testId="matches-waiting-table" words={tableWords(t, t('dense.matches.captionWaiting'))} columns={waitingColumns} rows={waiting.map((match) => matchRow(t, nouns, scope.base, match, false))} />}
                 cards={
-              <ul className="flex flex-col gap-3" data-testid="matches-waiting">
+              <ul className="flex flex-col gap-6" data-testid="matches-waiting">
                 {waiting.map((match) => (
                   <li key={`${match.partyId}:${match.listEntryReference}`}>
                     <RowCard interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
                       <div className="flex min-w-0 flex-col gap-1">
                         <p className="text-label text-ink">{who(t, match)}</p>
                         <p className="text-body text-ink-2">{t(match.band === 'strong' ? 'matches.rowStrong' : 'matches.rowPossible', { list: listName(t, match.list), entry: match.entryName })}</p>
-                        <p className="text-caption font-normal text-ink-2">{dealTitle(t, c, match.deal)}</p>
+                        <p className="text-caption font-normal text-ink-2">{nouns.title(match.deal)}</p>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-start gap-4 md:justify-end">
                         <DeadlineBadge t={t} deadline={match.deadline} />
@@ -108,9 +110,9 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
             <Section id="decided" title={t('matches.decided')}>
               <DenseSwitch
                 view={listView}
-                table={<ConsoleTable testId="matches-decided-table" words={tableWords(t, t('dense.matches.captionDecided'))} columns={decidedColumns} rows={decided.map((match) => matchRow(t, c, scope.base, match, true))} />}
+                table={<ConsoleTable testId="matches-decided-table" words={tableWords(t, t('dense.matches.captionDecided'))} columns={decidedColumns} rows={decided.map((match) => matchRow(t, nouns, scope.base, match, true))} />}
                 cards={
-              <ul className="flex flex-col gap-3" data-testid="matches-decided">
+              <ul className="flex flex-col gap-6" data-testid="matches-decided">
                 {decided.map((match) => (
                   <li key={`${match.partyId}:${match.listEntryReference}`}>
                     <RowCard interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">

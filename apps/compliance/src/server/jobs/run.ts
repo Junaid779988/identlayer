@@ -280,7 +280,7 @@ export async function reconcileOwnerLinksForFirstOfficer(
   const officer = (await officersOf(deps, orgId))[0]
   if (officer === undefined) return { recorded: 0, unreadable: 0, skipped: 'no_officer' }
   const ctx = buildSystemCtx({ store: deps.store, gateways: deps.gateways, baseUrl: deps.baseUrl, now: deps.now, system: deps.system }, orgId, FIRST_OFFICER_ACTOR)
-  const links = await reconcileOwnerLinks(ctx, { reader: { caller: officer, store: deps.store }, officerOnly: true, summary: FIRST_OFFICER_LINK_SUMMARY })
+  const links = await reconcileOwnerLinks(ctx, { summary: FIRST_OFFICER_LINK_SUMMARY })
   return { ...links, skipped: null }
 }
 
@@ -380,14 +380,12 @@ async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
        * run that has one.
        */
       const officer = (await officersOf(deps, org.id))[0]
-      const reader = officer === undefined ? undefined : { caller: officer, store: deps.store }
       /*
-       * Officer-only (gaps pass, 10 December 2026), as the companyStructureChanged webhook and the
-       * first officer's run write theirs: a link this run finds may be one a deferred webhook left
-       * for it, and it is written as the webhook would have written it. An officer's own "Screen
-       * again" still writes its links as the officer's other owner link events are written.
+       * Officer-only, as every owner link is written since the owner links pass (10 December 2026;
+       * recordOwnerLinkOnce, SystemPort.recordOwnerLink), and read as the officer only
+       * (SystemPort.ownerLinkHashes). With no officer the links wait for a run that has one.
        */
-      const links = reader === undefined ? { recorded: 0, unreadable: 0 } : await reconcileOwnerLinks(ctx, { reader, officerOnly: true })
+      const links = officer === undefined ? { recorded: 0, unreadable: 0 } : await reconcileOwnerLinks(ctx)
       ownerLinksRecorded += links.recorded
       ownerLinksUnreadable += links.unreadable
     } catch (error) {

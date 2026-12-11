@@ -66,7 +66,7 @@ export async function InspectionScreen({ scope }: { scope: ConsoleScope }) {
 
   if (!view.canExport) {
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-6">
           {scope.banner}
           <PageHeader title={t('title')} subtitle={t('subtitle')} />
@@ -108,7 +108,7 @@ export async function InspectionScreen({ scope }: { scope: ConsoleScope }) {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('title')} subtitle={t('subtitle')} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />

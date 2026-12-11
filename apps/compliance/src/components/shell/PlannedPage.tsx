@@ -29,7 +29,7 @@ export async function PlannedPage({ surface, rest }: { surface: ShellSurface; re
   /* The key is checked by nav.test.ts: every nav id has a label in its surface's messages. */
   const label = nav(`nav.${item.id}` as never)
   return (
-    <div className="flex flex-col gap-8" data-testid="planned-page">
+    <div className="flex flex-col gap-16" data-testid="planned-page">
       <PageHeader title={t('planned.title', { page: label })} />
       <EmptyState
         illustration={<OrbitIllustration />}

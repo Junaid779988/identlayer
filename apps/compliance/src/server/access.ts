@@ -4,6 +4,7 @@
  */
 import { mfaSatisfied, roleRequiresMfa, type OrgType, type Role, type SectorPackId } from '@identlayer/core'
 import { workspaceOpenFor } from '../config/availability'
+import { consoleSectorFor, type ConsoleSectorKind } from '../config/console-sector'
 
 export const SURFACES = ['workspace', 'console', 'developer', 'desk', 'admin', 'billing'] as const
 export type SurfaceId = (typeof SURFACES)[number]
@@ -95,17 +96,18 @@ export function homePathFor(user: Pick<SessionUser, 'role' | 'orgType'> & { orgI
 }
 
 /**
- * Which rail the console draws for this person: the dealer officer rail when
- * their organisation works in the dealer workspace (ae.dpms, open to it as on
- * homePathFor), otherwise the brokerage console rail. Null when the session
- * does not know the organisation's sector, so the layout asks the store
- * (inDealerWorkspace). Read from the session, so a refusal on the page (an
- * emergency switch, a record not found) never turns a dealer's rail into the
- * brokerage one (dealer pass).
+ * Which console this person gets, by their organisation's sector pack
+ * (config/console-sector.ts consoleSectorFor): the dealer officer's when the
+ * dealer workspace is open to it, the provider officer's for ae.csp and
+ * ae.auditors when theirs is, the brokerage console otherwise. Null when the
+ * session does not know the organisation's sector, so the caller asks the
+ * store. Read from the session, so a refusal on the page (an emergency
+ * switch, a record not found) never turns a sector's rail into the
+ * brokerage one (dealer pass; sector pass).
  */
-export function consoleRailKindFor(user: Pick<SessionUser, 'orgId'> & { sectorPackId?: string | null }): 'brokerage' | 'dealer' | null {
+export function consoleRailKindFor(user: Pick<SessionUser, 'orgId'> & { sectorPackId?: string | null }): ConsoleSectorKind | null {
   if (user.sectorPackId === undefined) return null
-  return user.sectorPackId === 'ae.dpms' && workspaceOpenFor('ae.dpms', user.orgId) ? 'dealer' : 'brokerage'
+  return consoleSectorFor(user.sectorPackId, user.orgId).kind
 }
 
 /** Where the second factor is asked for: sign-in sends a person there when their role needs it and this session has not passed it. */

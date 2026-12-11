@@ -5,9 +5,11 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { BuyerFilePanel } from '@/components/files/BuyerFilePanel'
+import { sectorNouns } from '@/components/console/sectorNouns'
+import { withMatchReturn } from '@/config/return-paths'
 import { RetentionPanel } from '@/components/console/RetentionPanel'
 import { ProviderPanel } from '@/components/console/ProviderPanel'
-import { actorName, countryName, dealTitle, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
+import { actorName, countryName, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
 import { partyForOfficer, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
@@ -58,7 +60,7 @@ function OwnerTree({ t, base, node, top = false }: { t: ConsoleT; base: string; 
         </div>
       </div>
       {node.children.length > 0 ? (
-        <ul className="ms-4 flex flex-col gap-3 border-s border-line ps-4">
+        <ul className="ms-4 flex flex-col gap-6 border-s border-line ps-4">
           {node.children.map((child) => (
             <OwnerTree key={child.partyId} t={t} base={base} node={child} />
           ))}
@@ -82,18 +84,23 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
     const c = await getTranslations('common')
     const errors = formErrors(t)
     const { party, risk, enhanced } = view
+    /* Sector pass: the record the party is on reads as a deal, a sale or an engagement, and the cards take the sector's colour. */
+    const nouns = await sectorNouns(scope)
+    /* Every link to a match review carries this page as its return path (config/return-paths.ts). */
+    const here = `${scope.base}/parties/${encodeURIComponent(party.partyId)}`
+    const review = (partyId: string, reference: string): string => withMatchReturn(matchHref(partyId, reference, scope.base), here)
     const deal = view.deals.find((item) => item.status === 'open' || item.status === 'on_hold') ?? view.deals[0] ?? null
     const wealthOpen = enhanced.measures.some((measure) => measure.checkId === 'source_of_wealth' && !measure.done)
     const wealthRecorded = view.funds.some((row) => row.kind === 'wealth')
     const raise = await RaiseReportSection({ scope, subjectType: 'party', subjectId: party.partyId })
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="parties" label={t('parties.back')} />
           <PageHeader
             title={party.name}
-            subtitle={view.customer ? t('party.subtitleOwner', { kind: t(`partyKind.${party.kind}`), customer: view.customer.name }) : t('party.subtitle', { kind: t(`partyKind.${party.kind}`), deal: dealTitle(t, c, deal) })}
+            subtitle={view.customer ? t('party.subtitleOwner', { kind: t(`partyKind.${party.kind}`), customer: view.customer.name }) : t('party.subtitle', { kind: t(`partyKind.${party.kind}`), deal: nouns.title(deal) })}
           />
           <div className="flex flex-wrap items-center gap-3">
             <SubjectStatus t={t} status={party.status} size="md" />
@@ -102,10 +109,10 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
           {view.canDecide ? null : <p className="max-w-reading text-body text-ink-2">{t('readOnly')}</p>}
         </div>
 
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
-          <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+        <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+          <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
             <Section id="identity" title={t('identity.title')}>
-              <IndexCard tab={t('identity.tab')} sector="lagoon" data-testid="identity-card">
+              <IndexCard tab={t('identity.tab')} sector={scope.sector.colour} data-testid="identity-card">
                 <div className="flex flex-col gap-6">
                   <StatusPill status={IDENTITY_STATUS[view.identity.state]} label={t(`identity.state.${view.identity.state}`)} className="self-start" />
                   {view.identity.checks.length === 0 ? (
@@ -143,7 +150,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                 description={view.ownership.thresholdPercent === null ? undefined : t('ownership.body', { percent: formatNumber(view.ownership.thresholdPercent) })}
               >
                 {view.ownership.thresholdPercent === null ? null : <SourceCite t={t} source={view.ownership.thresholdSource} />}
-                <ul className="flex flex-col gap-3" data-testid="ownership-tree">
+                <ul className="flex flex-col gap-6" data-testid="ownership-tree">
                   <OwnerTree t={t} base={scope.base} node={view.ownership.tree} top />
                 </ul>
                 {view.ownership.tree.children.length === 0 ? <p className="text-body text-ink-2">{t('ownership.none')}</p> : null}
@@ -157,7 +164,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                 <ul className="flex flex-col gap-6">
                   {view.funds.map((row) => (
                     <li key={row.id}>
-                      <IndexCard tab={t(`funds.kind.${row.kind}`)} sector="lagoon" data-testid={`funds-${row.kind}`}>
+                      <IndexCard tab={t(`funds.kind.${row.kind}`)} sector={scope.sector.colour} data-testid={`funds-${row.kind}`}>
                         <div className="flex flex-col gap-6">
                           <div className="flex flex-col gap-2">
                             <div className="flex flex-wrap items-center gap-3">
@@ -208,7 +215,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
               {view.screenings.length === 0 ? (
                 <p className="text-body text-ink-2">{t('screening.none')}</p>
               ) : (
-                <ul className="flex flex-col gap-3" data-testid="screenings">
+                <ul className="flex flex-col gap-6" data-testid="screenings">
                   {view.screenings.map((row) => (
                     <li key={row.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-center md:justify-between md:gap-6">
                       <div className="flex min-w-0 flex-col gap-1">
@@ -224,14 +231,14 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                 </ul>
               )}
               {view.matches.length > 0 ? (
-                <ul className="flex flex-col gap-3" data-testid="party-matches">
+                <ul className="flex flex-col gap-6" data-testid="party-matches">
                   {view.matches.map((match) => (
                     <li key={`${match.partyId}:${match.listEntryReference}`} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-center md:justify-between md:gap-6">
                       <p className="min-w-0 text-label font-normal text-ink">{t('screening.match', { party: match.partyName, list: listName(t, match.list), entry: match.entryName })}</p>
                       <div className="flex shrink-0 flex-wrap items-center gap-3">
                         <MatchState state={match.decision?.decision ?? 'waiting'} label={match.decision ? t(`matches.call.${match.decision.decision}`) : t('review.waiting')} />
                         <Link asChild className="text-label">
-                          <NextLink href={matchHref(match.partyId, match.listEntryReference, scope.base)}>{match.decision ? t('action.open') : t('action.review')}</NextLink>
+                          <NextLink href={review(match.partyId, match.listEntryReference)}>{match.decision ? t('action.open') : t('action.review')}</NextLink>
                         </Link>
                       </div>
                     </li>
@@ -246,7 +253,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                   {t('risk.none')}
                 </p>
               ) : (
-                <IndexCard tab={t('risk.tab')} sector="lagoon" data-testid="risk-card">
+                <IndexCard tab={t('risk.tab')} sector={scope.sector.colour} data-testid="risk-card">
                   <div className="flex flex-col gap-8">
                     <div className="flex max-w-reading flex-col gap-3">
                       <RiskMeter
@@ -258,8 +265,8 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                           [...risk.factors].sort((a, b) => b.weight - a.weight),
                           (factorId) => `#${factorAnchor(factorId)}`,
                           {
-                            payment: (evidence) => `${scope.base}/decisions/${encodeURIComponent(evidence.dealId)}#payment-${encodeURIComponent(evidence.paymentId)}`,
-                            screening: (evidence) => matchHref(evidence.partyId, evidence.listEntryReference, scope.base),
+                            payment: (evidence) => `${nouns.href(scope.base, evidence.dealId)}#payment-${encodeURIComponent(evidence.paymentId)}`,
+                            screening: (evidence) => review(evidence.partyId, evidence.listEntryReference),
                             answer: (evidence) => (evidence.partyId === party.partyId ? '#identity' : `${scope.base}/parties/${encodeURIComponent(evidence.partyId)}#identity`),
                             ownership: () => (view.ownership === null ? null : '#ownership'),
                             report: (evidence) => `${scope.base}/reports/${encodeURIComponent(evidence.reportId)}`,
@@ -314,7 +321,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                       fields={[
                         { kind: 'radio', name: 'onboardingChannel', label: t('risk.form.channel'), options: [{ value: 'face_to_face', label: t('risk.form.channelOption.face_to_face') }, { value: 'non_face_to_face', label: t('risk.form.channelOption.non_face_to_face') }] },
                         { kind: 'radio', name: 'pep', label: t('risk.form.pep'), hint: t('risk.form.pepHint'), defaultValue: 'none', options: PEP.map((value) => ({ value, label: t(`risk.form.pepOption.${value}`) })) },
-                        { kind: 'checkboxes', name: 'observations', label: t('risk.form.observations'), hint: t('risk.form.observationsHint'), options: OBSERVATIONS.map((value) => ({ value, label: t(`risk.form.observation.${value}`) })) },
+                        { kind: 'checkboxes', name: 'observations', label: t('risk.form.observations'), hint: t('risk.form.observationsHint'), options: OBSERVATIONS.map((value) => ({ value, label: value === 'financial_profile_mismatch' ? nouns.profileMismatch : t(`risk.form.observation.${value}`) })) },
                       ]}
                     />
                   </div>
@@ -323,14 +330,14 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
             </Section>
 
             {enhanced.required || enhanced.recorded.length > 0 ? (
-              <Section id="enhanced" title={t('enhanced.title')} description={enhanced.required ? t('enhanced.bodyRequired') : t('enhanced.body')}>
+              <Section id="enhanced" title={t('enhanced.title')} description={enhanced.required ? nouns.enhancedRequired : t('enhanced.body')}>
                 {enhanced.rule && enhanced.required ? (
                   <div className="flex flex-col gap-1">
                     <p className="max-w-reading text-label font-normal text-ink">{enhanced.rule.text}</p>
                     <SourceCite t={t} source={enhanced.rule.source} />
                   </div>
                 ) : null}
-                <ul className="flex flex-col gap-3" data-testid="enhanced-checklist">
+                <ul className="flex flex-col gap-6" data-testid="enhanced-checklist">
                   <li className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-check="recorded" data-done={enhanced.recorded.length > 0 ? 'true' : 'false'}>
                     <div className="flex items-start gap-3">
                       {enhanced.recorded.length > 0 ? <CircleCheck aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-cleared-700" /> : <CircleDashed aria-hidden size={20} strokeWidth={1.75} className="shrink-0 text-ink-2" />}
@@ -354,7 +361,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                   ))}
                 </ul>
                 {enhanced.recorded.length > 0 ? (
-                  <ul className="flex flex-col gap-3" data-testid="enhanced-recorded">
+                  <ul className="flex flex-col gap-6" data-testid="enhanced-recorded">
                     {enhanced.recorded.map((row) => (
                       <li key={row.id} className="flex flex-col gap-1 rounded-row border border-line bg-canvas p-4">
                         <p className="text-label break-words text-ink">{row.measure}</p>
@@ -412,11 +419,12 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
               )}
             </Section>
 
-            <ProviderPanel scope={scope} partyId={party.partyId} />
+            <ProviderPanel scope={scope} partyId={party.partyId} returnPath={here} />
 
             <RetentionPanel scope={scope} subjectType="party" subjectId={party.partyId} />
 
-            <BuyerFilePanel scope={scope} partyId={party.partyId} />
+            {/* A buyer file is the brokerage's (a file a developer may be shown); no other sector issues one. */}
+            {nouns.kind === 'brokerage' ? <BuyerFilePanel scope={scope} partyId={party.partyId} /> : null}
 
             {raise}
           </div>
@@ -425,7 +433,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
             <h2 id="spine-title" className="text-card text-ink">
               {t('spine.title')}
             </h2>
-            <RecordSpine t={t} events={view.events} />
+            <RecordSpine t={t} events={view.events.map((event) => ({ ...event, summary: nouns.spineSummary(event) }))} />
           </aside>
         </div>
       </div>

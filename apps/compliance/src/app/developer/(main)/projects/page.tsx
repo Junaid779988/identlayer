@@ -11,7 +11,7 @@ export default async function ProjectsPage() {
   const projects = await projectsForDeveloper(page.ctx)
   const t = await getTranslations('developer')
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('projects.title')} subtitle={t('projects.subtitle')} />
       {projects.length === 0 ? (
         <EmptyState illustration={<OverlapIllustration sector="lagoon" />} message={t('projects.empty')} />

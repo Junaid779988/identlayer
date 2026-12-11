@@ -48,7 +48,7 @@ export default async function DealerSuppliersPage() {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView({ surface: 'console' })}>
-    <div className="flex flex-col gap-12" data-testid="dealer-suppliers">
+    <div className="flex flex-col gap-16" data-testid="dealer-suppliers">
       <DenseHeader title={t('officer.suppliers.title')} subtitle={t('officer.suppliers.subtitle')} toggleLabel={k('dense.toggle')} saveFailed={k('dense.notSaved')} />
       <p className="max-w-reading text-label font-normal text-ink-2">{t('officer.suppliers.notConfirmedNote')}</p>
       {suppliers.length === 0 ? (
@@ -73,7 +73,7 @@ export default async function DealerSuppliersPage() {
             />
           }
           cards={
-        <ul className="flex flex-col gap-3" data-testid="supplier-list">
+        <ul className="flex flex-col gap-6" data-testid="supplier-list">
           {suppliers.map((item) => (
             <li key={item.supplierId}>
               <RowCard asChild status={status(item)} statusLabel={t(`officer.suppliers.state.${status(item)}`)}>

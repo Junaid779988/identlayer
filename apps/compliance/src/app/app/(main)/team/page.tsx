@@ -107,7 +107,7 @@ export default async function TeamPage() {
       </Section>
 
       <Section id="members" title={t("team.membersTitle")}>
-        <ul className="flex flex-col gap-3" data-testid="members">
+        <ul className="flex flex-col gap-6" data-testid="members">
           {team.members.map((member) => {
             const name = member.name ?? t("team.unnamed");
             return (
@@ -173,7 +173,7 @@ export default async function TeamPage() {
           description={t("team.resets.description")}
         >
           <ul
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-6"
             data-testid="second-factor-resets"
           >
             {resets.map((request) => {

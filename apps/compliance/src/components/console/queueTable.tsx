@@ -7,7 +7,7 @@ import { deadlineSort, tableWords } from './dense'
 import { DeadlineBadge, dealTitle, queueDetail, queueHref, queueWhat, type CommonT, type ConsoleT } from './parts'
 
 /** The queue's dense table (brief 6.7): the same items in the same order as the row cards, one row each. Used by the console home and /console/queue. */
-export function QueueTable({ t, c, items, caption, testId = 'queue-table' }: { t: ConsoleT; c: CommonT; items: readonly QueueItem[]; caption: string; testId?: string }) {
+export function QueueTable({ t, c, items, caption, testId = 'queue-table', returnPath }: { t: ConsoleT; c: CommonT; items: readonly QueueItem[]; caption: string; testId?: string; returnPath?: string }) {
   const rows: ConsoleRow[] = items.map((item) => {
     const deal = dealTitle(t, c, item.dealId === null ? null : { dealId: item.dealId, community: item.community, unit: item.unit })
     const what = queueWhat(t, item)
@@ -23,7 +23,7 @@ export function QueueTable({ t, c, items, caption, testId = 'queue-table' }: { t
         open: {
           node: (
             <Link asChild className="text-label">
-              <NextLink href={queueHref(item)}>
+              <NextLink href={queueHref(item, '/console', returnPath)}>
                 {item.kind === 'report' || item.kind === 'identity_failed' ? t('action.open') : t('action.review')}
                 <span className="sr-only">{t('action.about', { what })}</span>
               </NextLink>

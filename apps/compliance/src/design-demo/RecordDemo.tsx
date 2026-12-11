@@ -11,7 +11,7 @@ import {
   type FileSpineEntry,
 } from '@identlayer/ui'
 import { FileUp, Gavel, IdCard, ListChecks, ScanSearch, Send } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { HASHES, checklist, riskReasons } from './data'
 import { fill, messages as t } from './messages'
 import { Grid, Mono, Section, Specimen, Sub } from './parts'
@@ -19,7 +19,8 @@ import { Grid, Mono, Section, Specimen, Sub } from './parts'
 const icon = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
 const DAY = '2026-12-08'
 
-export function RecordDemo() {
+/** `children`: the record's static states (RecordKinds), shown under the live demo in the same section. */
+export function RecordDemo({ children }: { children?: ReactNode }) {
   const r = t.record
   const { toast } = useToast()
   const [phase, setPhase] = useState<'open' | 'recording' | 'recorded'>('open')
@@ -109,6 +110,7 @@ export function RecordDemo() {
           <FileSpine entries={entries} label={r.spine} expandHashLabel={r.expandHash} collapseHashLabel={r.collapseHash} />
         </Sub>
       </Grid>
+      {children}
     </Section>
   )
 }

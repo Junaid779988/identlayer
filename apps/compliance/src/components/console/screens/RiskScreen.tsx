@@ -192,7 +192,7 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('risk.title')} subtitle={subtitle} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />
@@ -317,7 +317,7 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
           <DenseSwitch
             view={listView}
             cards={
-              <ul className="flex flex-col gap-3" data-testid="bra-versions">
+              <ul className="flex flex-col gap-6" data-testid="bra-versions">
                 {newestFirst.map((version) => (
                   <li key={version.version}>
                     <VersionRow t={t} base={scope.base} version={version} />

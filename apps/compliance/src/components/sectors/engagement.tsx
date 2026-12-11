@@ -54,7 +54,7 @@ export function engagementSections(t: SectorT, sector: Sector | null): FrameSect
 export async function WorkspaceClosed({ home }: { home: string }) {
   const t = await getTranslations('csp')
   return (
-    <div className="flex flex-col gap-8" data-testid="engagement-closed">
+    <div className="flex flex-col gap-16" data-testid="engagement-closed">
       <h1 className="text-section text-ink md:text-page">{t('closed.title')}</h1>
       <EmptyState
         illustration={<OverlapIllustration sector="iris" />}

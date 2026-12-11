@@ -1,18 +1,20 @@
-import { Link as UiLink } from '@identlayer/ui'
+import { Logo, Link as UiLink } from '@identlayer/ui'
 import { BuyerFlowDemo } from './BuyerFlowDemo'
 import { CardsSection } from './CardsSection'
 import { ColourSection } from './ColourSection'
 import { ControlsSection } from './ControlsSection'
 import { LayersDemo } from './LayersDemo'
+import { LogoSection } from './LogoSection'
 import { messages as t } from './messages'
 import { Providers } from './Providers'
 import { RecordDemo } from './RecordDemo'
+import { RecordKinds } from './RecordKinds'
 import { ShellDemo } from './ShellDemo'
 import { SpaceSection } from './SpaceSection'
 import { StatusSection } from './StatusSection'
 import { TypeSection } from './TypeSection'
 
-const NAV = ['colour', 'type', 'space', 'cards', 'controls', 'status', 'record', 'buyer', 'layers', 'shell'] as const
+const NAV = ['logo', 'colour', 'type', 'space', 'cards', 'controls', 'status', 'record', 'buyer', 'layers', 'shell'] as const
 
 export function DesignGuide() {
   return (
@@ -25,7 +27,7 @@ export function DesignGuide() {
       <Providers>
         <div className="mx-auto flex w-full max-w-content flex-col gap-16 px-[var(--page-pad)] pt-8 pb-24 md:pt-12">
           <header className="flex flex-col gap-8">
-            <span className="text-card text-ink">identlayer</span>
+            <Logo size={28} />
             <div className="flex flex-col gap-3">
               <h1 className="text-section text-ink md:text-page">{t.meta.title}</h1>
               <p className="text-body text-ink-2">{t.meta.subtitle}</p>
@@ -43,13 +45,16 @@ export function DesignGuide() {
               </ul>
             </nav>
           </header>
+          <LogoSection t={t} />
           <ColourSection t={t} />
           <TypeSection t={t} />
           <SpaceSection t={t} />
           <CardsSection t={t} />
           <ControlsSection t={t} />
           <StatusSection t={t} />
-          <RecordDemo />
+          <RecordDemo>
+            <RecordKinds t={t} />
+          </RecordDemo>
           <BuyerFlowDemo />
           <LayersDemo />
           <ShellDemo />

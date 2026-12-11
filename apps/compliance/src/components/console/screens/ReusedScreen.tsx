@@ -59,7 +59,7 @@ export async function ReusedScreen({ scope }: { scope: ConsoleScope }) {
   })
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('officer.title')} subtitle={t('officer.subtitle', plural(view.items.length))} toggleLabel={ct('dense.toggle')} saveFailed={ct('dense.notSaved')} />

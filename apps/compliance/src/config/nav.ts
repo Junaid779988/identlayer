@@ -8,6 +8,7 @@
  */
 import type { Sector } from '@identlayer/ui'
 import type { SurfaceId } from '../server/access'
+import type { ConsoleSectorKind } from './console-sector'
 
 export type ShellSurface = Exclude<SurfaceId, 'billing'>
 
@@ -221,33 +222,6 @@ export const DEALER_NAV = {
 } as const
 
 /**
- * The console's rail for the organisation in hand (dealer pass, 10 December
- * 2026). A dealer's officer (ae.dpms) comes into the console from the dealer
- * rail's "Match review" or a match row on a customer or supplier file. Every
- * console page they reach is drawn with the dealer officer rail, the same one
- * as on /dealer/officer, so nothing on it leads to a brokerage page (a deal,
- * a party, the brokerage workspace): a gold sale must not read as a property
- * deal. A brokerage keeps the console rail. Labels: `console.nav.<id>` for the
- * brokerage rail, `dealer.nav.<id>` for the dealer one.
- */
-export type ConsoleRailKind = 'brokerage' | 'dealer'
-
-export function consoleRail(kind: ConsoleRailKind) {
-  return kind === 'dealer' ? DEALER_NAV.officer : NAV.console
-}
-
-/**
- * Every rail link that belongs to the brokerage only: the brokerage workspace
- * and console items that are not on the dealer officer rail. None of them may
- * be drawn for a dealer organisation (dealer-shell.test.ts, e2e/dealer-parity.spec.ts).
- */
-export const BROKERAGE_ONLY_HREFS: readonly string[] = (() => {
-  const dealer = new Set<string>(DEALER_NAV.officer.flatMap((group) => group.items.map((item) => item.href as string)))
-  const brokerage = [...NAV.workspace, ...NAV.console].flatMap((group) => group.items.map((item) => item.href as string))
-  return [...new Set(brokerage.filter((href) => !dealer.has(href)))]
-})()
-
-/**
  * The engagement workspace (M13, ae.csp and ae.auditors): one rail for both
  * sectors, coloured by the organisation's pack when it is drawn. Staff pages
  * sit behind the workspace gate and the officer's pages behind the console
@@ -268,7 +242,44 @@ export const ENGAGEMENT_NAV = [
     labelled: true,
     items: [
       { id: 'officerFiles', href: '/provider/officer', icon: 'queue', built: true, requires: 'console' },
-      { id: 'console', href: '/console', icon: 'console', built: true, requires: 'console' },
+      /* Sector pass: the console's match list, the one place a match call is recorded. The console home is the brokerage's and sends a provider officer back here. */
+      { id: 'matchReview', href: '/console/matches', icon: 'matches', built: true, requires: 'console' },
     ],
   }),
 ] as const
+
+/**
+ * The console's rail for the organisation in hand (dealer pass; sector pass,
+ * 10 December 2026). One source for every sector: the console's rail follows
+ * the organisation's sector pack (config/console-sector.ts consoleSectorFor).
+ * A dealer officer (ae.dpms) gets the dealer officer rail, a provider officer
+ * (ae.csp, ae.auditors) the engagement rail, the same ones as on
+ * /dealer/officer and /provider/officer, so nothing on it leads to a
+ * brokerage page. A brokerage keeps the console rail. Labels:
+ * `console.nav.<id>`, `dealer.nav.<id>`, `csp.nav.<id>` or `auditors.nav.<id>`.
+ */
+export type ConsoleRailKind = ConsoleSectorKind
+
+export const CONSOLE_RAILS = {
+  brokerage: NAV.console,
+  dealer: DEALER_NAV.officer,
+  provider: ENGAGEMENT_NAV,
+} as const satisfies Record<ConsoleRailKind, unknown>
+
+export function consoleRail<K extends ConsoleRailKind>(kind: K): (typeof CONSOLE_RAILS)[K] {
+  return CONSOLE_RAILS[kind]
+}
+
+const railHrefs = (rail: readonly { items: readonly { href: string }[] }[]): string[] => rail.flatMap((group) => group.items.map((item) => item.href))
+
+/**
+ * Every rail link that belongs to the brokerage only: the brokerage workspace
+ * and console items that are on no other sector's console rail. None of them
+ * may be drawn for a dealer or provider officer (console-sector.test.ts,
+ * dealer-shell.test.ts, e2e/dealer-parity.spec.ts, e2e/sector-officers.spec.ts).
+ */
+export const BROKERAGE_ONLY_HREFS: readonly string[] = (() => {
+  const elsewhere = new Set<string>([...railHrefs(CONSOLE_RAILS.dealer), ...railHrefs(CONSOLE_RAILS.provider)])
+  const brokerage = [...railHrefs(NAV.workspace), ...railHrefs(NAV.console)]
+  return [...new Set(brokerage.filter((href) => !elsewhere.has(href)))]
+})()

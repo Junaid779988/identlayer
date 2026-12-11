@@ -33,12 +33,12 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
         const errors = dealerFormErrors(k)
 
         return (
-          <div className="flex flex-col gap-12" data-testid="dealer-officer-customer">
+          <div className="flex flex-col gap-16" data-testid="dealer-officer-customer">
             <div className="flex flex-col gap-4">
               <BackLink href="/dealer/officer/customers">{t('officer.customer.back')}</BackLink>
               <PageHeader title={view.customer.name} subtitle={t(`kind.${view.customer.kind}`)} action={<IdentityPill t={t} identity={view.identity} />} />
             </div>
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
               <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <IndexCard id="identity" tab={t('officer.customer.identityTitle')} sector="saffron" className="flex scroll-mt-24 flex-col gap-4">
                   <Facts

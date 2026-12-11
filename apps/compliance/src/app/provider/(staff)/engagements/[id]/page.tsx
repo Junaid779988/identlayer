@@ -96,14 +96,14 @@ export default async function EngagementPage({ params }: { params: Promise<{ id:
         const canWrite = view.canWrite && view.outcome === 'with_compliance'
 
         return (
-          <div className="flex flex-col gap-12" data-testid="engagement" data-pack={workspace.packId}>
+          <div className="flex flex-col gap-16" data-testid="engagement" data-pack={workspace.packId}>
             <div className="flex flex-col gap-4">
               <BackLink href="/provider">{t('detail.back')}</BackLink>
               <PageHeader title={view.title} subtitle={serviceLabel(t, view.serviceId)} action={<OutcomePill t={t} outcome={view.outcome} size="md" />} />
             </div>
 
-            <div className="grid gap-12 lg:grid-cols-12">
-              <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+              <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <Section id="service" title={t('service.label')}>
                   <IndexCard tab={serviceLabel(t, view.serviceId)} sector={workspace.sector}>
                     <div className="flex flex-col gap-3">
@@ -138,7 +138,7 @@ export default async function EngagementPage({ params }: { params: Promise<{ id:
                       {view.owners.length === 0 ? (
                         <p className="text-body text-ink-2">{t('detail.ownersEmpty')}</p>
                       ) : (
-                        <ul className="flex flex-col gap-3" data-testid="owners">
+                        <ul className="flex flex-col gap-6" data-testid="owners">
                           {view.owners.map((owner) => (
                             <li key={owner.partyId} className={cx('flex flex-col gap-3 rounded-row border border-line bg-canvas p-4', owner.depth === 2 && 'ms-6', owner.depth > 2 && 'ms-12')}>
                               <div className="flex flex-col gap-1">

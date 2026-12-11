@@ -28,7 +28,7 @@ export async function CourseScreen({ scope, params }: { scope: ConsoleScope; par
     const covered = view.content.filter((item) => course.content.includes(item.id))
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="training" label={t('shared.back', { page: t('training.course.back') })} />
           <PageHeader title={course.title} subtitle={`${t('training.courses.progress', plural(course.complete))} ${t('training.courses.progressOf', { total: String(course.required) })}`} />
@@ -85,7 +85,7 @@ export async function CourseScreen({ scope, params }: { scope: ConsoleScope; par
           {view.members.length === 0 ? (
             <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('training.course.peopleEmpty')} />
           ) : (
-            <ul className="flex flex-col gap-3" data-testid="course-people">
+            <ul className="flex flex-col gap-6" data-testid="course-people">
               {view.members.map((member) => (
                 <li key={member.userId}>
                   <RowCard status={ROW_STATUS[member.status]} statusLabel={t(`training.status.${member.status}`)} className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6" data-member={member.userId}>

@@ -17,7 +17,7 @@ export default async function PartiesPage({ searchParams }: { searchParams: Prom
   const c = await getTranslations('common')
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('parties.title')} subtitle={t('parties.subtitle', plural(total))} />
       {total === 0 ? (
         <EmptyState

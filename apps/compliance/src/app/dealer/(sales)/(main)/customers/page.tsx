@@ -16,12 +16,12 @@ export default async function DealerCustomersPage() {
   if (loaded.kind !== 'ok') return <NotAvailable t={t} />
   const { customers, total } = loaded.data
   return (
-    <div className="flex flex-col gap-12" data-testid="dealer-customers">
+    <div className="flex flex-col gap-16" data-testid="dealer-customers">
       <PageHeader title={t('sales.customers.title')} subtitle={t('sales.customers.subtitle', plural(total))} />
       {customers.length === 0 ? (
         <EmptyState illustration={<OverlapIllustration sector="saffron" />} message={t('sales.customers.empty')} />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-6">
           {customers.map((customer) => (
             <li key={customer.partyId}>
               <RowCard asChild>

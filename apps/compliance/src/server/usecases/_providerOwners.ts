@@ -1,5 +1,5 @@
 import { hashCanonical, SumsubApiError, type Caller, type PartyLinkRow, type PartyRow, type Store } from '@identlayer/core'
-import { emit, storeCaller, type Ctx } from './_ctx'
+import { actorId, emit, type Ctx } from './_ctx'
 
 /**
  * How often an owner link is tried, and how long to wait between tries. Our
@@ -55,17 +55,17 @@ export interface OwnerLinkReader {
   store: Store
 }
 
-/** The company's `verification.owner_linked` payload hashes, read once, as the caller or as `reader`. */
-async function recordedLinks(ctx: Ctx, companyId: string, reader: OwnerLinkReader = { caller: storeCaller(ctx), store: ctx.store }): Promise<Set<string>> {
-  const events = await reader.store.events.list(reader.caller, ctx.orgId, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked' })
-  const seen = new Set(events.flatMap((event) => ('payloadHash' in event && typeof event.payloadHash === 'string' ? [event.payloadHash] : [])))
-  /*
-   * Officer-only links too, which a link holder or an agent cannot read (review of the sumsub pass): the
-   * companyStructureChanged webhook writes its links officer-only and can land between our own link call
-   * and its write. Hashes only, never shown.
-   */
-  for (const hash of await ctx.system.ownerLinkHashes(ctx.orgId, companyId)) seen.add(hash)
-  return seen
+/**
+ * The company's `verification.owner_linked` payload hashes, read as the
+ * organisation's officer and never as anyone else (SystemPort.ownerLinkHashes).
+ * Every such event is officer-only (owner links pass, 10 December 2026), so
+ * reading as the caller would add nothing an officer does not read, and for
+ * an agent or a link holder it would read nothing. `null` when the
+ * organisation has no officer: the caller defers.
+ */
+async function recordedLinks(ctx: Ctx, companyId: string): Promise<Set<string> | null> {
+  const hashes = await ctx.system.ownerLinkHashes(ctx.orgId, companyId)
+  return hashes === null ? null : new Set(hashes)
 }
 
 /** Whether the company's record already holds this owner's link. */
@@ -74,21 +74,37 @@ export function ownerLinkRecorded(recorded: ReadonlySet<string>, about: OwnerLin
 }
 
 /**
- * Write one `verification.owner_linked` event unless the record already holds
- * that link: under the organisation's lock, in one write, reading the record
- * again first (review of the robustness pass, 10 December 2026). The daily
- * job, the officer's "Screen again", a desk "Screen again" and an owner link
- * retry can each find the same link at the provider at the same moment;
- * without the lock each wrote its own event. The provider is never called in
- * here. Returns whether it wrote.
+ * The only way the app records an owner link (owner links pass, 10 December
+ * 2026). It writes one `verification.owner_linked` event, officer-only, unless
+ * the record already holds that link, through SystemPort.recordOwnerLink:
+ * under the organisation's lock, in one write, reading the record's link
+ * hashes again first, as the officer (review of the robustness pass, 10
+ * December 2026). The daily job, the officer's "Screen again", a desk "Screen
+ * again", an owner link retry, a link holder's check, the first officer's run
+ * and the companyStructureChanged webhook can each find the same link at the
+ * provider at the same moment; without the lock each wrote its own event.
+ *
+ * Officer-only for every path: before this pass a link holder's check, a
+ * retry and "Screen again" wrote links everyone in the organisation could
+ * read, while the webhook, the daily job and the first officer's run wrote
+ * them officer-only, so one record held both and only an officer could tell
+ * whether a link was recorded. The system port writes it, so a caller who may
+ * not write officer-only events under row-level security (a link holder, a
+ * provider's staff) still records it; the actor is the caller.
+ *
+ * With no officer nothing is written: the link waits for the first officer's
+ * run or the daily job, as the webhook's does (question 246). The provider is
+ * never called in here. Returns whether it wrote. `src/test/owner-link-writes.test.ts`
+ * lists every caller and fails on any other write of the event.
  */
-async function recordOwnerLinkOnce(ctx: Ctx, companyId: string, about: OwnerLinkAbout, summary: string, reader?: OwnerLinkReader, officerOnly = false): Promise<boolean> {
-  return ctx.system.atomically(async () => {
-    await ctx.system.lockOrganisation(ctx.orgId)
-    if (ownerLinkRecorded(await recordedLinks(ctx, companyId, reader), about)) return false
-    await emit(ctx, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked', summary, payload: ownerLinkedPayload(about), officerOnly })
-    return true
+async function recordOwnerLinkOnce(ctx: Ctx, companyId: string, about: OwnerLinkAbout, summary: string): Promise<boolean> {
+  const outcome = await ctx.system.recordOwnerLink(ctx.orgId, companyId, {
+    actor: actorId(ctx),
+    summary,
+    payloadHash: hashCanonical(ownerLinkedPayload(about)),
+    at: ctx.now.toISOString(),
   })
+  return outcome === 'recorded'
 }
 
 interface OwnerPair {
@@ -217,23 +233,22 @@ export async function linkProviderOwners(ctx: Ctx, party: Pick<PartyRow, 'id' | 
  * reference another provider gave (the simulator's) means nothing here.
  *
  * Run by the daily re-screening job and by the officer's "screen again" on
- * the monitoring screen (robustness pass, 10 December 2026), as whoever runs
- * them. A system actor may not read the record's events, so a system run
- * passes `reader`, the organisation's officer and the store they read
- * through, for that one read. It writes one
- * event per link and no row.
+ * the monitoring screen and the desk (robustness pass, 10 December 2026),
+ * as whoever runs them, and by the first officer's run (gaps pass). The
+ * record is read as the organisation's officer whoever runs it
+ * (SystemPort.ownerLinkHashes); with no officer the organisation is skipped,
+ * the provider not asked, and the record stays the pending reconcile
+ * (question 246). It writes one officer-only event per link
+ * (recordOwnerLinkOnce) and no row.
  *
  * Also run for one company (`companyId`) by the Sumsub `companyStructureChanged`
  * webhook, "List of beneficiaries for a company applicant changes"
  * (https://docs.sumsub.com/docs/user-verification-webhooks, read 10 December
- * 2026), with officer-only events (sumsub pass).
+ * 2026), with its own summary (sumsub pass).
  */
 export interface ReconcileOwnerLinksOptions {
-  reader?: OwnerLinkReader
   /** Only this company (the companyStructureChanged webhook). Every company when left out. */
   companyId?: string
-  /** Write each found link as officer-only (the webhook's events are officer-only). */
-  officerOnly?: boolean
   /** The summary of each found link. */
   summary?: string
 }
@@ -252,7 +267,9 @@ export async function reconcileOwnerLinks(ctx: Ctx, options: ReconcileOwnerLinks
     if (latest === null || latest.provider !== identity.provider) continue
     const pairs = await ownerPairs(ctx, company, company.sumsubApplicantId ?? '')
     if (pairs.length === 0) continue
-    const held = await recordedLinks(ctx, company.id, options.reader)
+    const held = await recordedLinks(ctx, company.id)
+    /* No officer to read the record as: deferred, the provider is not even asked (question 246). */
+    if (held === null) continue
     const missing = pairs.filter((pair) => !ownerLinkRecorded(held, { ownerPartyId: pair.owner, partyLinkId: pair.link.id, provider: identity.provider }))
     if (missing.length === 0) continue
     let known: string[]
@@ -267,7 +284,7 @@ export async function reconcileOwnerLinks(ctx: Ctx, options: ReconcileOwnerLinks
       if (!known.includes(pair.ownerReference)) continue
       const about: OwnerLinkAbout = { ownerPartyId: pair.owner, partyLinkId: pair.link.id, provider: identity.provider }
       /* Another run may have recorded it since the read above: checked again under the lock. */
-      if (await recordOwnerLinkOnce(ctx, company.id, about, options.summary ?? 'Owner link found at the identity provider and recorded', options.reader, options.officerOnly === true)) recorded += 1
+      if (await recordOwnerLinkOnce(ctx, company.id, about, options.summary ?? 'Owner link found at the identity provider and recorded')) recorded += 1
     }
   }
   return { recorded, unreadable }

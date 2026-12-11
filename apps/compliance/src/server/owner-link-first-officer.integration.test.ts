@@ -102,13 +102,9 @@ async function open(token: string): Promise<Ctx> {
   return h.viaLink(opened.actor)
 }
 
-/** Every `verification.owner_linked` write refused, as a store that fails right after Sumsub answered. */
+/** Every `verification.owner_linked` write refused, as a store that fails right after Sumsub answered. Since the owner links pass the one write is SystemPort.recordOwnerLink. */
 function refusingLinked(ctx: Ctx): Ctx {
-  const store: Store = {
-    ...ctx.store,
-    events: { ...ctx.store.events, append: async (orgId, event) => (event.kind === 'verification.owner_linked' ? Promise.reject(new Error('Demo fault after Sumsub linked')) : ctx.store.events.append(orgId, event)) },
-  }
-  return { ...ctx, store }
+  return { ...ctx, system: { ...ctx.system, recordOwnerLink: async () => Promise.reject(new Error('Demo fault after Sumsub linked')) } }
 }
 
 /** A company buyer and its owner, linked at Sumsub with no `verification.owner_linked` on the record; then every Realty officer and deputy taken out. */

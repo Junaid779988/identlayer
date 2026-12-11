@@ -86,7 +86,7 @@ function what(t: ConsoleT, item: QueueItem): string {
 function openLink(ct: ConsoleT, item: QueueItem) {
   return (
     <Link asChild className="text-label">
-      <NextLink href={deskConsoleHref(item)}>
+      <NextLink href={deskConsoleHref(item, '/desk/console')}>
         {item.kind === "report" || item.kind === "identity_failed"
           ? ct("action.open")
           : ct("action.review")}
@@ -161,7 +161,7 @@ function ConsoleQueue({
   items: readonly QueueItem[];
 }) {
   return (
-    <ul className="flex flex-col gap-3" data-testid="console-queue">
+    <ul className="flex flex-col gap-6" data-testid="console-queue">
       {items.map((item) => (
         <li key={item.id}>
           <RowCard
@@ -246,7 +246,7 @@ export default async function DeskConsoleHome({
       initialView={listView}
       saveView={saveDeskView}
     >
-      <div className="flex flex-col gap-12" data-testid="desk-console">
+      <div className="flex flex-col gap-16" data-testid="desk-console">
         <div className="flex flex-col gap-6">
           <Banner t={t} client={home.client} />
           <DenseHeader
@@ -319,7 +319,7 @@ export default async function DeskConsoleHome({
           />
         </div>
 
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
+        <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
           <Section
             id="queue"
             title={t("console.queueTitle")}

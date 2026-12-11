@@ -23,6 +23,20 @@ function steps(t: Messages) {
   ]
 }
 
+/** The new deal wizard's steps (WIZARD_STEPS in components/workspace/NewDealForm.tsx). */
+function wizardSteps(t: Messages) {
+  const w = t.buyer.wizardSteps
+  return [
+    { id: 'property', label: w.property },
+    { id: 'payment', label: w.payment },
+    { id: 'parties', label: w.parties },
+    { id: 'review', label: w.review },
+  ]
+}
+
+/* An abstract page drawn in tokens' shades, standing in for a photographed document: no people (brief 6.9). */
+const SAMPLE_IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#eef2ff"/><rect x="8" y="10" width="32" height="28" rx="3" fill="#dde5ff"/><rect x="12" y="16" width="14" height="3" fill="#3b5bfd"/><rect x="12" y="23" width="24" height="2" fill="#2238b8"/><rect x="12" y="28" width="18" height="2" fill="#2238b8"/></svg>`
+
 /** Step 2 of the buyer link at phone width (brief 7.3), inside one brokerage's accent. */
 function BuyerScreen({ t, accent }: { t: Messages; accent: string }) {
   const [result, setResult] = useState<BrandAccentResult | null>(null)
@@ -72,9 +86,11 @@ export function BuyerFlowDemo() {
   const b = t.buyer
   const [run, setRun] = useState(0)
   const [files, setFiles] = useState<File[]>([])
-  // Files exist only in the browser, so the sample is added after mount.
+  const [images, setImages] = useState<File[]>([])
+  // Files exist only in the browser, so the samples are added after mount.
   useEffect(() => {
     setFiles([new File([new Uint8Array(482_000)], 'Demo-bank-statement.pdf', { type: 'application/pdf' })])
+    setImages([new File([SAMPLE_IMAGE], 'Demo-passport-page.svg', { type: 'image/svg+xml' })])
   }, [])
   const remove = (name: string) => fill(b.uploadRemove, { name })
   return (
@@ -116,15 +132,33 @@ export function BuyerFlowDemo() {
         </div>
       </Sub>
 
+      <Sub title={b.wizard}>
+        <div className="flex max-w-reading flex-col gap-8" data-testid="wizard-steppers">
+          {[0, 3].map((current) => (
+            <Stepper
+              key={current}
+              steps={wizardSteps(t)}
+              current={current}
+              label={b.wizardProgress}
+              positionLabel={fill(b.wizardPosition, { n: current + 1 })}
+              doneLabel={b.done}
+            />
+          ))}
+        </div>
+      </Sub>
+
       <Sub title={b.upload}>
         <Grid>
           <Specimen label={t.state.filled} className="items-stretch lg:col-span-5">
             <UploadTile title={b.uploadTitle} hint={b.uploadHint} removeLabel={remove} accept="image/*,.pdf" multiple files={files} onFilesChange={setFiles} />
           </Specimen>
-          <Specimen label={t.state.error} className="items-stretch lg:col-span-4">
+          <Specimen label={b.uploadImage} className="items-stretch lg:col-span-7" data-testid="upload-image">
+            <UploadTile title={b.uploadTitle} hint={b.uploadHint} removeLabel={remove} accept="image/*,.pdf" files={images} onFilesChange={setImages} />
+          </Specimen>
+          <Specimen label={t.state.error} className="items-stretch lg:col-span-7">
             <UploadTile title={b.uploadTitle} hint={b.uploadHint} removeLabel={remove} error={b.uploadError} accept="image/*,.pdf" />
           </Specimen>
-          <Specimen label={t.state.disabled} className="items-stretch lg:col-span-3">
+          <Specimen label={t.state.disabled} className="items-stretch lg:col-span-5">
             <UploadTile title={b.uploadFundsLabel} hint={b.uploadWaiting} removeLabel={remove} disabled />
           </Specimen>
         </Grid>

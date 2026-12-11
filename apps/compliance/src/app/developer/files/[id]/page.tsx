@@ -30,7 +30,7 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
         const subtitle = t('file.subtitle', { brokerage: file.brokerage, date: formatDate(file.sharedAt) })
         if (file.summary === null || file.checks === null) {
           return (
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-16">
               <BackLink href="/developer">{t('file.back')}</BackLink>
               <PageHeader title={t('file.title', { fileNumber: file.fileNumber })} subtitle={subtitle} />
               <Notice tone="declined" icon={<ShieldAlert aria-hidden size={20} strokeWidth={1.75} />} title={t('file.refusedTitle')} testId="file-refused">
@@ -45,7 +45,7 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
         const property = summary.community !== null && summary.unit !== null ? f('pdf.property', { community: summary.community, unit: summary.unit }) : (summary.community ?? f('pdf.propertyNotSet'))
 
         return (
-          <div className="flex flex-col gap-12" data-testid="developer-file">
+          <div className="flex flex-col gap-16" data-testid="developer-file">
             <div className="flex flex-col gap-4">
               <BackLink href="/developer">{t('file.back')}</BackLink>
               {file.brokerageLogo !== null ? (
@@ -77,8 +77,8 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
               </Notice>
             ) : null}
 
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
-              <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+              <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <FileSection id="facts" title={t('file.facts')}>
                   <IndexCard tab={t('file.tab')} sector="lagoon">
                     <FileFacts

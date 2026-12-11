@@ -87,7 +87,7 @@ export default async function ApiReferencePage() {
   ] as const
 
   return (
-    <div className="flex flex-col gap-12" data-testid="api-reference">
+    <div className="flex flex-col gap-16" data-testid="api-reference">
       <BackLink href="/app/settings/api">{t('reference.back')}</BackLink>
       <div className="flex flex-col gap-4">
         <PageHeader title={t('reference.title')} />

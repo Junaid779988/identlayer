@@ -41,7 +41,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
 
   if (list.total === 0) {
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <PageHeader title={t('deals.title')} subtitle={t('deals.subtitle', plural(list.total))} action={newDeal} />
         <EmptyState illustration={<FilesIllustration />} message={t('deals.empty')} action={newDeal} />
       </div>

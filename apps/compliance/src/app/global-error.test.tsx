@@ -8,6 +8,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import GlobalError from './global-error'
+import { GlobalErrorBody } from '@/components/shell/GlobalErrorBody'
 
 type AnyProps = { onClick?: () => void; children?: ReactNode; action?: ReactNode }
 
@@ -17,6 +18,8 @@ function buttons(node: ReactNode, found: Array<() => void> = []): Array<() => vo
     return found
   }
   if (!isValidElement(node)) return found
+  /* The page's body is its own component (catalogue pass), so render it to reach its buttons. */
+  if (node.type === GlobalErrorBody) return buttons(GlobalErrorBody(node.props as Parameters<typeof GlobalErrorBody>[0]), found)
   const props = (node as ReactElement<AnyProps>).props
   if (typeof props.onClick === 'function') found.push(props.onClick)
   buttons(props.children, found)

@@ -3,13 +3,14 @@ import { Link, PageHeader, StatusPill } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, countryName, DeadlineBadge, dealTitle, Facts, formErrors, RecordSpine, Section, SourceCite, Tag } from '@/components/console/parts'
+import { actorName, countryName, DeadlineBadge, Facts, formErrors, RecordSpine, Section, SourceCite, Tag } from '@/components/console/parts'
 import { formatAmount, formatDate, formatDateTime } from '@/i18n/format'
 import { reportForOfficer, UseCaseError, type ReportView } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
 import { recordId } from '@/components/shell/record'
 import { CopyField } from '@/components/console/CopyField'
+import { sectorNouns } from '@/components/console/sectorNouns'
 
 const STATUS = { draft: 'progress', ready: 'hold', filed: 'cleared' } as const
 const PARTY_KINDS = ['individual', 'company', 'legal_arrangement'] as const
@@ -27,6 +28,10 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
   return async () => {
     const t = await getTranslations('console')
     const c = await getTranslations('common')
+    /* Sector pass: a dealer's sale and a provider's engagement are deal rows; their reports read in the sector's nouns, with no emirate, tenure or property type, and no buyer or seller side. */
+    const nouns = await sectorNouns(scope)
+    const brokerage = nouns.kind === 'brokerage'
+    const kindOf = (kind: string): string | null => ((PARTY_KINDS as readonly string[]).includes(kind) ? t(`partyKind.${kind as (typeof PARTY_KINDS)[number]}`) : null)
     const money = (value: number | null): string => {
       const amount = formatAmount(value)
       return amount === null ? c('money.notSet') : c('money.aed', { amount })
@@ -42,7 +47,20 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
         title: t('copy.group.report'),
         fields: [{ label: t('copy.field.reportType'), value: view.typeName }, ...(view.grounds ? [{ label: t('copy.field.grounds'), value: view.grounds }] : [])],
       },
-      ...(view.record.deal
+      ...(view.record.deal && !brokerage
+        ? [
+            {
+              id: 'deal',
+              title: nouns.group,
+              fields: [
+                { label: nouns.titleLabel, value: nouns.title(view.deal) },
+                { label: nouns.referenceLabel, value: view.record.deal.reference, mono: true },
+                ...(nouns.amountLabel === null ? [] : [{ label: nouns.amountLabel, value: view.record.deal.priceAed === null ? null : money(view.record.deal.priceAed), mono: true }]),
+              ],
+            },
+          ]
+        : []),
+      ...(view.record.deal && brokerage
         ? [
             {
               id: 'deal',
@@ -65,7 +83,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
         fields: [
           { label: t('copy.field.name'), value: party.name },
           { label: t('copy.field.kind'), value: (PARTY_KINDS as readonly string[]).includes(party.kind) ? t(`partyKind.${party.kind as (typeof PARTY_KINDS)[number]}`) : null },
-          { label: t('copy.field.side'), value: party.side ? c(`side.${party.side}`) : null },
+          ...(brokerage ? [{ label: t('copy.field.side'), value: party.side ? c(`side.${party.side}`) : null }] : []),
           { label: t('copy.field.residence'), value: country(party.residenceCountry) },
           { label: t('copy.field.nationality'), value: country(party.nationalityCountry) },
         ],
@@ -84,10 +102,10 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
     ]
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="reports" label={t('reports.back')} />
-          <PageHeader title={view.typeName} subtitle={`${dealTitle(t, c, view.deal)}${view.partyName ? `. ${view.partyName}` : ''}`} />
+          <PageHeader title={view.typeName} subtitle={`${nouns.title(view.deal)}${view.partyName ? `. ${view.partyName}` : ''}`} />
           <div className="flex flex-wrap items-start gap-3" data-testid="report-status" data-status={view.status}>
             <StatusPill status={STATUS[view.status]} label={t(`reports.status.${view.status}`)} />
             <DeadlineBadge t={t} deadline={view.deadline} align="start" />
@@ -95,18 +113,18 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
           {view.description ? <p className="max-w-reading text-body text-ink-2">{view.description}</p> : null}
           {view.deal ? (
             <Link asChild className="self-start text-label">
-              <NextLink href={`${scope.base}/decisions/${encodeURIComponent(view.deal.dealId)}`}>{t('report.openDeal')}</NextLink>
+              <NextLink href={nouns.href(scope.base, view.deal.dealId)}>{nouns.openRecord}</NextLink>
             </Link>
           ) : null}
         </div>
 
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
-          <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+        <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+          <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
             <Section id="why" title={t('report.why')} description={view.raisedBy === 'officer_decision' ? t('report.whyOfficer') : t('report.whyEngine')}>
               {view.triggers.length === 0 ? (
                 <p className="text-body text-ink-2">{t('report.noTriggers')}</p>
               ) : (
-                <ul className="flex flex-col gap-3" data-testid="report-triggers">
+                <ul className="flex flex-col gap-6" data-testid="report-triggers">
                   {view.triggers.map((trigger) => (
                     <li key={trigger.triggerId} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-trigger={trigger.triggerId}>
                       <p className="text-body text-ink">{trigger.explanation}</p>
@@ -137,7 +155,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
                 <SourceCite t={t} source={view.deadlineSource} />
               </div>
               {view.otherDeadlines.length > 0 ? (
-                <ul className="flex flex-col gap-3">
+                <ul className="flex flex-col gap-6">
                   {view.otherDeadlines.map((item) => (
                     <li key={item.text} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                       <p className="text-body text-ink">{item.text}</p>
@@ -150,7 +168,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
 
             {view.gapList.length > 0 ? (
               <Section id="gaps" title={t('report.gaps')} description={t('report.gapsBody')}>
-                <ul className="flex flex-col gap-3" data-testid="report-gaps">
+                <ul className="flex flex-col gap-6" data-testid="report-gaps">
                   {view.gapList.map((gap) => (
                     <li key={gap.code} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                       <p className="text-body text-ink">{gap.text}</p>
@@ -163,7 +181,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
 
             {view.sanctionsActions.length > 0 ? (
               <Section id="actions" title={t('report.sanctionsActions')}>
-                <ul className="flex flex-col gap-3">
+                <ul className="flex flex-col gap-6">
                   {view.sanctionsActions.map((item) => (
                     <li key={item.text} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                       <p className="text-body text-ink">{item.text}</p>
@@ -175,10 +193,19 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
             ) : null}
 
             <Section id="record" title={t('report.record')} description={t('report.recordBody')}>
-              {view.record.deal ? (
+              {view.record.deal && !brokerage ? (
                 <Facts
                   items={[
-                    [t('report.fact.property'), dealTitle(t, c, view.deal)],
+                    [nouns.titleLabel, nouns.title(view.deal)],
+                    [nouns.referenceLabel, view.record.deal.reference ?? t('report.notOnRecord')],
+                    ...(nouns.amountLabel === null ? [] : [[nouns.amountLabel, money(view.record.deal.priceAed)] as const]),
+                  ]}
+                />
+              ) : null}
+              {view.record.deal && brokerage ? (
+                <Facts
+                  items={[
+                    [t('report.fact.property'), nouns.title(view.deal)],
                     [t('report.fact.emirate'), view.record.deal.emirate ?? t('report.notOnRecord')],
                     [t('report.fact.reference'), view.record.deal.reference ?? t('report.notOnRecord')],
                     [t('report.fact.dealType'), t(`decision.dealType.${view.record.deal.type}`)],
@@ -188,12 +215,12 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
                 />
               ) : null}
               {view.record.parties.length > 0 ? (
-                <ul className="flex flex-col gap-3" data-testid="report-parties">
+                <ul className="flex flex-col gap-6" data-testid="report-parties">
                   {view.record.parties.map((party) => (
                     <li key={party.partyId} className="flex flex-col gap-1 rounded-row border border-line bg-canvas p-4">
                       <p className="text-label text-ink">{party.name}</p>
                       <p className="text-caption font-normal text-ink-2">
-                        {party.side ? c(`side.${party.side}`) : t('parties.noSide')}
+                        {brokerage ? (party.side ? c(`side.${party.side}`) : t('parties.noSide')) : (kindOf(party.kind) ?? t('parties.noSide'))}
                         {party.residenceCountry ? `. ${t('report.residence', { country: `${countryName(party.residenceCountry)} (${party.residenceCountry})` })}` : ''}
                         {party.nationalityCountry ? `. ${t('report.nationality', { country: `${countryName(party.nationalityCountry)} (${party.nationalityCountry})` })}` : ''}
                       </p>
@@ -202,7 +229,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
                 </ul>
               ) : null}
               {view.record.payments.length > 0 ? (
-                <ul className="flex flex-col gap-3" data-testid="report-payments">
+                <ul className="flex flex-col gap-6" data-testid="report-payments">
                   {view.record.payments.map((payment) => (
                     <li key={payment.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6" data-in-trigger={payment.inTrigger ? 'yes' : 'no'}>
                       <div className="flex min-w-0 flex-col gap-1">
@@ -223,7 +250,7 @@ export async function ReportScreen({ scope, params }: { scope: ConsoleScope; par
               {view.documents.length > 0 ? (
                 <div className="flex flex-col gap-3">
                   <p className="text-label text-ink">{t('report.documents')}</p>
-                  <ul className="flex flex-col gap-3">
+                  <ul className="flex flex-col gap-6">
                     {view.documents.map((item) => (
                       <li key={`${item.appliesTo}:${item.text}`} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                         <p className="text-body text-ink">{item.text}</p>

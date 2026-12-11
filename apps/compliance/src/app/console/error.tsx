@@ -11,7 +11,7 @@ import { useTranslations } from 'next-intl'
 export default function ConsoleError({ retry }: { error: unknown; retry: () => void }) {
   const t = useTranslations('system')
   return (
-    <div className="flex flex-col gap-8" data-testid="console-error">
+    <div className="flex flex-col gap-16" data-testid="console-error">
       <h1 className="text-section text-ink md:text-page">{t('error.title')}</h1>
       <EmptyState illustration={<OverlapIllustration />} message={t('error.body')} action={<Button onClick={retry}>{t('error.retry')}</Button>} />
     </div>

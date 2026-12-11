@@ -5,6 +5,7 @@ import {
   FloatingLayer,
   Hash,
   IndexCard,
+  IndexTab,
   ProgressRing,
   RiskMeter,
   StatusPill,
@@ -13,6 +14,8 @@ import {
 import { HASHES, QUEUE, checklist, riskReasons } from './data'
 import type { Messages } from './messages'
 import { Grid, Mono, Section, Specimen, Sub } from './parts'
+
+const TAB_SECTORS = ['lagoon', 'saffron', 'iris', 'rose', 'cobalt'] as const
 import { QueueRow } from './QueueRow'
 
 export function CardsSection({ t }: { t: Messages }) {
@@ -97,6 +100,16 @@ export function CardsSection({ t }: { t: Messages }) {
         </Grid>
       </Sub>
 
+      <Sub title={c.tabs.heading} note={c.tabs.note}>
+        <div className="flex flex-wrap items-end gap-3" data-testid="index-tabs">
+          {TAB_SECTORS.map((sector) => (
+            <IndexTab key={sector} sector={sector}>
+              {t.sector[sector]}
+            </IndexTab>
+          ))}
+        </div>
+      </Sub>
+
       <Sub title={c.summary.heading} note={c.summary.note}>
         <Grid>
           <SummaryCard tone="hold" label={c.summary.due.label} className="lg:col-span-6">
@@ -122,6 +135,20 @@ export function CardsSection({ t }: { t: Messages }) {
             note={c.summary.declined.note}
             className="lg:col-span-7"
           />
+        </Grid>
+      </Sub>
+
+      <Sub title={c.developer.heading} note={c.developer.note}>
+        <Grid data-testid="developer-row">
+          <IndexCard tab={t.sector.lagoon} sector="lagoon" wrapperClassName="lg:col-span-4">
+            <h4 className="text-card">{c.project.creek.name}</h4>
+            <p className="mt-1 text-label font-normal text-ink-2">{c.project.creek.note}</p>
+          </IndexCard>
+          <IndexCard tab={t.sector.lagoon} sector="lagoon" wrapperClassName="lg:col-span-4">
+            <h4 className="text-card">{c.project.marina.name}</h4>
+            <p className="mt-1 text-label font-normal text-ink-2">{c.project.marina.note}</p>
+          </IndexCard>
+          <SummaryCard tone="cleared" label={c.summary.brokers.label} figure={c.developer.brokersFigure} note={c.summary.brokers.note} className="lg:col-span-4" />
         </Grid>
       </Sub>
 

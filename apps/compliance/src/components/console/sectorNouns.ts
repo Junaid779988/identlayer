@@ -1,0 +1,115 @@
+/**
+ * The console's nouns for the organisation's sector (sector pass, 10 December
+ * 2026). A screen shared by every sector (config/console-sector.ts
+ * CONSOLE_ROUTES, `shared`) names the record a party is on through these,
+ * never through the brokerage's own words: a dealer's sale and a provider's
+ * engagement are kept as deal rows (usecases/_dealer.ts, _engagement.ts) but
+ * read as a sale or an engagement. Words: `consoleWords` in
+ * messages/en/dealer.json, csp.json and auditors.json; console.json and
+ * common.json for real estate.
+ */
+import { getTranslations } from 'next-intl/server'
+import { consoleSectorFor, type ConsoleSector } from '@/config/console-sector'
+import { organisation, type Ctx, type DealRef } from '@/server/usecases'
+import { dealTitle } from './parts'
+
+export interface SectorNouns {
+  kind: ConsoleSector['kind']
+  /** "Deal", "Sale" or "Engagement": a column header or a fact's label. */
+  record: string
+  /** When the item is on no record. */
+  noRecord: string
+  /** The link from a report to its record. */
+  openRecord: string
+  /** The label of the record's title on a report. */
+  titleLabel: string
+  referenceLabel: string
+  /** A dealer's sale amount; null where the sector keeps no amount (providers). */
+  amountLabel: string | null
+  /** The copy view's group heading. */
+  group: string
+  /** The enhanced measures section's body when they are required. */
+  enhancedRequired: string
+  /** The risk form's observation that the record does not fit the party's means. */
+  profileMismatch: string
+  /**
+   * An event's summary on the spine, in the sector's words: a stored summary
+   * is evidence and never changes, but a provider's client was added to its
+   * engagement through the brokerage's addParty, whose summary reads "Buyer
+   * added to the deal". Reworded by kind, as the provider staff spine is
+   * (core engagementStaffSpine, `detail.spine` in csp.json and auditors.json).
+   */
+  spineSummary: (event: { kind?: string; summary: string }) => string
+  /** The record's title in the sector's words. */
+  title: (deal: DealRef | null) => string
+  /** Where the record opens: the console's deal page for a brokerage (and on the desk), the sector's own officer page otherwise. */
+  href: (base: string, dealId: string) => string
+}
+
+/** The organisation's sector, read from the store, for a scope. */
+export async function sectorOf(ctx: Ctx): Promise<ConsoleSector> {
+  const org = await organisation(ctx)
+  return consoleSectorFor(org.sectorPackIds[0], org.id)
+}
+
+const consoleDeal = (base: string, dealId: string): string => `${base}/decisions/${encodeURIComponent(dealId)}`
+
+export async function sectorNouns(scope: { sector: ConsoleSector; base: string }): Promise<SectorNouns> {
+  const t = await getTranslations('console')
+  const c = await getTranslations('common')
+  const onConsole = scope.base === '/console'
+  if (scope.sector.kind === 'brokerage') {
+    return {
+      kind: 'brokerage',
+      record: t('dense.matches.deal'),
+      noRecord: t('item.noDeal'),
+      openRecord: t('report.openDeal'),
+      titleLabel: t('report.fact.property'),
+      referenceLabel: t('report.fact.reference'),
+      amountLabel: t('report.fact.price'),
+      group: t('copy.group.deal'),
+      enhancedRequired: t('enhanced.bodyRequired'),
+      profileMismatch: t('risk.form.observation.financial_profile_mismatch'),
+      spineSummary: (event) => event.summary,
+      title: (deal) => dealTitle(t, c, deal),
+      href: consoleDeal,
+    }
+  }
+  if (scope.sector.kind === 'dealer') {
+    const d = await getTranslations('dealer')
+    return {
+      kind: 'dealer',
+      record: d('consoleWords.record'),
+      noRecord: d('consoleWords.noRecord'),
+      openRecord: d('consoleWords.openRecord'),
+      titleLabel: d('consoleWords.titleLabel'),
+      referenceLabel: d('consoleWords.referenceLabel'),
+      amountLabel: d('consoleWords.amountLabel'),
+      group: d('consoleWords.group'),
+      enhancedRequired: d('consoleWords.enhancedRequired'),
+      profileMismatch: d('consoleWords.profileMismatch'),
+      /* A dealer officer reads a party's events on the dealer files (dealerSpine), not the console party page (config/console-sector.ts). */
+      spineSummary: (event) => event.summary,
+      /* `community` holds the goods (usecases/_dealer.ts); `unit` holds the invoice reference, never a title. */
+      title: (deal) => (deal === null ? d('consoleWords.noRecord') : (deal.community ?? d('consoleWords.untitled'))),
+      href: (base, dealId) => (onConsole ? `/dealer/officer/sales/${encodeURIComponent(dealId)}` : consoleDeal(base, dealId)),
+    }
+  }
+  const p = scope.sector.packId === 'ae.auditors' ? await getTranslations('auditors') : await getTranslations('csp')
+  return {
+    kind: 'provider',
+    record: p('consoleWords.record'),
+    noRecord: p('consoleWords.noRecord'),
+    openRecord: p('consoleWords.openRecord'),
+    titleLabel: p('consoleWords.titleLabel'),
+    referenceLabel: p('consoleWords.referenceLabel'),
+    amountLabel: null,
+    group: p('consoleWords.group'),
+    enhancedRequired: p('consoleWords.enhancedRequired'),
+    profileMismatch: p('consoleWords.profileMismatch'),
+    spineSummary: (event) => (event.kind === 'party.added' ? p('detail.spine.party_added') : event.summary),
+    /* `community` holds the engagement's title (usecases/_engagement.ts); `unit` holds the covered service's id. */
+    title: (deal) => (deal === null ? p('consoleWords.noRecord') : (deal.community ?? p('consoleWords.untitled'))),
+    href: (base, dealId) => (onConsole ? `/provider/officer/${encodeURIComponent(dealId)}` : consoleDeal(base, dealId)),
+  }
+}

@@ -59,7 +59,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   }
 
   return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <PageHeader title={t('home.title')} subtitle={t('home.subtitle')} />
 
         {view.gateway === 'not_configured' ? (

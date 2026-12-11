@@ -29,7 +29,7 @@ export default async function DealerSalesPage({ searchParams }: { searchParams: 
   ) : undefined
 
   return (
-    <div className="flex flex-col gap-12" data-testid="dealer-sales">
+    <div className="flex flex-col gap-16" data-testid="dealer-sales">
       <PageHeader title={t('sales.home.title')} subtitle={t('sales.home.subtitle', plural(home.counts.all))} action={record} />
       {home.counts.all === 0 ? (
         <EmptyState illustration={<FilesIllustration sector="saffron" />} message={t('sales.home.empty')} action={record} />
@@ -42,7 +42,7 @@ export default async function DealerSalesPage({ searchParams }: { searchParams: 
           {shown.length === 0 ? (
             <p className="text-body text-ink-2">{t('sales.home.none')}</p>
           ) : (
-            <ul className="flex flex-col gap-3" aria-label={t('sales.home.listLabel')} data-testid="sale-list">
+            <ul className="flex flex-col gap-6" aria-label={t('sales.home.listLabel')} data-testid="sale-list">
               {shown.map((sale) => (
                 <li key={sale.saleId} data-testid="sale-row" data-sale={sale.saleId}>
                   <RowCard asChild status={DOT[sale.status]} statusLabel={t(`status.${sale.status}`)}>

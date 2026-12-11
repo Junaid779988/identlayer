@@ -46,7 +46,7 @@ export default async function WorkspaceHome() {
                 {t('home.nextEmpty')}
               </p>
             ) : (
-              <ul className="flex flex-col gap-3" data-testid="next-actions">
+              <ul className="flex flex-col gap-6" data-testid="next-actions">
                 {mine.map((deal) => (
                   <li key={deal.dealId}>
                     <RowCard asChild status="hold" statusLabel={t('waiting.you')}>

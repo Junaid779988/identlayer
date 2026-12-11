@@ -69,7 +69,7 @@ export function InvitationList({
   return (
     <div className="flex flex-col gap-3">
       <h3 className="text-body font-medium text-ink">{words.title}</h3>
-      <ul className="flex flex-col gap-3" data-testid="invitations">
+      <ul className="flex flex-col gap-6" data-testid="invitations">
         {invitations.map((invitation) => (
           <li key={invitation.id}>
             <RowCard

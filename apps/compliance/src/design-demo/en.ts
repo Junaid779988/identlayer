@@ -11,6 +11,7 @@ export const en = {
     listSep: ', ',
   },
   nav: {
+    logo: 'Logo',
     colour: 'Colour',
     type: 'Type',
     space: 'Space',
@@ -72,6 +73,23 @@ export const en = {
     shareWithDeveloper: 'Share with developer',
     exportPack: 'Export inspection pack',
     undo: 'Undo',
+  },
+  logo: {
+    title: 'Logo',
+    intro:
+      'The i of identlayer is one bar cut by one blade. The logo is always one colour and never depends on a font. In the app it is drawn through one component, so a change of logo is a change in one place.',
+    lockup: 'Lockup',
+    lockupNote: 'The wordmark. The mark is its first letter, so it never stands in front of the word.',
+    mark: 'Mark',
+    markNote: 'The mark alone in a square box. Under 24 px it switches to a drawing made on a 16 px grid, so no edge renders grey.',
+    tone: {
+      brand: 'Brand, on canvas',
+      ink: 'Ink, on mist',
+      white: 'White, on ink',
+      whiteCobalt: 'White, on cobalt',
+    },
+    sizes: 'Mark at 48, 24 and 16',
+    clearSpace: 'Clear space: one x-height around the wordmark, half the bar around the mark. Nothing enters it.',
   },
   colour: {
     title: 'Colour',
@@ -177,6 +195,10 @@ export const en = {
       note: 'For deals, parties, buyer files and reports. Canvas with a 1px line, radius 20, padding 28. The tab sits 24 in from the leading edge and rises 6 above the card.',
     },
     tab: { buyer: 'Buyer', seller: 'Seller', buyerFile: 'Buyer file', reportDraft: 'Report draft', payments: 'Payments' },
+    tabs: {
+      heading: 'Index tab',
+      note: 'The one signature element: 22 tall with a 10 radius at the top, filled with the sector 100 shade and labelled in its 700 shade at 12 px. Shown here on its own, in every sector.',
+    },
     buyer: {
       name: 'Demo Holdings Ltd',
       owners: 'Owners traced, 2 of 2',
@@ -205,6 +227,7 @@ export const en = {
       reports: { label: 'Reports ready' },
       brokers: { label: 'Brokers compliant', note: '3 need attention' },
       files: { label: 'Real estate files this month', note: 'Creek Vista 12, Marina Gate 2 has 7' },
+      drafts: 'One draft to review',
       declined: { label: 'Declined this month', note: 'Each one has a recorded decision and a reason.' },
     },
     decision: {
@@ -217,6 +240,11 @@ export const en = {
     row: {
       heading: 'Row card',
       note: 'Queue items and list rows. Radius 14, with a 4px status dot at the leading edge. The dot is always read out with its status.',
+    },
+    developer: {
+      heading: 'Developer portal',
+      note: 'Buyer files by project, with files this month, and the broker network beside them.',
+      brokersFigure: '41',
     },
     evidence: {
       heading: 'Evidence card',
@@ -371,6 +399,25 @@ export const en = {
     },
     empty: 'Nothing on file yet. The first check will appear here.',
     emptyHeading: 'Empty spine',
+    kinds: {
+      heading: 'Every kind of entry',
+      note: 'A check, a match decision, an upload, a decision, a report and a share. Each has its time, actor, a one-line summary and its hash.',
+      check: 'Identity checked',
+      matchDecision: 'Match decision: not the same person. The date of birth differs',
+      upload: 'Source of funds uploaded, bank statement',
+      decision: 'Decision: cleared',
+      report: 'REAR draft prepared for the cash payment of AED 60,000',
+      share: 'Buyer file shared with Demo Developments',
+    },
+    views: {
+      heading: 'Officer and agent',
+      note: 'The same deal, two readers. The agent sees With compliance in place of any report information, so a report is never hinted at.',
+      officer: 'Officer',
+      agent: 'Agent',
+      withCompliance: 'With compliance',
+      reportMarker: 'REAR',
+      reportMarkerName: 'This payment calls for a REAR',
+    },
     payments: {
       transfer: 'Bank transfer',
       cash: 'Cash',
@@ -409,6 +456,11 @@ export const en = {
     uploadError: 'This file is a spreadsheet. Upload a PDF, JPG or PNG instead.',
     uploadFundsLabel: 'Bank statement, last 3 months',
     uploadWaiting: 'Available after the identity check',
+    uploadImage: 'With an image preview',
+    wizard: 'New deal wizard',
+    wizardProgress: 'Steps for a new deal',
+    wizardPosition: 'Step {n} of 4',
+    wizardSteps: { property: 'Property', payment: 'Payment', parties: 'Parties', review: 'Check and create' },
   },
   layers: {
     title: 'Floating layers',

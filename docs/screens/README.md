@@ -30,9 +30,10 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 | `hardening` | M5 and M9 (platform hardening pass) | The developer's checks waiting and confirmed, and the desk's legal hold panel. |
 | `reuse` | M10. Reusable identity | The buyer's reuse step in all its states and the console's reused identities. |
 | `dpms` | M12. Dealer workspace | The dealer's home, customers, sales and new sale, and the officer's customers, sales (waiting, report), suppliers (documents, requirements, spine, screening matches and the supplier risk meter, sumsub pass), the customer risk meter, and the console match review opened from the customer file on the dealer officer rail (`match-review`, dealer pass, `e2e/dealer-parity.spec.ts`). |
-| `csp-auditors` | M13. Corporate service providers and auditors | Provider homes (open and closed), engagements (new, a file, owners, the staff spine, the staff list empty with "Open engagement", lists pass), the officer's list and file (reporting, risk, the risk meter). |
+| `csp-auditors` | M13. Corporate service providers and auditors | Provider homes (open and closed), engagements (new, a file, owners, the staff spine, the staff list empty with "Open engagement", lists pass), the officer's list and file (reporting, risk, the risk meter), and the console as a corporate services officer sees it on the engagement rail: the match list, the match review with "Our record" in iris and the console party page (`console-*`, sector pass, `e2e/sector-officers.spec.ts`). |
 | `api` | M14. Public API and webhooks | API settings (keys, webhooks, recent calls, read only, empty states) and the API reference (an operation, the webhooks section). |
 | `not-found` | No single milestone: every surface (record-level gaps pass) | The framed 404 inside each surface (console, desk, workspace, admin record), the site's 404 signed out and in, and an address that cannot be read. |
+| `spacing` | No single milestone: the console, desk, workspace, dealer, provider and developer surfaces (spacing pass) | Brief 6.5 spacing on the console home, `/status` as a reading column, and the four search fields (red flag picker, developer file search, deal search, parties search) with text in them and no browser clear button. Taken by `SPACING_SHOTS=1` in `e2e/spacing.spec.ts`. |
 
 ## How they are taken
 
@@ -44,11 +45,12 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 - `e2e/gallery.spec.ts` with `GALLERY=retake` (screens pass) retakes the console, account, files, api, marketing site (`site-v2`, its `og/` cards and `seo/` first screens, `site-sectors`) and `m1` screens that no other switch writes: the full page, or the window when the full page would pass 1.5 MB, under the names they had. `GALLERY_NAMES` takes only some of them.
 - `e2e/account.spec.ts` (`ACCOUNT_SHOTS=1`, screens pass) writes the onboarding steps, `billing-new`, `console-not-approved`, `organisation-paused` and the platform admin's pages to `account`; `e2e/second-factor.spec.ts` (`SECOND_FACTOR_SHOTS`, Postgres) the supabase-mode sign-up and second factor screens, the gate asking to set an app up (`second-factor-gate-set-up`) and `team-reset`; `e2e/reuse.spec.ts` (`REUSE_SCREENS`) the reuse step; `e2e/name-refusals.spec.ts` (`HARDENING_SHOTS=1`) `workspace/new-deal-name-refused` and `account/sign-up-name-refused`.
 - `e2e/screens.spec.ts` (`MILESTONE=m2`) takes its pages at device scale factor 2 since the screens pass (they were at 1).
+- `e2e/catalogue.spec.ts` (`CATALOGUE_SHOTS=1`, catalogue pass) writes the new `/design` sections to `m1` (`design-logo`, `design-index-tabs`, `design-developer-portal`, `design-shell-summary`, `design-wizard-stepper`, `design-upload-image`, `design-record-kinds`) and the root error page to `site-sectors/global-error`.
 - `e2e/polish.spec.ts` (`POLISH_SHOTS=1`) writes the inspection history as a dense table on the console and the desk (`console/inspection-history-table` and `desk/desk-inspection-history-table`, each a key screen with its `-detail`).
 
 ## Icon strokes
 
-Icons moved to brief 6.9 (Lucide at stroke 1.75, 20 px, 16 px only beside dense text) in the polish pass, after most screens were taken. The layout polish pass retook every folder a spec could then write; the screens pass (10 December 2026) retook the 251 files left from before the change, `m1` and `m2` included, with the specs named above. One pair was not retaken: `site-sectors/global-error`, the root error page, which a root layout failure alone shows and no spec can cause on demand; it draws no Lucide icon (`app/global-error.tsx`: `Button`, `EmptyState`, `OrbitIllustration`). Removed in the same pass, because the screens no longer exist: `workspace/deal-not-available` and `files/developer-files-id-not-available` (a record the reader may not open is now the framed 404 of its surface, `not-found/`).
+Icons moved to brief 6.9 (Lucide at stroke 1.75, 20 px, 16 px only beside dense text) in the polish pass, after most screens were taken. The layout polish pass retook every folder a spec could then write; the screens pass (10 December 2026) retook the 251 files left from before the change, `m1` and `m2` included, with the specs named above. `site-sectors/global-error`, the root error page, which a root layout failure alone shows and no spec can cause on demand, was retaken in the catalogue pass (10 December 2026): its body is `components/shell/GlobalErrorBody.tsx`, which `e2e/catalogue.spec.ts` renders to markup with `scripts/global-error-markup.tsx` and draws in a page of the running app with its styles (`CATALOGUE_SHOTS=1`). The same pass retook, by spec, the files still showing a status icon from before the round 16 icon change (not needed as a minus, waiting as a pause, rings with a not needed quarter, applied as a check): the `workspace` home, deals, deal, deal viewer, party and settings pairs, `dpms/dealer-sales-id`, `csp-auditors/provider-engagements-id-auditors`, `desk/desk-console-decision-raise-report` and the `m1/design-en` set (gallery and workspace specs), then the console decision screens, `workspace/deal-expected-methods` and `party-identity-not-confirmed`, `csp-auditors/provider-engagement-spine`, `dpms/supplier-matches` and the desk's send link screens (`console-views`, `officer-deal`, `risk-meter`, `team`, `rejection-copy`, `surface-parity`, `supplier-matches` and `desk-parity` specs, each behind its switch), with the files those specs write beside them. Removed in the same pass, because the screens no longer exist: `workspace/deal-not-available` and `files/developer-files-id-not-available` (a record the reader may not open is now the framed 404 of its surface, `not-found/`).
 
 ## Every file
 
@@ -168,6 +170,9 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 
 ### `csp-auditors`
 
+- `console-match-review-390.png`, `console-match-review-1440.png`
+- `console-matches-390.png`, `console-matches-1440.png`
+- `console-party-390.png`, `console-party-1440.png`
 - `engagement-name-refused-390.png`, `engagement-name-refused-1440.png`
 - `provider-auditors-390.png`, `provider-auditors-1440.png`
 - `provider-closed-390.png`, `provider-closed-1440.png`
@@ -318,6 +323,13 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `design-en-390-rail-sheet.png`
 - `design-match-states-390.png`, `design-match-states-1440.png`
 - `design-ring-not-needed-390.png`, `design-ring-not-needed-1440.png`
+- `design-logo-390.png`, `design-logo-1440.png`
+- `design-index-tabs-390.png`, `design-index-tabs-1440.png`
+- `design-developer-portal-390.png`, `design-developer-portal-1440.png`
+- `design-shell-summary-390.png`, `design-shell-summary-1440.png`
+- `design-wizard-stepper-390.png`, `design-wizard-stepper-1440.png`
+- `design-upload-image-390.png`, `design-upload-image-1440.png`
+- `design-record-kinds-390.png`, `design-record-kinds-1440.png`
 - `design-risk-meter-states-390.png`, `design-risk-meter-states-1440.png`
 
 ### `m2`
@@ -464,6 +476,15 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `guides-source-of-funds-390.png`, `guides-source-of-funds-1440.png`
 - `privacy-390.png`, `privacy-1440.png`
 - `real-estate-390.png`, `real-estate-1440.png`
+
+### `spacing`
+
+- `console-home-390.png`, `console-home-1440.png`
+- `deal-search-390.png`, `deal-search-1440.png`
+- `developer-file-search-390.png`, `developer-file-search-1440.png`
+- `party-search-390.png`, `party-search-1440.png`
+- `red-flag-picker-search-390.png`, `red-flag-picker-search-1440.png`
+- `status-390.png`, `status-1440.png`
 
 ### `sumsub`
 

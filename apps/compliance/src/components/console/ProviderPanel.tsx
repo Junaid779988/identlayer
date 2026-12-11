@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { Facts, formErrors, listName, matchHref, Section, Tag } from '@/components/console/parts'
+import { withMatchReturn } from '@/config/return-paths'
 import type { ConsoleScope } from '@/components/console/scope'
 import { formatDateTime, formatNumber, plural } from '@/i18n/format'
 import { providerAlertsForOfficer, providerMatchForOfficer, providerViewForOfficer } from '@/server/usecases'
@@ -20,7 +21,8 @@ import { providerAlertsForOfficer, providerMatchForOfficer, providerViewForOffic
  *
  *   <ProviderPanel scope={scope} partyId={party.partyId} />
  */
-export async function ProviderPanel({ scope, partyId }: { scope: ConsoleScope; partyId: string }) {
+/** `returnPath`: the page the panel is on, carried to the match review for its back link (config/return-paths.ts, sector pass). */
+export async function ProviderPanel({ scope, partyId, returnPath }: { scope: ConsoleScope; partyId: string; returnPath?: string }) {
   const view = await providerViewForOfficer(scope.ctx, { partyId }).catch(() => null)
   if (view === null) return null
   const t = await getTranslations('console')
@@ -91,7 +93,7 @@ export async function ProviderPanel({ scope, partyId }: { scope: ConsoleScope; p
                     ) : null}
                   </div>
                   <Link asChild className="shrink-0 text-label">
-                    <NextLink href={matchHref(view.partyId, match.listEntryReference, scope.base)}>
+                    <NextLink href={returnPath === undefined ? matchHref(view.partyId, match.listEntryReference, scope.base) : withMatchReturn(matchHref(view.partyId, match.listEntryReference, scope.base), returnPath)}>
                       {t('action.review')}
                       <span className="sr-only">{t('action.about', { what: match.entryName })}</span>
                     </NextLink>
@@ -249,7 +251,7 @@ export async function ProviderAlertsSection({ scope }: { scope: ConsoleScope }) 
           {view.simulated ? t('provider.alerts.simulated') : t('provider.alerts.none')}
         </p>
       ) : (
-        <ul className="flex flex-col gap-3" data-testid="provider-alerts">
+        <ul className="flex flex-col gap-6" data-testid="provider-alerts">
           {view.alerts.map((alert, index) => (
             <li key={`${alert.partyId}:${alert.at}:${index}`} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6">
               <div className="flex min-w-0 flex-col gap-1">

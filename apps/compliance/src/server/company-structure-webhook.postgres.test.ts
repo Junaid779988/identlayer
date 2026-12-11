@@ -50,6 +50,7 @@ const ORG = '4c5d6e7f-8091-4a2b-b3c4-d5e6f7a8b9c0'
 const person = (n: number) => `5d6e7f80-91a2-4b3c-84d5-${String(n).padStart(12, '0')}`
 const OFFICER: Caller = { userId: person(1), orgId: ORG, role: 'officer', orgType: 'brokerage' }
 const AGENT: Caller = { userId: person(2), orgId: ORG, role: 'agent', orgType: 'brokerage' }
+const OWNER: Caller = { userId: person(3), orgId: ORG, role: 'owner', orgType: 'brokerage' }
 const COMPANY_REF = 'demowebhookcompany000001'
 const OWNER_REF = 'demowebhookowner00000001'
 const SECRET = 'demo-webhook-secret'
@@ -118,8 +119,19 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const gateways = { ...memory, identity }
       /* As getSupabaseSystemOptions (auth/database.ts) gives them: the transaction and the organisation's row lock on the same client. */
       const real = createSystemPort(bare, { atomically: (fn) => atomically(opened.client, fn), lockOrganisation: (orgId) => lockOrganisationRow(opened.client, orgId) })
-      /* ownerLinkHashes: false is the system port before the sumsub review, to show the race test can fail. */
-      const system: SystemPort = options.ownerLinkHashes === false ? { ...real, ownerLinkHashes: async () => [] } : real
+      /*
+       * ownerLinkHashes: false is a system port with no guard, as before the sumsub review, to show the race test can fail:
+       * no hashes read, and since the owner links pass the one write (recordOwnerLink) appends without checking them.
+       */
+      const unguarded: SystemPort = {
+        ...real,
+        ownerLinkHashes: async () => [],
+        recordOwnerLink: async (orgId, companyId, event) => {
+          await bare.events.append(orgId, { subjectType: 'party', subjectId: companyId, kind: 'verification.owner_linked', ...event, officerOnly: true })
+          return 'recorded'
+        },
+      }
+      const system: SystemPort = options.ownerLinkHashes === false ? unguarded : real
       const base = { gateways, baseUrl: TEST_BASE_URL, system }
       const asAt = (who: Caller, aal: 'aal1' | 'aal2', now: Date): Ctx => buildUserCtx({ ...base, now, store: storeBoundToPerson(opened.client, { userId: who.userId, aal }) }, who)
       const asSystem = (now: Date, actor = 'jobs.rescreen'): Ctx => buildSystemCtx({ ...base, now, store: bare }, ORG, actor)
@@ -221,11 +233,12 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(await linked()).toHaveLength(2)
     }, 120_000)
 
-    it('with no officer it defers, ownerLinkHashes is empty, and the daily job records the link once an officer is named', async () => {
+    it('with no officer it defers, ownerLinkHashes reads nobody (null), and the daily job records the link once an officer is named', async () => {
       const { system, linked, webhookDeps, jobDeps, company, bare } = await setUp({ officer: false, linkedAtSumsub: true })
       const first = delivery('req-demo-pg-deferred')
       expect(await handleSumsubWebhook(first, webhookDeps())).toEqual({ status: 200, body: { received: true, outcome: 'deferred_no_officer' } })
-      expect(await system.ownerLinkHashes(ORG, company.id)).toEqual([])
+      /* Nobody but an officer is read as (owner links pass): null, and every caller defers. */
+      expect(await system.ownerLinkHashes(ORG, company.id)).toBeNull()
       /* Sumsub is answered 200, so it does not resend; the delivery stays claimed. */
       expect(await handleSumsubWebhook(first, webhookDeps())).toEqual({ status: 200, body: { received: true, outcome: 'duplicate' } })
 
@@ -275,6 +288,39 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       await bare.memberships.insert(ORG, { userId: OFFICER.userId, role: 'officer', mfaRequired: true })
       expect(await reconcileOwnerLinksForFirstOfficer(jobDeps(new Date()), ORG)).toEqual({ recorded: 1, unreadable: 0, skipped: null })
       expect((await linked())[0]).toMatchObject({ actor: `system:${FIRST_OFFICER_ACTOR}`, summary: FIRST_OFFICER_LINK_SUMMARY, officerOnly: true })
+    }, 120_000)
+
+    it('owner links pass: a link holder writes its link officer-only; with only the owner left nobody is read as, nothing is written, and the first officer finds it recorded', async () => {
+      const { system, linked, seenByAgent, holderOf, owner, company, bare, jobDeps } = await setUp({ officer: true, linkedAtSumsub: false })
+      if (db === null) throw new Error('no database')
+      await db.superuser(`insert into auth.users (id) values ($1::uuid)`, [OWNER.userId])
+      await bare.memberships.insert(ORG, { userId: OWNER.userId, role: 'owner', mfaRequired: true })
+      const countAll = async () => Number((await db!.superuser(`select count(*)::int as n from public.events where org_id = $1 and kind = 'verification.owner_linked'`, [ORG]))[0]?.['n'])
+
+      /* A link holder (the service store, as context.ts builds it) records its link officer-only, as itself. */
+      expect(await linkProviderOwners(holderOf(owner.id), owner, OWNER_REF, { wait: async () => {} })).toEqual({ linked: 1, failed: 0 })
+      const events = await linked()
+      expect(events).toHaveLength(1)
+      expect(events[0]?.officerOnly).toBe(true)
+      expect(events[0]?.actor.startsWith('link:')).toBe(true)
+      expect(await seenByAgent()).toBe(0)
+
+      /* The officer leaves; the owner stays. Before this pass the owner was read as; now nobody is. */
+      const officerRow = (await bare.memberships.list(ORG)).find((row) => row.userId === OFFICER.userId)
+      if (officerRow === undefined) throw new Error('no officer row')
+      await bare.memberships.remove(ORG, officerRow.id)
+      expect(await system.ownerLinkHashes(ORG, company.id)).toBeNull()
+      /* The one write defers, and a second check by the link holder writes nothing. */
+      expect(await system.recordOwnerLink(ORG, company.id, { actor: 'link:demo', summary: 'Demo', payloadHash: events[0]?.payloadHash ?? '', at: new Date().toISOString() })).toBe('deferred_no_officer')
+      expect(await linkProviderOwners(holderOf(owner.id), owner, OWNER_REF, { wait: async () => {} })).toEqual({ linked: 1, failed: 0 })
+      expect(await countAll()).toBe(1)
+
+      /* A new officer is named: the record already holds the link. */
+      await bare.memberships.insert(ORG, { userId: OFFICER.userId, role: 'officer', mfaRequired: true })
+      expect(await reconcileOwnerLinksForFirstOfficer(jobDeps(new Date()), ORG)).toEqual({ recorded: 0, unreadable: 0, skipped: null })
+      expect(await countAll()).toBe(1)
+      expect(await system.ownerLinkHashes(ORG, company.id)).toEqual([events[0]?.payloadHash])
+      expect((await bare.events.verify(ORG)).ok).toBe(true)
     }, 120_000)
   })
 }

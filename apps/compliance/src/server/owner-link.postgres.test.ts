@@ -125,11 +125,10 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const { bare, asAt, asSystem, linked } = await setUp()
       expect(await linked()).toEqual([])
       const now = new Date()
-      const reader = { caller: OFFICER, store: bare }
       const results = await Promise.all([
-        reconcileOwnerLinks(asSystem(now), { reader }),
+        reconcileOwnerLinks(asSystem(now)),
         reconcileOwnerLinks(asAt(OFFICER, 'aal2', now)),
-        reconcileOwnerLinks(asSystem(now), { reader }),
+        reconcileOwnerLinks(asSystem(now)),
         reconcileOwnerLinks(asAt(OFFICER, 'aal2', now)),
       ])
       expect(results.reduce((sum, result) => sum + result.recorded, 0)).toBe(1)

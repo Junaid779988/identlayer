@@ -9,7 +9,7 @@
     "engagements": "Engagements",
     "openEngagement": "Open engagement",
     "officerFiles": "Officer's files",
-    "console": "Compliance console"
+    "matchReview": "Match review"
   },
   "closed": {
     "title": "This workspace is not open for your organisation",
@@ -256,5 +256,18 @@
     },
     "platform": "Filed through {name}",
     "historyTitle": "Record"
+  },
+  "consoleWords": {
+    "record": "Engagement",
+    "noRecord": "No engagement linked",
+    "untitled": "Engagement without a title yet",
+    "openRecord": "Open the engagement",
+    "titleLabel": "Engagement",
+    "referenceLabel": "Your reference",
+    "group": "Engagement",
+    "enhancedRequired": "The rating is high, so the engagement cannot proceed until the checks below are on record.",
+    "backToRecord": "Back to the engagement",
+    "profileMismatch": "The engagement does not fit what the party earns or owns",
+    "backHome": "Back to the officer's files"
   }
 }

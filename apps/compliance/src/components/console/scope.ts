@@ -21,6 +21,7 @@ import type { ActionResult } from '@/server/action-result'
 import type { ApprovePolicyInput, Ctx, ExportInspectionPackInput, SaveBusinessRiskDraftInput } from '@/server/usecases'
 import type { SendLinkWords } from '@/components/workspace/SendLinkPanel'
 import type { FormValues } from './OfficerForm'
+import type { ConsoleSector } from '@/config/console-sector'
 
 type Result = Promise<ActionResult<unknown>>
 
@@ -71,6 +72,12 @@ export type ConsoleList = 'queue' | 'matches' | 'parties' | 'decisions' | 'repor
 export interface ConsoleScope {
   ctx: Ctx
   surface: 'console' | 'desk'
+  /**
+   * The organisation's sector (sector pass): its kind, pack and colour token.
+   * A screen reads its nouns through sectorNouns(scope) and colours "Our
+   * record" with `colour`. On the desk it is the client's.
+   */
+  sector: ConsoleSector
   /** '/console' or '/desk/console'. Every link a screen makes starts here. */
   base: string
   /** Shown at the top of every screen: the desk's client banner. Null on the console. */

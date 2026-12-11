@@ -59,7 +59,7 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
         const paid = file.payments.reduce((total, payment) => total + payment.amountAed, 0)
 
         return (
-          <div className="flex flex-col gap-12" data-testid="dealer-sale">
+          <div className="flex flex-col gap-16" data-testid="dealer-sale">
             <div className="flex flex-col gap-4">
               <BackLink href="/dealer">{t('sales.sale.back')}</BackLink>
               <PageHeader
@@ -70,7 +70,7 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
             </div>
             {!file.canWrite ? <ReadOnlyNote>{t('sales.new.readOnly')}</ReadOnlyNote> : null}
 
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
               <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <SummaryCard tone="cobalt" label={t('sales.sale.nextTitle')} data-testid="sale-next">
                   <p className="text-card">{t(`sales.next.${file.deal.next}`)}</p>
@@ -112,7 +112,7 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
                   {file.payments.length === 0 ? (
                     <p className="text-body text-ink-2">{t('sales.sale.paymentsEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="payments">
+                    <ul className="flex flex-col gap-6" data-testid="payments">
                       {file.payments.map((payment) => (
                         <li key={payment.id}>
                           <RowCard className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">

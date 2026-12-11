@@ -50,7 +50,7 @@ export async function PartiesScreen({ scope }: { scope: ConsoleScope }) {
   const listView = await consoleViewFor(scope)
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('parties.title')} subtitle={t('parties.subtitle', plural(parties.length))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
@@ -62,7 +62,7 @@ export async function PartiesScreen({ scope }: { scope: ConsoleScope }) {
           view={listView}
           table={<ConsoleTable testId="parties-table" words={tableWords(t, t('dense.parties.caption'))} columns={(['name', 'kind', 'side', 'deal', 'identity', 'rating', 'status', 'matches', 'open'] as const).map(column)} rows={rows} />}
           cards={
-        <ul className="flex flex-col gap-3" data-testid="parties">
+        <ul className="flex flex-col gap-6" data-testid="parties">
           {parties.map((party) => (
             <li key={party.partyId}>
               <RowCard interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">

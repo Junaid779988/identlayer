@@ -4,6 +4,8 @@ import { issueBuyerFileAction, shareBuyerFileAction, withdrawShareAction } from 
 import { placeLegalHoldAction, releaseLegalHoldAction } from '@/components/console/retention-actions'
 import { copyProviderDocumentsAction, retryOwnerLinksAction } from '@/components/console/provider-actions'
 import type { Ctx } from '@/server/usecases'
+import { sectorOf } from '@/components/console/sectorNouns'
+import { consoleListsFor, sectorHomeFor } from '@/config/console-sector'
 import { recordDecisionAction, sendLinkAction } from './(main)/decisions/actions'
 import { formErrors } from '@/components/workspace/parts'
 import { exportInspectionPackAction } from './(main)/inspection/actions'
@@ -20,13 +22,17 @@ import { recordTrainingAction, saveCourseAction } from './(main)/training/action
 export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
   const t = await getTranslations('console')
   const w = await getTranslations('workspace')
+  const sector = await sectorOf(ctx)
+  /* Review of the sector pass: a dealer or provider officer keeps only the lists they stay on; a back link to any other goes to their own officer home, in their sector's words. */
+  const sectorWords = sector.kind === 'dealer' ? await getTranslations('dealer') : sector.kind === 'provider' ? await getTranslations(sector.packId === 'ae.auditors' ? 'auditors' : 'csp') : null
   return {
     ctx,
     surface: 'console',
+    sector,
     base: '/console',
     banner: null,
-    lists: ['queue', 'matches', 'parties', 'decisions', 'reports', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'],
-    home: { href: '/console', label: t('nav.home') },
+    lists: consoleListsFor(sector.kind, ['queue', 'matches', 'parties', 'decisions', 'reports', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'] as const),
+    home: { href: sectorHomeFor(sector.kind), label: sectorWords === null ? t('nav.home') : sectorWords('consoleWords.backHome') },
     /* The workspace's own link words: the link goes in the brokerage's name, as from the workspace deal page. */
     linkWords: {
       words: {

@@ -14,6 +14,7 @@ import { RetentionPanel } from '@/components/console/RetentionPanel'
 import { recordId } from '@/components/shell/record'
 import { SendLinkPanel } from '@/components/workspace/SendLinkPanel'
 import type { ReactNode } from 'react'
+import { withMatchReturn } from '@/config/return-paths'
 
 const DECISION_STATUS = { proceed: 'cleared', proceed_after_enhanced_checks: 'cleared', decline: 'declined', exit_relationship: 'declined', hold: 'hold' } as const
 const RECOMMENDATION_TONE = { may_proceed: 'cleared', may_proceed_after_enhanced_checks: 'cleared', blocked: 'hold', blocked_for_good: 'declined' } as const
@@ -39,7 +40,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
     const enhancedChecks = view.partyDetail.reduce((least, party) => (party.rating === 'high' ? Math.min(least, party.enhancedChecks) : least), Number.POSITIVE_INFINITY)
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="decisions" label={t('decisions.back')} />
           <PageHeader
@@ -90,8 +91,8 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
           />
         </div>
 
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
-          <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+        <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+          <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
             <Section id="parties" title={t('decision.parties')}>
               {view.partyDetail.length === 0 ? (
                 <p className="text-body text-ink-2">{t('decisions.noParties')}</p>
@@ -113,7 +114,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 {view.paymentRows.length === 0 ? (
                   <p className="text-body text-ink-2">{t('decision.paymentsCard.empty')}</p>
                 ) : (
-                  <ul className="flex flex-col gap-3" aria-label={t('decision.paymentsCard.caption')}>
+                  <ul className="flex flex-col gap-6" aria-label={t('decision.paymentsCard.caption')}>
                     {view.paymentRows.map((payment) => (
                       <li key={payment.id} id={`payment-${encodeURIComponent(payment.id)}`} className="scroll-mt-24 rounded-row target:outline-2 target:outline-offset-4 target:outline-cobalt-500" data-testid="decision-payment" data-payment={payment.id} data-reports={payment.reports.join(' ')}>
                         <RowCard className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
@@ -193,7 +194,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                   {t('decision.noBlockers')}
                 </p>
               ) : (
-                <ul className="flex flex-col gap-3" data-testid="blockers">
+                <ul className="flex flex-col gap-6" data-testid="blockers">
                   {view.blockerList.map((blocker) => (
                     <li key={`${blocker.ruleId}:${blocker.text}`} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-blocker={blocker.kind}>
                       <p className="text-body text-ink">{blocker.text}</p>
@@ -242,7 +243,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
 
             {view.history.length > 0 ? (
               <Section id="history" title={t('decision.history')}>
-                <ol className="flex flex-col gap-3" data-testid="decision-history">
+                <ol className="flex flex-col gap-6" data-testid="decision-history">
                   {view.history.map((row) => (
                     <li key={row.id} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                       <div className="flex flex-wrap items-center gap-3">
@@ -312,7 +313,7 @@ function linkPanels(t: ConsoleT, scope: ConsoleScope, dealId: string, party: Par
             <h4 className="text-label text-ink">{t('decision.owners.title')}</h4>
             <p className="text-body text-ink-2">{t('decision.owners.description')}</p>
           </div>
-          <ul className="flex flex-col gap-4">
+          <ul className="flex flex-col gap-6">
             {owners.map((owner) => (
               <li key={owner.partyId} className="flex flex-col gap-2 rounded-row border border-line p-4" data-owner={owner.partyId}>
                 <div className="flex flex-wrap items-center gap-3">
@@ -378,7 +379,8 @@ function PartyCard({ t, c, base, dealId, party, link }: { t: ConsoleT; c: Common
               {
                 /* A payment on this deal is in the Payments card below; one on another deal is on that deal's page. */
                 payment: (evidence) => `${evidence.dealId === dealId ? '' : `${base}/decisions/${encodeURIComponent(evidence.dealId)}`}#payment-${encodeURIComponent(evidence.paymentId)}`,
-                screening: (evidence) => matchHref(evidence.partyId, evidence.listEntryReference, base),
+                /* The review returns to this deal's page (config/return-paths.ts, sector pass). */
+                screening: (evidence) => withMatchReturn(matchHref(evidence.partyId, evidence.listEntryReference, base), `${base}/decisions/${encodeURIComponent(dealId)}`),
                 answer: (evidence) => `${base}/parties/${encodeURIComponent(evidence.partyId)}#identity`,
                 ownership: () => `${href}#ownership`,
                 report: (evidence) => `${base}/reports/${encodeURIComponent(evidence.reportId)}`,

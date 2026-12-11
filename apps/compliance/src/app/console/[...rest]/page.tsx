@@ -1,4 +1,5 @@
 import { PlannedPage } from '@/components/shell/PlannedPage'
+import { sectorPage } from '@/app/console/rail'
 
 /*
  * Any address under this surface that no page serves. A rail item not built
@@ -8,5 +9,6 @@ import { PlannedPage } from '@/components/shell/PlannedPage'
  * before anything streams.
  */
 export default async function Page({ params }: { params: Promise<{ rest: string[] }> }) {
+  await sectorPage('/console/[...rest]')
   return <PlannedPage surface="console" rest={(await params).rest} />
 }

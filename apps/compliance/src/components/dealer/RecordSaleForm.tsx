@@ -127,7 +127,7 @@ export function RecordSaleForm({ words, customers, action, today }: { words: Rec
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex max-w-reading flex-col gap-12" data-testid="record-sale">
+    <form onSubmit={onSubmit} noValidate className="flex max-w-reading flex-col gap-16" data-testid="record-sale">
       <fieldset className="flex flex-col gap-6">
         <legend className="mb-6 text-card text-ink">{words.customerTitle}</legend>
         {customers.length > 0 ? (

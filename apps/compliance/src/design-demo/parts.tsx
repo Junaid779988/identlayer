@@ -40,9 +40,9 @@ export function Sub({
 }
 
 /** A specimen with a caption naming its state. */
-export function Specimen({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
+export function Specimen({ label, children, className, 'data-testid': testId }: { label: ReactNode; children: ReactNode; className?: string; 'data-testid'?: string }) {
   return (
-    <div className={cx('flex min-w-0 flex-col items-start gap-2', className)}>
+    <div className={cx('flex min-w-0 flex-col items-start gap-2', className)} data-testid={testId}>
       <div className="text-caption text-ink-2">{label}</div>
       {children}
     </div>
@@ -72,6 +72,10 @@ export function Filled({ template, values }: { template: string; values: Record<
 }
 
 /** The 12 column grid with 24px gutters. Children set their own spans from lg up. */
-export function Grid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('grid grid-cols-1 gap-6 lg:grid-cols-12', className)}>{children}</div>
+export function Grid({ children, className, 'data-testid': testId }: { children: ReactNode; className?: string; 'data-testid'?: string }) {
+  return (
+    <div className={cx('grid grid-cols-1 gap-6 lg:grid-cols-12', className)} data-testid={testId}>
+      {children}
+    </div>
+  )
 }

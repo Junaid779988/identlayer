@@ -51,7 +51,7 @@ export default async function OfficerEngagementsPage() {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView({ surface: 'console' })}>
-    <div className="flex flex-col gap-12" data-testid="officer-engagements" data-pack={workspace.packId}>
+    <div className="flex flex-col gap-16" data-testid="officer-engagements" data-pack={workspace.packId}>
       <DenseHeader title={t('officer.title')} subtitle={t('officer.subtitle')} toggleLabel={c('dense.toggle')} saveFailed={c('dense.notSaved')} />
       {/* 6 + 3 + 3 of twelve columns: summary rows are never identical tiles (brief 6.5). */}
       <div className="grid gap-6 md:grid-cols-12">
@@ -83,7 +83,7 @@ export default async function OfficerEngagementsPage() {
             />
           }
           cards={
-        <ul className="flex flex-col gap-3" aria-label={t('officer.listLabel')} data-testid="officer-engagement-list">
+        <ul className="flex flex-col gap-6" aria-label={t('officer.listLabel')} data-testid="officer-engagement-list">
           {view.engagements.map((row) => (
             <li key={row.engagementId}>
               <RowCard asChild status={subjectStatus(row.status)}>

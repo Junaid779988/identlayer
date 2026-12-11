@@ -34,7 +34,7 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
       {async () => {
         const t = await getTranslations('desk')
         return (
-          <div className="flex flex-col gap-12" data-testid="desk-client">
+          <div className="flex flex-col gap-16" data-testid="desk-client">
             <div className="flex flex-col gap-4">
               <DeskBackLink href="/desk">{t('client.back')}</DeskBackLink>
               <PageHeader title={view.client.name} subtitle={t('client.subtitle')} />
@@ -44,7 +44,7 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
               </Note>
             </div>
 
-            <div className="grid gap-12 lg:grid-cols-12">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
               <Section id="service" title={t('client.serviceTitle')} description={t('client.serviceBody')} className="lg:col-span-7">
                 <ServiceFacts t={t} service={service.service} testId="client-service" />
                 {view.namedAsOfficer ? (
@@ -67,7 +67,7 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
               </Section>
             </div>
 
-            <div className="grid gap-12 lg:grid-cols-12">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
               <Section id="queue" title={t('client.queueTitle')} description={view.queue === null ? undefined : t('client.queueBody')} className="lg:col-span-7">
                 {view.queue === null ? (
                   <p className="text-body text-ink-2" data-testid="desk-client-queue-closed">
@@ -76,7 +76,7 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
                 ) : view.queue.length === 0 ? (
                   <p className="text-body text-ink-2">{t('client.queueEmpty')}</p>
                 ) : (
-                  <ul className="flex flex-col gap-3" data-testid="desk-client-queue">
+                  <ul className="flex flex-col gap-6" data-testid="desk-client-queue">
                     {view.queue.map((item) => (
                       <li key={item.id}>
                         <RowCard>

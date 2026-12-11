@@ -17,7 +17,7 @@ export default async function VerifyPage() {
   /* Messages with placeholders are passed raw: the form fills them in once it has the answer. */
   const words = Object.fromEntries(WORDS.map((key) => [key, t.raw(`verify.${key}`) as string])) as Record<(typeof WORDS)[number], string>
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-4">
         <BackLink href="/developer">{t('verify.back')}</BackLink>
         <PageHeader title={t('verify.title')} subtitle={t('verify.subtitle')} />

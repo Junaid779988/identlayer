@@ -34,15 +34,15 @@ async function Deferred({ render }: { render: () => Promise<ReactNode> }) {
 export function RecordSkeleton() {
   const t = useTranslations('common')
   return (
-    <div className="flex flex-col gap-8" role="status" aria-busy="true" data-testid="record-loading">
+    <div className="flex flex-col gap-16" role="status" aria-busy="true" data-testid="record-loading">
       <span className="sr-only">{t('loading')}</span>
       <div aria-hidden className="flex flex-col gap-3">
         <div className="h-4 w-24 rounded-control bg-line motion-safe:animate-pulse" />
         <div className="h-8 w-2/3 max-w-reading rounded-control bg-line motion-safe:animate-pulse" />
         <div className="h-4 w-1/3 rounded-control bg-line motion-safe:animate-pulse" />
       </div>
-      <div aria-hidden className="grid gap-6 lg:grid-cols-12">
-        <div className="flex flex-col gap-6 lg:col-span-8">
+      <div aria-hidden className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+        <div className="flex flex-col gap-16 lg:col-span-8">
           <div className="h-40 rounded-index bg-line motion-safe:animate-pulse" />
           <div className="h-16 rounded-row bg-line motion-safe:animate-pulse" />
           <div className="h-16 rounded-row bg-line motion-safe:animate-pulse" />

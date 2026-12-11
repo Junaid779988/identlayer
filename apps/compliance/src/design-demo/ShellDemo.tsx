@@ -120,16 +120,18 @@ export function ShellDemo() {
               action={<Button icon={<Plus {...icon} />}>{t.action.newDeal}</Button>}
               denseToggle={{ label: s.dense, checked: dense, onCheckedChange: setDense }}
             />
-            <Grid>
-              <SummaryCard tone="hold" label={t.cards.summary.due.label} className="lg:col-span-8">
+            {/* The console home's row (brief 7.1): Due today, Cleared this week and Reports ready, 8 + 2 + 2 on a wide screen and 6 + 3 + 3 below it, as on /console. */}
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-12" data-testid="shell-summary">
+              <SummaryCard tone="hold" label={t.cards.summary.due.label} className="md:col-span-6 xl:col-span-8">
                 <ul className="flex flex-col gap-1 text-card">
                   {t.cards.summary.due.lines.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
               </SummaryCard>
-              <SummaryCard tone="cleared" label={t.cards.summary.cleared.label} figure="18" className="lg:col-span-4" />
-            </Grid>
+              <SummaryCard tone="cleared" label={t.cards.summary.cleared.label} figure="18" className="md:col-span-3 xl:col-span-2" />
+              <SummaryCard tone="lagoon" label={t.cards.summary.reports.label} figure="3" note={t.cards.summary.drafts} className="md:col-span-3 xl:col-span-2" />
+            </div>
             <div className="flex flex-col gap-4">
               <h3 className="text-section text-ink">{s.queue}</h3>
               <Tabs

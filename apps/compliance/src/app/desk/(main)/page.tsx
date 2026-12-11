@@ -24,7 +24,7 @@ export default async function DeskHome() {
   const overdue = named.reduce((sum, row) => sum + (row.overdue ?? 0), 0)
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('home.title')} subtitle={t('home.subtitle', plural(rows.length))} />
       {rows.length === 0 ? (
         <EmptyState illustration={<OverlapIllustration sector="lagoon" />} message={t('home.empty')} />

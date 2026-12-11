@@ -10,6 +10,7 @@ import type { ConsoleScope } from '@/components/console/scope'
 import { ProviderAlertsSection } from '@/components/console/ProviderPanel'
 import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
 import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
+import { withMatchReturn } from '@/config/return-paths'
 
 export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
   const view = await monitoringForOfficer(scope.ctx)
@@ -51,7 +52,7 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
               <span className="text-ink-2">{t('dense.none')}</span>
             ) : (
               <Link asChild className="text-label">
-                <NextLink href={matchHref(row.partyId, first.listEntryReference, scope.base)}>
+                <NextLink href={withMatchReturn(matchHref(row.partyId, first.listEntryReference, scope.base), `${scope.base}/monitoring`)}>
                   {t('action.review')}
                   <span className="sr-only">{t('action.about', { what: first.entryName })}</span>
                 </NextLink>
@@ -64,7 +65,7 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('monitoring.title')} subtitle={t('monitoring.subtitle', plural(behind))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
@@ -90,7 +91,7 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
             {t('monitoring.noLists')}
           </p>
         ) : (
-          <ul className="flex flex-col gap-3" data-testid="monitored-lists">
+          <ul className="flex flex-col gap-6" data-testid="monitored-lists">
             {view.lists.map((list) => (
               <li key={list.listId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6">
                 <div className="flex min-w-0 flex-col gap-1">
@@ -110,7 +111,7 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
           </ul>
         )}
         {view.notWatched.length > 0 ? (
-          <ul className="flex flex-col gap-3" data-testid="lists-not-watched">
+          <ul className="flex flex-col gap-6" data-testid="lists-not-watched">
             {view.notWatched.map((list) => (
               <li key={list.listId} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6" data-list={list.listId}>
                 <div className="flex min-w-0 flex-col gap-1">
@@ -165,7 +166,7 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
               />
             }
             cards={
-          <ul className="flex flex-col gap-3" data-testid="rescreen-rows">
+          <ul className="flex flex-col gap-6" data-testid="rescreen-rows">
             {view.rows.map((row) => (
               <li key={`${row.partyId}:${row.listId}`} data-behind={row.behind ? 'yes' : 'no'}>
                 <RowCard className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
@@ -183,7 +184,7 @@ export async function MonitoringScreen({ scope }: { scope: ConsoleScope }) {
                       <p key={`${isNew ? 'new' : 'changed'}:${match.listEntryReference}`} className="text-body text-ink">
                         {isNew ? t('monitoring.newMatch', { entry: match.entryName }) : t('monitoring.changedMatch', { entry: match.entryName })}{' '}
                         <Link asChild inline>
-                          <NextLink href={matchHref(row.partyId, match.listEntryReference, scope.base)}>
+                          <NextLink href={withMatchReturn(matchHref(row.partyId, match.listEntryReference, scope.base), `${scope.base}/monitoring`)}>
                             {t('action.review')}
                             <span className="sr-only">{t('action.about', { what: match.entryName })}</span>
                           </NextLink>

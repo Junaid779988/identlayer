@@ -38,7 +38,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
         const paid = view.payments.reduce((total, payment) => total + payment.amountAed, 0)
 
         return (
-          <div className="flex flex-col gap-12" data-testid="dealer-officer-sale">
+          <div className="flex flex-col gap-16" data-testid="dealer-officer-sale">
             <div className="flex flex-col gap-4">
               <BackLink href="/dealer/officer">{t('officer.sale.back')}</BackLink>
               <PageHeader
@@ -48,7 +48,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
               />
             </div>
 
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
               <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <Section id="reports" title={t('officer.sale.reportsTitle')}>
                   {view.reports.length === 0 ? (
@@ -133,7 +133,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
                 </Section>
 
                 <Section id="customers" title={t('officer.sale.customersTitle')}>
-                  <ul className="flex flex-col gap-3">
+                  <ul className="flex flex-col gap-6">
                     {view.customers.map((customer) => (
                       <li key={customer.customerId}>
                         <RowCard asChild>
@@ -157,7 +157,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
                   {view.payments.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.sale.paymentsEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="officer-payments">
+                    <ul className="flex flex-col gap-6" data-testid="officer-payments">
                       {view.payments.map((payment) => (
                         <li key={payment.paymentId} id={`payment-${encodeURIComponent(payment.paymentId)}`} className="scroll-mt-24 rounded-row target:outline-2 target:outline-offset-4 target:outline-cobalt-500">
                           <RowCard className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">

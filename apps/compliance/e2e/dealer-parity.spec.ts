@@ -26,6 +26,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect as baseExpect, test, type Browser, type Page } from '@playwright/test'
+import { CONSOLE_ROUTES, type ConsoleRoute } from '../src/config/console-sector'
 import { BROKERAGE_ONLY_HREFS, DEALER_NAV } from '../src/config/nav'
 import { signInAs, streamed } from './helpers'
 import { SCREENS } from './key-screen'
@@ -56,8 +57,19 @@ async function signedIn(browser: Browser, width: number) {
   return { context, page }
 }
 
+/** Whether a console address sends a dealer officer to their own page (config/console-sector.ts CONSOLE_ROUTES, sector pass). */
+function sendsAway(address: string): boolean {
+  const pathname = address.split('?')[0] ?? address
+  return (Object.keys(CONSOLE_ROUTES) as ConsoleRoute[]).some(
+    (route) => CONSOLE_ROUTES[route].dealer !== 'shared' && new RegExp(`^${route.replace(/\[\.\.\.[A-Za-z]+\]/g, '.+').replace(/\[[A-Za-z]+\]/g, '[^/]+')}$`).test(pathname),
+  )
+}
+
 async function open(page: Page, address: string): Promise<void> {
   await page.goto(address)
+  await streamed(page)
+  /* A page closed to dealers answers inside the stream (after the loading skeleton), so the move to the dealer page is the client's: wait for it (sector pass). */
+  if (sendsAway(address)) await page.waitForURL((url) => url.pathname.startsWith('/dealer/officer'))
   await streamed(page)
 }
 

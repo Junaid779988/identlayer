@@ -50,7 +50,7 @@ describe('dealer rails', () => {
     expect(hrefs(consoleRail('brokerage')).some((href) => href === '/app')).toBe(true)
     /* The console layout picks the rail from the organisation's sector, and labels the dealer rail in the dealer's words. */
     const layout = fs.readFileSync(path.resolve(import.meta.dirname, '../../app/console/layout.tsx'), 'utf8')
-    expect(layout).toContain('await consoleRailKind()')
+    expect(layout).toContain('await consoleSector()')
     /* The choice itself lives in app/console/rail.ts, shared with the match review (review of the dealer pass). */
     expect(fs.readFileSync(path.resolve(import.meta.dirname, '../../app/console/rail.ts'), 'utf8')).toContain('consoleRailKindFor(gate.user)')
     expect(layout).toContain("dealerSections(await getTranslations('dealer'), 'officer')")

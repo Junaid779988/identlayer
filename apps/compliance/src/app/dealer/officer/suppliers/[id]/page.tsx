@@ -43,7 +43,7 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
         const today = dubaiDate(page.ctx.now)
 
         return (
-          <div className="flex flex-col gap-12" data-testid="dealer-supplier">
+          <div className="flex flex-col gap-16" data-testid="dealer-supplier">
             <div className="flex flex-col gap-4">
               <BackLink href="/dealer/officer/suppliers">{t('officer.supplier.back')}</BackLink>
               <PageHeader
@@ -53,8 +53,8 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
               />
             </div>
 
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
-              <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+              <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <Section id="origin" title={t('officer.supplier.originTitle')}>
                   <IndexCard tab={t('officer.supplier.originTitle')} sector="saffron" className="flex flex-col gap-4" data-testid="supplier-origin">
                     {file.origin === null ? (
@@ -133,7 +133,7 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
                 </Section>
 
                 <Section id="checks" title={t('officer.supplier.checksTitle')} description={t('officer.supplier.checksDescription')}>
-                  <div className="flex flex-col gap-12">
+                  <div className="flex flex-col gap-8">
                     {GROUPS.map((group) => {
                       const items = file.requirements.filter((item) => item.group === group)
                       if (items.length === 0) return null

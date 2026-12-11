@@ -11,11 +11,10 @@
  * failed: details go to the server log, never to the screen. The home link is
  * a plain anchor, a full reload, because the client router may be what broke.
  */
-import { Button, EmptyState, OrbitIllustration } from '@identlayer/ui'
 import '@fontsource-variable/readex-pro'
 import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
-import { BrandMark } from '@/components/BrandMark'
+import { GlobalErrorBody } from '@/components/shell/GlobalErrorBody'
 import system from '@/messages/en/system.json'
 import './globals.css'
 
@@ -34,22 +33,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
         <meta name="robots" content="noindex" />
       </head>
       <body>
-        <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-mist px-6 py-16 text-center text-ink" data-testid="global-error">
-          <BrandMark />
-          <h1 className="text-section">{words.title}</h1>
-          <EmptyState
-            illustration={<OrbitIllustration />}
-            message={words.body}
-            action={
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                <Button onClick={retry}>{words.retry}</Button>
-                <Button variant="secondary" asChild>
-                  <a href="/">{words.home}</a>
-                </Button>
-              </div>
-            }
-          />
-        </main>
+        <GlobalErrorBody retry={retry} words={words} />
       </body>
     </html>
   )

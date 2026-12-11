@@ -105,7 +105,13 @@ function refusing(ctx: Ctx, refuse: (orgId: string, kind: string) => boolean): C
       append: async (orgId, event) => (refuse(orgId, event.kind) ? Promise.reject(new Error('Demo fault after the provider answered')) : ctx.store.events.append(orgId, event)),
     },
   }
-  return { ...ctx, store }
+  /* Since the owner links pass every owner link is written through SystemPort.recordOwnerLink: refused there too. */
+  const system: Ctx['system'] = {
+    ...ctx.system,
+    recordOwnerLink: async (orgId, companyId, event) =>
+      refuse(orgId, 'verification.owner_linked') ? Promise.reject(new Error('Demo fault after the provider answered')) : ctx.system.recordOwnerLink(orgId, companyId, event),
+  }
+  return { ...ctx, store, system }
 }
 
 /** A company buyer at Demo Estates with one owner, each with an applicant at the fake Sumsub. */

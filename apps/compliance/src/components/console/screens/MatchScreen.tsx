@@ -1,7 +1,7 @@
-import { Hash, IndexCard, matchStatus, PageHeader, StatusPill, type Sector } from '@identlayer/ui'
+import { Hash, IndexCard, matchStatus, PageHeader, StatusPill } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm } from '@/components/console/OfficerForm'
-import { actorName, countryName, DeadlineBadge, dealTitle, Facts, formErrors, listName, Section, SourceCite } from '@/components/console/parts'
+import { actorName, countryName, DeadlineBadge, Facts, formErrors, listName, Section, SourceCite } from '@/components/console/parts'
 import { FieldOutcomeTag } from '@/components/console/fieldOutcome'
 import { formatDate, formatDateTime, formatNumber } from '@/i18n/format'
 import { matchForReview, UseCaseError, type MatchReview } from '@/server/usecases'
@@ -10,22 +10,25 @@ import { ScreenTop } from './frame'
 import { ProviderMatchSection } from '@/components/console/ProviderPanel'
 import { recordId } from '@/components/shell/record'
 import { matchReturnOf } from '@/config/return-paths'
+import { sectorNouns } from '@/components/console/sectorNouns'
 
 const countryOrNone = (value: string | null | undefined, none: string): string => (value ? countryName(value) : none)
 
 
 /**
- * `from` is the address's `from` parameter: the dealer officer's customer or
- * supplier file the review was opened from. Only a path on the allowlist in
- * config/return-paths.ts is followed, and only on the console; anything else
- * is ignored and the back link goes to the match list (dealer pass). The
- * console page passes `from` for a dealer organisation only. `recordSector`
- * colours "Our record": the organisation's sector, saffron for a dealer as on
- * its files, lagoon (real estate) otherwise.
+ * `from` is the address's `from` parameter: the page the review was opened
+ * from. Only a path on the allowlist in config/return-paths.ts is followed: a
+ * console page under the scope's own base (home, queue, a party, a deal's
+ * decision page, monitoring; sector pass), or, on the console and for a
+ * dealer organisation only, the dealer officer's customer or supplier file
+ * (dealer pass). Anything else is ignored and the back link goes to the match
+ * list. "Our record" is drawn in the organisation's sector colour
+ * (scope.sector.colour, from the pack's colour token: lagoon, saffron, iris
+ * or rose), on the console and the desk alike.
  */
-export async function MatchScreen({ scope, params, from, recordSector = 'lagoon' }: { scope: ConsoleScope; params: { partyId: string; reference: string }; from?: string | string[] | undefined; recordSector?: Sector }) {
+export async function MatchScreen({ scope, params, from }: { scope: ConsoleScope; params: { partyId: string; reference: string }; from?: string | string[] | undefined }) {
   const { partyId, reference } = params
-  const returnTo = scope.surface === 'console' ? matchReturnOf(from) : null
+  const returnTo = matchReturnOf(from, { base: scope.surface === 'desk' ? '/desk/console' : '/console', sector: scope.sector.kind })
   let match: MatchReview
   try {
     match = await matchForReview(scope.ctx, { partyId: recordId(partyId), listEntryReference: recordId(reference) })
@@ -36,16 +39,16 @@ export async function MatchScreen({ scope, params, from, recordSector = 'lagoon'
   /* The record is read, and the page has answered 404 if it is not there. The rest renders under the page's skeleton. */
   return async () => {
     const t = await getTranslations('console')
-    const c = await getTranslations('common')
+    const nouns = await sectorNouns(scope)
     const list = listName(t, match.list)
     const latest = match.history[0]
     const percent = (value: number) => formatNumber(Math.round(value * 100))
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="matches" label={t('matches.back')} back={returnTo === null ? null : { href: returnTo.href, label: t(`review.backTo.${returnTo.kind}`) }} />
-          <PageHeader title={t('review.title', { party: match.partyName })} subtitle={match.customer ? t('review.subtitleOwner', { customer: match.customer.name, deal: dealTitle(t, c, match.deal) }) : dealTitle(t, c, match.deal)} />
+          <PageHeader title={t('review.title', { party: match.partyName })} subtitle={match.customer ? t('review.subtitleOwner', { customer: match.customer.name, deal: nouns.title(match.deal) }) : nouns.title(match.deal)} />
           <div className="flex flex-wrap items-center gap-3">
             {match.decision ? (
               <StatusPill status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />
@@ -58,7 +61,7 @@ export async function MatchScreen({ scope, params, from, recordSector = 'lagoon'
 
         <Section id="records" title={t('review.sideBySide')} description={t('review.sideBySideBody')}>
           <div className="grid gap-6 md:grid-cols-2">
-            <IndexCard tab={t('review.partyTab')} sector={recordSector} data-testid="party-record">
+            <IndexCard tab={t('review.partyTab')} sector={scope.sector.colour} data-testid="party-record">
               <Facts
                 items={[
                   [t('review.field.name'), match.comparisons.find((row) => row.field === 'name')?.party ?? t('review.notOnRecord')],
@@ -84,7 +87,7 @@ export async function MatchScreen({ scope, params, from, recordSector = 'lagoon'
         </Section>
 
         <Section id="matched" title={t('review.matched')} description={t('review.matchedBody', { score: percent(match.score), name: percent(match.nameScore) })}>
-          <ul className="flex flex-col gap-3" data-testid="matched-fields">
+          <ul className="flex flex-col gap-6" data-testid="matched-fields">
             {match.comparisons.map((row) => (
               <li key={row.field} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-start md:justify-between md:gap-6" data-field={row.field} data-outcome={row.outcome}>
                 <div className="flex min-w-0 flex-col gap-1">
@@ -154,7 +157,7 @@ export async function MatchScreen({ scope, params, from, recordSector = 'lagoon'
 
         {match.history.length > 0 ? (
           <Section id="history" title={t('review.history')} description={t('review.historyBody')}>
-            <ol className="flex flex-col gap-3" data-testid="match-history">
+            <ol className="flex flex-col gap-6" data-testid="match-history">
               {match.history.map((row) => (
                 <li key={row.decidedAt} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
                   <div className="flex flex-wrap items-center gap-3">

@@ -20,7 +20,7 @@ function waitingStatus(t: ConsoleT, item: WaitingOnClientItem) {
 /** Buyers and sellers with their link out, as row cards. Nothing here waits on the officer. */
 export function WaitingList({ t, c, items, base }: { t: ConsoleT; c: CommonT; items: readonly WaitingOnClientItem[]; base: string }) {
   return (
-    <ul className="flex flex-col gap-3" data-testid="waiting-on-client">
+    <ul className="flex flex-col gap-6" data-testid="waiting-on-client">
       {items.map((item) => (
         <li key={item.id}>
           <RowCard className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6" data-party={item.partyId}>

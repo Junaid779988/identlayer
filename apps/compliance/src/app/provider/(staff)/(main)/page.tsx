@@ -19,7 +19,7 @@ export default async function EngagementsPage() {
   const t = await sectorWords(workspace.packId)
 
   return (
-    <div className="flex flex-col gap-12" data-testid="engagements" data-pack={workspace.packId}>
+    <div className="flex flex-col gap-16" data-testid="engagements" data-pack={workspace.packId}>
       <PageHeader
         title={t('list.title')}
         subtitle={t('list.subtitle')}
@@ -58,7 +58,7 @@ export default async function EngagementsPage() {
           }
         />
       ) : (
-        <ul className="flex flex-col gap-3" aria-label={t('list.listLabel')} data-testid="engagement-list">
+        <ul className="flex flex-col gap-6" aria-label={t('list.listLabel')} data-testid="engagement-list">
           {view.engagements.map((item) => (
             <li key={item.engagementId}>
               <RowCard asChild status={OUTCOME_STATUS[item.outcome]} statusLabel={t(`outcome.${item.outcome}`)}>

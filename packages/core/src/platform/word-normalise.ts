@@ -63,6 +63,8 @@
  * word-normalise.test.ts).
  */
 
+import { LATIN_VARIANT_LETTERS, SCRIPT_LOOK_ALIKES } from './word-letters'
+
 /**
  * Look-alike letters and the Latin letter each is read as (step 4). Upper
  * case stays upper case, so report codes, which are matched in capitals only,
@@ -368,8 +370,37 @@ export const REGIONAL_LOOK_ALIKES: Readonly<Record<string, string>> = Object.fro
   Array.from({ length: 26 }, (_, at) => [String.fromCodePoint(0x1f1e6 + at), String.fromCharCode(65 + at)]),
 )
 
-const LOOK_ALIKE_PATTERN = new RegExp(`[${[...Object.keys(LOOK_ALIKES), ...Object.keys(STROKE_LOOK_ALIKES), ...Object.keys(ENCLOSED_LOOK_ALIKES), ...Object.keys(REGIONAL_LOOK_ALIKES)].join('')}]`, 'gu')
-const lookAlike = (char: string): string => LOOK_ALIKES[char] ?? STROKE_LOOK_ALIKES[char] ?? ENCLOSED_LOOK_ALIKES[char] ?? REGIONAL_LOOK_ALIKES[char] ?? char
+/*
+ * Owner links and word check pass (10 December 2026, question 257): two generated tables (word-letters.ts, made by
+ * scripts/word-letters.py from ICU's copy of UnicodeData.txt and confusables.txt 18.0.0), read after the tables above,
+ * which keep their own reading where both name a letter. Rule 1, LATIN_VARIANT_LETTERS: every "LATIN SMALL LETTER x
+ * WITH ..." or "LATIN CAPITAL LETTER x WITH ..." (x one letter A to Z) that NFKD leaves as it is, read as x in its own
+ * case ("\uA7A9" LATIN SMALL LETTER S WITH OBLIQUE STROKE is s, "\u0180" is b). The name says which letter it is; a
+ * hook, tail, curl, flourish or stroke does not change the letter a reader takes it for. Rule 2, SCRIPT_LOOK_ALIKES:
+ * every letter written left to right (bidi class L) whose confusables.txt line maps it to one letter A to Z, or to a
+ * letter of rule 1, is read as that letter (Cherokee, Coptic, Warang Citi, Canadian syllabics and others; GREEK SMALL
+ * LETTER EPSILON maps to LATIN SMALL LETTER C WITH BAR there, so c, but see E_LOOK_ALIKES). Letters written
+ * right to left (Arabic, Hebrew, N'Ko, Mandaic) are left out: confusables.txt maps a few of them to l and o by shape
+ * alone, and a name in those scripts would be read as Latin letters no reader sees.
+ */
+/**
+ * Letters confusables.txt 18.0.0 maps to LATIN SMALL or CAPITAL LETTER C WITH BAR, while a reader of a word takes them
+ * for an e: "r\u03B5port" is read "report" by a person and "rcport" by rule 2, which with a second disguise is two
+ * edits away and passed (question 247). Read as e, before the generated tables. Our own reading (question 257).
+ */
+export const E_LOOK_ALIKES: Readonly<Record<string, string>> = {
+  '\u03B5': 'e', // GREEK SMALL LETTER EPSILON (confusables.txt: LATIN SMALL LETTER C WITH BAR)
+  '\u03F5': 'e', // GREEK LUNATE EPSILON SYMBOL (confusables.txt: LATIN SMALL LETTER C WITH BAR)
+  '\u0454': 'e', // CYRILLIC SMALL LETTER UKRAINIAN IE (confusables.txt: LATIN SMALL LETTER C WITH BAR)
+  '\u0404': 'E', // CYRILLIC CAPITAL LETTER UKRAINIAN IE (confusables.txt: LATIN CAPITAL LETTER C WITH BAR)
+}
+
+const LOOK_ALIKE_PATTERN = new RegExp(
+  `[${[...Object.keys(LOOK_ALIKES), ...Object.keys(E_LOOK_ALIKES), ...Object.keys(STROKE_LOOK_ALIKES), ...Object.keys(ENCLOSED_LOOK_ALIKES), ...Object.keys(REGIONAL_LOOK_ALIKES), ...Object.keys(LATIN_VARIANT_LETTERS), ...Object.keys(SCRIPT_LOOK_ALIKES)].join('')}]`,
+  'gu',
+)
+const lookAlike = (char: string): string =>
+  LOOK_ALIKES[char] ?? STROKE_LOOK_ALIKES[char] ?? ENCLOSED_LOOK_ALIKES[char] ?? REGIONAL_LOOK_ALIKES[char] ?? E_LOOK_ALIKES[char] ?? LATIN_VARIANT_LETTERS[char] ?? SCRIPT_LOOK_ALIKES[char] ?? char
 
 /**
  * Letters and signs drawn as the punctuation that splits letters (step 6), read as that punctuation (adversarial
@@ -520,8 +551,69 @@ function plainLetters(text: string, fillersAsSpaces = false): string {
    * as nothing. Most are Cf or M already; the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0) are letters by category (Lo)
    * and draw nothing, so "rep\u3164ort" reads "report" (adversarial review of the words pass).
    */
-  const plain = spaced.normalize('NFKC').normalize('NFD').replace(/[\p{M}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').normalize('NFC')
-  return plain.replace(LOOK_ALIKE_PATTERN, lookAlike).replace(SPLIT_LOOK_ALIKE_PATTERN, (char) => SPLIT_LOOK_ALIKES[char] ?? char)
+  return readLookAlikes(withoutMarks(spaced))
+}
+
+/** Step 3 alone: NFKC, then no marks and nothing invisible, back in NFC. */
+function withoutMarks(text: string): string {
+  return text.normalize('NFKC').normalize('NFD').replace(/[\p{M}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').normalize('NFC')
+}
+
+/** Step 4 alone: look-alike letters read as Latin, and letters drawn as splitting punctuation read as it. */
+function readLookAlikes(text: string): string {
+  return text.replace(LOOK_ALIKE_PATTERN, lookAlike).replace(SPLIT_LOOK_ALIKE_PATTERN, (char) => SPLIT_LOOK_ALIKES[char] ?? char)
+}
+
+/**
+ * Tag characters (owner links and word check pass, 10 December 2026, question 257). The Tags block (U+E0000 to
+ * U+E007F) is Default_Ignorable_Code_Point, so step 3 takes them out and a reader sees nothing. But each of U+E0020
+ * to U+E007E is named for the ASCII character 0xE0000 below it ("E0053;TAG LATIN CAPITAL LETTER S", "0053;LATIN
+ * CAPITAL LETTER S" in UnicodeData.txt, ICU's copy, read 10 December 2026; each of the 95 names was checked
+ * against the name of its ASCII character in that file, "TAG " plus that name), and software that decodes them (a language model, a log reader,
+ * a copy into another system) reads "Demo Court" followed by the tags for S, T and R as "Demo CourtSTR". This reading
+ * reads each run of tag characters as the ASCII it names, set apart as a word of its own; LANGUAGE TAG (U+E0001), CANCEL
+ * TAG (U+E007F) and the unassigned rest of the block are taken out as before. Our own reading: no confusables.txt line.
+ * Null when the text holds no tag character, so ordinary text is read exactly as before.
+ */
+const TAG_RUN = /[\u{E0020}-\u{E007E}]+/gu
+export function tagCharactersReading(text: string): string | null {
+  if (!/[\u{E0000}-\u{E007F}]/u.test(text)) return null
+  const decoded = text.replace(TAG_RUN, (run) => ` ${Array.from(run, (char) => String.fromCodePoint((char.codePointAt(0) ?? 0xe0020) - 0xe0000)).join('')} `)
+  return normaliseForWordCheck(decoded)
+}
+
+/**
+ * A small look-alike among capitals read as a capital (owner links and word check pass, question 257). Report codes
+ * are matched in capitals only, so "\uA7A9TR" (LATIN SMALL LETTER S WITH OBLIQUE STROKE, then T and R) read "sTR" and
+ * passed, though a reader takes it for "STR". A letter that step 4 reads as a small letter A to Z, with a capital as
+ * the nearest letter on one side (anything that is not a letter or a digit is passed over, so "\uA7A9 T R" counts
+ * too) and no small letter touching it on either side, is read as that capital. Plain a to z are never
+ * changed: "eBay" and "iPhone" read as written. Null when nothing changed. Our own reading, as the one, l and I class
+ * reads a small l beside capitals as I (otherReadingsForWordCheck).
+ */
+export function capitalLookAlikesReading(text: string): string | null {
+  const chars = Array.from(withoutMarks(decodePunycodeLabels(text).replace(BRAILLE_BLANK, ' ')))
+  const readAs = chars.map((char) => readLookAlikes(char))
+  const nearest = (from: number, step: 1 | -1): string | undefined => {
+    for (let at = from + step; at >= 0 && at < chars.length; at += step) {
+      const read = readAs[at] ?? ''
+      if (/[\p{L}\p{N}]/u.test(read)) return /\p{L}/u.test(read) ? read : undefined
+    }
+    return undefined
+  }
+  let changed = false
+  const out = chars.map((char, at) => {
+    const read = readAs[at] ?? char
+    if (read === char || !/^[a-z]$/.test(read)) return read
+    const capital = (side: string | undefined) => side !== undefined && /\p{Lu}/u.test(side)
+    if ((capital(nearest(at, -1)) || capital(nearest(at, 1))) && !isLower(readAs[at - 1]) && !isLower(readAs[at + 1])) {
+      changed = true
+      return read.toUpperCase()
+    }
+    return read
+  })
+  if (!changed) return null
+  return normaliseForWordCheck(out.join(''))
 }
 
 /** Step 6: runs of three or more split single letters joined, then any underscore left read as a space. */
@@ -796,7 +888,8 @@ export function misspeltReading(text: string): string | null {
  */
 export function wordCheckReadings(text: string): string[] {
   const others = new Set(otherReadingsForWordCheck(text))
-  const base = [normaliseForWordCheck(text), ...others, ...substitutedReadings(text), fillersAsSpacesReading(text)]
+  const extra = [tagCharactersReading(text), capitalLookAlikesReading(text)].filter((reading): reading is string => reading !== null)
+  const base = [normaliseForWordCheck(text), ...others, ...substitutedReadings(text), fillersAsSpacesReading(text), ...extra]
   const readings = new Set<string>()
   for (const reading of base) {
     readings.add(reading)

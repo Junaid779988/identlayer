@@ -77,7 +77,7 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
 
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView(scope)}>
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-6">
         {scope.banner}
         <DenseHeader title={t('audit.title')} subtitle={t('audit.subtitle', plural(view.chain.events))} toggleLabel={t('dense.toggle')} saveFailed={t('dense.notSaved')} />
@@ -110,7 +110,7 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
             {t('audit.emergency.empty')}
           </p>
         ) : (
-          <ol className="flex flex-col gap-3" data-testid="emergency-access">
+          <ol className="flex flex-col gap-6" data-testid="emergency-access">
             {emergency.map((grant) => (
               <li key={grant.id} className="flex flex-col gap-4 rounded-row border border-line bg-canvas p-4" data-grant={grant.id} data-status={grant.status}>
                 <div className="flex flex-col gap-1">
@@ -191,7 +191,7 @@ export async function AuditScreen({ scope, searchParams }: { scope: ConsoleScope
               />
             }
             cards={
-          <ol className="flex flex-col gap-3" data-testid="audit-events">
+          <ol className="flex flex-col gap-6" data-testid="audit-events">
             {view.events.map((event) => (
               <li key={event.seq} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-seq={event.seq} data-officer-only={event.officerOnly ? 'yes' : 'no'}>
                 <div className="flex flex-wrap items-center justify-between gap-3">

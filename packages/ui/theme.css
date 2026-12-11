@@ -133,6 +133,18 @@
   p {
     max-inline-size: var(--measure);
   }
+  /*
+   * Blink and WebKit draw their own clear button (and a decoration) inside a
+   * type="search" field; it is not a Lucide icon (brief 6.9) and differs per
+   * browser. Hidden here, once, for every search field. The pseudo-elements
+   * are the browsers' own: MDN "::-webkit-search-cancel-button" (non-standard,
+   * WebKit and Blink only). Firefox draws none.
+   */
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.001ms !important;

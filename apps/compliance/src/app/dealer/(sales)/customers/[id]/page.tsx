@@ -25,13 +25,13 @@ export default async function DealerCustomerPage({ params }: { params: Promise<{
         const view = loaded.data
         const { party } = view
         return (
-          <div className="flex flex-col gap-12" data-testid="dealer-customer">
+          <div className="flex flex-col gap-16" data-testid="dealer-customer">
             <div className="flex flex-col gap-4">
               <BackLink href="/dealer/customers">{t('sales.customer.back')}</BackLink>
               <PageHeader title={party.displayName} subtitle={t(`kind.${party.kind}`)} action={<StagePill t={w} stage={party.stage} size="md" />} />
             </div>
-            <div className="grid gap-12 lg:grid-cols-12 lg:gap-6">
-              <div className="flex min-w-0 flex-col gap-12 lg:col-span-8">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
+              <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
                 <IndexCard tab={w('party.stepsTitle')} sector="saffron" className="flex flex-col gap-4">
                   <p className="text-body text-ink-2">{w(`stageHint.${party.stage}`)}</p>
                   <PartyRing t={w} party={party} size={64} showList />

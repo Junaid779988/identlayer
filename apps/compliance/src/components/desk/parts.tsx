@@ -10,10 +10,14 @@ import { SubmitButton } from './SubmitButton'
 export type DeskT = Awaited<ReturnType<typeof getTranslations<'desk'>>>
 
 /** Where a queue item opens in the client console. The client itself is in the session, never in the address. */
-export function deskConsoleHref(item: QueueItem): string {
+/** `returnPath`: on the client console home, '/desk/console', carried to a match review for its back link (config/return-paths.ts, sector pass). */
+export function deskConsoleHref(item: QueueItem, returnPath?: '/desk/console'): string {
   switch (item.kind) {
-    case 'match_review':
-      return item.partyId === null ? '/desk/console' : `/desk/console/matches/${encodeURIComponent(item.partyId)}/${encodeURIComponent(item.listEntryReference)}`
+    case 'match_review': {
+      if (item.partyId === null) return '/desk/console'
+      const review = `/desk/console/matches/${encodeURIComponent(item.partyId)}/${encodeURIComponent(item.listEntryReference)}`
+      return returnPath === undefined ? review : `${review}?from=${encodeURIComponent(returnPath)}`
+    }
     case 'report':
       return `/desk/console/reports/${encodeURIComponent(item.reportId)}`
     case 'decision_needed':

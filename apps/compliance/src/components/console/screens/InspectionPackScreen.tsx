@@ -20,7 +20,7 @@ export async function InspectionPackScreen({ scope, params }: { scope: ConsoleSc
     if (error instanceof UseCaseError && (error.code === 'not_found' || error.code === 'invalid_input')) return null
     if (error instanceof UseCaseError && error.code === 'not_permitted') {
       return async () => (
-        <div className="flex flex-col gap-12">
+        <div className="flex flex-col gap-16">
           <div className="flex flex-col gap-4">
             <ScreenTop scope={scope} list="inspection" label={t('detail.back')} />
             <PageHeader title={t('title')} subtitle={t('subtitle')} />
@@ -37,7 +37,7 @@ export async function InspectionPackScreen({ scope, params }: { scope: ConsoleSc
     const index = view.index
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="inspection" label={t('detail.back')} />
           <PageHeader

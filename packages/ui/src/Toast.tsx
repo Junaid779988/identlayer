@@ -63,6 +63,18 @@ export function ToastProvider({ children, closeLabel, regionLabel, duration = TO
 
   return (
     <ToastContext.Provider value={value}>
+      {/*
+       * swipeDirection stays the physical "right", the one physical value in
+       * this package, because Radix offers nothing logical: @radix-ui/react-toast
+       * 1.3.4 (dist/toast.d.ts) declares `SwipeDirection` as exactly "up",
+       * "down", "left" and "right" ("Direction of pointer swipe that should
+       * close the toast. @defaultValue 'right'"), and the toast does not read
+       * the reading direction (no `dir` prop, no @radix-ui/react-direction).
+       * The viewport sits on the trailing edge with logical classes (`end-6`),
+       * so in the product's one direction, left to right (CLAUDE.md rule 8,
+       * English only), a swipe to the right moves a toast off its own edge.
+       * Toast.test.ts holds this: it fails if Radix ever adds a logical value.
+       */}
       <ToastPrimitive.Provider duration={duration} label={regionLabel} swipeDirection="right">
         {children}
         <MotionStyles />

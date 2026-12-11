@@ -118,7 +118,7 @@ export async function PolicyScreen({ scope, params }: { scope: ConsoleScope; par
     const waiting = latest !== null && latest.approval === null ? latest : null
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="policies" label={t('shared.back', { page: t('policies.detail.back') })} />
           <PageHeader title={title} subtitle={row.title ?? t('policies.detail.subtitleMissing')} />
@@ -203,7 +203,7 @@ export async function PolicyScreen({ scope, params }: { scope: ConsoleScope; par
           {view.versions.length === 0 ? (
             <EmptyState illustration={<TabsIllustration sector="lagoon" />} message={t('policies.detail.versionsEmpty')} action={view.canPrepare ? <EmptyStateJump target="editor" label={t('policies.detail.editor.titleNew')} testId="empty-write-policy" /> : undefined} />
           ) : (
-            <ul className="flex flex-col gap-3" data-testid="policy-versions">
+            <ul className="flex flex-col gap-6" data-testid="policy-versions">
               {view.versions.map((version) => (
                 <li key={version.id}>
                   <VersionRow t={t} base={scope.base} topicId={row.topicId} version={version} />

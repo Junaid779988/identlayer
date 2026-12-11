@@ -41,7 +41,7 @@ export function ReusedIdentities({ view, t, ct, c, decisionHref, screenAction, a
   const stopped = view.items.filter((item) => item.withdrawnAt !== null).length
 
   return (
-    <div className="flex flex-col gap-12" data-testid="reused-identities" data-flag={view.flagOn ? 'on' : 'off'}>
+    <div className="flex flex-col gap-16" data-testid="reused-identities" data-flag={view.flagOn ? 'on' : 'off'}>
       {/* 6 + 3 + 3 of twelve columns (brief 6.5), once there is something to count. An empty page shows its empty state alone. */}
       {view.items.length > 0 ? (
         <div className="grid gap-6 md:grid-cols-12">

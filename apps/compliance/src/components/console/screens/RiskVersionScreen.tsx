@@ -51,7 +51,7 @@ export async function RiskVersionScreen({ scope, params }: { scope: ConsoleScope
     const above = new Set(view.outsideAppetite)
 
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <ScreenTop scope={scope} list="risk" label={t('shared.back', { page: t('risk.version.back') })} />
           <PageHeader
@@ -96,7 +96,7 @@ export async function RiskVersionScreen({ scope, params }: { scope: ConsoleScope
           ) : view.changes.length === 0 ? (
             <p className="max-w-reading text-body text-ink-2">{t('risk.version.changesNone', { version: String(view.previous.version) })}</p>
           ) : (
-            <ul className="flex flex-col gap-3" data-testid="bra-changes">
+            <ul className="flex flex-col gap-6" data-testid="bra-changes">
               {view.changes.map((change) => (
                 <li key={`${change.dimension ?? 'whole'}:${change.field}`} className="flex flex-col gap-3 rounded-row border border-line bg-canvas p-4" data-change={`${change.dimension ?? 'whole'}:${change.field}`}>
                   <p className="text-label text-ink">

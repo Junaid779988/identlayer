@@ -17,7 +17,7 @@ export default async function NewDealPage() {
   const words = await newDealWords()
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <div className="flex flex-col gap-4">
         <BackLink href="/app/deals">{t('dealNew.back')}</BackLink>
         <PageHeader title={t('dealNew.title')} subtitle={t('dealNew.subtitle')} />

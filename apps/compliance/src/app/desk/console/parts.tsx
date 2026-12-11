@@ -3,6 +3,7 @@ import NextLink from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import type { ConsoleScope } from '@/components/console/scope'
+import { sectorOf } from '@/components/console/sectorNouns'
 import { ClientBanner, type DeskT } from '@/components/desk/parts'
 import { formErrors } from '@/components/workspace/parts'
 import { deskConsoleClient, UseCaseError, type Ctx, type DeskConsoleClient } from '@/server/usecases'
@@ -57,7 +58,7 @@ export async function consoleGate(ctx: Ctx): Promise<ConsoleGate> {
 /** What a console page shows when no client is open, or the open one is closed to this officer. */
 export function ConsoleUnavailable({ t, state }: { t: DeskT; state: 'none' | 'closed' }) {
   return (
-    <div className="flex flex-col gap-8" data-testid={state === 'none' ? 'console-none' : 'console-closed'}>
+    <div className="flex flex-col gap-16" data-testid={state === 'none' ? 'console-none' : 'console-closed'}>
       <h1 className="text-section text-ink md:text-page">{state === 'none' ? t('console.noClientTitle') : t('console.closedTitle')}</h1>
       <EmptyState
         illustration={<OverlapIllustration sector="lagoon" />}
@@ -93,6 +94,8 @@ export async function openDeskConsole(ctx: Ctx): Promise<{ scope: ConsoleScope; 
     scope: {
       ctx,
       surface: 'desk',
+      /* The client's sector (sector pass): its nouns, and its colour on the match review. */
+      sector: await sectorOf(ctx),
       base: '/desk/console',
       banner: <Banner t={t} client={gate.client} />,
       lists: ['matches', 'parties', 'decisions', 'reports', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'],

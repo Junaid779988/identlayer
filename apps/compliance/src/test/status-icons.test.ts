@@ -198,6 +198,103 @@ export function statusIconUses(source: string, fileName = 'file.tsx'): Record<Fa
   return counts
 }
 
+/**
+ * Icons chosen by a string computed at run time (owner links and word check pass, 10 December 2026). The counts above
+ * read the icon a file names; a file that picks its icon by a name it computes (`icons[name]`, `L[kind]`, a dynamic
+ * `import()` of `lucide-react`, `dynamicIconImports`, `<DynamicIcon name={name} />`, or the namespace or `icons`
+ * object handed on as a value) can draw check-circle or x-circle with no name in the source. Each such lookup is
+ * refused unless its file is in DYNAMIC_ALLOWED with its count and why. What `lucide-react` 1.89.0 offers for it is
+ * read from its package.json "exports" (".", "./icons", "./icons/*", "./dynamic") and `dynamic.d.ts` (`DynamicIcon`,
+ * `dynamicIconImports`, `iconNames`).
+ */
+export const DYNAMIC_ALLOWED: Record<string, { lookups: number; why: string }> = {}
+
+const startsLucide = (node: ts.Node | undefined): boolean => {
+  if (node === undefined) return false
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text === 'lucide-react' || node.text.startsWith('lucide-react/')
+  if (ts.isTemplateExpression(node)) return node.head.text.startsWith('lucide-react')
+  return false
+}
+
+/** Every place a source picks a lucide icon by a name computed at run time, as "line: what". */
+export function dynamicIconLookups(source: string, fileName = 'file.tsx'): string[] {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const found: string[] = []
+  const at = (node: ts.Node, what: string) => found.push(`${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${what}`)
+  const containers = new Set<string>()
+  const dynamics = new Set<string>()
+  const importMaps = new Set<string>()
+  const importNodes = new Set<ts.Node>()
+  for (const statement of file.statements) {
+    /*
+     * A re-export of the whole set (`export * from`, `export * as L from`) or of icons, DynamicIcon or
+     * dynamicIconImports hands a lookup by computed name to any file that imports the barrel, which then imports
+     * nothing from lucide-react (review of the owner links pass, 11 December 2026). Named icons re-exported one by
+     * one are counted by statusIconUses.
+     */
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined && isLucide(statement.moduleSpecifier)) {
+      importNodes.add(statement)
+      const clause = statement.exportClause
+      if (clause === undefined || ts.isNamespaceExport(clause)) at(statement, 'a re-export of lucide-react')
+      else {
+        for (const element of clause.elements) {
+          const exported = (element.propertyName ?? element.name).text
+          if (exported === 'icons' || exported === 'DynamicIcon' || exported === 'dynamicIconImports') at(statement, `a re-export of ${exported}`)
+        }
+      }
+      continue
+    }
+    if (!ts.isImportDeclaration(statement) || !isLucide(statement.moduleSpecifier)) continue
+    importNodes.add(statement)
+    const bindings = statement.importClause?.namedBindings
+    if (bindings && ts.isNamespaceImport(bindings)) containers.add(bindings.name.text)
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
+        const imported = (element.propertyName ?? element.name).text
+        if (imported === 'icons') containers.add(element.name.text)
+        if (imported === 'DynamicIcon') dynamics.add(element.name.text)
+        if (imported === 'dynamicIconImports') importMaps.add(element.name.text)
+      }
+    }
+  }
+  const literal = (node: ts.Node | undefined): boolean => node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+  const visit = (node: ts.Node): void => {
+    if (importNodes.has(node)) return
+    /* import('lucide-react'), import(`lucide-react/icons/${name}`), require('lucide-react'). */
+    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require')) && startsLucide(node.arguments[0])) {
+      at(node, 'a dynamic import of lucide-react')
+    }
+    if (ts.isIdentifier(node) && importMaps.has(node.text)) at(node, 'dynamicIconImports')
+    if (ts.isIdentifier(node) && containers.has(node.text)) {
+      const parent = node.parent
+      const staticAccess =
+        (ts.isPropertyAccessExpression(parent) && parent.expression === node) ||
+        (ts.isElementAccessExpression(parent) && parent.expression === node && literal(parent.argumentExpression)) ||
+        (ts.isVariableDeclaration(parent) && parent.initializer === node && ts.isObjectBindingPattern(parent.name) &&
+          parent.name.elements.every((element) => element.dotDotDotToken === undefined && (element.propertyName === undefined || !ts.isComputedPropertyName(element.propertyName) || literal(element.propertyName.expression)))) ||
+        (ts.isJsxOpeningElement(parent) || ts.isJsxSelfClosingElement(parent) || ts.isJsxClosingElement(parent)) ||
+        /* `typeof L` in a type draws nothing. */
+        ts.isTypeQueryNode(parent)
+      if (!staticAccess) at(node, ts.isElementAccessExpression(parent) ? `${node.text}[a computed name]` : `${node.text} used as a value`)
+    }
+    if (ts.isIdentifier(node) && dynamics.has(node.text)) {
+      const parent = node.parent
+      if ((ts.isJsxSelfClosingElement(parent) || ts.isJsxOpeningElement(parent)) && parent.tagName === node) {
+        const name = parent.attributes.properties.find((attribute) => ts.isJsxAttribute(attribute) && ts.isIdentifier(attribute.name) && attribute.name.text === 'name')
+        const spread = parent.attributes.properties.some((attribute) => ts.isJsxSpreadAttribute(attribute))
+        const value = name !== undefined && ts.isJsxAttribute(name) ? name.initializer : undefined
+        const fixed = value !== undefined && (ts.isStringLiteral(value) || (ts.isJsxExpression(value) && literal(value.expression)))
+        if (!fixed || spread) at(node, 'DynamicIcon with a name computed at run time')
+      } else if (!ts.isJsxClosingElement(parent)) {
+        at(node, 'DynamicIcon used as a value')
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return found
+}
+
 describe('status icons (brief 6.3)', () => {
   it('reads every alias lucide-react gives check-circle and x-circle', () => {
     for (const name of ['CircleCheck', 'CheckCircle2', 'CircleCheckIcon', 'CircleCheckBig', 'CheckCircle']) expect(FAMILY.get(name), name).toBe('check')
@@ -245,5 +342,46 @@ describe('status icons (brief 6.3)', () => {
   it('documents every listed place in the app guide', () => {
     const guide = fs.readFileSync(path.join(repo, 'docs', 'APP_GUIDE.md'), 'utf8')
     for (const file of Object.keys(ALLOWED)) expect(guide.includes(`\`${file.replace(/^apps\/compliance\//, '')}\``), file).toBe(true)
+  })
+
+  it('finds an icon chosen by a name computed at run time (owner links and word check pass)', () => {
+    expect(dynamicIconLookups(`import { icons } from 'lucide-react'\nconst Icon = icons[name]`)).toEqual(['2: icons[a computed name]'])
+    expect(dynamicIconLookups(`import * as L from 'lucide-react'\nconst Icon = L[kind as keyof typeof L]`)).toEqual(['2: L[a computed name]'])
+    expect(dynamicIconLookups(`import * as L from 'lucide-react/icons'\nconst all = Object.values(L)`)).toEqual(['2: L used as a value'])
+    expect(dynamicIconLookups(`import { icons as I } from 'lucide-react'\nconst { [key]: Icon } = I`)).toEqual(['2: I used as a value'])
+    expect(dynamicIconLookups(`import { icons } from 'lucide-react'\nconst { CircleCheck, ...rest } = icons`)).toEqual(['2: icons used as a value'])
+    expect(dynamicIconLookups(`const mod = await import('lucide-react')`)).toEqual(['1: a dynamic import of lucide-react'])
+    expect(dynamicIconLookups('const mod = await import(`lucide-react/icons/${name}`)')).toEqual(['1: a dynamic import of lucide-react'])
+    expect(dynamicIconLookups(`const mod = require('lucide-react')`)).toEqual(['1: a dynamic import of lucide-react'])
+    expect(dynamicIconLookups(`import { dynamicIconImports } from 'lucide-react/dynamic'\nconst load = dynamicIconImports[name]`)).toEqual(['2: dynamicIconImports'])
+    expect(dynamicIconLookups(`import { DynamicIcon } from 'lucide-react/dynamic'\nconst a = <DynamicIcon name={name} />\nconst b = <DynamicIcon {...props} />\nconst c = [DynamicIcon]`)).toEqual([
+      '2: DynamicIcon with a name computed at run time',
+      '3: DynamicIcon with a name computed at run time',
+      '4: DynamicIcon used as a value',
+    ])
+    /* Static uses are left to the counts above. */
+    expect(dynamicIconLookups(`import * as L from 'lucide-react'\nimport { icons } from 'lucide-react'\nimport { DynamicIcon } from 'lucide-react/dynamic'\nconst a = [<L.CircleX />, L['Equal'], icons.Check, <DynamicIcon name="equal" />, <DynamicIcon name={'equal'}></DynamicIcon>]\nconst { CircleCheck: Ok } = L\nconst m = await import('./local')`)).toEqual([])
+  })
+
+  it('finds a re-export that hands the whole icon set, or the dynamic helpers, to another file (review of the owner links pass)', () => {
+    /* A barrel re-exporting these lets another file look an icon up by a computed name while importing nothing from lucide-react. */
+    expect(dynamicIconLookups(`export * from 'lucide-react'`)).toEqual(['1: a re-export of lucide-react'])
+    expect(dynamicIconLookups(`export * as L from 'lucide-react/icons'`)).toEqual(['1: a re-export of lucide-react'])
+    expect(dynamicIconLookups(`export { icons as all } from 'lucide-react'`)).toEqual(['1: a re-export of icons'])
+    expect(dynamicIconLookups(`export { DynamicIcon, dynamicIconImports } from 'lucide-react/dynamic'`)).toEqual(['1: a re-export of DynamicIcon', '1: a re-export of dynamicIconImports'])
+    expect(dynamicIconLookups(`import * as L from 'lucide-react'\nexport { L }`)).toEqual(['2: L used as a value'])
+    /* Named icons re-exported one by one stay with the counts above. */
+    expect(dynamicIconLookups(`export { CircleCheck, Equal } from 'lucide-react'`)).toEqual([])
+  })
+
+  it('has no icon chosen by a computed name outside DYNAMIC_ALLOWED', () => {
+    const found: Record<string, number> = {}
+    for (const root of ROOTS) {
+      for (const file of files(root)) {
+        const lookups = dynamicIconLookups(fs.readFileSync(file, 'utf8'), file)
+        if (lookups.length > 0) found[path.relative(repo, file).split(path.sep).join('/')] = lookups.length
+      }
+    }
+    expect(found).toEqual(Object.fromEntries(Object.entries(DYNAMIC_ALLOWED).map(([file, { lookups }]) => [file, lookups])))
   })
 })

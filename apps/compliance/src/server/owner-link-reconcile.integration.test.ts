@@ -38,8 +38,6 @@ import { OWNER_LINK_ATTEMPTS, reconcileOwnerLinks } from './usecases/_providerOw
 
 const REALTY = DEMO_ORGS.realty.id
 const DAY = 24 * 60 * 60 * 1000
-/** A system run reads the record's events as the organisation's officer, as the job does. */
-const officer = { userId: 'user-demo-officer', orgId: REALTY, role: 'officer' as const, orgType: 'brokerage' as const }
 const consent = { textVersion: LINK_CONSENT_VERSION, agreed: true } as const
 const ENV = {
   SUMSUB_APP_TOKEN: FAKE_SUMSUB_APP_TOKEN,
@@ -82,9 +80,8 @@ function deps(now: Date): JobDeps {
   }
 }
 
-/** As the job calls it: a system context, and the officer reading through the bare store (JobDeps.store). */
+/** As the job calls it: a system context; the record is read as the organisation's officer (SystemPort.ownerLinkHashes). */
 const asJob = (): Ctx => h.asSystem(REALTY, 'jobs.rescreen')
-const reader = () => ({ caller: officer, store: h.host.store })
 
 async function open(token: string): Promise<Ctx> {
   const limiter = createSlidingWindowRateLimiter({ limit: 500, windowMs: 60_000, now: () => h.now.getTime() })
@@ -93,16 +90,9 @@ async function open(token: string): Promise<Ctx> {
   return h.viaLink(opened.actor)
 }
 
-/** The context with every `verification.owner_linked` event refused, as a store that fails right after Sumsub answered. */
+/** Every `verification.owner_linked` write refused, as a store that fails right after Sumsub answered. Since the owner links pass the one write is SystemPort.recordOwnerLink. */
 function refusingLinked(ctx: Ctx): Ctx {
-  const store: Store = {
-    ...ctx.store,
-    events: {
-      ...ctx.store.events,
-      append: async (orgId, event) => (event.kind === 'verification.owner_linked' ? Promise.reject(new Error('Demo fault after Sumsub linked')) : ctx.store.events.append(orgId, event)),
-    },
-  }
-  return { ...ctx, store }
+  return { ...ctx, system: { ...ctx.system, recordOwnerLink: async () => Promise.reject(new Error('Demo fault after Sumsub linked')) } }
 }
 
 async function eventsOn(partyId: string): Promise<EventRecord[]> {
@@ -172,7 +162,7 @@ describe('an owner link Sumsub made but the record could not write', () => {
     expect(await linkedEvents(flow.company.id)).toHaveLength(1)
 
     expect(await retryOwnerLinks(h.as('officer'), { partyId: flow.ownerPartyId }, noWait)).toEqual({ linked: 1, failed: 0 })
-    expect(await reconcileOwnerLinks(asJob(), { reader: reader() })).toEqual({ recorded: 0, unreadable: 0 })
+    expect(await reconcileOwnerLinks(asJob())).toEqual({ recorded: 0, unreadable: 0 })
     expect(posts()).toBe(1)
     expect(await linkedEvents(flow.company.id)).toHaveLength(1)
   }, 20_000)
@@ -183,6 +173,10 @@ describe('an owner link Sumsub made but the record could not write', () => {
     const linked = await linkedEvents(flow.company.id)
     expect(linked).toHaveLength(1)
     expect(linked[0]?.actor).toBe('user-demo-officer')
+    /* Officer-only since the owner links pass, as every other owner link: the agent's read does not hold it. */
+    expect(linked[0]?.officerOnly).toBe(true)
+    const agent = h.as('agent')
+    expect((await agent.store.events.list(agent.caller as never, REALTY, { subjectId: flow.company.id })).filter((event) => event.kind === 'verification.owner_linked')).toHaveLength(0)
     await screenAgainFromMonitoring(h.as('officer'))
     expect(await linkedEvents(flow.company.id)).toHaveLength(1)
     expect(posts()).toBe(1)
@@ -192,25 +186,25 @@ describe('an owner link Sumsub made but the record could not write', () => {
     const flow = await linkedButNotRecorded()
     const system = asJob()
     fake.failNext('GET', APPLICANT_DATA, 503, 1)
-    expect(await reconcileOwnerLinks(system, { reader: reader() })).toEqual({ recorded: 0, unreadable: 1 })
+    expect(await reconcileOwnerLinks(system)).toEqual({ recorded: 0, unreadable: 1 })
     expect(await linkedEvents(flow.company.id)).toHaveLength(0)
 
     /* The link is gone at Sumsub (removed there): the record is not told it exists, and nothing is linked. */
     const held = flow.atSumsub.beneficiaries.splice(0)
-    expect(await reconcileOwnerLinks(system, { reader: reader() })).toEqual({ recorded: 0, unreadable: 0 })
+    expect(await reconcileOwnerLinks(system)).toEqual({ recorded: 0, unreadable: 0 })
     expect(await linkedEvents(flow.company.id)).toHaveLength(0)
     expect(posts()).toBe(1)
 
     flow.atSumsub.beneficiaries.push(...held)
-    expect(await reconcileOwnerLinks(system, { reader: reader() })).toEqual({ recorded: 1, unreadable: 0 })
-    expect(await reconcileOwnerLinks(system, { reader: reader() })).toEqual({ recorded: 0, unreadable: 0 })
+    expect(await reconcileOwnerLinks(system)).toEqual({ recorded: 1, unreadable: 0 })
+    expect(await reconcileOwnerLinks(system)).toEqual({ recorded: 0, unreadable: 0 })
     expect(await linkedEvents(flow.company.id)).toHaveLength(1)
   }, 20_000)
 
   it('records a link once when two runs reconcile at the same moment', async () => {
     /* Review of the robustness pass: the daily job and an officer's "Screen again" can run together. Each reads Sumsub outside any write, then records under the organisation's lock, reading the record again first. */
     const flow = await linkedButNotRecorded()
-    const results = await Promise.all([reconcileOwnerLinks(asJob(), { reader: reader() }), reconcileOwnerLinks(h.as('officer')), reconcileOwnerLinks(asJob(), { reader: reader() })])
+    const results = await Promise.all([reconcileOwnerLinks(asJob()), reconcileOwnerLinks(h.as('officer')), reconcileOwnerLinks(asJob())])
     expect(results.reduce((sum, result) => sum + result.recorded, 0)).toBe(1)
     expect(await linkedEvents(flow.company.id)).toHaveLength(1)
     expect(posts()).toBe(1)
@@ -219,7 +213,7 @@ describe('an owner link Sumsub made but the record could not write', () => {
 
   it('records a link once when the officer retry and a run meet', async () => {
     const flow = await linkedButNotRecorded()
-    await Promise.all([retryOwnerLinks(h.as('officer'), { partyId: flow.company.id }, noWait), reconcileOwnerLinks(asJob(), { reader: reader() })])
+    await Promise.all([retryOwnerLinks(h.as('officer'), { partyId: flow.company.id }, noWait), reconcileOwnerLinks(asJob())])
     expect(await linkedEvents(flow.company.id)).toHaveLength(1)
     expect(posts()).toBe(1)
   }, 20_000)
@@ -237,7 +231,7 @@ describe('an owner link Sumsub made but the record could not write', () => {
     await runIdentityCheck(await open(ownerToken))
     expect(await linkedEvents(company.id)).toHaveLength(1)
     const read = reads()
-    expect(await reconcileOwnerLinks(asJob(), { reader: reader() })).toEqual({ recorded: 0, unreadable: 0 })
+    expect(await reconcileOwnerLinks(asJob())).toEqual({ recorded: 0, unreadable: 0 })
     expect(reads()).toBe(read)
     expect(await linkedEvents(company.id)).toHaveLength(1)
   }, 20_000)

@@ -131,9 +131,9 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
        * event, so evidence stays append-only and a later run, or a replay of this delivery, records
        * each link once (payload hash, under the organisation's lock).
        *
-       * The first officer's run and the daily job write officer-only, as this webhook does (gaps
-       * pass), each with its own summary; an officer's "Screen again" writes as the officer's other
-       * owner link events are written. Neither the first officer's run nor the daily job runs for an
+       * Every owner link is written officer-only, whoever finds it (recordOwnerLinkOnce; owner links
+       * pass), each path with its own summary, and the record is read as the officer only
+       * (SystemPort.ownerLinkHashes), never the owner. Neither the first officer's run nor the daily job runs for an
        * organisation the platform holds: every write to it is refused, events included
        * (account-store.ts, rule 2; question 246), so the link waits for its reinstatement.
        *
@@ -145,7 +145,7 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
        * of failures on Sumsub's dashboard, and the retries could do nothing the daily job does not.
        */
       if (reader === undefined) return { status: 200, body: { received: true, outcome: 'deferred_no_officer' } }
-      const links = await reconcileOwnerLinks(ctx, { reader, companyId: found.verification.partyId, officerOnly: true, summary: COMPANY_STRUCTURE_LINK_SUMMARY })
+      const links = await reconcileOwnerLinks(ctx, { companyId: found.verification.partyId, summary: COMPANY_STRUCTURE_LINK_SUMMARY })
       /* Sumsub could not be read: give the key back and ask for a retry. */
       if (links.unreadable > 0) {
         await deps.seenStore.forget?.(dedupeKey)

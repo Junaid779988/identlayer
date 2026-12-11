@@ -45,7 +45,7 @@ export default async function DealerOfficerCustomersPage() {
   })
   return (
     <DenseModeProvider initialView={listView} saveView={saveConsoleView({ surface: 'console' })}>
-    <div className="flex flex-col gap-12" data-testid="dealer-officer-customers">
+    <div className="flex flex-col gap-16" data-testid="dealer-officer-customers">
       <DenseHeader title={t('officer.customers.title')} subtitle={t('officer.customers.subtitle', plural(rows.length))} toggleLabel={k('dense.toggle')} saveFailed={k('dense.notSaved')} />
       {rows.length === 0 ? (
         <EmptyState illustration={<OverlapIllustration sector="saffron" />} message={t('officer.customers.empty')} />
@@ -69,7 +69,7 @@ export default async function DealerOfficerCustomersPage() {
             />
           }
           cards={
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-6">
           {rows.map((row) => (
             <li key={row.customerId}>
               <RowCard asChild>

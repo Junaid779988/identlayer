@@ -11,13 +11,13 @@ export default async function BrokersPage() {
   const brokers = await brokersForDeveloper(page.ctx)
   const t = await getTranslations('developer')
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('brokers.title')} subtitle={t('brokers.subtitle')} />
       {brokers.length === 0 ? (
         <EmptyState illustration={<ArcsIllustration sector="lagoon" />} message={t('brokers.empty')} />
       ) : (
         <div className="flex flex-col gap-6">
-          <ul className="flex flex-col gap-3" data-testid="brokers">
+          <ul className="flex flex-col gap-6" data-testid="brokers">
             {brokers.map((broker) => (
               <li key={broker.orgId}>
                 <RowCard className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">

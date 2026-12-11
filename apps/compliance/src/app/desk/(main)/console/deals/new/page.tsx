@@ -28,7 +28,7 @@ export default async function DeskNewDealPage() {
   const w = await getTranslations('workspace')
   const words = await newDealWords()
   return (
-    <div className="flex flex-col gap-12" data-testid="desk-new-deal">
+    <div className="flex flex-col gap-16" data-testid="desk-new-deal">
       <div className="flex flex-col gap-6">
         {open.scope.banner}
         <div className="flex flex-col gap-4">
