@@ -89,7 +89,7 @@ export function IdentityScreen({
           ) : null}
         </div>
       ) : view.identity.simulated ? (
-        <section aria-labelledby="demo-check" className="flex flex-col gap-4 rounded-index border border-dashed border-ink-3 p-6" data-testid="identity-demo">
+        <section aria-labelledby="demo-check" className="flex flex-col gap-4 rounded-index border border-dashed border-ink-3 p-7" data-testid="identity-demo">
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex h-6 items-center rounded-full bg-cobalt-50 px-2 text-caption text-cobalt-700">{t.demoTag}</span>

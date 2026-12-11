@@ -55,6 +55,22 @@ export interface SectorNouns {
   title: (deal: DealRef | null) => string
   /** Where the record opens: the console's deal page for a brokerage (and on the desk), the sector's own officer page otherwise. */
   href: (base: string, dealId: string) => string
+  /**
+   * The "Waiting on client" view (WaitingOnClient.tsx) in the sector's words
+   * (desk pass): buyers and sellers for a brokerage (console.json
+   * `home.views.waiting_on_client` and `home.waiting`), customers for a
+   * dealer, clients for a provider (`consoleWords.waiting*`).
+   */
+  waiting: {
+    definition: string
+    empty: string
+    caption: string
+    /** "Buyer Demo Buyer One", "Customer Demo Customer Farah". */
+    party: (side: string, name: string) => string
+    /** The role column's value. */
+    role: (side: string) => string
+    roleColumn: string
+  }
 }
 
 /** The organisation's sector, read from the store, for a scope. */
@@ -90,6 +106,14 @@ export async function sectorNouns(scope: { sector: ConsoleSector; base: string }
       backToRecord: t('review.backTo.decision'),
       title: (deal) => dealTitle(t, c, deal),
       href: consoleDeal,
+      waiting: {
+        definition: t('home.views.waiting_on_client.definition'),
+        empty: t('home.views.waiting_on_client.empty'),
+        caption: t('home.views.waiting_on_client.caption'),
+        party: (side, name) => t(`home.waiting.side.${side === 'seller' ? 'seller' : 'buyer'}`, { name }),
+        role: (side) => t(`home.waiting.sideName.${side === 'seller' ? 'seller' : 'buyer'}`),
+        roleColumn: t('home.waiting.columns.side'),
+      },
     }
   }
   if (scope.sector.kind === 'dealer') {
@@ -116,6 +140,14 @@ export async function sectorNouns(scope: { sector: ConsoleSector; base: string }
       /* `community` holds the goods (usecases/_dealer.ts); `unit` holds the invoice reference, never a title. */
       title: (deal) => (deal === null ? d('consoleWords.noRecord') : (deal.community ?? d('consoleWords.untitled'))),
       href: (base, dealId) => (onConsole ? `/dealer/officer/sales/${encodeURIComponent(dealId)}` : consoleDeal(base, dealId)),
+      waiting: {
+        definition: d('consoleWords.waitingDefinition'),
+        empty: d('consoleWords.waitingEmpty'),
+        caption: d('consoleWords.waitingCaption'),
+        party: (_side, name) => d('consoleWords.waitingParty', { name }),
+        role: () => d('consoleWords.waitingRole'),
+        roleColumn: d('consoleWords.waitingRoleColumn'),
+      },
     }
   }
   const p = scope.sector.packId === 'ae.auditors' ? await getTranslations('auditors') : await getTranslations('csp')
@@ -140,5 +172,13 @@ export async function sectorNouns(scope: { sector: ConsoleSector; base: string }
     /* `community` holds the engagement's title (usecases/_engagement.ts); `unit` holds the covered service's id. */
     title: (deal) => (deal === null ? p('consoleWords.noRecord') : (deal.community ?? p('consoleWords.untitled'))),
     href: (base, dealId) => (onConsole ? `/provider/officer/${encodeURIComponent(dealId)}` : consoleDeal(base, dealId)),
+    waiting: {
+      definition: p('consoleWords.waitingDefinition'),
+      empty: p('consoleWords.waitingEmpty'),
+      caption: p('consoleWords.waitingCaption'),
+      party: (_side, name) => p('consoleWords.waitingParty', { name }),
+      role: () => p('consoleWords.waitingRole'),
+      roleColumn: p('consoleWords.waitingRoleColumn'),
+    },
   }
 }

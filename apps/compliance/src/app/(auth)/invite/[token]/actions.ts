@@ -49,7 +49,7 @@ export async function acceptInvitationAction(token: string): Promise<ActionResul
   return toActionResult(async () => {
     const deps = await getInvitationDeps()
     /* One try at the invitation door, before the session or the token is read (brief 16). */
-    await worded(() => refuseUnlessThroughInvitationDoor(deps))
+    const pass = await worded(() => refuseUnlessThroughInvitationDoor(deps))
     let person: { userId: string; email: string | null }
     /* The session's assurance level in supabase mode (the token's `aal` claim). */
     let supabaseAal: 'aal1' | 'aal2' | null = null
@@ -64,7 +64,7 @@ export async function acceptInvitationAction(token: string): Promise<ActionResul
       /* A demo persona has no address on record, so no invitation matches it. */
       person = { userId: caller.userId, email: (await deps.accounts.get(caller.userId))?.email ?? null }
     }
-    const accepted = await worded(() => acceptInvitation(deps, { token, ...person }))
+    const accepted = await worded(() => acceptInvitation(deps, pass, { token, ...person }))
     /*
      * Open the organisation just joined (an id of their own membership only, ORG_COOKIE), in both modes:
      * a local account read only the organisation it was made for, so it stayed signed in there while
@@ -93,16 +93,17 @@ export async function acceptInvitationAction(token: string): Promise<ActionResul
 export async function signUpFromInvitationAction(token: string, values: Record<string, string>): Promise<ActionResult<{ next: string; needsConfirmation: boolean }>> {
   return toActionResult(async () => {
     const deps = await getInvitationDeps()
-    await worded(() => refuseUnlessThroughInvitationDoor(deps))
+    const pass = await worded(() => refuseUnlessThroughInvitationDoor(deps))
     if (dataMode() === 'supabase') {
       const auth = await getAuthProvider()
       const result = await worded(() => signUpWithInvitation(
         { system: deps.system, accounts: deps.accounts, auth, now: deps.now, redirectTo: `${baseUrl()}/auth/callback` },
+        pass,
         { token, name: text(values['name']), email: text(values['email']), password: typeof values['password'] === 'string' ? values['password'] : '' },
       ))
       return { next: '/sign-in', needsConfirmation: result.needsConfirmation }
     }
-    const joined = await worded(() => acceptInvitationBySignUp(deps, { token, name: text(values['name']), email: text(values['email']) }))
+    const joined = await worded(() => acceptInvitationBySignUp(deps, pass, { token, name: text(values['name']), email: text(values['email']) }))
     const jar = await cookies()
     jar.delete(PERSONA_COOKIE)
     /* The new account's own organisation, not one an earlier session chose. */

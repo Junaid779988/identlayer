@@ -2,7 +2,7 @@ import { matchCallStanding, type MatchCallStanding, type MatchReasonCode, type S
 import { z } from 'zod'
 import { notFound, packFor, parse, type Ctx } from './_ctx'
 import { MATCH_CALL_QUESTION, actorView, dealRef, listLabel, mayDecide, partyPlaces, requireOfficerView, sourceView, type ActorView, type DeadlineView, type DealRef, type ListLabel, type SourceView } from './_console'
-import { matchesFor, type OpenMatch } from './_facts'
+import { callStandingOf, matchesFor, type OpenMatch } from './_facts'
 
 export type MatchCall = 'false_positive' | 'partial' | 'confirmed'
 
@@ -40,12 +40,6 @@ async function listVersionOf(ctx: Ctx, screeningId: string | null): Promise<stri
   return (await ctx.store.screenings.get(ctx.orgId, screeningId))?.listVersionHash ?? null
 }
 
-/** Whether a match's latest call still stands, read from the hashes kept with the call and with its screening (core matchCallStanding). */
-export async function standingOf(ctx: Ctx, open: OpenMatch, currentListVersionHash: string | null): Promise<MatchCallStanding> {
-  const call = open.decision === null ? null : { listEntryHash: open.decision.listEntryHash, listVersionHash: await listVersionOf(ctx, open.decision.screeningId) }
-  return matchCallStanding(call, { listEntryHash: open.match.listEntryHash, listVersionHash: currentListVersionHash })
-}
-
 async function summarise(ctx: Ctx, found: readonly OpenMatch[]): Promise<MatchSummary[]> {
   const pack = await packFor(ctx)
   const places = await partyPlaces(ctx)
@@ -56,7 +50,8 @@ async function summarise(ctx: Ctx, found: readonly OpenMatch[]): Promise<MatchSu
     const root = places.rootOf(open.partyId)
     const deal = places.dealOf(open.partyId)
     const screening = await ctx.store.screenings.get(ctx.orgId, open.screeningId)
-    const standing = await standingOf(ctx, open, screening?.listVersionHash ?? open.match.listVersionHash)
+    /* The one reading of a call's standing (callStandingOf in _facts.ts), shared with the dealer files. */
+    const standing = await callStandingOf(ctx, open)
     summaries.push({
       partyId: open.partyId,
       partyName: nameOf(open.partyId),

@@ -5,7 +5,7 @@ export default async function LinkLoading() {
   const t = await getTranslations('link')
   return (
     <div className="min-h-dvh bg-canvas text-ink">
-      <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 px-6 pt-8 pb-12 sm:pt-12" aria-busy="true" data-testid="link-loading">
+      <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 px-5 pt-8 pb-12 sm:pt-12" aria-busy="true" data-testid="link-loading">
         <p role="status" className="sr-only">
           {t('loading')}
         </p>

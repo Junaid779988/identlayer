@@ -27,7 +27,7 @@ type Result = Promise<ActionResult<unknown>>
 
 export interface ConsoleActions {
   recordDecision: (dealId: string, values: FormValues) => Result
-  recordMatchDecision: (partyId: string, listEntryReference: string, dealId: string | null, values: FormValues) => Result
+  recordMatchDecision: (partyId: string, listEntryReference: string, dealId: string | null, listEntryHash: string, values: FormValues) => Result
   /** "Raise a report": the subject is `deal:<id>` or `party:<id>` in the form's values. */
   raiseReport: (values: FormValues) => Result
   /** "Raise a report" on a decision or party page: the subject is the page's own record, bound in. */

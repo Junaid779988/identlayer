@@ -61,6 +61,10 @@ export function startupEnvProblems(env: NodeJS.ProcessEnv = process.env): string
       problems.push(error instanceof Error ? error.message : 'IDENTLAYER_BASE_URL is not usable.')
     }
   }
+  /* A test-only switch (test-door-limit.ts) is refused outright in supabase mode, where it would do nothing anyway. */
+  if (dataMode(env) === 'supabase' && (env['IDENTLAYER_TEST_DOOR_LIMIT'] ?? '') !== '') {
+    problems.push('IDENTLAYER_TEST_DOOR_LIMIT is a test-only switch for local mode. Remove it in supabase mode.')
+  }
   return problems
 }
 

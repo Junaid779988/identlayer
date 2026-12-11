@@ -12,6 +12,7 @@ import {
   type CddCompleteness,
   type DealFile,
   type DealRow,
+  type MatchCallStanding,
   type MatchDecisionRow,
   type PartyGraph,
   type PartyLink,
@@ -127,6 +128,24 @@ export interface OpenMatch {
 export function needsCall(open: OpenMatch): boolean {
   const call = open.decision === null ? null : { listEntryHash: open.decision.listEntryHash, listVersionHash: null }
   return matchCallStanding(call, { listEntryHash: open.match.listEntryHash, listVersionHash: null }).state !== 'in_force'
+}
+
+/**
+ * Whether a match's latest call still stands, read the one way every surface
+ * that shows a call reads it (calls pass, 11 December 2026): core
+ * matchCallStanding on the hashes kept with the call, the list version of the
+ * screening the call was made on, and the list version of the screening the
+ * match now comes from. The console's match list, party page and review, the
+ * desk and provider (the same screens) and the dealer customer and supplier
+ * files all call this; src/test/match-call-surfaces.test.ts lists them.
+ * Officer-only data: call it only behind an officer gate.
+ */
+export async function callStandingOf(ctx: Ctx, open: OpenMatch): Promise<MatchCallStanding> {
+  const versionOf = async (screeningId: string | null): Promise<string | null> =>
+    screeningId === null ? null : ((await ctx.store.screenings.get(ctx.orgId, screeningId))?.listVersionHash ?? null)
+  const call = open.decision === null ? null : { listEntryHash: open.decision.listEntryHash, listVersionHash: await versionOf(open.decision.screeningId) }
+  const current = (await versionOf(open.screeningId)) ?? open.match.listVersionHash
+  return matchCallStanding(call, { listEntryHash: open.match.listEntryHash, listVersionHash: current })
 }
 
 /**

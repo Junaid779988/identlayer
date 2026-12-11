@@ -28,6 +28,8 @@ The marketing site lives in the same Next.js app as the platform. One deployment
 
 No function in the engine returns an approval. `canProceed` returns blockers and the choices open to an officer. A decision exists only as a row appended by a caller whose officer role is confirmed against the membership data, in the local store and again by a database trigger. Suspicious transaction and activity reports are created only when an officer flags suspicion.
 
+Which officer decides is read from the organisation's latest officer approval (`requireNamedOfficer`). A managed desk officer decides for a client only once the client's owner has uploaded the supervisor's approval naming them and the platform team has checked it, and only while the desk still names them (`recordDeskOfficerApproval`, `SystemPort.namedDeskOfficer`); naming them on `/admin/desks` grants nothing by itself (282, 283). A match call is recorded against the list entry the officer read: the review sends the entry hash it showed, and a call on an entry that changed since is refused (`recordMatchDecision`). A call on an entry that changed after it was made reads "Needs a new call" on every surface through one reader (`callStandingOf`, core `matchCallStanding`); the engine still reads the earlier call (270).
+
 ## No tipping off
 
 Three layers, so a mistake in one does not leak:
@@ -72,7 +74,7 @@ Both modes implement the same `Store` interface and enforce the same access rule
 
 `packages/ui/tokens.css` is the single source of every colour, size and radius. `theme.css` exposes the tokens to Tailwind v4 and removes Tailwind's default palette, radii and shadows, so nothing outside the system is reachable from a class name. `scripts/check-contrast.mjs` gates the build. Fonts ship from npm packages, so a build needs no network.
 
-`/design` is the catalogue of `packages/ui`: a test fails when an exported component is not drawn on a file the page imports (`src/design-demo/catalogue.test.tsx`). Spacing is held to brief 6.5 by `src/test/spacing.test.ts`: the six signed-in surfaces, admin, sign-in and sign-up, onboarding and the buyer link (with its one departure, 271), and the marketing stylesheets read as text (96 between sections, 272).
+`/design` is the catalogue of `packages/ui`: a test fails when an exported component is not drawn on a file the page imports (`src/design-demo/catalogue.test.tsx`). Spacing is held to brief 6.5 by `src/test/spacing.test.ts`: the six signed-in surfaces, admin, sign-in and sign-up, onboarding and the buyer link (with its one departure, 271), and the marketing stylesheets read as text (96 between sections, 272). `e2e/measured-spacing.spec.ts` measures the same numbers on the drawn page (bounding boxes, Chromium only) at 390 and 1440 on sign-up, the invitation page, onboarding, the buyer link and the marketing site.
 
 Layout uses logical properties throughout. The product is English only (owner decision, 9 December 2026): there is no right-to-left layout and no language switch.
 

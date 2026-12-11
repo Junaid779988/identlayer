@@ -19,7 +19,7 @@
   margin-block-start: var(--space-9);
 }
 .ed-gi-list {
-  padding-block-start: var(--space-10);
+  padding-block-start: var(--site-section-gap); /* brief 6.5, 96 between sections (screens pass, measured in e2e/measured-spacing.spec.ts) */
 }
 .ed-gi-list .ed-rule {
   margin-block-end: 0;
@@ -765,9 +765,6 @@
   .ed-gi-lede,
   .ed-g-answer {
     margin-block-start: var(--space-7);
-  }
-  .ed-gi-list {
-    padding-block-start: var(--space-9);
   }
   .ed-gi-row {
     display: flex;

@@ -173,9 +173,37 @@ export function invitationRateLimited(): UseCaseError {
   return new UseCaseError('blocked', WORDS.invitations.cannotAccept, ['rate_limited'])
 }
 
-/** Count one try at the invitation door from an action; refused with `rate_limited` and nothing looked up when over the limit. */
-export async function refuseUnlessThroughInvitationDoor(deps: InvitationDoor): Promise<void> {
+/**
+ * Proof that one try was counted at the invitation door and allowed, as
+ * walkthroughDoor's pass is for the walkthrough forms. Every way in to an
+ * acceptance (acceptInvitation, acceptInvitationBySignUp and the supabase
+ * signUpWithInvitation) needs one and spends it, so no caller skips the
+ * limit (doors pass, 11 December 2026; brief 16: "rate limits on public links").
+ */
+export interface InvitationPass {
+  readonly counted: true
+}
+const issuedPasses = new WeakSet<InvitationPass>()
+
+/**
+ * Spend a pass from the invitation door, or refuse with not_permitted: a
+ * pass is used once, by an acceptance or a refusal alike, so one counted try
+ * cannot be repeated against other tokens.
+ */
+export function spendInvitationPass(pass: InvitationPass): void {
+  if (!issuedPasses.delete(pass)) throw notPermitted()
+}
+
+/**
+ * Count one try at the invitation door from an action, and give the pass the
+ * acceptance needs; refused with `rate_limited` and nothing looked up when
+ * over the limit.
+ */
+export async function refuseUnlessThroughInvitationDoor(deps: InvitationDoor): Promise<InvitationPass> {
   if (!(await throughDoor(deps.door))) throw invitationRateLimited()
+  const pass: InvitationPass = Object.freeze({ counted: true as const })
+  issuedPasses.add(pass)
+  return pass
 }
 
 /**
@@ -199,15 +227,48 @@ function refused(result: string): UseCaseError {
 }
 
 /**
- * A signed-in person accepts. Their address comes from their account (the
- * sign-in service, or the account on this computer), never from the form.
+ * A signed-in person accepts, with a pass from the invitation door
+ * (refuseUnlessThroughInvitationDoor), which it spends first. Their address
+ * comes from their account (the sign-in service, or the account on this
+ * computer), never from the form.
  */
-export async function acceptInvitation(deps: InvitationDeps, input: { token: string; userId: string; email: string | null }): Promise<{ orgId: string; role: InvitableRole }> {
+export async function acceptInvitation(deps: InvitationDeps, pass: InvitationPass, input: { token: string; userId: string; email: string | null }): Promise<{ orgId: string; role: InvitableRole }> {
+  /* Nothing is accepted without a try counted at the door, and each pass is spent once, even by a refusal. */
+  spendInvitationPass(pass)
+  return acceptWithSpentPass(deps, input)
+}
+
+/** The acceptance itself, for the callers here that have already spent a pass. */
+async function acceptWithSpentPass(deps: Pick<InvitationDeps, 'system' | 'now'>, input: { token: string; userId: string; email: string | null }): Promise<{ orgId: string; role: InvitableRole }> {
   if (!INVITATION_TOKEN_PATTERN.test(input.token)) throw refused('not_found')
   if (input.email === null) throw refused('wrong_email')
   const outcome = await deps.system.acceptInvitation({ tokenHash: invitationTokenHash(input.token), userId: input.userId, emailHash: invitationEmailHash(input.email), at: deps.now })
   if (outcome.result !== 'accepted') throw refused(outcome.result)
   return { orgId: outcome.orgId, role: outcome.role }
+}
+
+/**
+ * The start of a sign-up from an invitation, for the supabase sign-up
+ * (auth/sign-up.ts), which makes its account outside this file: spends the
+ * door's pass first, then reads the invitation, and gives back the one
+ * acceptance that pass allows. Nothing else here accepts without a pass.
+ */
+export async function openInvitationSignUp(
+  deps: Pick<InvitationDeps, 'system' | 'now'>,
+  pass: InvitationPass,
+  token: string,
+): Promise<{ found: Awaited<ReturnType<SystemPort['invitationForToken']>>; accept: (person: { userId: string; email: string }) => Promise<{ orgId: string; role: InvitableRole }> }> {
+  spendInvitationPass(pass)
+  const found = INVITATION_TOKEN_PATTERN.test(token) ? await deps.system.invitationForToken(invitationTokenHash(token), deps.now) : null
+  let used = false
+  return {
+    found,
+    accept: async (person) => {
+      if (used) throw notPermitted()
+      used = true
+      return acceptWithSpentPass(deps, { token, userId: person.userId, email: person.email })
+    },
+  }
 }
 
 export const acceptBySignUpInput = z.object({
@@ -218,11 +279,14 @@ export const acceptBySignUpInput = z.object({
 export type AcceptBySignUpInput = z.input<typeof acceptBySignUpInput>
 
 /**
- * Local mode: a new person signs up from the invitation. Their account on
+ * Local mode: a new person signs up from the invitation, with a pass from
+ * the invitation door. Their account on
  * this computer is made for the inviting organisation, then the invitation
  * is accepted; if that is refused the account is taken back.
  */
-export async function acceptInvitationBySignUp(deps: InvitationDeps, input: AcceptBySignUpInput): Promise<{ userId: string; orgId: string; role: InvitableRole }> {
+export async function acceptInvitationBySignUp(deps: InvitationDeps, pass: InvitationPass, input: AcceptBySignUpInput): Promise<{ userId: string; orgId: string; role: InvitableRole }> {
+  /* Spent before anything is read or made, so a refused try cannot be repeated on the same pass. */
+  spendInvitationPass(pass)
   const data = parse(acceptBySignUpInput, input)
   if (deps.accounts.mode !== 'local') throw new UseCaseError('not_configured', WORDS.invitations.signUpNotConfigured)
   const tokenHash = invitationTokenHash(data.token)
@@ -236,7 +300,7 @@ export async function acceptInvitationBySignUp(deps: InvitationDeps, input: Acce
   }
   const account = await deps.accounts.create({ orgId: found.orgId, displayName: data.name, email: data.email })
   try {
-    const accepted = await acceptInvitation(deps, { token: data.token, userId: account.userId, email: data.email })
+    const accepted = await acceptWithSpentPass(deps, { token: data.token, userId: account.userId, email: data.email })
     return { userId: account.userId, ...accepted }
   } catch (error) {
     await takeBackAccount({ accounts: deps.accounts, system: deps.system }, { userId: account.userId, orgId: null, at: deps.now })

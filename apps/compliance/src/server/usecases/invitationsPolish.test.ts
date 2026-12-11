@@ -13,7 +13,7 @@ import { callerOf, seededHarness, type Harness } from '../../test/harness'
 import { buildUserCtx } from '../ctx-factory'
 import { DEMO_ORGS } from '../personas'
 import { INVITATION_EVENT } from '../system-account'
-import { acceptInvitation, changeRole, createDeal, dealFileForAgent, invitationView, inviteMember, resendInvitation, seatsUsed, teamForOrg, UseCaseError } from './index'
+import { acceptInvitation, changeRole, createDeal, dealFileForAgent, invitationView, inviteMember, resendInvitation, seatsUsed, teamForOrg, refuseUnlessThroughInvitationDoor, UseCaseError } from './index'
 
 const ORG = DEMO_ORGS.realty.id
 const ADDRESS = 'demo.resend@demo.identlayer.test'
@@ -44,6 +44,8 @@ async function tokenFor(address: string): Promise<string> {
 }
 
 const open = { hit: async () => ({ allowed: true, remaining: 1, resetAt: 0 }), size: () => 0 }
+/** A pass from the invitation door, which every acceptance needs (doors pass). */
+const pass = () => refuseUnlessThroughInvitationDoor({ door: { rateLimiter: open, clientKey: 'demo-address' } })
 /** The page's state for a view: the door is always open in these tests. */
 const viewState = (view: Awaited<ReturnType<typeof invitationView>>) => (view === null || view === 'rate_limited' ? view : view.state)
 const deps = () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now, door: { rateLimiter: open, clientKey: 'demo-address' } })
@@ -76,7 +78,7 @@ describe('resending an invitation', () => {
     const team = await teamForOrg(h.as('owner'))
     expect(team.invitations.map((row) => [row.id, row.state])).toEqual(expect.arrayContaining([[invitationId, 'withdrawn'], [resent.invitationId, 'pending']]))
 
-    expect(await failure(acceptInvitation(deps(), { token: oldToken, userId: 'user-demo-viewer', email: ADDRESS }))).toMatchObject({ code: 'blocked', details: ['withdrawn'] })
+    expect(await failure(acceptInvitation(deps(), await pass(), { token: oldToken, userId: 'user-demo-viewer', email: ADDRESS }))).toMatchObject({ code: 'blocked', details: ['withdrawn'] })
     expect((await events(INVITATION_EVENT.resent)).map((event) => event.subjectId)).toEqual([resent.invitationId])
     expect((await events(INVITATION_EVENT.withdrawn)).map((event) => event.subjectId)).toEqual([invitationId])
   })

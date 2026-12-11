@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import billingWords from '../../messages/en/billing.json'
 import { DEMO_ORGS } from '../personas'
-import { acceptInvitation, acceptInvitationBySignUp, invitationsForTeam, invitationView, inviteMember, seatsUsed, teamForOrg, UseCaseError, withdrawInvitation } from './index'
+import { acceptInvitation, acceptInvitationBySignUp, invitationsForTeam, invitationView, inviteMember, seatsUsed, teamForOrg, refuseUnlessThroughInvitationDoor, UseCaseError, withdrawInvitation } from './index'
 
 const ORG = DEMO_ORGS.realty.id
 
@@ -38,6 +38,8 @@ async function tokenFor(address: string): Promise<string> {
 }
 
 const open = { hit: async () => ({ allowed: true, remaining: 1, resetAt: 0 }), size: () => 0 }
+/** A pass from the invitation door, which every acceptance needs (doors pass). */
+const pass = () => refuseUnlessThroughInvitationDoor({ door: { rateLimiter: open, clientKey: 'demo-address' } })
 /** The page's state for a view: the door is always open in these tests. */
 const viewState = (view: Awaited<ReturnType<typeof invitationView>>) => (view === null || view === 'rate_limited' ? view : view.state)
 const deps = () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now, door: { rateLimiter: open, clientKey: 'demo-address' } })
@@ -77,7 +79,7 @@ describe('invitations', () => {
   it('becomes a membership of the inviting organisation with the invited role, once, after sign-up', async () => {
     await inviteMember(h.as('owner'), { email: 'demo.joiner@demo.identlayer.test', role: 'viewer' })
     const token = await tokenFor('demo.joiner@demo.identlayer.test')
-    const joined = await acceptInvitationBySignUp(deps(), { token, name: 'Demo Joiner', email: 'Demo.Joiner@demo.identlayer.test' })
+    const joined = await acceptInvitationBySignUp(deps(), await pass(), { token, name: 'Demo Joiner', email: 'Demo.Joiner@demo.identlayer.test' })
     expect(joined).toMatchObject({ orgId: ORG, role: 'viewer' })
     const membership = (await h.host.store.memberships.list(ORG, { userId: joined.userId }))[0]
     expect(membership?.role).toBe('viewer')
@@ -88,26 +90,26 @@ describe('invitations', () => {
     expect(events.filter((event) => event.kind === 'membership.added' && event.subjectId === membership?.id)).toHaveLength(1)
     expect((await h.host.store.events.verify(ORG)).ok).toBe(true)
     /* Single use: a second sign-up or a second acceptance is refused. */
-    expect(await failure(acceptInvitationBySignUp(deps(), { token, name: 'Demo Second', email: 'demo.second@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['used'] })
-    expect(await failure(acceptInvitation(deps(), { token, userId: joined.userId, email: 'demo.joiner@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['used'] })
+    expect(await failure(acceptInvitationBySignUp(deps(), await pass(), { token, name: 'Demo Second', email: 'demo.second@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['used'] })
+    expect(await failure(acceptInvitation(deps(), await pass(), { token, userId: joined.userId, email: 'demo.joiner@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['used'] })
   })
 
   it('accepts for a person already signed in with the invited address, and refuses another address', async () => {
     await inviteMember(h.as('owner'), { email: 'demo.existing@demo.identlayer.test', role: 'agent' })
     const token = await tokenFor('demo.existing@demo.identlayer.test')
     const other = await h.gateways.accounts.create({ orgId: DEMO_ORGS.estates.id, displayName: 'Demo Other', email: 'demo.other@demo.identlayer.test' })
-    expect(await failure(acceptInvitation(deps(), { token, userId: other.userId, email: 'demo.other@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['wrong_email'] })
-    expect(await failure(acceptInvitation(deps(), { token, userId: other.userId, email: null }))).toEqual({ code: 'blocked', details: ['wrong_email'] })
+    expect(await failure(acceptInvitation(deps(), await pass(), { token, userId: other.userId, email: 'demo.other@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['wrong_email'] })
+    expect(await failure(acceptInvitation(deps(), await pass(), { token, userId: other.userId, email: null }))).toEqual({ code: 'blocked', details: ['wrong_email'] })
     expect(await h.host.store.memberships.list(ORG, { userId: other.userId })).toEqual([])
     const existing = await h.gateways.accounts.create({ orgId: DEMO_ORGS.estates.id, displayName: 'Demo Existing', email: 'demo.existing@demo.identlayer.test' })
-    expect(await acceptInvitation(deps(), { token, userId: existing.userId, email: 'demo.existing@demo.identlayer.test' })).toEqual({ orgId: ORG, role: 'agent' })
+    expect(await acceptInvitation(deps(), await pass(), { token, userId: existing.userId, email: 'demo.existing@demo.identlayer.test' })).toEqual({ orgId: ORG, role: 'agent' })
     expect((await h.host.store.memberships.list(ORG, { userId: existing.userId }))[0]?.role).toBe('agent')
   })
 
   it('refuses a wrong address at sign-up and takes the new account back', async () => {
     await inviteMember(h.as('owner'), { email: 'demo.right@demo.identlayer.test', role: 'agent' })
     const token = await tokenFor('demo.right@demo.identlayer.test')
-    expect(await failure(acceptInvitationBySignUp(deps(), { token, name: 'Demo Wrong', email: 'demo.wrong@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['wrong_email'] })
+    expect(await failure(acceptInvitationBySignUp(deps(), await pass(), { token, name: 'Demo Wrong', email: 'demo.wrong@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['wrong_email'] })
     expect(await h.gateways.accounts.findByEmail('demo.wrong@demo.identlayer.test')).toBeNull()
     expect((await invitationsForTeam(h.as('owner')))[0]?.state).toBe('pending')
   })
@@ -118,7 +120,7 @@ describe('invitations', () => {
     const before = await seatsUsed(h.as('owner'))
     h.now = new Date(h.now.getTime() + 14 * 86_400_000)
     expect(await seatsUsed(h.as('owner'))).toBe(before - 1)
-    expect(await failure(acceptInvitationBySignUp(deps(), { token, name: 'Demo Late', email: 'demo.late@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['expired'] })
+    expect(await failure(acceptInvitationBySignUp(deps(), await pass(), { token, name: 'Demo Late', email: 'demo.late@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['expired'] })
     expect(viewState(await invitationView(deps(), token))).toBe('expired')
     /* The same address can be invited again. */
     expect(await inviteMember(h.as('owner'), { email: 'demo.late@demo.identlayer.test', role: 'agent' })).toMatchObject({ sent: true })
@@ -134,7 +136,7 @@ describe('invitations', () => {
     expect(await withdrawInvitation(h.as('owner'), { invitationId })).toEqual({ withdrawn: true })
     expect((await failure(withdrawInvitation(h.as('owner'), { invitationId }))).code).toBe('conflict')
     const token = await tokenFor('demo.withdrawn@demo.identlayer.test')
-    expect(await failure(acceptInvitationBySignUp(deps(), { token, name: 'Demo Withdrawn', email: 'demo.withdrawn@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['withdrawn'] })
+    expect(await failure(acceptInvitationBySignUp(deps(), await pass(), { token, name: 'Demo Withdrawn', email: 'demo.withdrawn@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['withdrawn'] })
     expect(await inviteMember(h.as('owner'), { email: 'demo.next@demo.identlayer.test', role: 'agent' })).toMatchObject({ sent: true })
     const events = await h.host.store.events.list({ userId: 'user-demo-owner', orgId: ORG, role: 'owner', orgType: 'brokerage' }, ORG)
     expect(events.filter((event) => event.kind === 'member.invitation_withdrawn' && event.subjectId === invitationId)).toHaveLength(1)
@@ -174,7 +176,7 @@ describe('invitations', () => {
     const token = await tokenFor('demo.twice@demo.identlayer.test')
     const existing = await h.gateways.accounts.create({ orgId: ORG, displayName: 'Demo Twice', email: 'demo.twice@demo.identlayer.test' })
     await h.host.store.memberships.insert(ORG, { userId: existing.userId, role: 'viewer', mfaRequired: false })
-    expect(await failure(acceptInvitation(deps(), { token, userId: existing.userId, email: 'demo.twice@demo.identlayer.test' }))).toEqual({ code: 'conflict', details: ['already_member'] })
+    expect(await failure(acceptInvitation(deps(), await pass(), { token, userId: existing.userId, email: 'demo.twice@demo.identlayer.test' }))).toEqual({ code: 'conflict', details: ['already_member'] })
     expect((await invitationsForTeam(h.as('owner')))[0]?.state).toBe('pending')
   })
 })
@@ -186,12 +188,12 @@ describe('invitations of a held organisation (review)', () => {
       const token = await tokenFor('demo.held.joiner@demo.identlayer.test')
       const person = await h.gateways.accounts.create({ orgId: ORG, displayName: 'Demo Held Joiner', email: 'demo.held.joiner@demo.identlayer.test' })
       expect(await h.system.setEmergencyState({ orgId: ORG, state, actorUserId: 'user-demo-platform-admin', at: h.now, reasonHash: 'a'.repeat(64) })).toBe('recorded')
-      expect(await failure(acceptInvitation(deps(), { token, userId: person.userId, email: 'demo.held.joiner@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['unavailable'] })
-      expect(await failure(acceptInvitationBySignUp(deps(), { token, name: 'Demo Other Joiner', email: 'demo.held.joiner2@demo.identlayer.test' }))).toMatchObject({ code: 'blocked' })
+      expect(await failure(acceptInvitation(deps(), await pass(), { token, userId: person.userId, email: 'demo.held.joiner@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['unavailable'] })
+      expect(await failure(acceptInvitationBySignUp(deps(), await pass(), { token, name: 'Demo Other Joiner', email: 'demo.held.joiner2@demo.identlayer.test' }))).toMatchObject({ code: 'blocked' })
       expect(await h.host.store.memberships.list(ORG, { userId: person.userId })).toEqual([])
       expect((await h.system.invitationsOf(ORG, h.now))[0]?.state).toBe('pending')
       expect(await h.system.setEmergencyState({ orgId: ORG, state: 'active', actorUserId: 'user-demo-platform-admin', at: h.now, reasonHash: 'a'.repeat(64) })).toBe('recorded')
-      expect(await acceptInvitation(deps(), { token, userId: person.userId, email: 'demo.held.joiner@demo.identlayer.test' })).toEqual({ orgId: ORG, role: 'agent' })
+      expect(await acceptInvitation(deps(), await pass(), { token, userId: person.userId, email: 'demo.held.joiner@demo.identlayer.test' })).toEqual({ orgId: ORG, role: 'agent' })
     })
   }
 })
@@ -210,7 +212,7 @@ describe('accepting through Supabase Auth (signUpWithInvitation)', () => {
     }
     await inviteMember(h.as('owner'), { email: 'demo.cloud.joiner@demo.identlayer.test', role: 'agent' })
     const token = await tokenFor('demo.cloud.joiner@demo.identlayer.test')
-    return signUpWithInvitation({ system: h.system, accounts, auth, now: h.now, redirectTo: 'https://app.example.test/auth/callback' }, { token, name: 'Demo Cloud Joiner', email, password: 'a long demo password' })
+    return signUpWithInvitation({ system: h.system, accounts, auth, now: h.now, redirectTo: 'https://app.example.test/auth/callback' }, await pass(), { token, name: 'Demo Cloud Joiner', email, password: 'a long demo password' })
   }
 
   it('adds the membership for the person Supabase Auth created', async () => {

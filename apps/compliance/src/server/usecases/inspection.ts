@@ -1,4 +1,5 @@
 import {
+  matchCallStanding,
   braRevisions,
   braSignOffs,
   braState,
@@ -52,7 +53,7 @@ import programmeWords from '../../messages/en/programme.json'
 import { demoDisplayName } from '../personas'
 import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, today, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
-import { identityFailed, identityPassed } from './_facts'
+import { callStandingOf, identityFailed, identityPassed, matchesFor } from './_facts'
 import { readProgramme } from './_programme'
 
 /**
@@ -95,6 +96,12 @@ export interface InspectionPartyIndex {
   screenings: number
   possibleMatches: number
   matchCalls: number
+  /**
+   * Calls whose list entry changed after them, so each needs a new call
+   * (calls pass: callStandingOf in _facts.ts, as the console reads it). The
+   * earlier calls stay in the pack; what they count for is question 270.
+   */
+  matchCallsNeedingNewCall: number
   rating: InspectionRating | null
   /** The latest assessment's reasons, each with what it cites. */
   factors: Array<{ reason: string; cite: InspectionCite | null }>
@@ -300,6 +307,7 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
       let documentsNotIncluded = 0
       let possibleMatches = 0
       let matchCalls = 0
+      let matchCallsNeedingNewCall = 0
       let screeningCount = 0
       let ownersVerified = 0
       for (const partyId of tree) {
@@ -318,6 +326,12 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
         screeningCount += screenings.length
         possibleMatches += screenings.reduce((sum, row) => sum + row.matches.length, 0)
         matchCalls += matchDecisions.length
+        /* Calls pass: each call's standing against the entry the party's latest screening holds, the console's reading (callStandingOf). */
+        const currentEntry = new Map<string, string>()
+        for (const open of await matchesFor(ctx, [partyId])) {
+          currentEntry.set(open.match.listEntryRef, open.match.listEntryHash)
+          if ((await callStandingOf(ctx, open)).state === 'needs_new_call') matchCallsNeedingNewCall += 1
+        }
         for (const screening of screenings) {
           const list = lists.get(screening.listId) ?? { versionHashes: new Set<string>(), screenings: 0 }
           list.versionHashes.add(screening.listVersionHash)
@@ -371,7 +385,11 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
             .map((link) => ({ holderPartyId: link.childPartyId, holder: partyById.get(link.childPartyId)?.displayName ?? null, role: link.role, ownershipPercent: link.ownershipPercent, controlBasis: link.controlBasis, isNominee: link.isNominee })),
           sourceOfFunds: fundRows,
           screening: screenings.map((row) => ({ listId: row.listId, list: listLabel(pack, row.listId), listVersionHash: row.listVersionHash, result: row.result, possibleMatches: row.matches, at: row.createdAt })),
-          matchDecisions: matchDecisions.map((row) => ({ listEntryReference: row.listEntryReference, listEntryHash: row.listEntryHash, decision: row.decision, reason: row.reason, officer: name(row.decidedBy), officerUserId: row.decidedBy, at: row.decidedAt })),
+          matchDecisions: matchDecisions.map((row) => {
+            const current = currentEntry.get(row.listEntryReference)
+            const standing = current === undefined ? null : matchCallStanding({ listEntryHash: row.listEntryHash, listVersionHash: null }, { listEntryHash: current, listVersionHash: null }).state
+            return { listEntryReference: row.listEntryReference, listEntryHash: row.listEntryHash, decision: row.decision, reason: row.reason, officer: name(row.decidedBy), officerUserId: row.decidedBy, at: row.decidedAt, entryChangedSince: standing === 'needs_new_call' }
+          }),
           riskAssessments: assessments.map((row) => ({
             rating: row.rating,
             score: row.score,
@@ -399,6 +417,7 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
         screenings: screeningCount,
         possibleMatches,
         matchCalls,
+        matchCallsNeedingNewCall,
         rating: ratingOf(latest?.rating),
         factors: (latest?.factors ?? []).slice(0, 3).map((factor) => ({ reason: factor.reason, cite: citeOf(factor['source']) })),
         enhancedChecks: (await ctx.store.enhancedChecks.list(ctx.orgId, { subjectId: rootId })).length,
@@ -933,6 +952,7 @@ function indexPdf(index: InspectionIndex, entries: ReadonlyArray<ZipEntry>): Uin
               funds: fill(words.pdf.fundsLine, { verified: formatNumber(party.funds.verified), declared: formatNumber(party.funds.declared), documents: formatNumber(party.funds.documents) }),
             }),
             fill(words.pdf.screeningLine, { screenings: formatNumber(party.screenings), matches: formatNumber(party.possibleMatches), calls: formatNumber(party.matchCalls) }),
+            ...(party.matchCallsNeedingNewCall > 0 ? [fill(words.pdf.needsNewCallLine, { count: formatNumber(party.matchCallsNeedingNewCall) })] : []),
             party.rating === null ? words.pdf.notAssessed : fill(words.pdf.ratingLine, { rating: words.rating[party.rating] }),
             ...party.factors.map((factor) => {
               const cite = citeText(factor.cite)

@@ -3,7 +3,9 @@ import type { DealerMatchRow, DecisionView, RiskView, dealerRiskOptions } from '
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
 import { actorName, matchHref, SourceCite, type ConsoleT } from '@/components/console/parts'
 import { factorAnchor, meterReasons, type EvidenceTargets } from '@/components/console/riskEvidence'
-import { MatchState, RiskMeter } from '@identlayer/ui'
+import { RiskMeter } from '@identlayer/ui'
+import { callStandingView } from '@/components/console/callStanding'
+import { CallStandingState } from '@/components/console/CallStandingState'
 import NextLink from 'next/link'
 import type { FormValues } from '@/components/console/OfficerForm'
 import type { ActionResult } from '@/server/action-result'
@@ -16,7 +18,9 @@ const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline'
 /**
  * A dealer file's possible matches (customer or supplier): each row names the
  * party that matched (the file's own party or someone recorded beneath it),
- * the list entry, the call in force or "Waiting for a call" (brief 6.2.4), in
+ * the list entry, the call in force or "Waiting for a call" (brief 6.2.4), or
+ * "Needs a new call" with the earlier call beside it when the entry changed
+ * since the call (calls pass, the console's reading: callStandingView), in
  * the console's own words (`console.json` `matches.call` and `review.waiting`,
  * one message key set for the console and the dealer, icons pass), and
  * links to the console's match review for that party and entry, where the
@@ -34,13 +38,15 @@ export function DealerMatchList({ t, k, matches, empty, testId, returnTo }: { t:
     <ul className="flex flex-col gap-6" data-testid={testId}>
       {matches.map((match, index) => {
         const first = matches.findIndex((other) => other.listEntryReference === match.listEntryReference) === index
-        const action = match.decision === null ? t('officer.customer.matchReview') : t('officer.customer.matchSeeCall')
+        const view = callStandingView(match.standing, match.decision)
+        const action = view.waiting ? t('officer.customer.matchReview') : t('officer.customer.matchSeeCall')
         return (
           <li
             key={`${match.partyId}:${match.listEntryReference}`}
             id={first ? `match-${encodeURIComponent(match.listEntryReference)}` : undefined}
             data-testid="dealer-match"
             data-party={match.partyId}
+            data-standing={match.standing.state}
             className="scroll-mt-24 flex flex-col gap-3 rounded-evidence border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
           >
             <span className="flex min-w-0 flex-col gap-1">
@@ -48,7 +54,8 @@ export function DealerMatchList({ t, k, matches, empty, testId, returnTo }: { t:
               <span className="min-w-0 break-all font-mono text-label font-normal text-ink-2">{match.listEntryReference}</span>
             </span>
             <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <MatchState state={match.decision ?? 'waiting'} label={match.decision === null ? k('review.waiting') : k(`matches.call.${match.decision}`)} />
+              {/* Calls pass: read as the console reads it (callStandingView over callStandingOf); a call on a changed entry reads "Needs a new call" with the earlier call kept visible. */}
+              <CallStandingState t={k} view={view} />
               <NextLink
                 href={withMatchReturn(matchHref(match.partyId, match.listEntryReference), returnTo)}
                 aria-label={t('officer.customer.matchLinkLabel', { action, party: match.partyName, reference: match.listEntryReference })}

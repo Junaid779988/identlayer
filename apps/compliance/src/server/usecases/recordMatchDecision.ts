@@ -1,7 +1,8 @@
 import { requiredReports, type DealFile } from '@identlayer/core'
 import { z } from 'zod'
-import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, type Ctx } from './_ctx'
+import { emit, notFound, packFor, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { dealFile, matchesFor, sanctionsDecision } from './_facts'
+import { WORDS } from './_words'
 import { draftSpec } from './_reports'
 
 export const recordMatchDecisionInput = z.object({
@@ -12,6 +13,16 @@ export const recordMatchDecisionInput = z.object({
   reason: z.string().trim().min(1).max(4000),
   /** The deal the party is on, so any report the call leads to is filed with it. */
   dealId: z.string().min(1).nullable().default(null),
+  /**
+   * The hash of the list entry the officer read on the review (MatchReview
+   * `listEntryHash`). When it is not the entry the latest screening holds,
+   * the entry changed after the page was opened and the call is refused
+   * (`conflict`): a call is kept with the entry it was made on, so it must
+   * be the one the officer saw (review of the calls pass, 11 December 2026).
+   * The console and desk review always send it; scripts that read the
+   * match themselves may leave it out.
+   */
+  listEntryHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 })
 export type RecordMatchDecisionInput = z.input<typeof recordMatchDecisionInput>
 
@@ -32,6 +43,7 @@ export async function recordMatchDecision(ctx: Ctx, input: RecordMatchDecisionIn
   if (party === null) throw notFound()
   const open = (await matchesFor(ctx, [party.id])).find((item) => item.match.listEntryRef === data.listEntryReference)
   if (open === undefined) throw notFound()
+  if (data.listEntryHash !== undefined && data.listEntryHash !== open.match.listEntryHash) throw new UseCaseError('conflict', WORDS.matchCalls.entryChanged)
 
   /* The match decision, the report drafts it calls for and their events are one write. */
   const { row, reportIds } = await ctx.system.atomically(async () => {

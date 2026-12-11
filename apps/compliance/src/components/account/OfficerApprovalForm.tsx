@@ -31,9 +31,12 @@ const ACCEPT = 'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png'
 /**
  * Name the officer and upload the supervisor's approval. Posts to the
  * onboarding upload route (a route handler, so a 10 MB letter fits). With
- * `mode="current"` it sends a new copy for the officer already named.
+ * `mode="current"` it sends a new copy for the officer already named. With
+ * `mode="desk"` it uploads the approval of the managed desk officer named for
+ * the organisation, to the team page's own route (desk pass): the person is
+ * read on the server, so the form names nobody.
  */
-export function OfficerApprovalForm({ words, mode }: { words: OfficerApprovalWords; mode: 'new' | 'current' }) {
+export function OfficerApprovalForm({ words, mode, testId = 'officer-form' }: { words: OfficerApprovalWords; mode: 'new' | 'current' | 'desk'; testId?: string }) {
   const router = useRouter()
   const { toast } = useToast()
   const [name, setName] = useState('')
@@ -65,7 +68,7 @@ export function OfficerApprovalForm({ words, mode }: { words: OfficerApprovalWor
     body.set('document', files[0] as File)
     setPending(true)
     try {
-      const response = await fetch('/onboarding/upload', { method: 'POST', body })
+      const response = await fetch(mode === 'desk' ? '/app/team/desk-officer' : '/onboarding/upload', { method: 'POST', body })
       const result = (await response.json()) as ActionResult<unknown>
       if (result.ok) {
         toast({ title: words.uploaded })
@@ -86,7 +89,7 @@ export function OfficerApprovalForm({ words, mode }: { words: OfficerApprovalWor
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex max-w-reading flex-col gap-6" data-testid="officer-form">
+    <form onSubmit={onSubmit} noValidate className="flex max-w-reading flex-col gap-6" data-testid={testId}>
       {mode === 'new' ? (
         <>
           <Field label={words.name} hint={words.nameHint} error={missing.name} required>

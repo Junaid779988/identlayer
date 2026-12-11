@@ -6,11 +6,12 @@ import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { formatAmount, formatDate, formatDateTime } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { dealFileForAgent } from '@/server/usecases'
+import { dealFileForAgent, linksWaitForOfficer } from '@/server/usecases'
 import { recordId, recordOrNull } from '@/components/shell/record'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { SendLinkPanel, type SendLinkWords } from '@/components/workspace/SendLinkPanel'
+import { OfficerNeededNote } from '@/components/workspace/OfficerNeededNote'
 import {
   BackLink,
   DealStatusPill,
@@ -66,6 +67,8 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   const { id } = await params
   const file = await recordOrNull(dealFileForAgent(page.ctx, { dealId: recordId(id) }))
   if (file === null) notFound()
+  /* Question 265: whoever may send links reads first why links would stall while no officer is named. */
+  const officerWait = file.canWrite ? await linksWaitForOfficer(page.ctx) : ({ waiting: false } as const)
 
   return (
     <RecordSuspense>
@@ -97,6 +100,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 </SummaryCard>
 
                 <Section id="parties" title={t('deal.partiesTitle')} description={t('deal.partiesDescription')}>
+                  <OfficerNeededNote t={t} state={officerWait} />
                   {deal.parties.length === 0 ? (
                     <p className="max-w-reading text-body text-ink-2" data-testid="parties-empty">
                       {t('deal.partiesEmpty')}

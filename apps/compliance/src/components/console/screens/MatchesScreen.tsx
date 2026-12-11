@@ -1,5 +1,6 @@
 import { EmptyState, Link, matchStatus, OverlapIllustration, StatusPill } from '@identlayer/ui'
-import { OpenedRowCard } from '@/components/shell/OpenedCard'
+import { OpenedRowCard, OpensRecord } from '@/components/shell/OpenedCard'
+import { callStandingView, type ShownCall } from '@/components/console/callStanding'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { actorName, DeadlineBadge, listName, matchHref, Section, type ConsoleT } from '@/components/console/parts'
@@ -15,9 +16,31 @@ function who(t: ConsoleT, match: MatchSummary): string {
   return match.customer === null ? match.partyName : t('matches.ownerOf', { party: match.partyName, customer: match.customer.name })
 }
 
+/** The earlier call kept beside "Needs a new call", or null (callStandingView, calls pass). */
+const earlierCallOf = (match: MatchSummary): ShownCall | null => callStandingView(match.standing, match.decision?.decision ?? null).earlierCall
+
+/** "Needs a new call" on a waiting card, with the earlier call kept visible beside it. */
+function EarlierCall({ t, earlier }: { t: ConsoleT; earlier: ShownCall | null }) {
+  if (earlier === null) return null
+  return (
+    <p className="flex flex-col gap-1 text-caption font-normal text-ink-2" data-testid="needs-new-call" data-earlier-call={earlier}>
+      <span>{t('matches.needsNewCall')}</span>
+      <span>{t('review.earlierCall', { call: t(`matches.call.${earlier}`) })}</span>
+    </p>
+  )
+}
+
+/** The call on a decided card, through the same reading (a decided match's call is in force). */
+function DecidedCall({ t, match }: { t: ConsoleT; match: MatchSummary }) {
+  const view = callStandingView(match.standing, match.decision?.decision ?? null)
+  if (view.waiting) return null
+  return <StatusPill size="sm" status={matchStatus[view.state]} label={t(view.label)} />
+}
+
 /** One match as a dense table row: the same facts as its row card. */
 function matchRow(t: ConsoleT, nouns: SectorNouns, base: string, match: MatchSummary, decided: boolean): ConsoleRow {
   const name = who(t, match)
+  const view = callStandingView(match.standing, match.decision?.decision ?? null)
   const list = listName(t, match.list)
   const deal = nouns.title(match.deal)
   const strength = match.band === 'strong' ? t('dense.matches.strong') : t('dense.matches.possible')
@@ -30,11 +53,19 @@ function matchRow(t: ConsoleT, nouns: SectorNouns, base: string, match: MatchSum
       strength: { node: strength, sort: match.band === 'strong' ? 0 : 1 },
       deal: { node: deal, sort: deal },
       deadline: { node: <DeadlineBadge t={t} deadline={match.deadline} align="start" />, sort: deadlineSort(match.deadline) },
-      /* Desk pass: a match whose entry changed since its call waits again, with the earlier call named "needs a new call". */
-      call: match.standing.state === 'needs_new_call'
-        ? { node: <StatusPill size="sm" status={matchStatus.waiting} label={t('review.needsNewCall')} />, sort: 'needs_new_call' }
-        : match.decision
-        ? { node: <StatusPill size="sm" status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />, sort: match.decision.decision }
+      /* Calls pass: one reading of the standing (callStandingView). A match whose entry changed since its call waits again as "Needs a new call", the earlier call named beside it. */
+      call: view.earlierCall !== null
+        ? {
+            node: (
+              <span className="flex flex-col items-start gap-1">
+                <StatusPill size="sm" status={matchStatus[view.state]} label={t(view.label)} />
+                <span className="text-caption font-normal text-ink-2">{t('review.earlierCall', { call: t(`matches.call.${view.earlierCall}`) })}</span>
+              </span>
+            ),
+            sort: 'needs_new_call',
+          }
+        : !view.waiting
+        ? { node: <StatusPill size="sm" status={matchStatus[view.state]} label={t(view.label)} />, sort: view.state }
         : { node: <span className="text-ink-2">{t('dense.none')}</span>, sort: '' },
       decided: match.decision
         ? { node: t('matches.decidedBy', { name: actorName(t, match.decision.decidedBy), date: formatDate(match.decision.decidedAt) }), sort: match.decision.decidedAt }
@@ -92,20 +123,18 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                         <p className="text-label text-ink">{who(t, match)}</p>
                         <p className="text-body text-ink-2">{t(match.band === 'strong' ? 'matches.rowStrong' : 'matches.rowPossible', { list: listName(t, match.list), entry: match.entryName })}</p>
                         <p className="text-caption font-normal text-ink-2">{nouns.title(match.deal)}</p>
-                        {match.standing.state === 'needs_new_call' ? (
-                          <p className="text-caption font-normal text-ink-2" data-testid="needs-new-call">
-                            {t('matches.needsNewCall')}
-                          </p>
-                        ) : null}
+                        <EarlierCall t={t} earlier={earlierCallOf(match)} />
                       </div>
                       <div className="flex shrink-0 flex-wrap items-start gap-4 md:justify-end">
                         <DeadlineBadge t={t} deadline={match.deadline} />
-                        <Link asChild className="text-label">
-                          <NextLink href={matchHref(match.partyId, match.listEntryReference, scope.base)}>
-                            {t('action.review')}
-                            <span className="sr-only">{t('action.about', { what: who(t, match) })}</span>
-                          </NextLink>
-                        </Link>
+                        <OpensRecord>
+                          <Link asChild className="text-label">
+                            <NextLink href={matchHref(match.partyId, match.listEntryReference, scope.base)}>
+                              {t('action.review')}
+                              <span className="sr-only">{t('action.about', { what: who(t, match) })}</span>
+                            </NextLink>
+                          </Link>
+                        </OpensRecord>
                       </div>
                     </OpenedRowCard>
                   </li>
@@ -133,13 +162,15 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                         ) : null}
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-4 md:justify-end">
-                        {match.decision ? <StatusPill size="sm" status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} /> : null}
-                        <Link asChild className="text-label">
-                          <NextLink href={matchHref(match.partyId, match.listEntryReference, scope.base)}>
-                            {t('action.open')}
-                            <span className="sr-only">{t('action.about', { what: who(t, match) })}</span>
-                          </NextLink>
-                        </Link>
+                        <DecidedCall t={t} match={match} />
+                        <OpensRecord>
+                          <Link asChild className="text-label">
+                            <NextLink href={matchHref(match.partyId, match.listEntryReference, scope.base)}>
+                              {t('action.open')}
+                              <span className="sr-only">{t('action.about', { what: who(t, match) })}</span>
+                            </NextLink>
+                          </Link>
+                        </OpensRecord>
                       </div>
                     </OpenedRowCard>
                   </li>

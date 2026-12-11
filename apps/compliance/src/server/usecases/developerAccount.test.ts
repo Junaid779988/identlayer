@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import { DEMO_ORGS } from '../personas'
-import { acceptInvitationBySignUp, developerBilling, developerTeam, inviteDeveloperMember, openDeveloperBillingPortal, pathAfterSignUp, signUpOrganisation, startDeveloperCheckout, UseCaseError } from './index'
+import { acceptInvitationBySignUp, developerBilling, developerTeam, inviteDeveloperMember, openDeveloperBillingPortal, pathAfterSignUp, signUpOrganisation, startDeveloperCheckout, UseCaseError, refuseUnlessThroughInvitationDoor } from './index'
 
 const DEVELOPMENTS = DEMO_ORGS.developments.id
 
@@ -47,7 +47,7 @@ describe('developer team', () => {
     expect(team.canInvite && team.canBill).toBe(true)
     const email = (await h.gateways.email.list()).find((item) => item.tag === 'member_invite')
     const token = /\/invite\/([A-Za-z0-9_-]{43})/.exec(email?.text ?? '')?.[1] ?? ''
-    await acceptInvitationBySignUp({ system: h.system, accounts: h.gateways.accounts, now: h.now }, { token, name: 'Demo Site Viewer', email: 'demo.site.viewer@example.test' })
+    await acceptInvitationBySignUp({ system: h.system, accounts: h.gateways.accounts, now: h.now }, await refuseUnlessThroughInvitationDoor({ door: { rateLimiter: { hit: async () => ({ allowed: true, remaining: 1, resetAt: 0 }), size: () => 0 }, clientKey: 'demo-address' } }), { token, name: 'Demo Site Viewer', email: 'demo.site.viewer@example.test' })
     team = await developerTeam(h.as('developer-owner'))
     expect(team.members.map((member) => member.role)).toEqual(['owner', 'viewer', 'viewer'])
     expect(team.invitations.map((item) => item.state)).toEqual(['accepted'])

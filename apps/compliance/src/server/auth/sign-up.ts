@@ -10,8 +10,7 @@ import type { SystemPort } from '../system'
 import { parse, UseCaseError } from '../usecases/_ctx'
 import { takeBackAccount } from '../usecases/_undo'
 import { signUpInput } from '../usecases/signUp'
-import { acceptBySignUpInput, acceptInvitation, type InvitationDeps } from '../usecases/invitations'
-import { invitationTokenHash } from '@identlayer/core'
+import { acceptBySignUpInput, openInvitationSignUp, type InvitationDeps, type InvitationPass } from '../usecases/invitations'
 import type { AuthProvider } from './provider'
 
 /** At least 12 characters. Supabase Auth applies the project's own rules on top. */
@@ -75,17 +74,20 @@ export interface SupabaseInvitationSignUpDeps {
 }
 
 /**
- * Sign-up in `supabase` mode from an invitation: the person in Supabase
+ * Sign-up in `supabase` mode from an invitation, with a pass from the
+ * invitation door (refuseUnlessThroughInvitationDoor): the person in Supabase
  * Auth, then the invitation accepted for them (the membership of the
  * inviting organisation, its close and events in one database transaction).
  * The invitation is read first, so a token that cannot be accepted makes no
  * account. If the acceptance is refused (the wrong address, or it was used or
  * withdrawn in between) the new person is taken back out of Supabase Auth.
  */
-export async function signUpWithInvitation(deps: SupabaseInvitationSignUpDeps, input: SupabaseInvitationSignUpInput): Promise<{ orgId: string; userId: string; needsConfirmation: boolean }> {
+export async function signUpWithInvitation(deps: SupabaseInvitationSignUpDeps, pass: InvitationPass, input: SupabaseInvitationSignUpInput): Promise<{ orgId: string; userId: string; needsConfirmation: boolean }> {
+  /* The invitation door's pass is spent before anything is read (openInvitationSignUp), as for the local sign-up. */
+  const opened = await openInvitationSignUp(deps, pass, input.token)
   const data = parse(supabaseInvitationSignUpInput, input)
   if (deps.auth.mode !== 'supabase') throw new UseCaseError('not_configured', 'Sign-up is not configured')
-  const found = await deps.system.invitationForToken(invitationTokenHash(data.token), deps.now)
+  const found = opened.found
   if (found === null) throw new UseCaseError('not_found', 'This invitation was not found')
   if (found.state !== 'pending') throw new UseCaseError('blocked', 'This invitation cannot be accepted', [found.state === 'accepted' ? 'used' : found.state])
   /* A held organisation (suspended or read only) takes no new member: refused before Supabase Auth makes anyone or sends an email. */
@@ -98,7 +100,7 @@ export async function signUpWithInvitation(deps: SupabaseInvitationSignUpDeps, i
     throw new UseCaseError('not_configured', 'Sign-up is not available right now')
   }
   try {
-    const accepted = await acceptInvitation({ system: deps.system, accounts: deps.accounts as AccountsGateway, now: deps.now }, { token: data.token, userId: created.userId, email: data.email })
+    const accepted = await opened.accept({ userId: created.userId, email: data.email })
     return { orgId: accepted.orgId, userId: created.userId, needsConfirmation: created.needsConfirmation }
   } catch (error) {
     await takeBackAccount({ accounts: deps.accounts, system: deps.system }, { userId: created.userId, orgId: null, at: deps.now })

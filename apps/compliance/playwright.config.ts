@@ -115,6 +115,10 @@ export default defineConfig({
     { name: 'sector-officers', testMatch: /\/sector-officers\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the desk's client console for a dealer and a provider client: every desk console page kept in the sector's words or sent to the client console home, the decision and party pages in the sector's nouns, the desk queue's return path, and a call made against an earlier list version (desk pass), on its own server with scripts/dealer-match-fixtures.ts, scripts/sector-console-fixtures.ts and scripts/desk-sector-fixtures.ts. See the top of e2e/desk-sector.spec.ts. */
     { name: 'desk-sector', testMatch: /\/desk-sector\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: a match call on a list entry that changed since reads "Needs a new call" with the earlier call on the console's match list, party page and review and on the dealer customer and supplier files (calls pass), on its own server with scripts/dealer-match-fixtures.ts and scripts/call-standing-fixtures.ts. See the top of e2e/call-standing.spec.ts. */
+    { name: 'call-standing', testMatch: /\/call-standing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: a named desk officer records a match call for a dealer client once its owner recorded the approval naming them, and the desk's waiting on client view in the sector's words (desk pass), on its own server with scripts/dealer-match-fixtures.ts and scripts/desk-decides-fixtures.ts. See the top of e2e/desk-decides.spec.ts. */
+    { name: 'desk-decides', testMatch: /\/desk-decides\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: dense mode on the programme lists, the console home's subtitle and three empty states in a browser (lists pass), on its own server with scripts/lists-empty-fixtures.ts. See the top of e2e/dense-lists.spec.ts. */
     { name: 'dense-lists', testMatch: /\/dense-lists\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: console, desk and site parity (parity pass): the greeting and "Reports ready" on both console homes, the provider staff spine, setup without the Stepper, the wizard drawing and the report chapter's guides, on its own server. See the top of e2e/surface-parity.spec.ts. */
@@ -131,6 +135,10 @@ export default defineConfig({
     { name: 'spacing', testMatch: /\/spacing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: brief 6.5 spacing on admin, sign-in and the marketing home, brief 6.6 selected cards on the console queue, the match list and the desk queue, and the error pages reached by a failed request (surfaces pass), on its own server with IDENTLAYER_TEST_ERROR_PAGES=1. See the top of e2e/surfaces.spec.ts. */
     { name: 'surfaces', testMatch: /\/surfaces\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: rate limits on the walkthrough forms and the invitation page and actions, the selected card marked by its opening control only, and the note on links while no officer is named (doors pass), on its own server with IDENTLAYER_TEST_DOOR_LIMIT=3. See the top of e2e/doors.spec.ts. */
+    { name: 'doors', testMatch: /\/doors\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: brief 6.5 measured on the drawn page (bounding boxes) at 390 and 1440: sign-up, the invitation page, every onboarding step, the buyer link and every marketing page (screens pass), on its own server with scripts/link-e2e-fixtures.ts. See the top of e2e/measured-spacing.spec.ts. */
+    { name: 'measured-spacing', testMatch: /\/measured-spacing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the /design catalogue (logo and the states brief 6 and 7 name), on its own server. See the top of e2e/catalogue.spec.ts. */
     { name: 'catalogue', testMatch: /\/catalogue\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */

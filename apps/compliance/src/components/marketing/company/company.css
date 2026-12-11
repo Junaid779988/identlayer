@@ -396,7 +396,7 @@
   color: var(--ink-2);
 }
 .ed-lg-body {
-  padding-block-start: var(--space-10);
+  padding-block-start: var(--site-section-gap); /* brief 6.5, 96 between sections (screens pass, measured in e2e/measured-spacing.spec.ts) */
 }
 .ed-lg-part {
   grid-column: 1 / -1;
@@ -609,9 +609,6 @@
     font-size: var(--text-card);
   }
 
-  .ed-lg-body {
-    padding-block-start: var(--space-9);
-  }
   .ed-lg-part {
     padding-block: var(--space-4) var(--space-7);
   }

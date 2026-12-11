@@ -25,7 +25,7 @@ export default async function OnboardingLayout({ children }: { children: ReactNo
         {c('shell.skipToContent')}
       </a>
       <header className="border-b border-line bg-canvas">
-        <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-5 py-4 md:px-12">
+        <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-[var(--page-pad)] py-4">
           <NextLink href="/" className="rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500">
             <BrandMark />
           </NextLink>
@@ -39,7 +39,7 @@ export default async function OnboardingLayout({ children }: { children: ReactNo
           </div>
         </div>
       </header>
-      <main id="main-content" className="mx-auto w-full max-w-[880px] flex-1 px-5 py-12 md:px-12 md:py-16">
+      <main id="main-content" className="mx-auto w-full max-w-[880px] flex-1 px-[var(--page-pad)] py-12 md:py-16">
         <AccountProviders closeLabel={a('toast.close')} regionLabel={a('toast.region')}>
           {children}
         </AccountProviders>

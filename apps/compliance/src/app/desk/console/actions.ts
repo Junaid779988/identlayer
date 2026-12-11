@@ -70,8 +70,8 @@ export async function deskRecordDecisionAction(dealId: string, values: FormValue
 }
 
 /** "Record decision" on a possible match in the client console. */
-export async function deskRecordMatchDecisionAction(partyId: string, listEntryReference: string, dealId: string | null, values: FormValues) {
-  return inClient(['/desk/console/matches', ...REPORT_PATHS, ...PARTY_PATHS], (ctx) => deskRecordMatchDecision(ctx, { partyId, listEntryReference, dealId, decision: text(values['decision']) as never, reason: text(values['reason']) }))
+export async function deskRecordMatchDecisionAction(partyId: string, listEntryReference: string, dealId: string | null, listEntryHash: string, values: FormValues) {
+  return inClient(['/desk/console/matches', ...REPORT_PATHS, ...PARTY_PATHS], (ctx) => deskRecordMatchDecision(ctx, { partyId, listEntryReference, dealId, listEntryHash, decision: text(values['decision']) as never, reason: text(values['reason']) }))
 }
 
 /**

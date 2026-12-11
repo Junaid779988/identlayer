@@ -273,6 +273,12 @@
     "proceedHint": "The engagement may go ahead.",
     "declineHint": "The engagement does not go ahead.",
     "paymentsCaption": "Payments on this engagement, one per row",
-    "raiseAbout": "Use this when you suspect something about this engagement. The draft names this engagement, and only compliance can see that a report exists."
+    "raiseAbout": "Use this when you suspect something about this engagement. The draft names this engagement, and only compliance can see that a report exists.",
+    "waitingDefinition": "Clients on open engagements who have their link and have not sent their steps yet. Nothing here needs you until they send.",
+    "waitingEmpty": "No client has a link out right now.",
+    "waitingCaption": "Clients with a link out, one per row",
+    "waitingParty": "Client {name}",
+    "waitingRole": "Client",
+    "waitingRoleColumn": "Role"
   }
 }

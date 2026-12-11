@@ -258,6 +258,8 @@ export function IndexPreview({ t, c, p, index }: { t: InspectionT; c: CommonT; p
                             {party.kind !== 'individual' ? <li>{t('preview.owners', { verified: formatNumber(party.ownersVerified), owners: formatNumber(party.owners) })}</li> : null}
                             <li>{t('preview.funds', { verified: formatNumber(party.funds.verified), declared: formatNumber(party.funds.declared), documents: formatNumber(party.funds.documents) })}</li>
                             <li>{t('preview.screening', { screenings: formatNumber(party.screenings), matches: formatNumber(party.possibleMatches), calls: formatNumber(party.matchCalls) })}</li>
+                            {/* Calls pass: a call on a changed list entry, counted as the console reads it (callStandingOf). */}
+                            {party.matchCallsNeedingNewCall > 0 ? <li data-testid="inspection-needs-new-call">{t('preview.needsNewCall', { count: formatNumber(party.matchCallsNeedingNewCall) })}</li> : null}
                             {party.factors.map((factor, position) => {
                               const cite = citeText(t, factor.cite)
                               return (

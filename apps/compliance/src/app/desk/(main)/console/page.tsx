@@ -319,7 +319,9 @@ export default async function DeskConsoleHome({
             description={
               view === "all"
                 ? t("console.queueBody")
-                : ct(`home.views.${view}.definition`)
+                : view === "waiting_on_client"
+                  ? nouns.waiting.definition
+                  : ct(`home.views.${view}.definition`)
             }
             className="min-w-0 lg:col-span-8"
           >
@@ -339,7 +341,7 @@ export default async function DeskConsoleHome({
                 home.waitingOnClient.length === 0 ? (
                   <EmptyState
                     illustration={<FilesIllustration />}
-                    message={ct("home.views.waiting_on_client.empty")}
+                    message={nouns.waiting.empty}
                   />
                 ) : (
                   <DenseSwitch
@@ -350,6 +352,7 @@ export default async function DeskConsoleHome({
                         c={c}
                         items={home.waitingOnClient}
                         base="/desk/console"
+                        nouns={nouns}
                       />
                     }
                     table={
@@ -358,6 +361,7 @@ export default async function DeskConsoleHome({
                         c={c}
                         items={home.waitingOnClient}
                         base="/desk/console"
+                        nouns={nouns}
                       />
                     }
                   />

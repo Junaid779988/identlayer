@@ -193,6 +193,14 @@ export interface AccountSystemPort {
    */
   setManagedAssignment(input: { managedOrgId: string; clientOrgId: string; userId: string; assignment: 'named' | 'assisting' | 'none'; actor: string; reasonHash: string; at: Date }): Promise<'recorded' | 'unchanged' | 'not_found' | 'conflict' | 'refused'>
   /**
+   * The desk officer named for a client brokerage, for the client's owner
+   * (deskOfficerApproval.ts, desk pass): the person's id and the desk's
+   * name, or null when no desk names an officer for it, or the one named is
+   * no longer an officer at the desk. Reads only; nothing of a desk's other
+   * clients. A client has one named desk officer at a time (setManagedAssignment).
+   */
+  namedDeskOfficer(clientOrgId: string): Promise<{ userId: string; managedOrgId: string; deskName: string } | null>
+  /**
    * Record, for the platform team, a clean-up a use-case could not finish
    * after a failed step: an account to remove from the sign-in service, or a
    * membership to take out. Written to the platform organisation's own
@@ -660,6 +668,16 @@ export function createAccountSystem(
         await officerEvent(managedOrgId, { subjectType: 'managed_assignment', subjectId: rowId, kind, actor, summary, payload, at })
         return 'recorded' as const
       })
+    },
+
+    async namedDeskOfficer(clientOrgId) {
+      for (const desk of await store.organisations.list({ type: 'managed_service' })) {
+        for (const row of (await store.managedAssignments.list(desk.id, { clientOrgId })).filter((item) => item.namedAsOfficer)) {
+          /* Only an officer is named (setManagedAssignment); one who has since left the desk or become a deputy names nobody. */
+          if ((await store.memberships.list(desk.id, { userId: row.userId })).some((member) => member.role === 'officer')) return { userId: row.userId, managedOrgId: desk.id, deskName: desk.name }
+        }
+      }
+      return null
     },
 
     async recordOperatorTask({ kind, orgId, userId, at, tries }) {

@@ -1,0 +1,170 @@
+/**
+ * The client's owner names the managed desk's officer as the organisation's
+ * compliance officer (desk pass, 11 December 2026).
+ *
+ * Brief 5: our managed officer may decide on a party or deal "Yes, if named
+ * as the officer". The platform team names a desk officer for a client on
+ * /admin/desks (setManagedAssignment), but the client's officer approval
+ * still names the client's own officer, so requireNamedOfficer (_ctx.ts)
+ * refuses the desk officer. Naming on /admin alone must never let anyone
+ * decide: the sector pack's rule is that the supervisor approves the officer
+ * before the appointment (`<pack>.compliance_officer`: ER-087, ER-093,
+ * DG-083 for real estate; the same rule in ae.dpms, ae.csp, ae.auditors),
+ * and an outsourced officer is allowed under conditions, with accountability
+ * staying with senior management (DG-088, DNFBP Guidelines 7.1.1, p. 21).
+ *
+ * So the owner, who answers for the organisation's setup (onboarding.ts),
+ * uploads the supervisor's written approval of the desk officer. That is a
+ * new officer approval row naming the desk officer, `outsourced: true`,
+ * appended: the earlier approval and its acceptance stay on record
+ * (append-only, CLAUDE.md rule 2). The platform team then checks the upload
+ * as any other (reviewOfficerApproval); until then the latest row is
+ * `submitted` and nobody decides, as after any new upload (officerApprovalState
+ * in core). Once accepted the approval names the desk officer, and
+ * requireNamedOfficer lets them decide while they stay named on the desk.
+ *
+ * Who records it is not settled by the brief: open question 282.
+ */
+import { OFFICER_APPROVAL_EVENT, OfficerApprovalWaitingError, sha256Hex, type OfficerApprovalState } from '@identlayer/core'
+import { z } from 'zod'
+import { demoDisplayName } from '../personas'
+import { emit, notPermitted, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { officerApprovalForOrg } from './officerApproval'
+import { officerDocumentPrefix } from './onboarding'
+import { UPLOAD_MAX_BYTES, UPLOAD_TYPES, type UploadContentType } from './uploadPartyDocument'
+import { WORDS } from './_words'
+
+/** The owner of the brokerage in hand (a dealer or provider is a brokerage-type organisation too). */
+function requireClientOwner(ctx: Ctx): UserActor {
+  const user = requireUser(ctx)
+  if (user.orgType !== 'brokerage' || user.orgId !== ctx.orgId || user.role !== 'owner') throw notPermitted()
+  return user
+}
+
+export interface DeskOfficerForOwner {
+  /** The desk officer the platform team named for this organisation, or null. */
+  named: { userId: string; name: string | null; deskName: string } | null
+  /**
+   * Where the organisation's officer approval stands for that person:
+   * `approved` when the accepted approval names them, `waiting` when an
+   * upload naming them waits for the platform's check, `not_recorded`
+   * otherwise (the approval names someone else, or nobody).
+   */
+  approval: 'approved' | 'waiting' | 'not_recorded'
+  /** True when the platform returned the latest upload: it no longer waits, and the owner may upload again. */
+  returned: boolean
+  /** True when the owner may upload the supervisor's approval of the desk officer now. */
+  mayRecord: boolean
+}
+
+/*
+ * The state with the platform's returns read in (officerApprovalForOrg), as
+ * onboarding reads it. Without them a returned upload reads as `submitted`
+ * for ever and the owner could never upload again (review pass, 11 December
+ * 2026; deskOfficerApproval.test.ts "upload again once the platform returns").
+ */
+async function approvalState(ctx: Ctx): Promise<OfficerApprovalState> {
+  return officerApprovalForOrg(ctx)
+}
+
+function standing(state: OfficerApprovalState, userId: string): DeskOfficerForOwner['approval'] {
+  if (state.officerUserId !== userId) return 'not_recorded'
+  if (state.status === 'approved') return 'approved'
+  if (state.status === 'submitted') return 'waiting'
+  return 'not_recorded'
+}
+
+async function nameOf(ctx: Ctx, userId: string): Promise<string | null> {
+  const demo = demoDisplayName(userId)
+  if (demo !== null) return demo
+  try {
+    const found = (await ctx.gateways.accounts.get(userId))?.displayName.trim() ?? ''
+    return found.length > 0 ? found : null
+  } catch {
+    return null
+  }
+}
+
+/** For the owner's team page: the named desk officer and where the approval stands. Null for anyone but the owner. */
+export async function deskOfficerForOwner(ctx: Ctx): Promise<DeskOfficerForOwner | null> {
+  try {
+    requireClientOwner(ctx)
+  } catch {
+    return null
+  }
+  const named = await ctx.system.namedDeskOfficer(ctx.orgId)
+  if (named === null) return { named: null, approval: 'not_recorded', returned: false, mayRecord: false }
+  const state = await approvalState(ctx)
+  const approval = standing(state, named.userId)
+  return {
+    named: { userId: named.userId, name: await nameOf(ctx, named.userId), deskName: named.deskName },
+    approval,
+    returned: state.status === 'returned',
+    mayRecord: approval === 'not_recorded' && state.status !== 'submitted',
+  }
+}
+
+const contentTypes = Object.keys(UPLOAD_TYPES) as [UploadContentType, ...UploadContentType[]]
+
+export const recordDeskOfficerApprovalInput = z.object({
+  /** The supervisor's reference on the approval letter, when it has one. */
+  supervisorReference: z.string().trim().max(80).optional(),
+  contentType: z.enum(contentTypes),
+  bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array, WORDS.shared.bytes),
+})
+export type RecordDeskOfficerApprovalInput = z.input<typeof recordDeskOfficerApprovalInput>
+
+/**
+ * Upload the supervisor's written approval of the desk officer named for
+ * this organisation. Appends an officer approval row naming them,
+ * `outsourced: true`, and its `officer_approval.submitted` event, in one
+ * write. The person is the one the platform team named, read on the server:
+ * the owner cannot name anyone else this way. Refused while another upload
+ * waits for its check, and when the accepted approval already names them.
+ */
+export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOfficerApprovalInput): Promise<{ submissionId: string }> {
+  requireClientOwner(ctx)
+  const data = parse(recordDeskOfficerApprovalInput, input)
+  const { bytes } = data
+  if (bytes.byteLength === 0) throw new UseCaseError('invalid_input', WORDS.onboarding.fileEmpty, ['bytes'])
+  if (bytes.byteLength > UPLOAD_MAX_BYTES) throw new UseCaseError('invalid_input', WORDS.onboarding.fileTooLarge, ['bytes'])
+  const type = UPLOAD_TYPES[data.contentType]
+  if (!type.magic.some((magic) => magic.every((byte, index) => bytes[index] === byte))) throw new UseCaseError('invalid_input', WORDS.onboarding.fileTypeMismatch, ['contentType'])
+
+  const named = await ctx.system.namedDeskOfficer(ctx.orgId)
+  if (named === null) throw new UseCaseError('blocked', WORDS.deskOfficerApproval.noDeskOfficer, [WORDS.deskOfficerApproval.noDeskOfficerDetail])
+  const state = await approvalState(ctx)
+  if (state.status === 'submitted') throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
+  if (standing(state, named.userId) === 'approved') throw new UseCaseError('conflict', WORDS.deskOfficerApproval.alreadyNamed)
+
+  const sha256 = sha256Hex(bytes)
+  const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
+  const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
+
+  try {
+    const row = await ctx.system.atomically(async () => {
+      const appended = await ctx.store.officerApprovals.append(ctx.orgId, {
+        userId: named.userId,
+        kind: 'officer',
+        outsourced: true,
+        moetApprovalReference: data.supervisorReference && data.supervisorReference.length > 0 ? data.supervisorReference : null,
+        documentPath: stored.path,
+        approvedAt: null,
+      })
+      await emit(ctx, {
+        subjectType: 'officer_approval',
+        subjectId: appended.id,
+        kind: OFFICER_APPROVAL_EVENT.submitted,
+        summary: 'Officer approval document uploaded for the platform check, naming the managed desk officer',
+        payload: { path: stored.path, sha256, size: stored.size, outsourced: true, managedOrgId: named.managedOrgId },
+      })
+      return appended
+    })
+    return { submissionId: row.id }
+  } catch (error) {
+    /* Another upload was written first (officer_approval_one_waiting in the database). */
+    if (error instanceof OfficerApprovalWaitingError) throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
+    throw error
+  }
+}

@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 function Sheet({ testId, header, footer, children }: { testId: string; header: ReactNode; footer: ReactNode; children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-canvas text-ink">
-      <main id="main-content" className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 px-6 pt-8 pb-12 sm:pt-12" data-testid={testId}>
+      <main id="main-content" className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 px-5 pt-8 pb-12 sm:pt-12" data-testid={testId}>
         {header}
         <div className="flex-1">{children}</div>
         {footer}

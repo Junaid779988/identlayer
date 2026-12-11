@@ -24,6 +24,7 @@ import { getGateways, getOutbox, type StoredEmail } from './gateways'
 import { officersOf, ownerLinksOnFirstOfficer } from './jobs/run'
 import { requireRole } from './session'
 import { createSystemPort, type SystemPort } from './system'
+import { doorLimitFor } from './test-door-limit'
 import { createPostgresSeenStore } from './webhooks/seen-store'
 import { SUMSUB_WEBHOOK_ACTOR, sumsubSandboxOnly, type SumsubWebhookDeps } from './webhooks/sumsub'
 import { linkStatusForHolder, localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type InvitationDeps, type InvitationDoor, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput, type LinkStatusView } from './usecases'
@@ -126,7 +127,7 @@ function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check' | 'w
   const all = (limiterSlot.__identlayerLimiters ??= new Map())
   let entry = all.get(scope)
   if (entry === undefined) {
-    entry = { local: createSlidingWindowRateLimiter({ limit, windowMs: 60_000, now: Date.now }) }
+    entry = { local: createSlidingWindowRateLimiter({ limit: doorLimitFor(scope, limit), windowMs: 60_000, now: Date.now }) }
     all.set(scope, entry)
   }
   if (dataMode() !== 'supabase') return entry.local

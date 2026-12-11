@@ -143,6 +143,14 @@ export interface SystemPort extends AccountSystemPort {
    */
   recordOwnerLink(orgId: string, companyId: string, event: OwnerLinkEvent): Promise<'recorded' | 'already_recorded' | 'deferred_no_officer'>
   consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
+  /**
+   * Whether the organisation has someone the system reads consents and
+   * shared files as (officerReader: its officer, deputy officer or a named
+   * desk officer). Yes or no only, no name (doors pass, 11 December 2026):
+   * with none, a link holder's consent reads as not given (question 265), so
+   * the screens that send links say so first.
+   */
+  officerNamed(orgId: string): Promise<boolean>
   /** What kind of organisation an id names, or null when there is none. Used to check who a file may be shared with. */
   organisationType(orgId: string): Promise<OrganisationRow['type'] | null>
   /** Files other organisations have shared with this one. A share the brokerage has withdrawn is left out. */
@@ -398,7 +406,6 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
 
     async syncReportDrafts(orgId, specs, at) {
       if (specs.length === 0) return
-      const writer = await officerReader(orgId)
       const event = (subjectType: string, subjectId: string, kind: string, summary: string, payload: unknown) =>
         store.events.append(orgId, {
           subjectType,
@@ -410,8 +417,14 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
           at: at.toISOString(),
           officerOnly: true,
         })
-      /* Every draft and its event are one write. */
+      /*
+       * Every draft and its event are one write, and the officer is picked
+       * inside that write (calls pass, 11 December 2026): picked before it
+       * opened, an officer removed by a transaction that ended in between
+       * still wrote the drafts. report-writer-race.integration.test.ts.
+       */
       await account.atomically(async () => {
+        const writer = await officerReader(orgId)
         for (const spec of specs) {
           const subject = spec.dealId ?? spec.partyId ?? orgId
           if (writer === null) {
@@ -481,6 +494,10 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
       if (reader === null) return false
       const events = await store.events.list(reader, orgId, { subjectType: 'party', subjectId: partyId, kind: `consent.${kind}` })
       return events.length > 0
+    },
+
+    async officerNamed(orgId) {
+      return (await officerReader(orgId)) !== null
     },
 
     async ownerLinkHashes(orgId, companyId) {

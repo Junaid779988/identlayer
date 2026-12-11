@@ -5,11 +5,13 @@ import { formatDate, plural } from "@/i18n/format";
 import { getPageContext } from "@/server/context";
 import {
   ASSIGNABLE_ROLES,
+  deskOfficerForOwner,
   secondFactorResetsForOwner,
   teamForOrg,
   type SecondFactorResetView,
 } from "@/server/usecases";
 import { OfficerForm } from "@/components/console/OfficerForm";
+import { OfficerApprovalForm } from "@/components/account/OfficerApprovalForm";
 import {
   FormDisclosure,
   formErrors,
@@ -34,6 +36,8 @@ export default async function TeamPage() {
     page.user.role === "owner"
       ? (await secondFactorResetsForOwner(page.ctx)).requests
       : [];
+  /* Desk pass: the owner records the supervisor's approval of the desk officer the platform team named (deskOfficerApproval.ts). Null for anyone but the owner. */
+  const desk = await deskOfficerForOwner(page.ctx);
   const t = await getTranslations("workspace");
   const errors = formErrors(t);
   /* Only the owner appoints admins (memberships policies; maySendInvitation in core): an admin is offered agent and viewer. */
@@ -105,6 +109,40 @@ export default async function TeamPage() {
           </ul>
         )}
       </Section>
+
+      {desk !== null && desk.named !== null ? (
+        <Section
+          id="desk-officer"
+          title={t("team.desk.title")}
+          description={t("team.desk.body", {
+            desk: desk.named.deskName,
+            name: desk.named.name ?? t("team.unnamed"),
+          })}
+        >
+          <div
+            className="flex flex-col gap-6"
+            data-testid="desk-officer"
+            data-approval={desk.returned ? "returned" : desk.approval}
+          >
+            <p className="max-w-reading text-body text-ink-2">
+              {t(`team.desk.standing.${desk.returned ? "returned" : desk.approval}`, {
+                name: desk.named.name ?? t("team.unnamed"),
+              })}
+            </p>
+            {desk.mayRecord ? (
+              <FormDisclosure
+                label={t("team.desk.record", {
+                  name: desk.named.name ?? t("team.unnamed"),
+                })}
+              >
+                <DeskOfficerApproval
+                  name={desk.named.name ?? t("team.unnamed")}
+                />
+              </FormDisclosure>
+            ) : null}
+          </div>
+        </Section>
+      ) : null}
 
       <Section id="members" title={t("team.membersTitle")}>
         <ul className="flex flex-col gap-6" data-testid="members">
@@ -306,5 +344,49 @@ export default async function TeamPage() {
         </Section>
       ) : null}
     </div>
+  );
+}
+
+/** The onboarding officer form in its desk mode, with the onboarding words (one set of words for one upload). */
+async function DeskOfficerApproval({ name }: { name: string }) {
+  const o = await getTranslations("onboarding");
+  const t = await getTranslations("workspace");
+  return (
+    <OfficerApprovalForm
+      mode="desk"
+      testId="desk-officer-form"
+      words={{
+        name: o("officer.name"),
+        nameHint: o("officer.nameHint"),
+        email: o("officer.email"),
+        emailHint: o("officer.emailHint"),
+        reference: o("officer.reference"),
+        referenceHint: o("officer.referenceHint"),
+        optional: o("common.optional"),
+        document: o("officer.document"),
+        documentTitle: o("officer.documentTitle"),
+        documentHint: o("officer.documentHint"),
+        remove: o("officer.remove", { name: "{name}" }),
+        rejected: o("officer.rejected"),
+        submit: o("officer.submit"),
+        submitting: o("officer.submitting"),
+        uploaded: t("team.desk.uploaded", { name }),
+        required: {
+          name: o("officer.required.name"),
+          email: o("officer.required.email"),
+          document: o("officer.required.document"),
+        },
+        errors: {
+          invalid_input: o("common.errors.invalid_input"),
+          not_permitted: o("common.errors.not_permitted"),
+          not_found: o("common.errors.not_found"),
+          blocked: o("common.errors.blocked"),
+          conflict: o("common.errors.conflict"),
+          not_configured: o("common.errors.not_configured"),
+          error: o("common.errors.error"),
+          name_refused: o("common.errors.name_refused"),
+        },
+      }}
+    />
   );
 }

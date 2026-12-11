@@ -2,7 +2,7 @@ import { ICON_SIZE, DeadlineChip, FileSpine, Link, StatusPill, cx, focusRing, ty
 import { BookOpenText, CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
-import { OpenedRowCard } from '@/components/shell/OpenedCard'
+import { OpenedRowCard, OpensRecord } from '@/components/shell/OpenedCard'
 import type { ReactNode } from 'react'
 import { formatDate, formatDateTime, plural } from '@/i18n/format'
 import type { ActorView, DeadlineView, DealRef, ListLabel, QueueItem, SourceView } from '@/server/usecases'
@@ -294,12 +294,14 @@ export function QueueList({ t, c, items, returnPath }: { t: ConsoleT; c: CommonT
               </div>
               <div className="flex shrink-0 flex-wrap items-start gap-4 md:justify-end">
                 <DeadlineBadge t={t} deadline={item.deadline} />
-                <Link asChild className="text-label">
-                  <NextLink href={queueHref(item, '/console', returnPath)}>
-                    {item.kind === 'report' || item.kind === 'identity_failed' ? t('action.open') : t('action.review')}
-                    <span className="sr-only">{t('action.about', { what: queueWhat(t, item) })}</span>
-                  </NextLink>
-                </Link>
+                <OpensRecord>
+                  <Link asChild className="text-label">
+                    <NextLink href={queueHref(item, '/console', returnPath)}>
+                      {item.kind === 'report' || item.kind === 'identity_failed' ? t('action.open') : t('action.review')}
+                      <span className="sr-only">{t('action.about', { what: queueWhat(t, item) })}</span>
+                    </NextLink>
+                  </Link>
+                </OpensRecord>
               </div>
             </OpenedRowCard>
           </li>

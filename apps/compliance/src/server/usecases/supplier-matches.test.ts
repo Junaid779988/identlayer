@@ -12,6 +12,9 @@ import { seededHarness, type Harness } from '../../test/harness'
 import { DEMO_ORGS } from '../personas'
 import { assessDealerRisk, openSupplierFile, supplierFileForOfficer, UseCaseError, type Ctx } from './index'
 
+/** No call yet: the standing every surface reads (calls pass, callStandingOf). */
+const NO_CALL = { state: 'none', earlierListVersion: false, callListVersionHash: null }
+
 const DEALER = DEMO_ORGS.dealer.id
 const officer = (h: Harness): Ctx => h.as('dealer-officer')
 const REFERENCE = 'DEMO-UN-SUPPLIER-1'
@@ -41,7 +44,7 @@ describe('the supplier file and its screening matches', () => {
     const supplierId = await supplierWithMatch(h)
     await assessDealerRisk(officer(h), { partyId: supplierId, context: 'supplier' })
     const file = await supplierFileForOfficer(officer(h), { supplierId })
-    expect(file.matches).toEqual([{ partyId: supplierId, partyName: 'Demo Match Refiner Ltd', listEntryReference: REFERENCE, decision: null }])
+    expect(file.matches).toEqual([{ partyId: supplierId, partyName: 'Demo Match Refiner Ltd', listEntryReference: REFERENCE, decision: null, standing: NO_CALL }])
 
     const reason = file.risk?.reasons.find((item) => item.evidence?.kind === 'screening')
     expect(reason?.evidence).toMatchObject({ kind: 'screening', partyId: supplierId, listEntryReference: REFERENCE })

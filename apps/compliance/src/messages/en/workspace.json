@@ -267,7 +267,14 @@
     "copied": "Link copied",
     "copyFailed": "Copy did not work. Select the link and copy it yourself.",
     "ready": "Their link",
-    "readyHint": "Shown once. Paste it into WhatsApp or a message. Sending a new link replaces nothing: each one works until it expires."
+    "readyHint": "Shown once. Paste it into WhatsApp or a message. Sending a new link replaces nothing: each one works until it expires.",
+    "noOfficer": {
+      "titleOwner": "Name a compliance officer before sending links",
+      "titleOther": "No compliance officer is named yet",
+      "body": "Until one is named, a buyer or seller who opens their link cannot start their checks.",
+      "askOwner": "Ask your owner to name one before you send links.",
+      "nameOne": "Name a compliance officer"
+    }
   },
   "payment": {
     "title": "Record a payment",
@@ -418,6 +425,18 @@
       "errors": {
         "not_configured": "Resets are not available on this server. Nothing was changed."
       }
+    },
+    "desk": {
+      "title": "Your managed desk officer",
+      "body": "{desk} names {name} as your compliance officer. They decide for you only once the supervisor's written approval of them is on record and checked. You upload it here, and your earlier approval stays on record.",
+      "standing": {
+        "approved": "Approved and on record. {name} records your decisions.",
+        "waiting": "Waiting for the platform check. Until it passes, nobody records a decision for you.",
+        "not_recorded": "Not your approved compliance officer yet. Decisions stay with the officer your approval names.",
+        "returned": "The platform team returned the last upload. Until a new one is checked, nobody records a decision for you. Upload the approval again."
+      },
+      "record": "Upload the supervisor's approval of {name}",
+      "uploaded": "Approval uploaded for the check. The platform team checks it before {name} can decide."
     }
   },
   "settings": {

@@ -1,4 +1,5 @@
 import { Hash, IndexCard, matchStatus, PageHeader, StatusPill } from '@identlayer/ui'
+import { callStandingView } from '@/components/console/callStanding'
 import { History, RefreshCw } from 'lucide-react'
 import { Note } from '@/components/account/parts'
 import { getTranslations } from 'next-intl/server'
@@ -44,6 +45,7 @@ export async function MatchScreen({ scope, params, from }: { scope: ConsoleScope
     const nouns = await sectorNouns(scope)
     const list = listName(t, match.list)
     const latest = match.history[0]
+    const standingView = callStandingView(match.standing, match.decision?.decision ?? null)
     const percent = (value: number) => formatNumber(Math.round(value * 100))
 
     return (
@@ -52,13 +54,13 @@ export async function MatchScreen({ scope, params, from }: { scope: ConsoleScope
           <ScreenTop scope={scope} list="matches" label={t('matches.back')} back={returnTo === null ? null : { href: returnTo.href, label: returnTo.kind === 'decision' ? nouns.backToRecord : t(`review.backTo.${returnTo.kind}`) }} />
           <PageHeader title={t('review.title', { party: match.partyName })} subtitle={match.customer ? t('review.subtitleOwner', { customer: match.customer.name, deal: nouns.title(match.deal) }) : nouns.title(match.deal)} />
           <div className="flex flex-wrap items-center gap-3">
-            {match.standing.state === 'needs_new_call' ? (
-              <StatusPill status={matchStatus.waiting} label={t('review.needsNewCall')} />
-            ) : match.decision ? (
-              <StatusPill status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />
-            ) : (
-              <StatusPill status={matchStatus.waiting} label={t('review.waiting')} />
-            )}
+            {/* Calls pass: one reading of the standing (callStandingView); the earlier call is named here and kept in the history below. */}
+            <StatusPill status={matchStatus[standingView.state]} label={t(standingView.label)} />
+            {standingView.earlierCall !== null ? (
+              <span className="text-label font-normal text-ink-2" data-testid="review-earlier-call">
+                {t('review.earlierCall', { call: t(`matches.call.${standingView.earlierCall}`) })}
+              </span>
+            ) : null}
             <DeadlineBadge t={t} deadline={match.deadline} align="start" />
           </div>
           {/* Desk pass: the call against an earlier list version, and a changed entry, said in words. Officers only (matchForReview); the earlier call is never changed. */}
@@ -126,7 +128,7 @@ export async function MatchScreen({ scope, params, from }: { scope: ConsoleScope
         {match.canDecide ? (
           <OfficerForm
             testId="match-decision-form"
-            action={scope.actions.recordMatchDecision.bind(null, match.partyId, match.listEntryReference, match.deal?.dealId ?? null)}
+            action={scope.actions.recordMatchDecision.bind(null, match.partyId, match.listEntryReference, match.deal?.dealId ?? null, match.listEntryHash)}
             card={{ title: latest ? t('review.form.titleAgain') : t('review.form.title'), description: t('review.form.body') }}
             submit={t('review.form.submit')}
             submitting={t('review.form.submitting')}

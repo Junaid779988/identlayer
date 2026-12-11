@@ -12,6 +12,9 @@ import { seededHarness, type Harness } from '../../test/harness'
 import { DEMO_ORGS } from '../personas'
 import { dealerCustomerForOfficer, dealerSaleForOfficer, matchForReview, openSupplierFile, recordMatchDecision, supplierFileForOfficer, UseCaseError, type Ctx } from './index'
 
+/** No call yet: the standing every surface reads (calls pass, callStandingOf). */
+const NO_CALL = { state: 'none', earlierListVersion: false, callListVersionHash: null }
+
 const DEALER = DEMO_ORGS.dealer.id
 const officer = (h: Harness): Ctx => h.as('dealer-officer')
 const REFERENCE = 'DEMO-UN-SHARED-1'
@@ -60,8 +63,8 @@ describe('two parties matching one list entry on a dealer file', () => {
     const view = await dealerCustomerForOfficer(officer(h), { customerId })
     const shared = view.matches.filter((item) => item.listEntryReference === REFERENCE)
     expect(shared).toEqual([
-      { partyId: customerId, partyName: customerName, listEntryReference: REFERENCE, decision: null },
-      { partyId: ownerId, partyName: 'Demo Shared Owner', listEntryReference: REFERENCE, decision: null },
+      { partyId: customerId, partyName: customerName, listEntryReference: REFERENCE, decision: null, standing: NO_CALL },
+      { partyId: ownerId, partyName: 'Demo Shared Owner', listEntryReference: REFERENCE, decision: null, standing: NO_CALL },
     ])
     /* The page keys rows by party plus reference: no two alike. */
     expect(new Set(view.matches.map((item) => `${item.partyId}:${item.listEntryReference}`)).size).toBe(view.matches.length)
@@ -91,8 +94,8 @@ describe('two parties matching one list entry on a dealer file', () => {
 
     const file = await supplierFileForOfficer(officer(h), { supplierId })
     expect(file.matches).toEqual([
-      { partyId: supplierId, partyName: 'Demo Shared Refiner Ltd', listEntryReference: REFERENCE, decision: null },
-      { partyId: ownerId, partyName: 'Demo Shared Refiner Owner', listEntryReference: REFERENCE, decision: null },
+      { partyId: supplierId, partyName: 'Demo Shared Refiner Ltd', listEntryReference: REFERENCE, decision: null, standing: NO_CALL },
+      { partyId: ownerId, partyName: 'Demo Shared Refiner Owner', listEntryReference: REFERENCE, decision: null, standing: NO_CALL },
     ])
     expect((await matchForReview(officer(h), { partyId: supplierId, listEntryReference: REFERENCE })).partyName).toBe('Demo Shared Refiner Ltd')
     expect((await matchForReview(officer(h), { partyId: ownerId, listEntryReference: REFERENCE })).partyName).toBe('Demo Shared Refiner Owner')

@@ -14,12 +14,19 @@ export type QueueItem = {
   party: string
 }
 
+/*
+ * The first row is the deal of the record's every-kind spine (RecordKinds.tsx),
+ * at the same moment (desk pass): the buyer cleared after the match was called
+ * not the same person, the REAR draft ready for the cash payment of AED 60,000,
+ * the deal itself in progress, waiting for the officer's call. No other row
+ * names unit 1804 (same-moment.test.tsx).
+ */
 export const QUEUE: readonly QueueItem[] = [
-  { key: 'marina', ref: 'DEMO-D-1804', status: 'hold', days: 3, amount: 'AED 3,450,000', party: 'Demo Holdings Ltd' },
-  { key: 'creek', ref: 'DEMO-D-0702', status: 'progress', days: 5, amount: 'AED 1,280,000', party: 'Demo Buyer Three' },
+  { key: 'marina', ref: 'DEMO-D-1804', status: 'progress', days: 3, amount: 'AED 3,450,000', party: 'Demo Holdings Ltd' },
+  { key: 'creek', ref: 'DEMO-D-0702', status: 'hold', days: 5, amount: 'AED 1,280,000', party: 'Demo Buyer Three' },
   { key: 'palm', ref: 'DEMO-D-0310', status: 'progress', days: 2, amount: 'AED 2,100,000', party: 'Demo Buyer One' },
   { key: 'harbour', ref: 'DEMO-D-0012', status: 'declined', days: 0, amount: 'AED 940,000', party: 'Demo Buyer Two' },
-  { key: 'done', ref: 'DEMO-D-1711', status: 'cleared', days: 8, amount: 'AED 3,450,000', party: 'Demo Holdings Ltd' },
+  { key: 'done', ref: 'DEMO-D-2205', status: 'cleared', days: 8, amount: 'AED 2,750,000', party: 'Demo Buyer Four' },
 ]
 
 export function checklist(t: Messages, done: number): Record<ChecklistKey, ChecklistPart> {

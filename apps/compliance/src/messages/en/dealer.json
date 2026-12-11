@@ -400,6 +400,12 @@
     "proceedHint": "The sale may go ahead.",
     "declineHint": "The sale does not go ahead.",
     "paymentsCaption": "Payments on this sale, one per row",
-    "raiseAbout": "Use this when you suspect something about this sale. The draft names this sale, and only compliance can see that a report exists."
+    "raiseAbout": "Use this when you suspect something about this sale. The draft names this sale, and only compliance can see that a report exists.",
+    "waitingDefinition": "Customers on open sales who have their link and have not sent their steps yet. Nothing here needs you until they send.",
+    "waitingEmpty": "No customer has a link out right now.",
+    "waitingCaption": "Customers with a link out, one per row",
+    "waitingParty": "Customer {name}",
+    "waitingRole": "Customer",
+    "waitingRoleColumn": "Role"
   }
 }

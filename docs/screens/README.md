@@ -35,6 +35,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 | `not-found` | No single milestone: every surface (record-level gaps pass) | The framed 404 inside each surface (console, desk, workspace, admin record), the site's 404 signed out and in, and an address that cannot be read. |
 | `spacing` | No single milestone: the console, desk, workspace, dealer, provider and developer surfaces (spacing pass) | Brief 6.5 spacing on the console home, `/status` as a reading column, and the four search fields (red flag picker, developer file search, deal search, parties search) with text in them and no browser clear button. Taken by `SPACING_SHOTS=1` in `e2e/spacing.spec.ts`. |
 | `surfaces` | No single milestone: admin, sign-in, the queues and the error pages (surfaces pass) | Brief 6.5 spacing on the admin home and sign-in; brief 6.6's selected card (2px cobalt-500 outline) on the console queue, the match list and the desk queue after coming back from a record; `app/error.tsx` and `app/global-error.tsx` reached by a real failed request. Taken by `SURFACES_SHOTS=1` in `e2e/surfaces.spec.ts`. |
+| `doors` | No single milestone: the public doors, the workspace (doors pass) | Brief 16's rate limits reached: "Request a walkthrough" on /contact and "Tell me when it is ready" on /coming-next showing only the wait line (`contact-limited`, `coming-next-limited`, viewport only), the invitation page's "Too many tries" (`invite-limited`) and its join and accept actions refused with the wait reason only (`invite-join-limited`, `invite-accept-limited`); and the deal page's note while no compliance officer is named (question 265), for the owner with the way to name one and for the agent (`deal-no-officer-owner`, `deal-no-officer-agent`). Taken by `DOORS_SHOTS=1` in `e2e/doors.spec.ts`. |
 
 ## How they are taken
 
@@ -52,6 +53,10 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 ## Spacing retake (cleanup pass, 11 December 2026)
 
 Round 17 moved the signed-in surfaces to brief 6.5 spacing (spacing pass). Every PNG in `console`, `csp-auditors` (the provider surface), `desk`, `dpms` (the dealer surface) and `developer` was retaken at 390 and 1440, scale 2, by the spec that writes it, except the four `desk/desk-sector-*` pairs, taken in this round by the desk pass on the new spacing: `gallery.spec.ts` (`GALLERY=empty`, `filled` with the programme and inspection specs first, `recent` and `retake`, each with `GALLERY_NAMES` and `GALLERY_DIR` so only these folders were copied in), `console-dense` (`CONSOLE_SHOTS`), `console-views` (`CONSOLE_VIEWS_SHOTS`), `console` (`PARITY_SHOTS`), `officer-deal` (`OFFICER_SHOTS`), `desk-parity` (`DESK_PARITY_SHOTS`), `flows` (`FLOWS_SHOTS`), `files` (`DEVELOPER_PROJECT_SHOTS`), `polish` (`POLISH_SHOTS`), `risk-meter` (`RISK_SHOTS`), `surface-parity` (`PARITY_SHOTS`), `sector-officers` (`SECTOR_SHOTS`), `dealer-matches` (`MATCH_SHOTS`), `dealer-parity` (`MATCH_REVIEW_SHOTS`), `supplier-matches` (`SUPPLIER_SHOTS`), `empty-states` (`EMPTY_SHOTS`), `dense-lists` (`LISTS_SHOTS`), `name-refusals` (`ROUND14_SHOTS`, then `WORDS_SHOTS`) and `team` (`TEAM_SHOTS`). Files those specs also write in other folders were put back as they were. `console/party-company-390` is now the window: the full page passed 1,500,000 bytes. Some retakes came out byte for byte the same as before (the sector pass's `csp-auditors/console-*` among them).
+
+## Spacing retake, part two (screens pass, 11 December 2026)
+
+The surfaces pass moved admin, sign-in, sign-up and the invitation page, onboarding, the buyer link's lists, the evidence lists and the marketing site to brief 6.5 spacing, and the screens pass moved the auth, onboarding and buyer link page padding to brief 6.5 (20, 32, 48) and the guides list and the legal pages' body to 96. Every PNG in `account`, `api`, `billing-hardening`, `files`, `hardening`, `inspection`, `link`, `m2`, `not-found`, `programme`, `reuse`, `site-sectors`, `site-v2` (with `og/` and `seo/`), `sumsub`, `team`, `workspace` and `workspace-settings` was retaken at 390 and 1440, scale 2, by the spec that writes it, each under 1,500,000 bytes: 501 files, 360 of them changed and 141 the same bytes as before. The specs ran from a copy of `e2e` whose `docs/screens` was a scratch folder, and only these folders were copied in: `gallery.spec.ts` (`GALLERY=empty`, `filled` after programme and inspection, `recent`, `retake`), `account` (`ACCOUNT_SHOTS`), `second-factor` (`SECOND_FACTOR_SHOTS`, on a throwaway Postgres), `team` (`TEAM_SHOTS`), `link` (`LINK_SCREENS`), `workspace` (`WORKSPACE_SCREENS`), `programme` (`PROGRAMME_SCREENS`), `workspace-settings` (`SHOTS`), `billing` (`E2E_SHOTS`), `reuse` (`REUSE_SCREENS`), `sumsub-screens` (`SUMSUB_SCREENS_SHOTS`), `hardening` and `hardening-desk` (`HARDENING_SHOTS`), `name-refusals` (`HARDENING_SHOTS`, `WORDS_SHOTS`, `ROUND14_SHOTS`), `screens` (`MILESTONE=m2`), `empty-states` (`EMPTY_SHOTS`), `dense-lists` (`LISTS_SHOTS`), `rejection-copy` (`REJECTION_SHOTS`), `site` (`HOME_SECTORS_SHOTS`) and `catalogue` (`CATALOGUE_SHOTS`, for `site-sectors/global-error`). The console, desk, dealer, provider and developer folders were drawn again by the same run and by their own specs (`officer-deal`, `flows`, `desk-parity`, `surface-parity`, `risk-meter`, `dealer-matches`, `supplier-matches`, `dealer-parity`, `sector-officers`, `console-dense`, `console-views`, `console`, `files`, `polish`): the evidence list screens (the deal page's documents, the party pages, the dealer files) came out the same bytes as the cleanup pass's retake, and the 41 files that differed (19 in `console`, 18 in `desk`, 4 in `dpms`) differ in small regions such as the time of day an event was written during the run (checked by eye on `desk/deal-send-link-1440` and `desk/desk-client-hand-off-notes-1440`), so they were not copied. `m1` (the style guide) was not retaken. No screen was found gone, so no file was deleted. Review of the screens pass: `site-v2/contact-limited` and `team/invite-rate-limited` (taken by hand on `next dev` in the writer pass, written by no spec, so not retaken and still showing the invitation page's spacing before the surfaces pass) were removed; the same screens are `doors/contact-limited` and `doors/invite-limited`, which `e2e/doors.spec.ts` writes (`DOORS_SHOTS=1`).
 
 ## Icon strokes
 
@@ -130,6 +135,10 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 
 - `admin-usage-chart-390.png`, `admin-usage-chart-1440.png`
 - `audit-390.png`, `audit-1440.png`
+- `call-standing-matches-390.png`, `call-standing-matches-1440.png` (calls pass: a match whose entry changed after its call, waiting again with the earlier call named)
+- `call-standing-party-390.png`, `call-standing-party-1440.png`
+- `call-standing-party-detail-390.png`, `call-standing-party-detail-1440.png`
+- `call-standing-review-390.png`, `call-standing-review-1440.png`
 - `audit-emergency-access-390.png`, `audit-emergency-access-1440.png`
 - `billing-subscription-on-record-390.png`, `billing-subscription-on-record-1440.png`
 - `console-390.png`, `console-1440.png`
@@ -213,6 +222,8 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `desk-client-hand-off-notes-390.png`, `desk-client-hand-off-notes-1440.png`
 - `desk-clients-390.png`, `desk-clients-1440.png`
 - `desk-console-390.png`, `desk-console-1440.png`
+- `desk-decides-dealer-match-call-390.png`, `desk-decides-dealer-match-call-1440.png` (desk decisions pass, `desk-decides`, `DESK_DECIDES_SHOTS`)
+- `desk-decides-dealer-waiting-390.png`, `desk-decides-dealer-waiting-1440.png`
 - `desk-console-decision-raise-report-390.png`, `desk-console-decision-raise-report-1440.png`
 - `desk-console-decision-raise-report-raise-390.png`, `desk-console-decision-raise-report-raise-1440.png`
 - `desk-console-greeting-reports-ready-390.png`, `desk-console-greeting-reports-ready-1440.png`
@@ -238,8 +249,22 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `home-projects-390.png`, `home-projects-1440.png`
 - `projects-counts-390.png`, `projects-counts-1440.png`
 
+### `doors`
+
+- `coming-next-limited-390.png`, `coming-next-limited-1440.png`
+- `contact-limited-390.png`, `contact-limited-1440.png`
+- `deal-no-officer-agent-390.png`, `deal-no-officer-agent-1440.png`
+- `deal-no-officer-owner-390.png`, `deal-no-officer-owner-1440.png`
+- `invite-accept-limited-390.png`, `invite-accept-limited-1440.png`
+- `invite-join-limited-390.png`, `invite-join-limited-1440.png`
+- `invite-limited-390.png`, `invite-limited-1440.png`
+
 ### `dpms`
 
+- `call-standing-customer-390.png`, `call-standing-customer-1440.png` (calls pass: "Needs a new call" with the earlier call on the customer file)
+- `call-standing-customer-detail-390.png`, `call-standing-customer-detail-1440.png`
+- `call-standing-supplier-390.png`, `call-standing-supplier-1440.png`
+- `call-standing-supplier-detail-390.png`, `call-standing-supplier-detail-1440.png`
 - `customer-matches-390.png`, `customer-matches-1440.png`
 - `customer-matches-detail-390.png`, `customer-matches-detail-1440.png`
 - `customer-risk-meter-390.png`, `customer-risk-meter-1440.png`
@@ -430,7 +455,6 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `about-390.png`, `about-1440.png`
 - `coming-next-390.png`, `coming-next-1440.png`
 - `contact-390.png`, `contact-1440.png`
-- `contact-limited-390.png`, `contact-limited-1440.png` (writer pass: the sixth request in a minute from one address)
 - `guides-390.png`, `guides-1440.png`
 - `guides-beneficial-owners-25-percent-390.png`, `guides-beneficial-owners-25-percent-1440.png`
 - `guides-enhanced-checks-high-risk-countries-390.png`, `guides-enhanced-checks-high-risk-countries-1440.png`
@@ -517,7 +541,6 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `admin-billing-events-390.png`, `admin-billing-events-1440.png`
 - `billing-open-checkout-390.png`, `billing-open-checkout-1440.png`
 - `invite-join-390.png`, `invite-join-1440.png`
-- `invite-rate-limited-390.png`, `invite-rate-limited-1440.png` (writer pass: past 20 tries a minute from one address, any token)
 - `invite-withdrawn-390.png`, `invite-withdrawn-1440.png`
 - `team-invitations-390.png`, `team-invitations-1440.png`
 - `team-resend-390.png`, `team-resend-1440.png`

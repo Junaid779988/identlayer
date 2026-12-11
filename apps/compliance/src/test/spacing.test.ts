@@ -499,11 +499,17 @@ describe('brief 6.5 spacing on the marketing site', () => {
    * two sections and keeps its own top (`TOP`); the ink section's padding is inside its band.
    */
   it('spaces every section and the footer from the one before with the token, the closing included', () => {
-    const TOP = new Set(['ed-co-top', 'ed-lg-top', 'ed-g-open', 'ed-nf'])
-    const tsx = (function walk(dir: string): string[] {
-      return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : entry.name.endsWith('.tsx') ? [path.join(dir, entry.name)] : []))
-    })(marketing)
-    const classes = new Set(['ed-sec', 'ed-footer', 'ed-record'])
+    const TOP = new Set(['ed-co-top', 'ed-lg-top', 'ed-g-open', 'ed-gi-open', 'ed-nf'])
+    const walkTsx = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walkTsx(path.join(dir, entry.name)) : entry.name.endsWith('.tsx') ? [path.join(dir, entry.name)] : []))
+    /*
+     * Screens pass (11 December 2026): the pages under app/(marketing) draw sections too (the guides list), and a
+     * section may be a plain `<section>` (the legal pages' body, `ed-lg-body`, listed by hand below). Both were
+     * missed, and both were 128 apart on a desktop until `e2e/measured-spacing.spec.ts` measured them; that spec
+     * measures every page's blocks in a browser, which this text reading cannot do for every selector.
+     */
+    const tsx = [...walkTsx(marketing), ...walkTsx(path.join(src, 'app', '(marketing)'))]
+    const classes = new Set(['ed-sec', 'ed-footer', 'ed-record', 'ed-lg-body'])
     for (const file of tsx)
       for (const m of fs.readFileSync(file, 'utf8').matchAll(/<Section[^>]*className="([^"]+)"/g)) for (const c of (m[1] ?? '').split(/\s+/)) if (c !== '' && !TOP.has(c)) classes.add(c)
     expect(classes.has('ed-talk')).toBe(true)

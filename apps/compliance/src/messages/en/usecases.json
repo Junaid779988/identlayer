@@ -124,5 +124,13 @@
     "noCheckout": "No checkout is open",
     "portalNotReady": "The billing portal opens once billing is set up",
     "noPaymentDetails": "No payment details yet"
+  },
+  "deskOfficerApproval": {
+    "noDeskOfficer": "No managed desk names an officer for this organisation",
+    "noDeskOfficerDetail": "The platform team names a desk officer for you first. Then you can record the supervisor's approval of them here.",
+    "alreadyNamed": "Your desk officer is already your approved compliance officer"
+  },
+  "matchCalls": {
+    "entryChanged": "The list entry changed after this review was opened. Open the match again to see the new entry before you make a call."
   }
 }

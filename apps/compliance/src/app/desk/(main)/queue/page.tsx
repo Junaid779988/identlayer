@@ -1,5 +1,5 @@
 import { EmptyState, OverlapIllustration } from "@identlayer/ui";
-import { OpenedRowCard } from "@/components/shell/OpenedCard";
+import { OpenedRowCard, OpensRecord } from "@/components/shell/OpenedCard";
 import { ArrowRight, Users } from "lucide-react";
 import { Note } from "@/components/account/parts";
 import { getTranslations } from "next-intl/server";
@@ -152,7 +152,9 @@ export default async function DeskQueue() {
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-4 md:justify-end">
                           <DeskDeadline t={t} deadline={item.deadline} />
-                          {open({ clientOrgId, clientName, item }, "secondary")}
+                          <OpensRecord>
+                            {open({ clientOrgId, clientName, item }, "secondary")}
+                          </OpensRecord>
                         </div>
                       </OpenedRowCard>
                     </li>

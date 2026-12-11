@@ -283,6 +283,7 @@
       "deskQueue": "Back to the desk queue"
     },
     "needsNewCall": "Needs a new call",
+    "earlierCall": "Earlier call: {call}",
     "standing": {
       "needsNewCall": "The list entry has changed since the last call, so this match needs a new call. The earlier call stays on file below.",
       "earlierVersion": "The last call was made against an earlier version of the list. This entry has not changed since, so the call still stands."

@@ -10,11 +10,11 @@
  *  - the customer is on the deal as its `buyer`;
  *  - `emirate` and `tenure` are not used.
  */
-import { requiredReports, type DealRow, type EventRecord, type PartyRow, type SectorPack } from '@identlayer/core'
+import { requiredReports, type DealRow, type MatchCallStanding, type EventRecord, type PartyRow, type SectorPack } from '@identlayer/core'
 import { workspaceOpenFor } from '../../config/availability'
 import { emit, organisation, packFor, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { actorView, type ActorView } from './_console'
-import { dealFile, type OpenMatch } from './_facts'
+import { callStandingOf, dealFile, type OpenMatch } from './_facts'
 import type { MatchCall } from './matchesForOfficer'
 import { draftSpec } from './_reports'
 
@@ -147,12 +147,25 @@ export interface DealerMatchRow {
   partyId: string
   partyName: string
   listEntryReference: string
+  /** The latest call, kept on record when the entry changes since; `standing` says whether it still stands. */
   decision: MatchCall | null
+  /**
+   * Whether the latest call still stands, read as the console reads it
+   * (callStandingOf in _facts.ts, core matchCallStanding): `needs_new_call`
+   * when the list entry changed since the call (calls pass). Officer pages
+   * only, as every field here: the customer and supplier files are behind
+   * requireOfficerView.
+   */
+  standing: MatchCallStanding
 }
 
-/** The rows for a file's matches, in matchesFor's order, each with the matched party's display name. */
+/** The rows for a file's matches, in matchesFor's order, each with the matched party's display name and the standing of its call. */
 export async function dealerMatchRows(ctx: Ctx, matches: readonly OpenMatch[]): Promise<DealerMatchRow[]> {
   const names = new Map<string, string>()
   for (const partyId of new Set(matches.map((item) => item.partyId))) names.set(partyId, (await ctx.store.parties.get(ctx.orgId, partyId))?.displayName ?? '')
-  return matches.map((item) => ({ partyId: item.partyId, partyName: names.get(item.partyId) ?? '', listEntryReference: item.match.listEntryRef, decision: item.decision?.decision ?? null }))
+  const rows: DealerMatchRow[] = []
+  for (const item of matches) {
+    rows.push({ partyId: item.partyId, partyName: names.get(item.partyId) ?? '', listEntryReference: item.match.listEntryRef, decision: item.decision?.decision ?? null, standing: await callStandingOf(ctx, item) })
+  }
+  return rows
 }

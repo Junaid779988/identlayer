@@ -246,7 +246,7 @@ export const en = {
     },
     row: {
       heading: 'Row card',
-      note: 'Queue items and list rows. Radius 14, with a 4px status dot at the leading edge. The dot is always read out with its status.',
+      note: 'Queue items and list rows. Radius 14, with a 4px status dot at the leading edge. The dot is always read out with its status. Marina Gate 2, unit 1804 is the deal of every kind of entry below, at the same moment: the buyer cleared, the REAR draft ready, the officer’s call still to make.',
     },
     developer: {
       heading: 'Developer portal',
@@ -265,11 +265,11 @@ export const en = {
     },
   },
   queue: {
-    marina: { title: 'Marina Gate 2, unit 1804', note: 'Demo Holdings Ltd, partial match on the UN list', due: '3 business days' },
-    creek: { title: 'Creek Vista, unit 702', note: 'Cash payment of AED 60,000 recorded, REAR draft ready', due: '5 business days' },
+    marina: { title: 'Marina Gate 2, unit 1804', note: 'Demo Holdings Ltd cleared, REAR draft ready for the cash payment of AED 60,000', due: '3 business days' },
+    creek: { title: 'Creek Vista, unit 702', note: 'Demo Buyer Three, on hold until the source of funds is explained', due: '5 business days' },
     palm: { title: 'Palm Court, unit 310', note: 'Demo Buyer One, source of funds received', due: '2 business days' },
     harbour: { title: 'Harbour Row, unit 12', note: 'Demo Buyer Two, identity check did not pass', due: 'Due today' },
-    done: { title: 'Unit 1804, Demo Holdings Ltd', note: 'Via Demo Realty', due: '8 business days' },
+    done: { title: 'Unit 2205, Demo Buyer Four', note: 'Via Demo Realty', due: '8 business days' },
   },
   controls: {
     title: 'Buttons and forms',

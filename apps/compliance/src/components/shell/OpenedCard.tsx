@@ -2,7 +2,7 @@
 
 import { RowCard, type RowCardProps } from '@identlayer/ui'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 
 /**
  * Brief 6.6, "Interaction: hover deepens the border to ink-3; no lift, no
@@ -14,8 +14,17 @@ import { useEffect, useState, type MouseEvent } from 'react'
  * they were.
  *
  * None of these lists is a split view, and none moves between cards with the
- * arrow keys (each card is a plain list item with one link or button inside,
- * reached with Tab), so "selected" here is the record opened last. The back
+ * arrow keys (each card is a plain list item, its controls reached with Tab),
+ * so "selected" here is the record opened last. Brief 6 asks for keyboard use
+ * in general ("The console is keyboard-friendly and has a dense mode", 6.2
+ * principle 7; "Full keyboard paths through the console", 6.11), not for
+ * arrow keys on lists, so none is added (doors pass; question 273). Tab and
+ * Enter on the opening control mark the card as a click does.
+ *
+ * Only the control that opens the record marks the card: the one inside
+ * `OpensRecord`. Another control on the card (a disclosure, a call's
+ * details) opens nothing, so it marks nothing (doors pass, 11 December
+ * 2026; before, any link or button inside the card did). The back
  * links keep their addresses: what was opened is kept in this tab's
  * sessionStorage under the list's own path, as an opaque key the list itself
  * gave (a queue item id, a party id with a list reference, a client id with
@@ -88,6 +97,31 @@ function write(list: string, key: string): void {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: list }))
 }
 
+/** The attribute that names the control opening a card's record. */
+export const OPENS_RECORD = 'data-opens-record'
+
+/** The part of a DOM element this needs, so the check can be tested without a browser. */
+export type ClosestElement = { closest(selector: string): ClosestElement | null }
+
+/**
+ * Whether a click on `target` follows the card's own opening control: a link
+ * or button that sits inside `OpensRecord`. A click on the card's face, or on
+ * any other control on it, does not.
+ */
+export function clickOpensRecord(target: ClosestElement | null): boolean {
+  const control = target?.closest('a[href], button') ?? null
+  return control !== null && control.closest(`[${OPENS_RECORD}]`) !== null
+}
+
+/** Wraps the one control that opens the card's record. Draws nothing of its own (`display: contents`). */
+export function OpensRecord({ children }: { children: ReactNode }) {
+  return (
+    <div {...{ [OPENS_RECORD]: '' }} className="contents">
+      {children}
+    </div>
+  )
+}
+
 export type OpenedRowCardProps = Omit<RowCardProps, 'selected'> & {
   /** What this card opens, unique in its list. Kept as given, so pass an id, never a name. */
   openKey: string
@@ -109,8 +143,8 @@ export function OpenedRowCard({ openKey, onClickCapture, ...props }: OpenedRowCa
       selected={selected}
       data-open-key={openKey}
       onClickCapture={(event: MouseEvent<HTMLDivElement>) => {
-        /* Only following the card's own link or button opens its record. */
-        if (event.target instanceof Element && event.target.closest('a[href], button') !== null) write(list, openKey)
+        /* Only the card's own opening control (inside OpensRecord) opens its record; any other control marks nothing. */
+        if (event.target instanceof Element && clickOpensRecord(event.target)) write(list, openKey)
         onClickCapture?.(event)
       }}
     />

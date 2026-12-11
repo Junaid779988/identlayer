@@ -1,4 +1,4 @@
-import { ICON_SIZE, IndexCard, Link, MatchState, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
+import { ICON_SIZE, IndexCard, Link, PageHeader, RiskMeter, StatusPill } from '@identlayer/ui'
 import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
 import { CircleCheck, CircleDashed, FlaskConical, Lock, UserRoundCheck } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
@@ -11,14 +11,16 @@ import { RetentionPanel } from '@/components/console/RetentionPanel'
 import { ProviderPanel } from '@/components/console/ProviderPanel'
 import { actorName, countryName, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
-import { packPartyOffer, partyForOfficer, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
+/* The platform's source of funds and wealth types, the list submitSourceOfFunds accepts: no sector pack defines its own (calls pass). */
+import { packPartyOffer, partyForOfficer, SOURCE_TYPES, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
 import { RaiseReportSection } from '@/components/console/RaiseReport'
 import { recordId } from '@/components/shell/record'
+import { callStandingView } from '@/components/console/callStanding'
+import { CallStandingState } from '@/components/console/CallStandingState'
 
 const IDENTITY_STATUS = { passed: 'cleared', failed: 'declined', pending: 'progress', not_started: 'progress' } as const
-const SOURCE_TYPES = ['salary', 'savings', 'sale_of_property', 'business_income', 'inheritance', 'gift', 'loan_or_mortgage', 'investment', 'other'] as const
 const OBSERVATIONS = [
   'financial_profile_mismatch',
   'offshore_or_opaque_structure',
@@ -254,12 +256,8 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                     <li key={`${match.partyId}:${match.listEntryReference}`} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-center md:justify-between md:gap-6">
                       <p className="min-w-0 text-label font-normal text-ink">{t('screening.match', { party: match.partyName, list: listName(t, match.list), entry: match.entryName })}</p>
                       <div className="flex shrink-0 flex-wrap items-center gap-3">
-                        {/* Desk pass: a call whose entry changed since reads "Needs a new call" (core matchCallStanding); the call itself stays on the review. */}
-                        {match.standing.state === 'needs_new_call' ? (
-                          <MatchState state="waiting" label={t('review.needsNewCall')} />
-                        ) : (
-                          <MatchState state={match.decision?.decision ?? 'waiting'} label={match.decision ? t(`matches.call.${match.decision.decision}`) : t('review.waiting')} />
-                        )}
+                        {/* Calls pass: one reading of the call's standing (callStandingView); "Needs a new call" keeps the earlier call visible. */}
+                        <CallStandingState t={t} view={callStandingView(match.standing, match.decision?.decision ?? null)} />
                         <Link asChild className="text-label">
                           <NextLink href={review(match.partyId, match.listEntryReference)}>{match.standing.state === 'in_force' ? t('action.open') : t('action.review')}</NextLink>
                         </Link>

@@ -13,7 +13,7 @@ export default function LinkError({ retry }: { error: unknown; retry: () => void
   const t = useTranslations('common')
   return (
     <div className="min-h-dvh bg-canvas text-ink">
-      <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 px-6 pt-8 pb-12 sm:pt-12" data-testid="link-error">
+      <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-8 px-5 pt-8 pb-12 sm:pt-12" data-testid="link-error">
         <BrandMark />
         <div className="flex flex-col gap-3">
           <h1 className="text-section">{t('linkError.title')}</h1>
