@@ -18,10 +18,11 @@
  */
 import { randomUUID } from 'node:crypto'
 import { approvedRowId, type Role, type Store } from '@identlayer/core'
-import { createPostgresStore, sqlState } from '@identlayer/db'
+import { atomically, createPostgresStore, lockDeciders, sqlState } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TEST_BASE_URL, TEST_CLOCK } from '../test/harness'
+import { WORDS } from './usecases/_words'
 import { storeBoundToPerson } from './auth/bound-store'
 import { buildUserCtx, type CtxBase } from './ctx-factory'
 import { createMemoryGateways, type LocalGateways } from './gateways'
@@ -181,7 +182,81 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
 
 suite('the owner names the desk officer as compliance officer (PGlite)', createTestDatabase)
 
+/*
+ * Dbwrites pass (11 December 2026): the upload reads the approval state under
+ * the organisation's decider lock, before anything is written or stored. On a
+ * Postgres server only: the platform's acceptance is held open on one
+ * connection while the owner's upload runs on another. Read before the lock
+ * (the writes pass), the upload saw the waiting row and answered "waiting";
+ * after it, it sees the acceptance and answers that the approval already
+ * names the desk officer, and stores no document.
+ */
+function lockSuite(name: string, open: () => Promise<TestDatabase>) {
+  describe(name, () => {
+    let db: TestDatabase | null = null
+    afterEach(async () => {
+      await db?.close()
+      db = null
+    })
+
+    it('waits for an acceptance still open, then refuses with what it committed, storing nothing', async () => {
+      db = await open()
+      const opened = db
+      const store: Store = createPostgresStore(opened.client)
+      const memory: LocalGateways = createMemoryGateways()
+      const gateways: LocalGateways = { ...memory, accounts: uuidAccounts(opened, memory.accounts) }
+      const system = createSystemPort(store, { atomically: (fn) => atomically(opened.client, fn), lockDeciders: (orgId) => lockDeciders(opened.client, orgId) })
+      const base = (): CtxBase => ({ store, gateways, baseUrl: TEST_BASE_URL, now: TEST_CLOCK, system })
+      for (const userId of [OWNER, PLATFORM_ADMIN, DESK_OFFICER]) await opened.superuser(`insert into auth.users (id) values ($1::uuid)`, [userId])
+      await store.organisations.insert(org(PLATFORM_ORG, 'platform', 'Demo Platform'))
+      await store.memberships.insert(PLATFORM_ORG, { userId: PLATFORM_ADMIN, role: 'admin', mfaRequired: true })
+      await store.organisations.insert(org(DESK_ORG, 'managed_service', 'Demo Compliance Desk'))
+      await store.memberships.insert(DESK_ORG, { userId: DESK_OFFICER, role: 'officer', mfaRequired: true })
+      const { orgId } = await system.createOrganisation({ name: 'Demo Lock Client', at: TEST_CLOCK })
+      expect(await system.addFirstOwner({ orgId, userId: OWNER, at: TEST_CLOCK })).toBe('added')
+      const ownerOnService = buildUserCtx(base(), { userId: OWNER, orgId, role: 'owner', orgType: 'brokerage' })
+      await saveOrganisationDetails(ownerOnService, { name: 'Demo Lock Client', tradeLicenceNumber: 'DEMO-TL-0341', licensingAuthority: 'Demo Licensing Authority', jurisdictionKind: 'mainland' })
+      await chooseSector(ownerOnService, { sectorPackId: 'ae.real_estate' })
+      const admin = buildUserCtx(base(), { userId: PLATFORM_ADMIN, orgId: PLATFORM_ORG, role: 'admin', orgType: 'platform' })
+      const own = await submitOfficerApproval(ownerOnService, { officer: { kind: 'new', name: 'Demo Own Officer', email: 'officer@demo-lock-client.test' }, contentType: 'application/pdf', bytes: PDF })
+      await reviewOfficerApproval(admin, { orgId, submissionId: own.submissionId, outcome: 'approved' })
+      await assignDeskOfficer(admin, { managedOrgId: DESK_ORG, clientOrgId: orgId, userId: DESK_OFFICER, assignment: 'named', reason: 'Demo: named for the lock test' })
+      const owner = buildUserCtx({ ...base(), store: storeBoundToPerson(opened.client, { userId: OWNER, aal: 'aal2' }) }, { userId: OWNER, orgId, role: 'owner', orgType: 'brokerage' })
+      const { submissionId } = await recordDeskOfficerApproval(owner, { contentType: 'application/pdf', bytes: PDF })
+      const officerFiles = () => (gateways.storage as unknown as { paths(): string[] }).paths().filter((path) => path.startsWith(`uploads/${orgId}/officer/`))
+      const filesBefore = officerFiles().length
+      const rowsBefore = (await store.officerApprovals.list(orgId)).length
+
+      /* The platform's acceptance, held open for a second on its own connection (it takes the decider lock as it is written). */
+      let written!: () => void
+      const inserted = new Promise<void>((resolve) => {
+        written = resolve
+      })
+      const acceptance = opened.client.transaction(async (tx) => {
+        await tx.query(`select set_config('role', 'service_role', true)`)
+        await tx.query(
+          `insert into public.officer_approvals (id, org_id, user_id, kind, outsourced, moet_approval_reference, approved_at) values ($1::uuid, $2::uuid, $3::uuid, 'officer', true, 'DEMO-MOET-0341', now())`,
+          [approvedRowId(submissionId), orgId, DESK_OFFICER],
+        )
+        written()
+        await tx.query(`select pg_sleep(1)`)
+      })
+      await inserted
+      const other = new Uint8Array([...PDF, 0x0a])
+      const outcome = await recordDeskOfficerApproval(owner, { contentType: 'application/pdf', bytes: other }).then(
+        () => 'ok',
+        (error: unknown) => (error instanceof UseCaseError ? `${error.code}: ${error.message}` : String(error)),
+      )
+      await acceptance
+      expect(outcome).toBe(`conflict: ${WORDS.deskOfficerApproval.alreadyNamed}`)
+      expect((await store.officerApprovals.list(orgId)).length).toBe(rowsBefore + 1)
+      expect(officerFiles().length).toBe(filesBefore)
+    }, 120_000)
+  })
+}
+
 const serverUrl = process.env['IDENTLAYER_TEST_DATABASE_URL']
 if (serverUrl !== undefined && serverUrl.length > 0) {
   suite('the owner names the desk officer as compliance officer (Postgres server)', () => createServerTestDatabase(serverUrl))
+  lockSuite('the desk officer upload under the decider lock (Postgres server)', () => createServerTestDatabase(serverUrl))
 }

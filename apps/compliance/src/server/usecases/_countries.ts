@@ -15,9 +15,26 @@
  * (question 12: retrieve the National Committee page before relying on the
  * data for HRC).
  */
-import { aeHighRiskCountryList, type CountryList, type PartyKind, type ReportContext, type SectorPack } from '@identlayer/core'
+import {
+  AE_HIGH_RISK_COUNTRIES_CIRCULAR,
+  AE_HIGH_RISK_COUNTRIES_LIMITS,
+  AE_HIGH_RISK_COUNTRIES_LIMIT_SOURCES,
+  aeHighRiskCountryList,
+  countryListReassessment,
+  countryListStamp,
+  isCountryRiskFactor,
+  type CountryList,
+  type CountryListReassessment,
+  type CountryListStamp,
+  type PartyKind,
+  type ReportContext,
+  type RiskAssessmentRow,
+  type SectorPack,
+  type StoredRiskFactor,
+} from '@identlayer/core'
 import { HIGH_RISK_COUNTRY_REPORTS_ON } from '../high-risk-country-reports'
 import type { Ctx } from './_ctx'
+import { sourceView, type SourceView } from './_console'
 
 /** The list every risk assessment reads, or undefined for a pack outside the UAE. */
 export function highRiskCountriesFor(pack: Pick<SectorPack, 'jurisdiction'>): CountryList | undefined {
@@ -28,6 +45,69 @@ export function highRiskCountriesFor(pack: Pick<SectorPack, 'jurisdiction'>): Co
 export function riskCountries(pack: Pick<SectorPack, 'jurisdiction'>): { highRiskCountries?: CountryList } {
   const list = highRiskCountriesFor(pack)
   return list === undefined ? {} : { highRiskCountries: list }
+}
+
+/**
+ * The list a new rating is assessed against, as the rating row records it
+ * (risk_assessments.country_list), or null outside the UAE (country limits
+ * pass).
+ */
+export function countryListStampFor(pack: Pick<SectorPack, 'jurisdiction'>): CountryListStamp | null {
+  return countryListStamp(highRiskCountriesFor(pack))
+}
+
+/**
+ * Whether a stored rating needs a new assessment because the list changed or
+ * it was assessed without one (core countryListReassessment). On read: the
+ * stored rating is never rewritten and nothing is re-rated (ground rule 1).
+ */
+export function ratingReassessment(pack: Pick<SectorPack, 'jurisdiction'>, row: Pick<RiskAssessmentRow, 'countryList'>): CountryListReassessment | null {
+  return countryListReassessment(row.countryList ?? null, countryListStampFor(pack))
+}
+
+/**
+ * What the officer is shown beside a country reason: which list it is, its
+ * date, and how many limits it has. The limits' words are in messages/en
+ * (console.json `countryList.limit.*`), one per entry of core
+ * AE_HIGH_RISK_COUNTRIES_LIMITS (a test holds the two to the same count).
+ * Officer-only: built only on officer views.
+ */
+export interface CountryListView {
+  reference: string
+  /** The date the circular gives for the lists (CR-035, CR-036). */
+  asOf: string
+  sourceUrl: string
+  /** Question 12: whether this is the list the high-risk country reports follow. */
+  openQuestion: 12
+  limits: number
+  /** The row each limit rests on: the grey list (CR-049), the update cycle (CR-037); the reports' list is open question 12. */
+  sources: { greyList: SourceView; changes: SourceView; reports: SourceView }
+}
+
+export function countryListViewFor(pack: Pick<SectorPack, 'jurisdiction'>): CountryListView | null {
+  if (highRiskCountriesFor(pack) === undefined) return null
+  return {
+    reference: AE_HIGH_RISK_COUNTRIES_CIRCULAR.reference,
+    asOf: AE_HIGH_RISK_COUNTRIES_CIRCULAR.asOf,
+    sourceUrl: AE_HIGH_RISK_COUNTRIES_CIRCULAR.document.url,
+    openQuestion: 12,
+    limits: AE_HIGH_RISK_COUNTRIES_LIMITS.length,
+    sources: { greyList: sourceView(AE_HIGH_RISK_COUNTRIES_LIMIT_SOURCES.greyList), changes: sourceView(AE_HIGH_RISK_COUNTRIES_LIMIT_SOURCES.changes), reports: { kind: 'not_confirmed', openQuestion: 12, note: 'Whether the circular list is the one the high-risk country reports follow (the guidance points at the National Committee page, SR-077, not yet retrieved).' } },
+  }
+}
+
+/**
+ * What a risk meter adds about the country list for one stored rating: the
+ * list's view when one of the factors shown reads it, and whether the rating
+ * needs a new assessment. For officer views only.
+ */
+export function ratingCountryNotes(
+  pack: Pick<SectorPack, 'jurisdiction' | 'riskFactors'>,
+  row: Pick<RiskAssessmentRow, 'countryList'>,
+  shown: readonly StoredRiskFactor[],
+): { countryList: CountryListView | null; reassessment: CountryListReassessment | null } {
+  const country = shown.some((factor) => { const id = factor['factorId']; return typeof id === 'string' && isCountryRiskFactor(pack, id) })
+  return { countryList: country ? countryListViewFor(pack) : null, reassessment: ratingReassessment(pack, row) }
 }
 
 /** A party as the report engine's country check reads it. */

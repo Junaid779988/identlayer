@@ -52,7 +52,7 @@ function view(pack: SectorPackId, over: Partial<LinkFlowView> = {}): LinkFlowVie
   return {
     organisation: { name: ORG[pack], accentColour: null },
     party: { id: 'DEMO-PARTY-1', kind: 'company', displayName: 'Demo Cedar Trading' },
-    role: 'buyer',
+    role: 'customer',
     steps: ['consent', 'identity', 'owners', 'funds', 'review'],
     stepsDone: [],
     next: 'consent',
@@ -100,7 +100,7 @@ function screens(pack: SectorPackId, copy: LinkCopy): Array<[string, ReactElemen
     owners: [{ displayName: 'Demo Owner Rahma', forEntity: null, facts: { sent: false, consentGiven: true, identityStarted: true } }],
   })
   const list: Array<[string, ReactElement]> = []
-  for (const role of ['buyer', 'seller', 'owner'] as const) {
+  for (const role of ['customer', 'seller', 'owner'] as const) {
     for (const [kind, extra] of [['company', {}], ['person', person]] as const) {
       const v = view(pack, { role, ...extra })
       list.push([`welcome ${role} ${kind}`, <WelcomeScreen key="w" view={v} copy={copy} sector={sector} expires="12 December 2026, 10:00" onContinue={noop} />])

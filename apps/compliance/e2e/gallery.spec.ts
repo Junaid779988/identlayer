@@ -229,6 +229,10 @@ function retakeShots(): Shot[] {
   })
   const guides = ['beneficial-owners-25-percent', 'enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'real-estate-activity-report', 'record-keeping-five-years', 'sanctions-screening', 'source-of-funds', 'str-and-sar', 'tipping-off', 'who-supervises-real-estate-brokers', 'dealer-report-55000-dirhams', 'company-service-providers-in-scope', 'accountants-in-scope']
   const drawings = ['enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'str-and-sar', 'tipping-off', 'dealer-report-55000-dirhams', 'company-service-providers-in-scope', 'accountants-in-scope']
+  /* A section shot scrolls under the site's sticky nav; leave the nav out of it (claims pass). */
+  const noStickyNav = async (page: Page): Promise<void> => {
+    await page.addStyleTag({ content: '.ed-nav{position:static!important}' })
+  }
   const firstScreen = (dir: string, name: string, route: string): Shot => ({ dir, name, persona: null, go: route, act: async () => undefined })
   return [
     /* Account (M6, M9): pages a persona reaches on the seed. */
@@ -296,6 +300,15 @@ function retakeShots(): Shot[] {
     ...guides.map((slug) => site(`guides-${slug}`, `/guides/${slug}`)),
     ...drawings.map((slug) => site(`guides-${slug}-drawing`, `/guides/${slug}`, { full: false, crop: '.ed-g-figure' })),
     site('real-estate-guide-links', '/real-estate', { full: false, crop: '#screening' }),
+    /* Claims pass: the drawings whose words now say they are a demo, which the first window of a page too tall for 1.5 MB leaves out. */
+    site('home-film', '/', { full: false, crop: '.ed-film-wrap', act: noStickyNav }),
+    site('home-owners', '/', { full: false, crop: '#owners', act: noStickyNav }),
+    site('real-estate-buyer', '/real-estate', { full: false, crop: '#buyer', act: noStickyNav }),
+    /* Review of the claims pass: the home record ledger, the developer's buyer file and the inspection slips print the demo record's identity and screening rows, and now say they are a demo. */
+    site('home-record', '/', { full: false, crop: '#record', act: noStickyNav }),
+    site('home-readers', '/', { full: false, crop: '#readers', act: noStickyNav }),
+    site('inspection-record', '/inspection', { full: false, crop: '.ed-in-record', act: noStickyNav }),
+    ...[['precious-metals-and-stones', 'parties'], ['precious-metals-and-stones', 'gold'], ['corporate-service-providers', 'nominees'], ['corporate-service-providers', 'trusts']].map(([route, chapter]) => ({ ...site(`${route ?? ''}-${chapter ?? ''}`, `/${route ?? ''}`, { full: false, crop: `#${chapter ?? ''}`, act: noStickyNav }), dir: 'site-sectors' })),
     ...['contact', 'guides-source-of-funds', 'privacy', 'real-estate'].map((name) => ({ ...firstScreen('site-v2/seo', name, `/${name.replace(/^guides-/, 'guides/')}`) })),
   ]
 }

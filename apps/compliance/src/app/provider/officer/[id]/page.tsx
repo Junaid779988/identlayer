@@ -5,6 +5,7 @@ import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
+import { CountryListLimits, ReassessmentNotice } from '@/components/console/countryList'
 import { actorName, formErrors, RatingTag, RecordSpine, SourceCite, SubjectStatus } from '@/components/console/parts'
 import {
   EngagementSource,
@@ -305,6 +306,9 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                               c('risk.toFactor'),
                             )}
                           />
+                          {/* Country limits pass: the list's date and limits beside a country reason, and a rating the list has moved past. */}
+                          {view.risk.assessment.countryList !== null ? <CountryListLimits t={c} view={view.risk.assessment.countryList} /> : null}
+                          {view.risk.assessment.reassessment !== null ? <ReassessmentNotice t={c} reason={view.risk.assessment.reassessment} /> : null}
                           <span className="text-caption font-normal text-ink-2">{t('officer.riskScore', { score: formatNumber(view.risk.assessment.score) })}</span>
                         </div>
                         <div className="flex flex-col gap-2">

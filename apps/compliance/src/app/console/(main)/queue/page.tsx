@@ -10,7 +10,7 @@ import { getPageContext } from '@/server/context'
 import { queueForOfficer } from '@/server/usecases'
 import { sectorPage } from '@/app/console/rail'
 
-const KINDS = ['match_review', 'report', 'decision_needed', 'identity_failed'] as const
+const KINDS = ['match_review', 'report', 'decision_needed', 'identity_failed', 'reassessment_needed'] as const
 type Kind = (typeof KINDS)[number]
 
 export default async function QueuePage({ searchParams }: { searchParams: Promise<{ kind?: string | string[] }> }) {

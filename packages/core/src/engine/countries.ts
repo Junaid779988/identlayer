@@ -3,6 +3,7 @@
 // not used: country data must be dated and sourced.
 
 import { parseIsoDate } from './businessDays'
+import type { SectorPack } from '../sectors/types'
 import type { CountryList, EngineGap } from './types'
 
 export type CountryListCheck =
@@ -41,4 +42,64 @@ export function checkCountryList(list: CountryList | undefined, purpose: string)
 
 export function onCountryList(country: string | undefined, countries: Set<string>): boolean {
   return country !== undefined && countries.has(country.trim().toUpperCase())
+}
+
+/**
+ * Which high-risk country list a stored rating was assessed against: its
+ * source, its date and its countries. Recorded with every assessment (on the
+ * officer-only `risk.assessed` event) so a later change of list can be seen.
+ * Null when no usable list was supplied.
+ */
+export interface CountryListStamp {
+  sourceName: string
+  asOf: string
+  /** Upper case, sorted, without repeats. */
+  countries: string[]
+}
+
+export function countryListStamp(list: CountryList | undefined): CountryListStamp | null {
+  const check = checkCountryList(list, 'no stamp was made')
+  if (!check.usable || list === undefined) return null
+  return { sourceName: list.sourceName, asOf: list.asOf, countries: [...check.countries].sort() }
+}
+
+/**
+ * Why a stored rating needs a new assessment because of the country list,
+ * or null when it does not.
+ * - `assessed_without_country_list`: the rating records no list (it was
+ *   stored before the list was read, or with none), and a list is held now.
+ * - `country_list_changed`: the rating was assessed against another version
+ *   of the list (another source, date or set of countries).
+ *
+ * This only says a new assessment is needed. It never rates anyone: the old
+ * rating stays on record until an officer assesses again (ground rule 1).
+ */
+export type CountryListReassessment = 'assessed_without_country_list' | 'country_list_changed'
+
+export function countryListReassessment(recorded: unknown, current: CountryListStamp | null): CountryListReassessment | null {
+  if (current === null) return null
+  const stamp = readCountryListStamp(recorded)
+  if (stamp === null) return 'assessed_without_country_list'
+  const same =
+    stamp.sourceName === current.sourceName &&
+    stamp.asOf === current.asOf &&
+    stamp.countries.length === current.countries.length &&
+    stamp.countries.every((code, index) => code === current.countries[index])
+  return same ? null : 'country_list_changed'
+}
+
+/** A stamp as stored in an event payload, or null when the value is not one. */
+export function readCountryListStamp(value: unknown): CountryListStamp | null {
+  if (typeof value !== 'object' || value === null) return null
+  const record = value as Record<string, unknown>
+  const { sourceName, asOf, countries } = record
+  if (typeof sourceName !== 'string' || typeof asOf !== 'string' || !Array.isArray(countries)) return null
+  if (!countries.every((code): code is string => typeof code === 'string')) return null
+  return { sourceName, asOf, countries: [...new Set(countries.map((code) => code.trim().toUpperCase()))].sort() }
+}
+
+/** True for a pack risk factor that reads the high-risk country list (a party's or a payment's country). */
+export function isCountryRiskFactor(pack: Pick<SectorPack, 'riskFactors'>, factorId: string): boolean {
+  const kind = pack.riskFactors.find((factor) => factor.id === factorId)?.condition.kind
+  return kind === 'party_country_on_high_risk_list' || kind === 'payment_country_on_high_risk_list'
 }

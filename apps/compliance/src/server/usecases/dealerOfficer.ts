@@ -14,6 +14,7 @@ import {
   dealerObservations,
   dealerRedFlags,
   isDealerRedFlag,
+  type CountryListReassessment,
   type DealerFileContext,
   type EventRecord,
   type RiskRating,
@@ -25,7 +26,7 @@ import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireO
 import { dealerMatchRows, dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type DealerMatchRow, type SaleFacts, type SpineEntry } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision, waitingMatches as waitingMatchesOf } from './_facts'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
-import { riskCountries } from './_countries'
+import { countryListStampFor, ratingCountryNotes, ratingReassessment, riskCountries, type CountryListView } from './_countries'
 
 export type DealerIdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
 type PartyKind = 'individual' | 'company' | 'legal_arrangement'
@@ -94,7 +95,14 @@ export interface DealerQueue {
   reports: DealerReportItem[]
   /** Sales with no decision yet, or on hold. */
   salesWaiting: { sale: SaleFacts; customerName: string | null; methods: string[]; hasOpenReport: boolean }[]
-  customersWaiting: { customerId: string; name: string; kind: PartyKind; identity: DealerIdentityState; rating: RiskRating | null; matchesWaiting: number }[]
+  /**
+   * Customers with no decision yet, or on hold, and customers whose newest
+   * rating needs a new assessment because of the high-risk country list
+   * (`reassessment`, core countryListReassessment), decided or not: the
+   * officer assesses again, nothing is re-rated meanwhile (country limits
+   * review, 11 December 2026).
+   */
+  customersWaiting: { customerId: string; name: string; kind: PartyKind; identity: DealerIdentityState; rating: RiskRating | null; matchesWaiting: number; reassessment: CountryListReassessment | null }[]
   counts: { reportsOpen: number; salesWaiting: number; customersWaiting: number; decidedThisWeek: number }
 }
 
@@ -144,14 +152,17 @@ export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
   const customersWaiting: DealerQueue['customersWaiting'] = []
   for (const party of newestFirst(parties.filter((row) => customerIds.has(row.id)))) {
     const latest = await latestDecision(ctx, 'party', party.id)
-    if (latest !== null && latest.decision !== 'hold') continue
+    const assessment = await latestAssessment(ctx, party.id)
+    const reassessment = assessment === null ? null : ratingReassessment(pack, assessment)
+    if (latest !== null && latest.decision !== 'hold' && reassessment === null) continue
     customersWaiting.push({
       customerId: party.id,
       name: party.displayName,
       kind: party.kind,
       identity: await identityState(ctx, party.id),
-      rating: ratingOf((await latestAssessment(ctx, party.id))?.rating),
+      rating: ratingOf(assessment?.rating),
       matchesWaiting: waitingMatches.filter((item) => item.partyId === party.id).length,
+      reassessment,
     })
   }
 
@@ -286,6 +297,13 @@ export interface RiskView {
   /** What the officer recorded on the assessment, read back from its evidence references. */
   recordedFlags: string[]
   recordedObservations: string[]
+  /** The country list beside a country reason, and a rating the list has moved past (country limits pass). Null on a supplier file. */
+  countryList: CountryListView | null
+  reassessment: CountryListReassessment | null
+}
+
+function withCountryNotes(view: RiskView | null, notes: Pick<RiskView, 'countryList' | 'reassessment'>): RiskView | null {
+  return view === null ? null : { ...view, ...notes }
 }
 
 export function dealerRiskView(row: { rating: string; score: number; createdAt: string; factors: StoredRiskFactor[] }, evidence: readonly (RiskEvidenceView | null)[] = []): RiskView | null {
@@ -299,6 +317,8 @@ export function dealerRiskView(row: { rating: string; score: number; createdAt: 
     reasons: row.factors.map((factor, index) => ({ factorId: String(factor['factorId'] ?? ''), reason: factor.reason, weight: factor.weight, source: storedSourceView(factor['source']), evidence: evidence[index] ?? null })),
     recordedFlags: [...new Set(refs.filter((ref) => ref.startsWith('red_flag:')).map((ref) => ref.slice('red_flag:'.length)))],
     recordedObservations: [...new Set(refs.filter((ref) => ref.startsWith('observation:')).map((ref) => ref.slice('observation:'.length)))],
+    countryList: null,
+    reassessment: null,
   }
 }
 
@@ -361,7 +381,7 @@ export async function dealerCustomerForOfficer(ctx: Ctx, input: DealerCustomerFo
     missing: cdd.missing.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     toAssess: cdd.toAssess.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     matches: await dealerMatchRows(ctx, matches),
-    risk: latest === null ? null : dealerRiskView(latest, await Promise.all(latest.factors.map(riskEvidenceFinder(ctx)))),
+    risk: latest === null ? null : withCountryNotes(dealerRiskView(latest, await Promise.all(latest.factors.map(riskEvidenceFinder(ctx)))), ratingCountryNotes(pack, latest, latest.factors)),
     riskOptions: dealerRiskOptions('customer'),
     sales: newestFirst(sales),
     decisions: await decisionsOf(ctx, 'party', party.id),
@@ -451,6 +471,8 @@ export async function assessDealerRisk(ctx: Ctx, input: AssessDealerRiskInput) {
       factors,
       engineVersion: assessment.engineVersion,
       packVersion: assessment.packVersion,
+      /* The list this rating read, so a later list asks for a new assessment (country limits pass). */
+      countryList: countryListStampFor(pack),
     })
     await emit(ctx, {
       subjectType: 'party',

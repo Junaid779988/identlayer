@@ -10,8 +10,15 @@ import { traceOwnership } from './ownership'
 import type { OwnershipTrace } from './ownership'
 import type { PartyGraph } from './types'
 
-/** Who the link holder is in the deal. An `owner` was named by a company through its own link. */
-export type LinkFlowRole = 'buyer' | 'seller' | 'owner'
+/**
+ * Who the link holder is on the record, in words every sector shares
+ * (country limits pass, 11 December 2026): `customer` is the business's own
+ * customer or client (the deal side `buyer` in the data model, which a
+ * dealer's sale and an engagement also record), `seller` the other side of a
+ * real estate deal, and `owner` someone a company named through its own link.
+ * It reaches the link page's payload, so it carries no sector's word.
+ */
+export type LinkFlowRole = 'customer' | 'seller' | 'owner'
 
 export const LINK_FLOW_STEPS = ['consent', 'identity', 'owners', 'funds', 'review'] as const
 export type LinkFlowStepId = (typeof LINK_FLOW_STEPS)[number]

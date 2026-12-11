@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
+import { CountryListLimits, ReassessmentNotice } from '@/components/console/countryList'
 import { actorName, formErrors, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatAmount, formatDate, formatDateTime, plural } from '@/i18n/format'
 import { dealForDecision, linksWaitForOfficer, UseCaseError, type DealForDecision } from '@/server/usecases'
@@ -416,6 +417,9 @@ function PartyCard({ t, nouns, colour, base, dealId, party, link }: { t: Console
             )}
           />
         )}
+        {/* Country limits pass: beside a country reason the meter shows, and a rating the list has moved past. */}
+        {party.rating !== null && party.countryList !== null ? <CountryListLimits t={t} view={party.countryList} /> : null}
+        {party.rating !== null && party.reassessment !== null ? <ReassessmentNotice t={t} reason={party.reassessment} /> : null}
       </div>
       {link}
     </IndexCard>

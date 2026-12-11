@@ -4,7 +4,7 @@ import { emit, notFound, packFor, parse, requireOfficer, storeCaller, UseCaseErr
 import { WORDS } from './_words'
 import { partyObservations } from './packPartyOffer'
 import { matchesFor, partyGraph, paymentInput, sanctionsDecision } from './_facts'
-import { riskCountries } from './_countries'
+import { countryListStampFor, riskCountries } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -94,6 +94,8 @@ export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
       factors,
       engineVersion: assessment.engineVersion,
       packVersion: assessment.packVersion,
+      /* The list this rating read, so a later list asks for a new assessment (country limits pass). */
+      countryList: countryListStampFor(pack),
     })
     await ctx.store.parties.update(ctx.orgId, party.id, { riskRating: assessmentVisibleToAll(assessment).rating })
     await emit(ctx, {

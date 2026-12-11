@@ -126,7 +126,9 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       })
       consentHash = consent.hash
       const manifest = buildManifest([{ path: 'summary.json', bytes: new TextEncoder().encode('{}') }])
-      const file = await store.files.append(ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
+      /* A buyer file names the decider who issued it (20261211193000_buyer_file_rows_by_decider.sql): written in the officer's own session. */
+      const issuer = createPostgresStore(db.client, { identity: { kind: 'user', userId: officer.userId, aal: 'aal2' } })
+      const file = await issuer.files.append(ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
       fileId = file.id
       await store.accessLog.append(ORG, { fileId, viewerUserId: officer.userId, viewerOrgId: ORG, at: '2026-12-09T11:00:00.000Z' })
     })

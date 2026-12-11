@@ -50,7 +50,7 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
   const items: Record<Exclude<View, 'waiting_on_client'>, QueueItem[]> = { all: queue, today: home.today, this_week: home.thisWeek }
   const count = (value: View) => (value === 'waiting_on_client' ? home.waitingOnClient.length : items[value].length)
   const href = (value: View) => (value === 'all' ? '/console#queue' : `/console?view=${value}#queue`)
-  const todayKinds = (['report', 'match_review', 'decision_needed', 'identity_failed'] as const)
+  const todayKinds = (['report', 'match_review', 'decision_needed', 'identity_failed', 'reassessment_needed'] as const)
     .map((kind) => ({ kind, n: home.today.filter((item) => item.kind === kind).length }))
     .filter((row) => row.n > 0)
 

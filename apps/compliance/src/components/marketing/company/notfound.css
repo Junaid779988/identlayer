@@ -33,3 +33,14 @@
     padding-block: var(--space-8) var(--space-6);
   }
 }
+/* The marketing error page ((marketing)/error.tsx, claims pass): the same head and lede, with "Try again" and the home link side by side. */
+.ed-nf .ed-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  margin-block-start: var(--space-6);
+}
+.ed-nf .ed-error-actions .ed-textlink {
+  margin-block-start: 0;
+}

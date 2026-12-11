@@ -184,3 +184,24 @@ describe('the owner’s upload reads the approval inside its own write (writes p
     expect((await h.host.store.officerApprovals.list(DEALER)).length).toBe(before + 1)
   })
 })
+
+describe('a refused upload stores nothing (dbwrites pass)', () => {
+  it('checks the approval before the document is stored, so a refusal leaves no file no row names', async () => {
+    await name()
+    const officerFiles = () => (h.gateways.storage as unknown as { paths(): string[] }).paths().filter((path) => path.startsWith(`uploads/${DEALER}/officer/`))
+    const before = officerFiles()
+    const { submissionId } = await upload()
+    expect(officerFiles().length).toBe(before.length + 1)
+    /* Another document while the first waits: refused, and its bytes are not kept. */
+    const other = new Uint8Array([...PDF, 0x0a])
+    expect(await code(recordDeskOfficerApproval(owner, { contentType: 'application/pdf', bytes: other }))).toBe('conflict')
+    expect(officerFiles().length).toBe(before.length + 1)
+    /* Accepted: an upload naming the desk officer again is refused, and stores nothing either. */
+    await reviewOfficerApproval(admin(), { orgId: DEALER, submissionId, outcome: 'approved' })
+    expect(await code(recordDeskOfficerApproval(owner, { contentType: 'application/pdf', bytes: other }))).toBe('conflict')
+    expect(officerFiles().length).toBe(before.length + 1)
+    /* Every stored officer document is named by an approval row. */
+    const named = new Set((await h.host.store.officerApprovals.list(DEALER)).map((row) => row.documentPath))
+    for (const path of officerFiles()) expect(named.has(path), path).toBe(true)
+  })
+})

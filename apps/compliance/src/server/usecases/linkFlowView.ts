@@ -95,13 +95,20 @@ export function linkFlowRules(pack: SectorPack, kind: PartyRow['kind']) {
   }
 }
 
-/** Buyer or seller from the deal on the link. Someone a company named through its own link is an owner. */
+/**
+ * The customer or the seller, from the deal side on the link; someone a
+ * company named through its own link is an owner (core LinkFlowRole). The
+ * deal side `buyer` is sent as `customer`, the word every sector shares: the
+ * link page's payload carried "buyer" to a dealer's customer and a provider's
+ * client (country limits pass). The deal side itself is unchanged in the
+ * data and in the public API (`side`, src/server/api/openapi.ts).
+ */
 export async function linkFlowRole(ctx: Ctx, partyId: string, dealId: string | null): Promise<LinkFlowRole> {
   const onDeals = await ctx.store.dealParties.list(ctx.orgId, { partyId })
   const row = onDeals.find((item) => item.dealId === dealId) ?? (dealId === null ? onDeals[0] : undefined)
-  if (row !== undefined) return row.side
+  if (row !== undefined) return row.side === 'seller' ? 'seller' : 'customer'
   const above = await ctx.store.partyLinks.list(ctx.orgId, { childPartyId: partyId })
-  return above.length > 0 ? 'owner' : 'buyer'
+  return above.length > 0 ? 'owner' : 'customer'
 }
 
 /**

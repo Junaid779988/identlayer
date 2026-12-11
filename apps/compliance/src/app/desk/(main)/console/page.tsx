@@ -80,6 +80,11 @@ function what(t: ConsoleT, item: QueueItem): string {
       });
     case "identity_failed":
       return t("item.identity_failed", { party });
+    case "reassessment_needed":
+      return t("item.reassessment_needed", {
+        party,
+        rating: t(`rating.${item.rating}`),
+      });
   }
 }
 
@@ -93,7 +98,7 @@ function openLink(ct: ConsoleT, item: QueueItem) {
   return (
     <Link asChild className="text-label">
       <NextLink href={deskConsoleHref(item, '/desk/console')}>
-        {item.kind === "report" || item.kind === "identity_failed"
+        {item.kind === "report" || item.kind === "identity_failed" || item.kind === "reassessment_needed"
           ? ct("action.open")
           : ct("action.review")}
         <span className="sr-only">

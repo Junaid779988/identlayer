@@ -7,6 +7,7 @@ import { BrandMark } from '@/components/BrandMark'
 import { Notice } from '@/components/files/parts'
 import { formatDate } from '@/i18n/format'
 import { checkFilePublicly } from '@/server/context'
+import { failIfArmed } from '@/server/test-failure'
 import { recordId } from '@/components/shell/record'
 
 export const dynamic = 'force-dynamic'
@@ -24,6 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * the file still matches its record. A pasted root hash is compared exactly.
  */
 export default async function PublicFileCheckPage({ params, searchParams }: { params: Promise<{ fileNumber: string }>; searchParams: Promise<{ hash?: string | string[] }> }) {
+  /* Test only (IDENTLAYER_TEST_ERROR_PAGES, src/server/test-failure.ts): reaches this route's error.tsx through a real failed request. Off, nothing is read. */
+  failIfArmed('file')
   const t = await getTranslations('files')
   const fileNumber = recordId((await params).fileNumber).slice(0, 40)
   const rawHash = (await searchParams).hash

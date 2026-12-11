@@ -70,7 +70,8 @@
     "match_review": "Name match to review",
     "report": "Report to prepare",
     "decision_needed": "Decision needed",
-    "identity_failed": "Identity check failed"
+    "identity_failed": "Identity check failed",
+    "reassessment_needed": "Rating to assess again"
   },
   "deadline": {
     "without_delay": "Without delay",

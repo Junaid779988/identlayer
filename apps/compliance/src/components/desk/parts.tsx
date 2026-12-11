@@ -25,6 +25,8 @@ export function deskConsoleHref(item: QueueItem, returnPath?: '/desk/console' | 
     case 'decision_needed':
     case 'identity_failed':
       return item.dealId === null ? '/desk/console' : `/desk/console/decisions/${encodeURIComponent(item.dealId)}`
+    case 'reassessment_needed':
+      return item.partyId === null ? '/desk/console' : `/desk/console/parties/${encodeURIComponent(item.partyId)}#risk`
   }
 }
 

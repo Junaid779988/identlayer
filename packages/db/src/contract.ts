@@ -50,6 +50,13 @@ export interface OpenedStore {
   /** Make these user ids exist as people (`auth.users` in the database). */
   addUsers(userIds: readonly string[]): Promise<void>
   close(): Promise<void>
+  /**
+   * The store as this person writes it, where the store has one (the Postgres
+   * store bound to them). A buyer file names the decider who issued it, for
+   * every role (20261211193000_buyer_file_rows_by_decider.sql), so the
+   * service role's store cannot write one. Absent: `store` writes it.
+   */
+  writingAs?(userId: string): Store
 }
 
 export interface ContractHarness {
@@ -180,12 +187,12 @@ export function describeStoreContract(name: string, harness: ContractHarness): v
   const clock = () => new Date(Date.parse('2026-12-08T09:00:00.000Z') + tick++ * 1000)
 
   /** Runs `body` against a freshly seeded store and closes it afterwards. */
-  function withStore(body: (store: Store) => Promise<void>) {
+  function withStore(body: (store: Store, opened: OpenedStore) => Promise<void>) {
     return async () => {
       tick = 0
       const opened = await harness.open(clock)
       try {
-        await body(await seedContractFixture(opened))
+        await body(await seedContractFixture(opened), opened)
       } finally {
         await opened.close()
       }
@@ -462,13 +469,14 @@ export function describeStoreContract(name: string, harness: ContractHarness): v
 
     it(
       'cannot be changed through a returned row',
-      withStore(async (store) => {
+      withStore(async (store, opened) => {
         const first = await store.events.append(ORG, event())
         expect(() => {
           ;(first as { summary: string }).summary = 'Changed'
         }).toThrow()
         const manifest = buildManifest([{ path: 'summary.json', bytes: new TextEncoder().encode('{}') }])
-        const file = await store.files.append(ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
+        const issuer = opened.writingAs?.(officer.userId) ?? store
+        const file = await issuer.files.append(ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
         file.rootHash = 'tampered'
         file.manifest.entries.length = 0
         const again = await store.files.get(ORG, file.id)

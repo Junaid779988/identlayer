@@ -43,7 +43,7 @@ import {
 import { z } from 'zod'
 import { actorView, type ActorView, type SourceView } from './_console'
 import { notFound, packFor, parse, today, UseCaseError, type Ctx } from './_ctx'
-import { highRiskCountriesFor } from './_countries'
+import { countryListViewFor, highRiskCountriesFor, type CountryListView } from './_countries'
 import { appendProgramme, isoDay, programmeAbilities, readProgramme, requireProgrammeReader, requireProgrammeSigner, requireProgrammeWriter, seniorManagementInput, sourceViews } from './_programme'
 import { fill, WORDS } from './_words'
 
@@ -135,6 +135,8 @@ export interface BusinessRiskView {
   /** What stops the draft from being signed off. Empty when it can be. Null when there is no draft. */
   gaps: BraGap[] | null
   suggestions: BraSuggestion[]
+  /** The high-risk country list behind the country suggestion: its date and what it leaves out (country limits pass). Null outside the UAE. */
+  countryList: CountryListView | null
   dimensions: BraDimensionView[]
   rules: BraRulesView
   /** DG-152's "at least annually", offered as the review date. The officer chooses. */
@@ -238,6 +240,7 @@ export async function businessRiskForOfficer(ctx: Ctx): Promise<BusinessRiskView
     basedOnRevisionId: base?.revision.id ?? null,
     gaps: state.draft === null ? null : braGaps(state.draft.revision.content),
     suggestions: await suggestionsFor(ctx),
+    countryList: countryListViewFor(await packFor(ctx)),
     dimensions: dimensionsView(),
     rules: rulesView(),
     suggestedReviewDue: addMonths(today(ctx), BRA_SUGGESTED_REVIEW_MONTHS),

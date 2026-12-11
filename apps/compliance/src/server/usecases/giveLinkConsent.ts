@@ -48,7 +48,7 @@ export async function giveLinkConsent(ctx: Ctx, input: GiveLinkConsentInput) {
   const checks = await recordConsent(ctx, { partyId, kind: 'checks', textVersion: data.textVersion, locale: 'en', accepted: true })
   let shared = false
   /* Buyer files go to developers in real estate only (brief 7.4): no other sector offers the choice, and none records it. */
-  if (data.shareWithDeveloper && pack.id === 'ae.real_estate' && (await linkFlowRole(ctx, partyId, ctx.caller.dealId)) === 'buyer') {
+  if (data.shareWithDeveloper && pack.id === 'ae.real_estate' && (await linkFlowRole(ctx, partyId, ctx.caller.dealId)) === 'customer') {
     await recordConsent(ctx, { partyId, kind: 'share_with_developer', textVersion: data.textVersion, locale: 'en', accepted: true })
     shared = true
   }

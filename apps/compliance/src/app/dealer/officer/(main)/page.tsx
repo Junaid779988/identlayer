@@ -5,6 +5,7 @@ import { plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { dealerQueue } from '@/server/usecases'
 import { DeadlineBadge, RatingTag, Section } from '@/components/console/parts'
+import { ReassessTag } from '@/components/console/countryList'
 import { flagSort } from '@/components/console/sort-values'
 import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@/components/console/DenseMode'
 import { consoleViewFor, deadlineSort, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
@@ -63,7 +64,15 @@ export default async function DealerQueuePage() {
       kind: { node: t(`kind.${item.kind}`), sort: t(`kind.${item.kind}`) },
       matches: { node: plural(item.matchesWaiting).n, sort: item.matchesWaiting },
       identity: { node: <IdentityPill t={t} identity={item.identity} />, sort: String(item.identity) },
-      rating: { node: <RatingTag t={k} rating={item.rating} />, sort: item.rating ?? '' },
+      rating: {
+        node: (
+          <span className="flex flex-wrap items-center gap-2">
+            <RatingTag t={k} rating={item.rating} />
+            {item.reassessment !== null ? <ReassessTag t={k} /> : null}
+          </span>
+        ),
+        sort: `${item.reassessment !== null ? '0' : '1'}${item.rating ?? ''}`,
+      },
       open: { node: open(officerCustomerHref(item.customerId), item.name) },
     },
   }))
@@ -220,6 +229,7 @@ export default async function DealerQueuePage() {
                     <span className="flex flex-wrap items-center gap-2">
                       <IdentityPill t={t} identity={item.identity} />
                       <RatingTag t={k} rating={item.rating} />
+                      {item.reassessment !== null ? <ReassessTag t={k} /> : null}
                     </span>
                   </NextLink>
                 </RowCard>

@@ -27,6 +27,12 @@ export const HUMAN = {
   tap: 3,
   /** Finding a statement on the phone, or photographing it, and choosing it. */
   file: 60,
+  /**
+   * Passing an owner's own link on (timing pass, 11 December 2026): switching
+   * to a messaging app, finding the owner, pasting the copied link and
+   * sending it. The tap on "Copy link" is counted apart, as a tap.
+   */
+  pass: 30,
 } as const
 
 /**
@@ -45,7 +51,7 @@ const PDF = Buffer.from('%PDF-1.4\n% Demo bank statement for the link time tests
 const expect = baseExpect.configure({ timeout: 60_000 })
 
 export class Stopwatch {
-  readonly steps: Array<{ step: string; kind: 'read' | 'type' | 'tap' | 'file' | 'identity' | 'wait'; seconds: number }> = []
+  readonly steps: Array<{ step: string; kind: 'read' | 'type' | 'tap' | 'file' | 'identity' | 'pass' | 'wait'; seconds: number }> = []
   get seconds() {
     return this.steps.reduce((sum, step) => sum + step.seconds, 0)
   }
@@ -93,6 +99,10 @@ export class Stopwatch {
     await input.setInputFiles(file)
     this.add('choose a file', 'file', HUMAN.file)
   }
+  /** Passing an owner's own link on, outside the app (HUMAN.pass). */
+  pass(name: string) {
+    this.add(`pass ${name} their link`, 'pass', HUMAN.pass)
+  }
   /** The identity step: the screen's promise for the whole step, less the reading of the screen already counted. */
   identity(promisedSeconds: number) {
     const read = this.steps.at(-1)
@@ -107,8 +117,16 @@ export interface TimedParty {
   token: string
   /** The organisation the send button names: "Send to {organisation}". */
   organisation: string
-  amount: string
-  detail: string
+  /**
+   * Their one source of money. Absent for an owner's own link, which has no
+   * money step (core linkFlowSteps: funds only when the role is not `owner`).
+   */
+  source?: { kind: string; amount: string; detail: string }
+  /**
+   * A company's owners, each a person, added on the owners screen with their
+   * share; each owner's own link is copied and passed on (timing pass).
+   */
+  owners?: Array<{ name: string; share: string }>
 }
 
 /** What one timed walk came to. */
@@ -116,6 +134,8 @@ export interface LinkTime {
   clock: Stopwatch
   promisedMinutes: number
   summary: string
+  /** Each owner's own link, as the owners screen showed it once, in the order the owners were added. */
+  ownerLinks: Array<{ name: string; url: string }>
 }
 
 /** Our model of a slow connection and a mid-range phone, on this page's browser. Chromium only. */
@@ -127,9 +147,12 @@ export async function throttle(context: BrowserContext, page: Page): Promise<voi
 }
 
 /**
- * Walks the whole link as one individual (welcome, consent, identity, one
- * source of money with one document, review, send) and times it. Sent is
- * finished: the done screen is not counted.
+ * Walks the whole link (welcome, consent, identity, a company's owners when
+ * given, one source of money with one document when given, review, send) and
+ * times it. Sent is finished: the done screen is not counted. An individual
+ * walks welcome to send with one source; a company adds its owners, each a
+ * person, and passes each their own link; an owner's own link has no owners
+ * or money step (timing pass, 11 December 2026).
  */
 export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime> {
   const clock = new Stopwatch()
@@ -168,34 +191,69 @@ export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime>
     await page.getByRole('button', { name: 'Pass', exact: true }).click()
     await expect(page.getByTestId('identity-state')).toContainText('Identity check complete')
   })
-  await clock.wait('to source of funds', async () => {
+  const ownerLinks: LinkTime['ownerLinks'] = []
+  const after = party.owners !== undefined ? 'owners' : party.source !== undefined ? 'funds' : 'review'
+  await clock.wait(`to ${after}`, async () => {
     await clock.tap(page.getByRole('button', { name: 'Continue' }))
-    await screen('funds')
+    await screen(after)
   })
 
-  await clock.read(page, 'source of funds')
-  await clock.wait('to the source form', async () => {
-    await clock.tap(page.getByRole('button', { name: 'Add a source' }))
-    await screen('fundsForm')
-  })
-  await clock.read(page, 'source form')
-  await clock.tap(page.getByRole('combobox', { name: 'What kind of source is it?' }))
-  await clock.tap(page.getByRole('option', { name: 'Savings' }))
-  await clock.type(page.getByLabel('Amount in AED'), party.amount)
-  await clock.type(page.getByLabel('Tell us a little more'), party.detail)
-  await clock.wait('upload the statement', async () => {
-    await clock.file(page.locator('input[type="file"]'), { name: 'demo-statement.pdf', mimeType: 'application/pdf', buffer: PDF })
-    await expect(page.getByTestId('upload-row')).toHaveAttribute('data-status', 'done')
-  })
-  await clock.wait('save the source', async () => {
-    await clock.tap(page.getByRole('button', { name: 'Save this source' }))
-    await screen('funds')
-  })
-  await clock.read(page, 'sources listed')
-  await clock.wait('to review', async () => {
-    await clock.tap(page.getByRole('button', { name: 'Continue' }))
-    await screen('review')
-  })
+  if (party.owners !== undefined) {
+    await clock.read(page, 'owners')
+    for (const owner of party.owners) {
+      await clock.wait('to the owner form', async () => {
+        await clock.tap(page.getByRole('button', { name: /^Add (an|another) owner$/ }).first())
+        await screen('ownerForm')
+      })
+      await clock.read(page, `owner form (${owner.name})`)
+      await clock.type(page.getByLabel('Full name'), owner.name)
+      await clock.type(page.getByLabel('Share they own, in percent'), owner.share)
+      await clock.wait('save the owner', async () => {
+        await clock.tap(page.getByRole('button', { name: 'Add owner' }))
+        await screen('owners')
+      })
+      /* The owner's row and their own link, shown once: read, copied, and passed on outside the app. */
+      const box = page.getByTestId('owner-link').filter({ hasText: `${owner.name} must confirm their own identity.` })
+      await expect(box).toBeVisible()
+      await clock.read(page, `owners with ${owner.name}`)
+      ownerLinks.push({ name: owner.name, url: await box.getByTestId('owner-link-url').inputValue() })
+      await clock.tap(box.getByRole('button', { name: 'Copy link' }), 'copy the link')
+      await expect(box.getByRole('button', { name: 'Link copied' })).toBeVisible()
+      clock.pass(owner.name)
+    }
+    const next = party.source !== undefined ? 'funds' : 'review'
+    await clock.wait(`to ${next}`, async () => {
+      await clock.tap(page.getByRole('button', { name: 'Continue' }))
+      await screen(next)
+    })
+  }
+
+  if (party.source !== undefined) {
+    const source = party.source
+    await clock.read(page, 'source of funds')
+    await clock.wait('to the source form', async () => {
+      await clock.tap(page.getByRole('button', { name: 'Add a source' }))
+      await screen('fundsForm')
+    })
+    await clock.read(page, 'source form')
+    await clock.tap(page.getByRole('combobox', { name: 'What kind of source is it?' }))
+    await clock.tap(page.getByRole('option', { name: source.kind }))
+    await clock.type(page.getByLabel('Amount in AED'), source.amount)
+    await clock.type(page.getByLabel('Tell us a little more'), source.detail)
+    await clock.wait('upload the statement', async () => {
+      await clock.file(page.locator('input[type="file"]'), { name: 'demo-statement.pdf', mimeType: 'application/pdf', buffer: PDF })
+      await expect(page.getByTestId('upload-row')).toHaveAttribute('data-status', 'done')
+    })
+    await clock.wait('save the source', async () => {
+      await clock.tap(page.getByRole('button', { name: 'Save this source' }))
+      await screen('funds')
+    })
+    await clock.read(page, 'sources listed')
+    await clock.wait('to review', async () => {
+      await clock.tap(page.getByRole('button', { name: 'Continue' }))
+      await screen('review')
+    })
+  }
 
   await clock.read(page, 'review')
   await clock.wait('send', async () => {
@@ -206,6 +264,7 @@ export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime>
   await expect(page.getByTestId('link-done')).toBeVisible()
 
   const minutes = (seconds: number) => (seconds / 60).toFixed(1)
-  const summary = `modelled ${minutes(clock.seconds)} min: read ${minutes(clock.total('read'))}, type ${minutes(clock.total('type'))}, tap ${minutes(clock.total('tap'))}, file ${minutes(clock.total('file'))}, identity ${minutes(clock.total('identity'))}, waiting on slow 4G ${minutes(clock.total('wait'))}; welcome says ${String(promisedMinutes)} min`
-  return { clock, promisedMinutes, summary }
+  const passing = clock.total('pass') > 0 ? `, passing owners their links ${minutes(clock.total('pass'))}` : ''
+  const summary = `modelled ${minutes(clock.seconds)} min: read ${minutes(clock.total('read'))}, type ${minutes(clock.total('type'))}, tap ${minutes(clock.total('tap'))}, file ${minutes(clock.total('file'))}, identity ${minutes(clock.total('identity'))}${passing}, waiting on slow 4G ${minutes(clock.total('wait'))}; welcome says ${String(promisedMinutes)} min`
+  return { clock, promisedMinutes, summary, ownerLinks }
 }

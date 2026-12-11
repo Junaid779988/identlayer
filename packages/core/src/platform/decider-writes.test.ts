@@ -157,6 +157,45 @@ describe('the decider event kinds', () => {
   })
 })
 
+describe('the buyer file events are decisions (dbwrites pass)', () => {
+  const FILE_KINDS = ['file.issued', 'file.shared', 'file.share_withdrawn']
+
+  it('names issuing, sharing and withdrawing a buyer file as deciding kinds', () => {
+    for (const kind of FILE_KINDS) {
+      expect(DECIDER_EVENT_KINDS, kind).toContain(kind)
+      expect(eventKindDecides(kind), kind).toBe(true)
+      expect(eventKindExportsPack(kind), kind).toBe(false)
+    }
+    expect(eventKindDecides('file.viewed')).toBe(false)
+  })
+
+  it('lets only someone who may decide now write them through the scoped store, in their own name', async () => {
+    const store = await world()
+    const attempt = async (caller: Caller, kind: string, actor = caller.userId) => {
+      try {
+        await scopeStoreToCaller(store, caller).events.append(ORG, { ...event(kind, actor), officerOnly: false })
+        return 'ok'
+      } catch (error) {
+        if (!(error instanceof OrgAccessError)) throw error
+        return 'refused'
+      }
+    }
+    /* Before an accepted approval nobody decides (question 283). */
+    for (const kind of FILE_KINDS) expect(await attempt(officer, kind), kind).toBe('refused')
+    await approve(store, officer.userId)
+    for (const kind of FILE_KINDS) {
+      expect(await attempt(officer, kind), kind).toBe('ok')
+      expect(await attempt(deputy, kind), kind).toBe('ok')
+      for (const caller of [other, owner, agent, desk]) expect(await attempt(caller, kind), `${caller.userId} ${kind}`).toBe('refused')
+      /* Never in another person's name. */
+      expect(await attempt(deputy, kind, officer.userId), kind).toBe('refused')
+    }
+    /* A newer upload waits: nobody again. */
+    await upload(store, other.userId)
+    for (const kind of FILE_KINDS) expect(await attempt(officer, kind), kind).toBe('refused')
+  })
+})
+
 describe('one report draft per trigger key (writes pass)', () => {
   it('refuses a second report with the same key, in this organisation only, and keeps the key fixed', async () => {
     const store = await world()

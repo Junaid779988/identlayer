@@ -49,6 +49,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 - `e2e/screens.spec.ts` (`MILESTONE=m2`) takes its pages at device scale factor 2 since the screens pass (they were at 1).
 - Checks pass (11 December 2026): `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES` for the three new guides, their drawings, the guides list and the three sector pages, into a scratch `GALLERY_DIR`) wrote the `site-v2` guide files for the dealer, company service provider and accountant guides and retook `site-v2/guides` and the three `site-sectors` sector pages; `e2e/desk-decides.spec.ts` (`DESK_DECIDES_SHOTS=1`) retook `team/desk-officer-not-recorded` and `team/desk-officer-waiting` with their details, now showing the standing as an icon and label; the other files that run writes were put back as they were. `src/test/screens-written.test.ts` fails when a file listed below is written by no spec; its list of hand-taken shots is empty.
 - Site pass (11 December 2026): `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES` for the three `-guide-link` shots and `og-cards`, into a scratch `GALLERY_DIR`) wrote `site-sectors/*-guide-link-*` (the close of each sector page with its guide link, at 390 and 1440, scale 2) and the social cards. The cards are now read from the `og:image` every page names, not from the files on record, so the ten missing cards (seven guides, three sector pages) were written; the other 17 came out the same bytes. `seo.test.ts` fails when a card the site serves is not on record and listed here.
+- Claims pass (11 December 2026): `e2e/public-errors.spec.ts` (`PUBLIC_ERRORS_SHOTS=1`) wrote `site-v2/site-error` (the marketing site's own error page, `(marketing)/error.tsx`) and `files/f-error` (the public file check's, `f/[fileNumber]/error.tsx`) at 390 and 1440, scale 2, each reached by a real failed request; `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES`, into a scratch `GALLERY_DIR`) retook the marketing pages whose drawings and words the pass changed (`site-v2/how-it-works`, `inspection` and `real-estate-guide-links`, `site-sectors/inspection`; the home, real estate and sector pages came out the same bytes, since a page over 1.5 MB keeps only its first window) and wrote seven new section shots of the drawings now labelled a demo: `site-v2/home-film`, `home-owners`, `real-estate-buyer`, `site-sectors/precious-metals-and-stones-parties`, `precious-metals-and-stones-gold`, `corporate-service-providers-nominees`, `corporate-service-providers-trusts`.
 - `e2e/catalogue.spec.ts` (`CATALOGUE_SHOTS=1`, catalogue pass) writes the new `/design` sections to `m1` (`design-logo`, `design-index-tabs`, `design-developer-portal`, `design-shell-summary`, `design-wizard-stepper`, `design-upload-image`, `design-record-kinds`, and since the cleanup pass `design-card-states`, the index card at rest, held in its hover state and selected) and the root error page to `site-sectors/global-error`.
 - `e2e/polish.spec.ts` (`POLISH_SHOTS=1`) writes the inspection history as a dense table on the console and the desk (`console/inspection-history-table` and `desk/desk-inspection-history-table`, each a key screen with its `-detail`).
 
@@ -177,10 +178,18 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `party-documents-raise-390.png`, `party-documents-raise-1440.png`
 - `party-country-risk-390.png`, `party-country-risk-1440.png`
 - `party-country-risk-detail-390.png`, `party-country-risk-detail-1440.png`
+- `party-country-limits-390.png`, `party-country-limits-1440.png` (country limits pass: the list's date and what it leaves out, beside the country reason)
+- `party-country-limits-detail-390.png`, `party-country-limits-detail-1440.png`
+- `party-reassess-390.png`, `party-reassess-1440.png` (a rating stored before the country list was read: needs a new assessment, the rating kept)
+- `party-reassess-detail-390.png`, `party-reassess-detail-1440.png`
 - `party-risk-meter-390.png`, `party-risk-meter-1440.png`
 - `party-risk-meter-detail-390.png`, `party-risk-meter-detail-1440.png`
 - `queue-390.png`, `queue-1440.png`
 - `queue-dense-390.png`, `queue-dense-1440.png`
+- `queue-reassess-390.png`, `queue-reassess-1440.png` (country limits pass: a rating to assess again in the officer queue)
+- `queue-reassess-detail-390.png`, `queue-reassess-detail-1440.png`
+- `risk-country-limits-390.png`, `risk-country-limits-1440.png` (country limits pass: the business risk page's country suggestion with the list's date and limits)
+- `risk-country-limits-detail-390.png`, `risk-country-limits-detail-1440.png`
 - `report-390.png`, `report-1440.png`
 - `report-copy-view-390.png`, `report-copy-view-1440.png`
 - `report-filed-goaml-day-390.png`, `report-filed-goaml-day-1440.png`
@@ -215,6 +224,9 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `provider-risk-meter-detail-390.png`, `provider-risk-meter-detail-1440.png`
 - `staff-engagements-empty-390.png`, `staff-engagements-empty-1440.png`
 - `staff-engagements-empty-detail-390.png`, `staff-engagements-empty-detail-1440.png`
+- `engagements-reassess-390.png`, `engagements-reassess-1440.png` (country limits review: an engagement whose client rating needs a new assessment, on the provider officer's list)
+- `engagements-reassess-detail-390.png`, `engagements-reassess-detail-1440.png`
+
 
 ### `desk`
 
@@ -301,6 +313,9 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `supplier-risk-meter-detail-390.png`, `supplier-risk-meter-detail-1440.png`
 - `supplier-spine-390.png`, `supplier-spine-1440.png`
 - `supplier-spine-detail-390.png`, `supplier-spine-detail-1440.png`
+- `queue-reassess-390.png`, `queue-reassess-1440.png` (country limits review: a customer whose rating needs a new assessment, in the dealer's customers to review)
+- `queue-reassess-detail-390.png`, `queue-reassess-detail-1440.png`
+
 
 ### `files`
 
@@ -314,6 +329,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `developer-verify-390.png`, `developer-verify-1440.png`
 - `developer-verify-refused-390.png`, `developer-verify-refused-1440.png`
 - `developer-verify-verified-390.png`, `developer-verify-verified-1440.png`
+- `f-error-390.png`, `f-error-1440.png`
 - `f-file-number-390.png`, `f-file-number-1440.png`
 - `f-unknown-390.png`, `f-unknown-1440.png`
 
@@ -456,13 +472,17 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `coming-next-390.png`, `coming-next-1440.png`
 - `corporate-service-providers-390.png`, `corporate-service-providers-1440.png`
 - `corporate-service-providers-guide-link-390.png`, `corporate-service-providers-guide-link-1440.png`
+- `corporate-service-providers-nominees-390.png`, `corporate-service-providers-nominees-1440.png`
+- `corporate-service-providers-trusts-390.png`, `corporate-service-providers-trusts-1440.png`
 - `global-error-390.png`, `global-error-1440.png`
 - `home-sectors-390.png`, `home-sectors-1440.png`
 - `home-sectors-detail-390.png`, `home-sectors-detail-1440.png`
 - `inspection-390.png`, `inspection-1440.png`
 - `nav-sectors-390.png`, `nav-sectors-1440.png`
 - `precious-metals-and-stones-390.png`, `precious-metals-and-stones-1440.png`
+- `precious-metals-and-stones-gold-390.png`, `precious-metals-and-stones-gold-1440.png`
 - `precious-metals-and-stones-guide-link-390.png`, `precious-metals-and-stones-guide-link-1440.png`
+- `precious-metals-and-stones-parties-390.png`, `precious-metals-and-stones-parties-1440.png`
 - `security-390.png`, `security-1440.png`
 
 ### `site-v2`
@@ -492,18 +512,25 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `guides-tipping-off-drawing-390.png`, `guides-tipping-off-drawing-1440.png`
 - `guides-who-supervises-real-estate-brokers-390.png`, `guides-who-supervises-real-estate-brokers-1440.png`
 - `home-390.png`, `home-1440.png`
+- `home-film-390.png`, `home-film-1440.png`
+- `home-owners-390.png`, `home-owners-1440.png`
+- `home-readers-390.png`, `home-readers-1440.png`
+- `home-record-390.png`, `home-record-1440.png`
 - `how-it-works-390.png`, `how-it-works-1440.png`
 - `how-new-deal-wizard-390.png`, `how-new-deal-wizard-1440.png`
 - `how-new-deal-wizard-detail-390.png`, `how-new-deal-wizard-detail-1440.png`
 - `inspection-390.png`, `inspection-1440.png`
+- `inspection-record-390.png`, `inspection-record-1440.png`
 - `not-found-390.png`, `not-found-1440.png`
 - `pricing-390.png`, `pricing-1440.png`
 - `privacy-390.png`, `privacy-1440.png`
 - `real-estate-390.png`, `real-estate-1440.png`
+- `real-estate-buyer-390.png`, `real-estate-buyer-1440.png`
 - `real-estate-guide-links-390.png`, `real-estate-guide-links-1440.png`
 - `real-estate-report-guides-390.png`, `real-estate-report-guides-1440.png`
 - `real-estate-report-guides-detail-390.png`, `real-estate-report-guides-detail-1440.png`
 - `security-390.png`, `security-1440.png`
+- `site-error-390.png`, `site-error-1440.png`
 - `terms-390.png`, `terms-1440.png`
 
 ### `site-v2/og`

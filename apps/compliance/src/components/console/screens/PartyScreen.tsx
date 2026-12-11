@@ -9,6 +9,7 @@ import { sectorNouns } from '@/components/console/sectorNouns'
 import { withMatchReturn } from '@/config/return-paths'
 import { RetentionPanel } from '@/components/console/RetentionPanel'
 import { ProviderPanel } from '@/components/console/ProviderPanel'
+import { CountryListLimits, ReassessmentNotice } from '@/components/console/countryList'
 import { actorName, countryName, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
 /* The platform's source of funds and wealth types, the list submitSourceOfFunds accepts: no sector pack defines its own (calls pass). */
@@ -296,6 +297,9 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                           t('risk.toFactor'),
                         )}
                       />
+                      {/* Country limits pass: the list's date and what it leaves out, beside a country reason; and a rating the list has moved past. */}
+                      {risk.countryList !== null && risk.factors.some((factor) => factor.country) ? <CountryListLimits t={t} view={risk.countryList} /> : null}
+                      {risk.reassessment !== null ? <ReassessmentNotice t={t} reason={risk.reassessment} /> : null}
                       <p className="text-caption font-normal text-ink-2">
                         {t('risk.score', { score: formatNumber(risk.score), cap: formatNumber(risk.cap), medium: formatNumber(risk.thresholds.medium), high: formatNumber(risk.thresholds.high) })}
                       </p>

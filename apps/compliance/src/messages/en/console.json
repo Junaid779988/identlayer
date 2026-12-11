@@ -44,7 +44,8 @@
       "report": "{count, plural, one {One report to file} other {{n} reports to file}}",
       "match_review": "{count, plural, one {One match to review} other {{n} matches to review}}",
       "decision_needed": "{count, plural, one {One decision to record} other {{n} decisions to record}}",
-      "identity_failed": "{count, plural, one {One identity check to look at} other {{n} identity checks to look at}}"
+      "identity_failed": "{count, plural, one {One identity check to look at} other {{n} identity checks to look at}}",
+      "reassessment_needed": "{count, plural, one {One rating to assess again} other {{n} ratings to assess again}}"
     },
     "views": {
       "label": "Queue views",
@@ -111,7 +112,12 @@
     "unknownList": "a list",
     "noDeal": "No deal linked",
     "decision_on_hold": "{party}: on hold, rating {rating}",
-    "match_entry": "List entry {reference}"
+    "match_entry": "List entry {reference}",
+    "reassessment_needed": "{party}: rating {rating} needs a new assessment",
+    "reassessment_reason": {
+      "assessed_without_country_list": "Stored before the country list was read",
+      "country_list_changed": "The country list changed since it was assessed"
+    }
   },
   "rating": {
     "low": "low",
@@ -150,7 +156,8 @@
       "match_review": "Matches",
       "report": "Reports",
       "decision_needed": "Decisions",
-      "identity_failed": "Identity checks"
+      "identity_failed": "Identity checks",
+      "reassessment_needed": "Ratings to assess again"
     }
   },
   "actor": {
@@ -457,6 +464,11 @@
         "funds_not_traceable": "The money cannot be traced",
         "introduced_by_intermediary": "Introduced by an intermediary"
       }
+    },
+    "reassess": {
+      "title": "Needs a new assessment",
+      "assessed_without_country_list": "This rating was stored before the high-risk country list was read, so it may miss a country reason. Assess again. The rating stays on record until you do.",
+      "country_list_changed": "This rating was assessed against an earlier high-risk country list. Assess again. The rating stays on record until you do."
     }
   },
   "enhanced": {
@@ -1228,5 +1240,16 @@
     },
     "yes": "Yes",
     "no": "No"
+  },
+  "countryList": {
+    "title": "What the country list leaves out",
+    "source": "Country reasons read the list in MoET circular {reference}, as of {date}.",
+    "limit": {
+      "greyList": "It names no country under increased monitoring (the grey list). The circular says to take that list from the latest FATF publications. identlayer does not hold it, so no customer is rated for it.",
+      "changes": "The list changes with the FATF's updates, three times a year, and with any other official update. Check that the list of {date} is still the latest.",
+      "reports": "Whether this is the list the high-risk country reports follow is not confirmed yet."
+    },
+    "open": "Open the circular",
+    "officerOnly": "Only compliance sees this."
   }
 }

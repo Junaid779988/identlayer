@@ -32,6 +32,8 @@ import {
   type RiskRating,
   type RouteDeadline,
   type SectorPack,
+  type CountryListReassessment,
+  type RiskAssessmentRow,
   type StoredRiskFactor,
 } from '@identlayer/core'
 import { z } from 'zod'
@@ -40,7 +42,7 @@ import { actorView, mayDecide, mayPrepare, requireOfficerHere, requireOfficerVie
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
 import { matchesFor, partyGraph, proceedFacts, sanctionsDecision, waitingMatches } from './_facts'
 import { riskEvidenceFinder } from './_riskEvidence'
-import { riskCountries } from './_countries'
+import { countryListStampFor, ratingCountryNotes, ratingReassessment, riskCountries } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -48,11 +50,11 @@ async function engagementRecords(ctx: Ctx, engagementId: string) {
   return readEngagementRecords(await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: ENGAGEMENT_SUBJECT, subjectId: engagementSubjectId(engagementId) }), engagementId)
 }
 
-async function latestRating(ctx: Ctx, partyId: string): Promise<{ rating: RiskRating; score: number; at: string; factors: StoredRiskFactor[] } | null> {
+async function latestRating(ctx: Ctx, partyId: string): Promise<{ rating: RiskRating; score: number; at: string; factors: StoredRiskFactor[]; countryList: RiskAssessmentRow['countryList'] } | null> {
   const rows = (await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party', subjectId: partyId })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
   const latest = rows[0]
   if (latest === undefined) return null
-  return { rating: latest.rating as RiskRating, score: latest.score, at: latest.createdAt, factors: latest.factors }
+  return { rating: latest.rating as RiskRating, score: latest.score, at: latest.createdAt, factors: latest.factors, countryList: latest.countryList ?? null }
 }
 
 async function openMatchCount(ctx: Ctx, partyIds: readonly string[]): Promise<{ possible: number; undecided: number }> {
@@ -71,6 +73,8 @@ export interface OfficerEngagementRow {
   createdAt: string
   client: { partyId: string; name: string; kind: PartyKind } | null
   rating: RiskRating | null
+  /** Set when the client's newest rating needs a new assessment because of the high-risk country list (core countryListReassessment); nothing is re-rated meanwhile (country limits review). */
+  reassessment: CountryListReassessment | null
   redFlags: number
   undecidedMatches: number
   reportsOpen: number
@@ -86,6 +90,7 @@ export async function engagementsForOfficer(ctx: Ctx) {
     const client = await clientOf(ctx, deal)
     const partyIds = client === null ? [] : [client.id, ...(await ownersOf(ctx, client.id)).map((owner) => owner.party.id)]
     const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { dealId: deal.id })
+    const rated = client === null ? null : await latestRating(ctx, client.id)
     rows.push({
       engagementId: facts.engagementId,
       title: facts.title,
@@ -94,7 +99,8 @@ export async function engagementsForOfficer(ctx: Ctx) {
       status: facts.status,
       createdAt: facts.createdAt,
       client: client === null ? null : { partyId: client.id, name: client.displayName, kind: client.kind },
-      rating: client === null ? null : ((await latestRating(ctx, client.id))?.rating ?? null),
+      rating: rated?.rating ?? null,
+      reassessment: rated === null ? null : ratingReassessment(pack, rated),
       redFlags: recordedRedFlags(await engagementRecords(ctx, deal.id)).length,
       undecidedMatches: (await openMatchCount(ctx, partyIds)).undecided,
       reportsOpen: reports.filter((report) => report.status !== 'filed').length,
@@ -106,6 +112,7 @@ export async function engagementsForOfficer(ctx: Ctx) {
       open: rows.filter((row) => row.status === 'open' || row.status === 'on_hold').length,
       flagged: rows.filter((row) => row.redFlags > 0).length,
       matches: rows.reduce((sum, row) => sum + row.undecidedMatches, 0),
+      reassess: rows.filter((row) => row.reassessment !== null).length,
     },
   }
 }
@@ -234,6 +241,8 @@ export async function engagementForOfficer(ctx: Ctx, input: EngagementForOfficer
                 officerOnly: factor['visibility'] === 'officer_only',
                 source: storedSourceView(factor['source']),
               })),
+              /* The country list beside a country reason, and a rating the list has moved past (country limits pass). */
+              ...ratingCountryNotes(pack, assessment, assessment.factors),
             },
       factors: pack.riskFactors.map((factor) => ({
         id: factor.id,
@@ -438,6 +447,8 @@ export async function assessEngagementRisk(ctx: Ctx, input: AssessEngagementRisk
       factors,
       engineVersion: assessment.engineVersion,
       packVersion: assessment.packVersion,
+      /* The list this rating read, so a later list asks for a new assessment (country limits pass). */
+      countryList: countryListStampFor(pack),
     })
     await ctx.store.parties.update(ctx.orgId, client.id, { riskRating: assessmentVisibleToAll(assessment).rating })
     await emit(ctx, {

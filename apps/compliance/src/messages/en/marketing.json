@@ -85,7 +85,7 @@
       "read": "Read how one file is made"
     },
     "film": {
-      "alt": "An ink folder for {property}. Between 10:24 and 10:44 six sheets are put into it: the buyer’s identity, its two owners, the source of funds, sanctions screening, the compliance officer’s decision to proceed, and a report draft that only the officer can see.",
+      "alt": "A demo with invented names. An ink folder for {property}. Between 10:24 and 10:44 six sheets are put into it: the buyer’s identity, its two owners, the source of funds, sanctions screening, the compliance officer’s decision to proceed, and a report draft that only the officer can see. Identity checks and screening are not connected yet, so their results in the demo are invented too.",
       "kind": "Sale, freehold",
       "price": "Price",
       "buyer": "Buyer",
@@ -98,19 +98,19 @@
       "fingerprint": "Record fingerprint",
       "states": {
         "s0": "Buyer link sent",
-        "s1": "Identity checked",
+        "s1": "Identity check (demo)",
         "s2": "Owners traced",
         "s3": "Funds explained",
-        "s4": "Screened",
+        "s4": "Screening (demo)",
         "s5": "Decision recorded: proceed",
         "s6": "Report draft with the officer"
       },
       "captions": {
         "s0": "{agent} sends {buyer} its buyer link.",
-        "s1": "The buyer’s company is verified, and the person signing for it.",
-        "s2": "The shares are followed to two people. Both are identified.",
+        "s1": "In the demo, the buyer’s company passes the identity check, and so does the person signing for it.",
+        "s2": "The shares are followed to two people. In the demo, both pass the same identity check.",
         "s3": "The buyer shows where the money came from: a bank transfer, and AED {cash} in cash.",
-        "s4": "Four names are screened against the sanctions lists. No match.",
+        "s4": "In the demo, four names are screened with no match. No sanctions list is held yet, so this step does not run today.",
         "s5": "{officer} reads the file and records her decision: proceed.",
         "s6": "The cash is over AED {line}. A report draft opens, for {officer} only."
       },
@@ -133,7 +133,7 @@
         "meta": "Owners",
         "title": "Two people own the buyer.",
         "through": "Through {holding}",
-        "note": "Both identified, in the same way as the buyer."
+        "note": "In the demo, both identified in the same way as the buyer."
       },
       "funds": {
         "meta": "Source of funds",
@@ -163,7 +163,7 @@
         "filesValue": "{officer}, on goAML",
         "note": "The agent, the buyer and the seller never see this sheet."
       },
-      "who": "The file as {officer}, the compliance officer, sees it. The names are invented.",
+      "who": "A demo with invented names: the file as {officer}, the compliance officer, would see it. Identity checks and screening are not connected yet, so their results here are invented too.",
       "pause": "Pause the film",
       "play": "Play the film",
       "again": "Play the film again",
@@ -184,10 +184,10 @@
     },
     "owners": {
       "title": "Behind {buyer} are two people.",
-      "body": "identlayer follows the shares up, one company at a time, until it reaches a person. Anyone holding 25% or more is identified and screened in the same way as the buyer.<n>2</n>",
-      "alt": "Ownership. {ownerOne} holds 60% and {ownerTwo} holds 40% of {holding}, which holds 100% of {buyer}, the buyer of {property}.",
-      "person": "Person. Identified 10:33",
-      "identified": "Identified 10:33",
+      "body": "identlayer follows the shares up, one company at a time, until it reaches a person, and asks for anyone holding 25% or more to be checked in the same way as the buyer.<n>2</n> Those checks are written but do not run today: the identity check waits on Sumsub, which is not connected yet, and no sanctions list is held yet.",
+      "alt": "A demo with invented names. Ownership. {ownerOne} holds 60% and {ownerTwo} holds 40% of {holding}, which holds 100% of {buyer}, the buyer of {property}. Both owners are marked identified at 10:33, a demo result: identity checks are not connected yet.",
+      "person": "Person. Demo: identified 10:33",
+      "identified": "Demo: identified 10:33",
       "holdingRole": "Holding company",
       "buyerRole": "The buyer",
       "unit": "Unit 1804"
@@ -234,7 +234,7 @@
       "notes": {
         "n7": "{cr134}, Article 49(18)."
       },
-      "alt": "The decision on unit 1804. identlayer recommends: nothing stands in the way of proceeding. {officer} chooses proceed, gives her reason, and the decision is recorded at 10:42 under her name.",
+      "alt": "A demo decision, with invented names, on unit 1804. identlayer recommends: nothing stands in the way of proceeding. {officer} chooses proceed, gives her reason, and the decision is recorded at 10:42 under her name.",
       "recommends": "identlayer recommends",
       "say": "Nothing stands in the way of proceeding.",
       "only": "A recommendation only. Each check behind it names the rule it comes from, down to the article.",
@@ -256,10 +256,10 @@
       "notes": {
         "n4": "At least five years, counted from the most recent of several events. {cr134}, Article 25(2)."
       },
-      "above": "The record for unit 1804, in the compliance console. Fingerprints are SHA-256, worked out in your browser from the words in each row.",
+      "above": "A demo record for unit 1804, with invented names, as the compliance console prints it. Identity checks and screening are not connected yet, so their rows are invented too. Fingerprints are SHA-256, worked out in your browser from the words in each row.",
       "change": "Change {from} to {to}",
       "restore": "Put it back to {from}",
-      "table": "The record for {property}",
+      "table": "A demo record for {property}, with invented names",
       "cols": {
         "time": "Time",
         "who": "Who",
@@ -295,8 +295,8 @@
       "accessLog": "Access log",
       "developer": "The developer",
       "developerDoes": "gets the buyer file",
-      "developerAlt": "The buyer file for {buyer}: which checks were done and who decided, without what any check found.",
-      "buyerFile": "Buyer file",
+      "developerAlt": "A demo buyer file for {buyer}, with invented names: which checks were done and who decided, without what any check found. Identity checks and screening are not connected yet, so the demo marks them done on invented results.",
+      "buyerFile": "Demo buyer file",
       "identity": "Identity",
       "owners": "Owners",
       "funds": "Source of funds",
@@ -333,12 +333,12 @@
     "buyer": {
       "title": "Who is buying.",
       "rule": "Customers, the people who own or control them, and anyone acting for them, identified before the deal goes ahead.<n>2</n>",
-      "does": "identlayer sends the buyer one link. They prove who they are on their own phone, and the result joins the file with a time and a name.",
+      "does": "identlayer sends the buyer one link, where they prove who they are on their own phone, and the result joins the file with a time and a name. That identity check is written for Sumsub, which is not connected yet, so it does not run today.",
       "notes": {
         "n2": "Supplemental guidance for real estate agents and brokers, 2026, section 2.1. DNFBP guidelines, March 2026, section 9.3.1."
       },
-      "label": "The identity sheet in the file for {property}",
-      "alt": "The identity sheet for {property}. {buyer}, the buyer, verified at 10:31. {ownerOne}, who signs for it, verified at 10:31. {ownerOne} and {ownerTwo}, who own it, verified at 10:33.",
+      "label": "A demo identity sheet for {property}. The names are invented.",
+      "alt": "A demo identity sheet for {property}, with invented names. {buyer}, the buyer, verified at 10:31. {ownerOne}, who signs for it, verified at 10:31. {ownerOne} and {ownerTwo}, who own it, verified at 10:33. Identity checks are not connected yet, so these results are invented.",
       "sheet": "Identity",
       "cols": {
         "name": "Name",
@@ -396,15 +396,15 @@
         "n5": "Supplemental guidance for real estate agents and brokers, 2026, sections 2.1 and 4.1.",
         "n6": "{cr74}, Article 21(2). It says \"constantly\", and on any change to a list. It gives no number of days."
       },
-      "label": "The screening run for {property}, 10:37",
-      "alt": "Four names screened against two lists at 10:37: {buyer}, {holding}, {ownerOne} and {ownerTwo}. No match on either list.",
+      "label": "A demo screening run for {property}, 10:37. The names are invented.",
+      "alt": "A demo screening run with invented names: four names, {buyer}, {holding}, {ownerOne} and {ownerTwo}, against two lists at 10:37, with no match on either. Neither list is held yet, so no such run happens today.",
       "cols": {
         "name": "Name",
         "local": "UAE terrorist lists",
         "un": "UN consolidated list"
       },
       "none": "No match",
-      "again": "Screened again when either list changes.",
+      "again": "Once the lists are held, names are screened again when either list changes.",
       "sheet": "Screening"
     },
     "report": {
@@ -495,7 +495,7 @@
       "description": "Four people touch one file: the agent, the buyer, identlayer and the compliance officer. What each of them sees, at real size."
     },
     "title": "Four people touch one file.",
-    "standfirst": "The agent starts it, the buyer fills it in, identlayer checks it, and the compliance officer decides. Here is what each of them sees.",
+    "standfirst": "The agent starts it, the buyer fills it in, identlayer records it and recommends, and the compliance officer decides. Here is what each of them sees.",
     "agent": {
       "title": "{agent} starts a deal and sends one link.",
       "caption": "What the agent sees. After this, the agent sees one of three words: With compliance, Cleared or Declined. The last two appear only once the compliance officer records a decision.",
@@ -562,10 +562,10 @@
       "saved": "Your progress is saved. You can close this page and come back with the same link."
     },
     "checks": {
-      "title": "identlayer checks, and writes it down.",
+      "title": "Each step, written down.",
       "caption": "Each result joins the file with a time, a name and a fingerprint.",
-      "label": "The file for {property} as {officer}, the compliance officer, sees it, from 10:24 to 10:44.",
-      "alt": "The file for {property} drawn as four lanes on a clock from 10:24 to 10:44, one lane for each person. {agent} sends the buyer link at 10:24. identlayer verifies the company at 10:31 and traces the owners at 10:33. {buyer} sends the source of funds at 10:36. identlayer screens four names at 10:37. {officer} decides to proceed at 10:42. identlayer opens a report draft for her at 10:44.",
+      "label": "A demo file for {property}, with invented names, as {officer}, the compliance officer, would see it from 10:24 to 10:44.",
+      "alt": "A demo with invented names: the file for {property} drawn as four lanes on a clock from 10:24 to 10:44, one lane for each person. {agent} sends the buyer link at 10:24. In the demo the company passes its identity check at 10:31 and the owners are traced at 10:33. {buyer} sends the source of funds at 10:36. In the demo four names are screened at 10:37. {officer} decides to proceed at 10:42. identlayer opens a report draft for her at 10:44. Identity checks and screening are not connected yet, so the demo invents their results.",
       "lanes": {
         "agent": "The agent",
         "buyer": "The buyer",
@@ -575,8 +575,8 @@
     },
     "decide": {
       "title": "{officer} decides.",
-      "caption": "The decision page, as {officer} sees it. Nothing on it is recorded until she presses Record decision.",
-      "alt": "The decision page for {property}. On the left, what the engine recommends: nothing stands in the way of proceeding, a recommendation only. Below it the two parties, with nothing missing from either file, and the payments. On the right, the form where {officer} records her decision: Proceed is chosen, with her reason written out.",
+      "caption": "A demo decision page, as {officer} would see it. Nothing on it is recorded until she presses Record decision.",
+      "alt": "A demo decision page for {property}, with invented names. On the left, what the engine recommends: nothing stands in the way of proceeding, a recommendation only. Below it the two parties, with nothing missing from either file, and the payments. On the right, the form where {officer} records her decision: Proceed is chosen, with her reason written out.",
       "subtitle": "Sale. AED {price}",
       "recommends": "What the engine recommends",
       "recommendation": "Nothing stands in the way of proceeding.",
@@ -614,8 +614,8 @@
     "title": "Five years from now, an inspector opens this file.",
     "standfirst": "What they will read, in what order, and how they can tell nothing was changed.",
     "slips": {
-      "label": "The record for {property}, after someone changed the time on entry 4.",
-      "alt": "Seven entries of the record for {property}, drawn as paper slips joined in a chain. The time on entry 4 was changed from 10:36 to 10:12 after it was written. Worked out again, its fingerprint no longer matches the one it was written with. Entries 1 to 3 match. Entry 4 is marked changed, entries 5 to 7 unproven, and the chain is broken before entry 4.",
+      "label": "A demo record for {property}, after someone changed the time on entry 4. The names are invented.",
+      "alt": "Seven entries of a demo record for {property}, with invented names, drawn as paper slips joined in a chain. Identity checks and screening are not connected yet, so their entries are invented too. The time on entry 4 was changed from 10:36 to 10:12 after it was written. Worked out again, its fingerprint no longer matches the one it was written with. Entries 1 to 3 match. Entry 4 is marked changed, entries 5 to 7 unproven, and the chain is broken before entry 4.",
       "entry": "Entry {n}",
       "prev": "Previous",
       "hash": "This entry",
@@ -644,9 +644,9 @@
         "deal": "The deal and its parties",
         "dealNote": "{property}. {buyer}, buying from {seller}.",
         "checks": "Each check and what it found",
-        "checksNote": "Company identity verified, 10:31.",
+        "checksNote": "In the demo: company identity verified, 10:31.",
         "screening": "Each screening run",
-        "screeningNote": "Four names, no match, 10:37.",
+        "screeningNote": "In the demo: four names, no match, 10:37.",
         "decisions": "Each decision, with who, when and why",
         "decisionsNote": "Proceed. {officer}, 10:42, with her reason.",
         "reports": "Reports, and the references your officer recorded",
@@ -2365,13 +2365,13 @@
       "parties": {
         "title": "Who buys from you, and who sells to you.",
         "rule": "A wholesale dealer identifies and verifies its suppliers and counterparties, owners included where there are any.<n>4</n> Customers and suppliers alike are screened against the UN Security Council and UAE terrorist lists.<n>5</n>",
-        "does": "A customer gets the same checks a property buyer does: identity, the owners behind a company, screening. A supplier gets a file of its own, kept by your officer.",
+        "does": "A customer is asked for the same checks as a property buyer: identity, the owners behind a company, screening. In the demo workspace those checks run on a simulator; for a real firm they wait on Sumsub, which is not connected yet, and on the sanctions lists, which are not held yet. A supplier gets a file of its own, kept by your officer.",
         "notes": {
           "n4": "Supplemental guidance for dealers in precious metals and stones, 2026, section 7, case study 5.",
           "n5": "Supplemental guidance for dealers in precious metals and stones, 2026, section 4.2."
         },
-        "label": "Both sides of one trade",
-        "alt": "{customer}, a customer, and {supplier}, a supplier. Both verified, both screened against the UAE terrorist lists and the UN consolidated list with no match.",
+        "label": "Both sides of one demo trade. The names are invented.",
+        "alt": "A demo with invented names: {customer}, a customer, and {supplier}, a supplier, both shown verified and screened against the UAE terrorist lists and the UN consolidated list with no match. In the demo workspace these checks run on a simulator, not against the official lists, which are not held yet.",
         "sheet": "Parties",
         "cols": {
           "name": "Name",
@@ -2411,8 +2411,8 @@
           "n8": "Ministerial Decree 68 of 2024, Article One.",
           "n9": "Due diligence regulations for responsible sourcing of gold, version 9, section 2 and step 1.3."
         },
-        "label": "A supplier file",
-        "alt": "The supplier file for {supplier}. Origin: {country}, recycled and melted gold. Two documents: proof of origin and weight and assay. Two checks recorded: the supplier verified before the transaction, and due diligence on this supply.",
+        "label": "A demo supplier file. The names are invented.",
+        "alt": "A demo supplier file for {supplier}, with invented names. Origin: {country}, recycled and melted gold. Two documents: proof of origin and weight and assay. Two checks recorded by the officer: the supplier verified before the transaction, and due diligence on this supply.",
         "sheet": "Supplier",
         "origin": "Origin",
         "form": "Recycled, melted",
@@ -2469,13 +2469,13 @@
       "nominees": {
         "title": "Who stands behind a nominee.",
         "rule": "Where a nominee holds shares or a directorship, identify and verify both the nominee and the person behind them, get the documents of the arrangement, and judge what it is for.<n>3</n> A provider that supplies the nominee makes the owner behind it fully visible.<n>4</n>",
-        "does": "When a client’s structure has a nominee, identlayer asks for the person behind it and checks both. Your officer confirms the agreement and the limits of what the nominee may do.",
+        "does": "When a client’s structure has a nominee, identlayer asks for the person behind it and for both to be checked. In the demo workspace those checks run on a simulator; Sumsub is not connected yet. Your officer confirms the agreement and the limits of what the nominee may do.",
         "notes": {
           "n3": "Ministry of Economy and Tourism, DNFBP guidelines, March 2026, section 9.3.1.",
           "n4": "Supplemental guidance for trust and company service providers, 2026, section 3.2."
         },
-        "label": "A client with a nominee shareholder. The names are invented.",
-        "alt": "{client} is held in full by {nominee}, a nominee, which holds the shares for {owner}. Both {nominee} and {owner} are verified.",
+        "label": "A demo client with a nominee shareholder. The names are invented.",
+        "alt": "A demo with invented names: {client} is held in full by {nominee}, a nominee, which holds the shares for {owner}. Both {nominee} and {owner} are shown verified, as the demo workspace’s simulator records it.",
         "clientRole": "The client",
         "nomineeRole": "Nominee shareholder",
         "holds": "Holds {share} of the shares for the person below",
@@ -2484,12 +2484,12 @@
       "trusts": {
         "title": "Who is in a trust.",
         "rule": "For a trust or a similar arrangement: the trustee, the settlor, any protector, the beneficiaries or classes of them, and anyone else who controls it.<n>5</n>",
-        "does": "identlayer lists each role the arrangement needs and checks each person named in it. A protector is checked once one is named.",
+        "does": "identlayer lists each role the arrangement needs and asks for each person named in it to be checked, and for a protector once one is named. In the demo workspace those checks run on a simulator; Sumsub is not connected yet.",
         "notes": {
           "n5": "Cabinet Resolution 134 of 2025, the Executive Regulations, Article 10(2)."
         },
-        "label": "The people in a trust",
-        "alt": "{trust}. Trustee {trustee}, verified. Settlor {settlor}, verified. Protector: none named. Beneficiaries {benOne} and {benTwo}, verified.",
+        "label": "The people in a demo trust. The names are invented.",
+        "alt": "A demo with invented names: {trust}. Trustee {trustee}, verified. Settlor {settlor}, verified. Protector: none named. Beneficiaries {benOne} and {benTwo}, verified. In the demo workspace these checks run on a simulator.",
         "sheet": "Trust",
         "cols": {
           "role": "Role",

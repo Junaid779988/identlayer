@@ -140,9 +140,10 @@ export async function readDeciderFacts(store: Store, orgId: string, typeIfUnknow
  * for the organisation now. Each is emitted by a use case behind
  * requireNamedOfficer (apps/compliance/src/server/usecases: recordDecision,
  * recordMatchDecision, markReportReady, markReportFiled, legalHolds,
- * verifySourceOfFunds, engagementReview, policies and businessRisk through
- * requireProgrammeSigner). The database holds the same list
- * (app.event_kind_decides, 20261211121500_every_decider_write.sql), and
+ * verifySourceOfFunds, engagementReview, policies, businessRisk through
+ * requireProgrammeSigner, and buyerFiles). The database holds the same list
+ * (app.event_kind_decides, 20261211121500_every_decider_write.sql and
+ * 20261211190000_remaining_decider_writes.sql), and
  * packages/db/src/deciders-parity.test.ts holds the two together.
  */
 export const DECIDER_EVENT_KINDS: readonly string[] = [
@@ -158,6 +159,18 @@ export const DECIDER_EVENT_KINDS: readonly string[] = [
   'engagement.control_confirmed',
   'programme.policy.approved',
   'programme.risk_assessment.signed_off',
+  /*
+   * The buyer file (dbwrites pass, 11 December 2026): issuing one attests to
+   * a developer outside the brokerage that the named officer's decision
+   * cleared the buyer, sharing it discloses that record (brief 8: only with
+   * the buyer's consent), and withdrawing a share undoes the disclosure, as
+   * releasing a legal hold undoes a hold. CLAUDE.md rule 1: a named officer
+   * decides. buyerFiles.ts emits each behind requireNamedOfficer. Whether a
+   * share may be withdrawn while nobody decides is question 341.
+   */
+  'file.issued',
+  'file.shared',
+  'file.share_withdrawn',
 ]
 
 /** The inspection pack's own events: the decider or the brokerage's owner (inspection.ts, requirePackOfficer; question 180). */

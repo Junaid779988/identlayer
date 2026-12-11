@@ -247,6 +247,8 @@ export function queueHref(item: QueueItem, base = '/console', returnPath?: strin
       return `${base}/decisions/${encodeURIComponent(item.dealId ?? '')}`
     case 'identity_failed':
       return `${base}/parties/${encodeURIComponent(item.partyId ?? '')}`
+    case 'reassessment_needed':
+      return `${base}/parties/${encodeURIComponent(item.partyId ?? '')}#risk`
   }
 }
 
@@ -261,6 +263,8 @@ export function queueWhat(t: ConsoleT, item: QueueItem): string {
       return t(item.onHold ? 'item.decision_on_hold' : 'item.decision_needed', { party, rating: t(`rating.${item.rating}`) })
     case 'identity_failed':
       return t('item.identity_failed', { party })
+    case 'reassessment_needed':
+      return t('item.reassessment_needed', { party, rating: t(`rating.${item.rating}`) })
   }
 }
 
@@ -268,6 +272,7 @@ export function queueDetail(t: ConsoleT, item: QueueItem): string | null {
   if (item.kind === 'report' && item.gaps > 0) return t('item.report_gaps', plural(item.gaps))
   if (item.kind === 'decision_needed') return t('item.decision_blockers', plural(item.blockers))
   if (item.kind === 'match_review') return t('item.match_entry', { reference: item.listEntryReference })
+  if (item.kind === 'reassessment_needed') return t(`item.reassessment_reason.${item.reason}`)
   return null
 }
 
@@ -297,7 +302,7 @@ export function QueueList({ t, c, items, returnPath }: { t: ConsoleT; c: CommonT
                 <OpensRecord>
                   <Link asChild className="text-label">
                     <NextLink href={queueHref(item, '/console', returnPath)}>
-                      {item.kind === 'report' || item.kind === 'identity_failed' ? t('action.open') : t('action.review')}
+                      {item.kind === 'report' || item.kind === 'identity_failed' || item.kind === 'reassessment_needed' ? t('action.open') : t('action.review')}
                       <span className="sr-only">{t('action.about', { what: queueWhat(t, item) })}</span>
                     </NextLink>
                   </Link>

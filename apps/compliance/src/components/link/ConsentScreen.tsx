@@ -71,7 +71,7 @@ export function ConsentScreen({
         />
         {missing && !agreed ? <Problem>{t.needAgree}</Problem> : null}
       </div>
-      {view.role === 'buyer' && sector.developerShare ? (
+      {view.role === 'customer' && sector.developerShare ? (
         <div className="flex flex-col gap-3 border-t border-line pt-6">
           <p className="text-label text-ink-2">{t.shareTitle}</p>
           <Checkbox label={t.share} hint={t.shareHint} checked={share} onCheckedChange={(value) => setShare(value === true)} />

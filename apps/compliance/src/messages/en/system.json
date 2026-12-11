@@ -17,6 +17,20 @@
     "body": "If you had just sent something, it may not have been saved. Try again, then check that it is there. If this keeps happening, tell your administrator.",
     "retry": "Try again"
   },
+  "publicError": {
+    "site": {
+      "title": "This page could not load",
+      "body": "Something went wrong on our side while loading this page. If you had just sent a form, it may not have reached us, so send it again. Try again, or go to the home page.",
+      "retry": "Try again",
+      "home": "Go to the home page"
+    },
+    "file": {
+      "title": "This check could not finish",
+      "body": "Something went wrong on our side, so this check gave no answer about the file. It does not mean the file is wrong. Try again in a moment.",
+      "retry": "Try again",
+      "home": "Go to the home page"
+    }
+  },
   "status": {
     "title": "Status",
     "subtitle": "A plain check of the parts this app depends on",

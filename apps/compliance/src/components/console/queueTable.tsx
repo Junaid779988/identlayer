@@ -24,7 +24,7 @@ export function QueueTable({ t, c, items, caption, testId = 'queue-table', retur
           node: (
             <Link asChild className="text-label">
               <NextLink href={queueHref(item, '/console', returnPath)}>
-                {item.kind === 'report' || item.kind === 'identity_failed' ? t('action.open') : t('action.review')}
+                {item.kind === 'report' || item.kind === 'identity_failed' || item.kind === 'reassessment_needed' ? t('action.open') : t('action.review')}
                 <span className="sr-only">{t('action.about', { what })}</span>
               </NextLink>
             </Link>

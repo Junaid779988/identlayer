@@ -317,8 +317,9 @@ begin
   values (a, 'party', tests.id('atk.p.ret'), 'relationship_ended', current_date);
   insert into public.legal_holds (org_id, subject_type, subject_id, reason, placed_by)
   values (a, 'party', tests.id('atk.p.hold'), 'Demo request', tests.id('a_officer'));
-  insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path)
-  values (a, 'buyer_file', 'party', tests.id('atk.p.file'), '{"version":1}', tests.hash('atk.file'), 'files/a/atk.pdf');
+  -- A buyer file names the decider who issued it (20261211193000_buyer_file_rows_by_decider.sql).
+  insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, created_by)
+  values (a, 'buyer_file', 'party', tests.id('atk.p.file'), '{"version":1}', tests.hash('atk.file'), 'files/a/atk.pdf', tests.id('a_officer'));
   insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash)
   values (a, 'party', tests.id('atk.p.event'), 'party.created', 'system:test', 'Party created', tests.hash('atk.event'));
   foreach t in array array['risk', 'check', 'ret', 'hold', 'file', 'event'] loop

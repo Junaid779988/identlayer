@@ -2,7 +2,10 @@
  * Country pass (11 December 2026): a buyer who lives in a country MoET
  * circular MoET/AML/002/2026 lists is rated with the country reason, shown on
  * the risk meter at 390 and 1440 on the console party page and the deal page,
- * and the reason links to the buyer's answers. It runs on its own server:
+ * and the reason links to the buyer's answers. Country limits pass: beside
+ * the reason, and on the business risk page, the list's date and what it
+ * leaves out; a rating stored before the list was read is in the queue and
+ * says it needs a new assessment. It runs on its own server:
  *
  *   NEXT_DIST_DIR=.next-country node_modules/.bin/next build
  *   E2E_PORT=3381 E2E_DATA_NAME=country-e2e NEXT_DIST_DIR=.next-country \
@@ -24,15 +27,35 @@ const WIDTHS = [390, 1440] as const
 /* The pack's own words for re.high_risk_jurisdiction (core ae-real-estate.ts, RE-058). */
 const REASON = 'lives in, is a national of, or is registered in a country on the high-risk country list supplied'
 
-function fixtures(): { dealId: string; partyId: string } {
-  const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'e2e', 'country-risk-fixtures.json')
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as { dealId: string; partyId: string }
+interface Fixtures {
+  dealId: string
+  partyId: string
+  staleId: string
+  dealerStaleId: string
+  providerStaleEngagementId: string
 }
 
-async function signedIn(browser: Browser, width: number) {
+function fixtures(): Fixtures {
+  const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'e2e', 'country-risk-fixtures.json')
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as Fixtures
+}
+
+/* Country limits pass: console.json `countryList`, beside a country reason. */
+async function limitsShown(scope: import('@playwright/test').Locator) {
+  const limits = scope.getByTestId('country-list-limits')
+  await expect(limits).toHaveCount(1)
+  await expect(limits).toContainText('MoET/AML/002/2026')
+  await expect(limits).toContainText('19 June 2026')
+  await expect(limits.locator('[data-limit="greyList"]')).toContainText('grey list')
+  await expect(limits.locator('[data-limit="reports"]')).toContainText('open question 12')
+  await expect(limits.locator('[data-source="CR-049"]')).toHaveCount(1)
+  return limits
+}
+
+async function signedIn(browser: Browser, width: number, persona: 'officer' | 'dealer-officer' | 'csp-officer' = 'officer') {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2 })
   const page = await context.newPage()
-  await signInAs(page, 'officer')
+  await signInAs(page, persona)
   return { context, page }
 }
 
@@ -50,7 +73,10 @@ test('the party page: rated high, the country reason on the meter, linked to the
     await expect(reason).toHaveCount(1)
     await expect(reason).toHaveAttribute('data-evidence', 'answer')
     await expect(reason.locator('a')).toHaveAttribute('href', '#identity')
+    const limits = await limitsShown(card)
+    await expect(card.getByTestId('risk-reassess')).toHaveCount(0)
     if (SHOTS) await keyScreenWithDetail(card, 'console', 'party-country-risk', width)
+    if (SHOTS) await keyScreenWithDetail(limits, 'console', 'party-country-limits', width)
     await reason.locator('a').click()
     await expect(page).toHaveURL(/#identity$/)
     await context.close()
@@ -67,7 +93,74 @@ test('the deal page: the buyer\'s card carries the same reason, linked to the pa
     const reason = risk.locator('li[data-evidence]').filter({ hasText: REASON })
     await expect(reason).toHaveCount(1)
     await expect(reason.locator('a')).toHaveAttribute('href', `/console/parties/${partyId}#identity`)
+    await limitsShown(risk)
     if (SHOTS) await keyScreenWithDetail(page.getByTestId('decision-party-card').first(), 'console', 'decision-country-risk', width)
     await context.close()
+  }
+})
+
+test('a rating stored before the country list was read: in the queue and on its meter, kept until the officer assesses again', async ({ browser }) => {
+  const { staleId } = fixtures()
+  for (const width of WIDTHS) {
+    const { context, page } = await signedIn(browser, width)
+    await page.goto('/console/queue?kind=reassessment_needed')
+    await streamed(page)
+    const queue = page.getByTestId('queue')
+    const item = queue.locator('[data-kind="reassessment_needed"]').filter({ hasText: 'Demo Buyer Earlier Rating' })
+    await expect(item).toHaveCount(1)
+    await expect(item).toContainText('rating low needs a new assessment')
+    await expect(item).toContainText('Stored before the country list was read')
+    await expect(item.getByRole('link')).toHaveAttribute('href', `/console/parties/${staleId}#risk`)
+    if (SHOTS) await keyScreenWithDetail(item, 'console', 'queue-reassess', width)
+
+    await page.goto(`/console/parties/${staleId}`)
+    await streamed(page)
+    const card = page.getByTestId('risk-card')
+    await expect(card.locator('[role="img"][aria-label^="Rating: "]')).toHaveAttribute('aria-label', /low/i)
+    const notice = card.getByTestId('risk-reassess')
+    await expect(notice).toHaveAttribute('data-reason', 'assessed_without_country_list')
+    await expect(notice).toContainText('Needs a new assessment')
+    /* No country reason on this rating, so no limits note. */
+    await expect(card.getByTestId('country-list-limits')).toHaveCount(0)
+    if (SHOTS) await keyScreenWithDetail(card, 'console', 'party-reassess', width)
+    await context.close()
+  }
+})
+
+test('the business risk page: the country count suggestion with the list\'s date and limits', async ({ browser }) => {
+  for (const width of WIDTHS) {
+    const { context, page } = await signedIn(browser, width)
+    await page.goto('/console/risk')
+    await streamed(page)
+    const builder = page.locator('#builder')
+    const limits = await limitsShown(builder)
+    if (SHOTS) await keyScreenWithDetail(limits, 'console', 'risk-country-limits', width)
+    await context.close()
+  }
+})
+
+/* Country limits review: the dealer's and the provider's own queues carry the stale rating too. */
+test('the dealer and provider queues: a rating stored before the list was read needs a new assessment', async ({ browser }) => {
+  const { dealerStaleId, providerStaleEngagementId } = fixtures()
+  for (const width of WIDTHS) {
+    const dealer = await signedIn(browser, width, 'dealer-officer')
+    await dealer.page.goto('/dealer/officer')
+    await streamed(dealer.page)
+    const customer = dealer.page.getByTestId('dealer-customers').locator('li').filter({ has: dealer.page.locator(`a[href$="${dealerStaleId}"]`) })
+    await expect(customer).toHaveCount(1)
+    await expect(customer.getByTestId('reassess-tag')).toHaveText('Needs a new assessment')
+    await expect(dealer.page.getByTestId('reassess-tag')).toHaveCount(1)
+    if (SHOTS) await keyScreenWithDetail(customer, 'dpms', 'queue-reassess', width)
+    await dealer.context.close()
+
+    const provider = await signedIn(browser, width, 'csp-officer')
+    await provider.page.goto('/provider/officer')
+    await streamed(provider.page)
+    const row = provider.page.getByTestId('officer-engagement-list').locator('li').filter({ has: provider.page.locator(`a[href$="${providerStaleEngagementId}"]`) })
+    await expect(row).toHaveCount(1)
+    await expect(row.getByTestId('reassess-tag')).toHaveText('Needs a new assessment')
+    await expect(provider.page.getByTestId('reassess-tag')).toHaveCount(1)
+    if (SHOTS) await keyScreenWithDetail(row, 'csp-auditors', 'engagements-reassess', width)
+    await provider.context.close()
   }
 })

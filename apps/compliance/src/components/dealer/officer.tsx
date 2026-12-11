@@ -4,6 +4,7 @@ import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerFo
 import { actorName, matchHref, SourceCite, type ConsoleT } from '@/components/console/parts'
 import { factorAnchor, meterReasons, type EvidenceTargets } from '@/components/console/riskEvidence'
 import { RiskMeter } from '@identlayer/ui'
+import { CountryListLimits, ReassessmentNotice } from '@/components/console/countryList'
 import { callStandingView } from '@/components/console/callStanding'
 import { CallStandingState } from '@/components/console/CallStandingState'
 import NextLink from 'next/link'
@@ -126,6 +127,9 @@ export function RiskPanel({ t, k, risk, flagText, targets }: { t: DealerT; k: Co
           reasonsLabel={k('risk.why')}
           reasons={meterReasons(top, (factorId) => `#${factorAnchor(factorId)}`, targets, k('risk.toFactor'))}
         />
+        {/* Country limits pass: the list's date and limits beside a country reason, and a rating the list has moved past. */}
+        {risk.countryList !== null ? <CountryListLimits t={k} view={risk.countryList} /> : null}
+        {risk.reassessment !== null ? <ReassessmentNotice t={k} reason={risk.reassessment} /> : null}
         <span className="text-label font-normal text-ink-2">{t('officer.risk.assessedOn', { date: formatDate(risk.at) })}</span>
       </div>
       <div className="flex flex-col gap-3">

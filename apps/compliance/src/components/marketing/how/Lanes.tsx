@@ -1,5 +1,5 @@
 /**
- * "identlayer checks, and writes it down." The file for unit 1804 drawn on a
+ * "Each step, written down." A demo: the file for unit 1804 drawn on a
  * clock: one lane for each of the four people, each entry of DEMO.spine at
  * its minute in its person's lane (DIRECTION.md, section 10.3). The report
  * draft at 10:44 is in it, so the drawing sits under a label that names the

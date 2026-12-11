@@ -143,6 +143,8 @@ export default defineConfig({
     { name: 'spacing', testMatch: /\/spacing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: brief 6.5 spacing on admin, sign-in and the marketing home, brief 6.6 selected cards on the console queue, the match list and the desk queue, and the error pages reached by a failed request (surfaces pass), on its own server with IDENTLAYER_TEST_ERROR_PAGES=1. See the top of e2e/surfaces.spec.ts. */
     { name: 'surfaces', testMatch: /\/surfaces\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the error pages of the marketing site and the public file check, reached by a failed request (claims pass), on its own server with IDENTLAYER_TEST_ERROR_PAGES=1. See the top of e2e/public-errors.spec.ts. */
+    { name: 'public-errors', testMatch: /public-errors\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: rate limits on the walkthrough forms and the invitation page and actions, the selected card marked by its opening control only, and the note on links while no officer is named (doors pass), on its own server with IDENTLAYER_TEST_DOOR_LIMIT=3. See the top of e2e/doors.spec.ts. */
     { name: 'doors', testMatch: /\/doors\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: one party link flooded past its own per-token limit while another link of the same organisation still opens (site pass), on its own server with scripts/link-e2e-fixtures.ts and IDENTLAYER_TEST_LINK_LIMIT=3. See the top of e2e/link-limits.spec.ts. */

@@ -17,7 +17,7 @@ async function noSidewaysScroll(page: Page, label: string): Promise<void> {
 
 test.describe.configure({ mode: 'serial' })
 
-test('the officer reads retention, places and releases a legal hold; the agent learns nothing', async ({ page, browser }) => {
+test('the officer reads retention, places and releases a legal hold; the agent learns nothing', async ({ page, browser }, testInfo) => {
   const dealId = seedInfo().deals['creekVista']!
   await page.setViewportSize({ width: 1440, height: 900 })
   await signInAs(page, 'officer')
@@ -27,7 +27,7 @@ test('the officer reads retention, places and releases a legal hold; the agent l
   await expect(panel).toBeVisible()
   await expect(page.getByTestId('purge-off')).toBeVisible()
   await holdsDesktopLayout(page, 'deal page')
-  await panel.screenshot({ path: 'test-results/jobs-retention-1440.png' })
+  await panel.screenshot({ path: testInfo.outputPath('jobs-retention-1440.png') })
 
   await page.getByTestId('place-legal-hold').getByLabel('Reason', { exact: true }).fill('Demo court order')
   await page.getByRole('button', { name: 'Place legal hold' }).click()
@@ -38,7 +38,7 @@ test('the officer reads retention, places and releases a legal hold; the agent l
   await streamed(page)
   await expect(page.getByTestId('legal-holds')).toBeVisible()
   await noSidewaysScroll(page, 'deal page at 390')
-  await page.getByTestId('retention-panel').screenshot({ path: 'test-results/jobs-retention-390.png' })
+  await page.getByTestId('retention-panel').screenshot({ path: testInfo.outputPath('jobs-retention-390.png') })
 
   /* The agent's deal page and its router payload carry nothing of the hold. */
   const agent = await browser.newPage()

@@ -88,7 +88,7 @@ Row-level security is on and forced with no policy on every table, and `anon` an
 - `organizations` is `organisations` (M2).
 - `events` keeps `actor` (text: a user id, `system:...` or a key) beside `actor_user_id`, and `officer_only`.
 - Tables the proposal did not have: `status_holds` (a hold kept off the status, tipping off), and every table in `app`, `api_records` and `private_files` above.
-- Columns added since: `organisations.settings`, `deals.api_client` and `deals.expected_payment_methods`, `match_decisions.list_entry_hash`, `risk_assessments.subject_ref`, `subject_key` and `append_seq`, `screenings.provider_observed_at`, `shares.consent_event_hash`, `source_of_funds.amount_aed`, `verifications.reject_type`, `legal_holds.released_by` and `release_reason`; `created_by` on several tables. The migrations hold the column lists.
+- Columns added since: `organisations.settings`, `deals.api_client` and `deals.expected_payment_methods`, `match_decisions.list_entry_hash`, `risk_assessments.subject_ref`, `subject_key`, `append_seq` and `country_list`, `screenings.provider_observed_at`, `shares.consent_event_hash`, `source_of_funds.amount_aed`, `verifications.reject_type`, `legal_holds.released_by` and `release_reason`, `reports.trigger_key` and `marked_ready_by`; `created_by` on several tables. The migrations hold the column lists.
 - Append-only goes further than the proposal's test 3: `risk_assessments` and `emergency_access` are append-only too, `reports` and `legal_holds` are guarded, and `parties` and `deals` cannot be deleted while evidence points at them. `enhanced_checks` and `retention_events` have no update or delete policy for anyone signed in, but no trigger refuses the server (open question 187).
 
 ## Rules for every table

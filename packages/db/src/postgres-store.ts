@@ -42,12 +42,17 @@ import {
   ReportAccessError,
   ReportFiledError,
   API_CLIENT_USER_ID,
+  mayDecideFor,
+  officerApprovalState,
   roleMayDecide,
   RowNotFoundError,
   StaleProviderScreeningError,
   type AppendOnlyCollection,
   type Caller,
   type ChainCheck,
+  type DeciderFacts,
+  type ManagedAssignmentRow,
+  type MembershipRow,
   type AccessLogRow,
   type DecisionRow,
   type IssuedFileRow,
@@ -482,12 +487,34 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     return (await seesOfficerOnly(claimed, orgId)) || (await readsUnderEmergency(claimed, orgId))
   }
 
+  /**
+   * Whether the caller may decide for the organisation now: core decidersOf
+   * (packages/core/src/platform/deciders.ts) on the rows as the service role
+   * reads them, the same rows readDeciderFacts reads (dbwrites pass, 11
+   * December 2026). Before, membership only: a former officer, an officer
+   * while a newer upload waits, or a named desk officer no accepted approval
+   * names passed this check and were refused only by the database. It is an
+   * early refusal with the store's own errors; the database answers the rule
+   * again under the organisation's lock (app.decides_for,
+   * 20261211110000_deciders_follow_approval.sql) and stays authoritative.
+   */
   async function mayDecide(claimed: Caller, orgId: string): Promise<boolean> {
+    if (!isUuid(orgId)) return false
     const caller = await confirmed(claimed)
     if (caller === null || !roleMayDecide(caller.role)) return false
-    if (caller.orgType === 'developer' || caller.orgType === 'platform') return false
-    if (caller.orgId === orgId) return true
-    return caller.orgType === 'managed_service' && (await assignment(caller, orgId))?.namedAsOfficer === true
+    const org = await selectOne<OrganisationRow>(SERVICE, 'organisations', null, orgId)
+    if (org === null) return false
+    const members = (await selectRows<MembershipRow>(SERVICE, 'memberships', orgId)).map((row) => ({ userId: row.userId, role: row.role }))
+    const desk: Array<DeciderFacts['desk'][number]> = []
+    for (const assignment of await selectRows<ManagedAssignmentRow>(SERVICE, 'managedAssignments', null, { clientOrgId: orgId })) {
+      /* Only a managed service desk names an officer for a client, as readDeciderFacts reads them. */
+      if ((await selectOne<OrganisationRow>(SERVICE, 'organisations', null, assignment.orgId))?.type !== 'managed_service') continue
+      for (const membership of await selectRows<MembershipRow>(SERVICE, 'memberships', assignment.orgId, { userId: assignment.userId })) {
+        desk.push({ deskOrgId: assignment.orgId, userId: assignment.userId, deskRole: membership.role, namedAsOfficer: assignment.namedAsOfficer })
+      }
+    }
+    const approval = officerApprovalState(await selectRows<OfficerApprovalRow>(SERVICE, 'officerApprovals', orgId))
+    return mayDecideFor({ orgId, orgType: org.type, members, desk, approval }, caller)
   }
 
   const DECISION_KINDS: readonly string[] = ['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship', 'hold']
@@ -636,6 +663,8 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
         if (patch.goamlReference !== undefined && patch.goamlReference !== null) {
           throw new ReportFiledError('A goAML reference is recorded with the filing')
         }
+        /* Marked ready only by someone who may decide now, as the local store checks it; the database checks it again (app.reports_ready_by_decider). */
+        if (patch.status !== undefined && patch.status !== 'draft' && !(await mayDecide(caller, orgId))) throw new ReportAccessError()
         try {
           return await updateRow<ReportRow>(asCaller(caller), 'reports', orgId, id, patch, REPORT_UPDATABLE)
         } catch (error) {

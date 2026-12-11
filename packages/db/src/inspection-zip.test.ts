@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildManifest, createLocalStore, InspectionZipExistsError, localStoreAtomically, type Store } from '@identlayer/core'
-import { officer, ORG, OTHER_ORG, seedContractFixture } from './contract'
+import { officer, ORG, seedContractFixture } from './contract'
 import { createPostgresStore } from './postgres-store'
 import { sqlState } from './sql'
 import { createTestDatabase, type TestDatabase } from './testing/pglite'
@@ -88,21 +88,38 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
     })
 
     it('refuses it for the service role and the table owner too', async () => {
-      const first = await pack(service)
-      await service.files.append(ORG, zipOf(first.id))
-      await expect(service.files.append(ORG, zipOf(first.id))).rejects.toThrow(InspectionZipExistsError)
-      const zip = zipOf(first.id)
+      /*
+       * The service role names the person who exported the pack (created_by):
+       * since the dbwrites pass a pack naming nobody is refused for every role
+       * (app.files_pack_by_decider, IL002), so the server's store, which
+       * names nobody, cannot write one.
+       */
+      const asService = async (orgId: string, kind: 'inspection_pack' | 'inspection_pack_zip', subjectId: string, label: string) => {
+        const manifest = buildManifest([{ path: 'index.json', bytes: bytes(`{"demo":"${label}"}`) }])
+        return db.client.transaction(async (tx) => {
+          await tx.query(`select set_config('role', 'service_role', true)`)
+          const [row] = await tx.query(
+            `insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, created_by)
+             values ($1::uuid, $2::public.file_kind, $3::public.file_subject_kind, $4::uuid, $5::text::jsonb, $6, $7, $8::uuid) returning id::text as id`,
+            [orgId, kind, kind === 'inspection_pack' ? 'organisation' : 'file', subjectId, JSON.stringify(manifest), manifest.rootHash, `inspection/${orgId}/${manifest.rootHash}`, officer.userId],
+          )
+          return String(row!['id'])
+        })
+      }
+      const first = await asService(ORG, 'inspection_pack', ORG, 'pack-1')
+      await asService(ORG, 'inspection_pack_zip', first, 'zip-1')
+      expect(await asService(ORG, 'inspection_pack_zip', first, 'zip-2').then(() => 'succeeded').catch((error: unknown) => sqlState(error) ?? 'error')).toBe('23505')
+      /* The server's store names nobody: refused whatever the pack. */
+      await expect(pack(service)).rejects.toMatchObject({ code: 'IL002' })
+      const zip = zipOf(first)
       const code = await db
         .superuser(
           `insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path) values ($1::uuid, 'inspection_pack_zip', 'file', $2::uuid, $3::text::jsonb, $4, $5)`,
-          [ORG, first.id, JSON.stringify(zip.manifest), zip.rootHash, zip.storagePath],
+          [ORG, first, JSON.stringify(zip.manifest), zip.rootHash, zip.storagePath],
         )
         .then(() => 'succeeded')
         .catch((error: unknown) => sqlState(error) ?? 'error')
       expect(code).toBe('23505')
-      /* Another organisation's pack is not held by it. */
-      const other = await pack(service, OTHER_ORG)
-      await service.files.append(OTHER_ORG, { ...zipOf(other.id), storagePath: `inspection-zips/${OTHER_ORG}/demo` })
     })
   })
 }

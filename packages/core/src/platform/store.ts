@@ -26,6 +26,7 @@
  * A caller object is a claim built by the server. Implementations confirm it
  * against their own membership rows before trusting its role.
  */
+import type { CountryListStamp } from '../engine/countries'
 import type { ChainCheck, EventInput, EventRecord, RedactedEvent } from './events'
 import type { Manifest } from './manifest'
 import type { ReportTypeCode } from '../sectors/types'
@@ -234,6 +235,14 @@ export interface RiskAssessmentRow extends StoreRow {
   factors: StoredRiskFactor[]
   engineVersion: string
   packVersion: string
+  /**
+   * The high-risk country list the rating was assessed against (core
+   * countryListStamp; 20261211170500_risk_country_list.sql). Null or absent
+   * when it read none, and on every row stored before the column existed:
+   * such a rating needs a new assessment once a list is held (core
+   * countryListReassessment). Never rewritten: the table is append-only.
+   */
+  countryList?: CountryListStamp | null
 }
 
 export interface EnhancedCheckRow extends StoreRow {

@@ -6,7 +6,10 @@
  * catch-all (the product surfaces) keep their own handling.
  */
 import { notFound } from 'next/navigation'
+import { failIfArmed } from '@/server/test-failure'
 
 export default function Missing(): never {
+  /* Test only (IDENTLAYER_TEST_ERROR_PAGES, src/server/test-failure.ts): reaches (marketing)/error.tsx through a real failed request. Off, nothing is read. */
+  failIfArmed('site')
   notFound()
 }

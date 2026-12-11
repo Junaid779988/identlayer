@@ -1,4 +1,5 @@
-import { type DealRow, type ReportRowType } from '@identlayer/core'
+import { type CountryListReassessment, type DealRow, type ReportRowType, type RiskAssessmentRow } from '@identlayer/core'
+import { ratingReassessment } from './_countries'
 import { MATCH_CALL_QUESTION, listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
 import { packFor, storeCaller, today, type Ctx } from './_ctx'
 import { identityFailed, matchesFor, needsCall, proceedFacts } from './_facts'
@@ -21,6 +22,8 @@ export type QueueItem = {
   | { kind: 'report'; reportId: string; reportType: ReportRowType; reportStatus: 'draft' | 'ready'; gaps: number }
   | { kind: 'decision_needed'; rating: 'low' | 'medium' | 'high'; blockers: number; onHold: boolean }
   | { kind: 'identity_failed' }
+  /** A stored rating assessed against another high-risk country list, or none: the officer assesses again (country limits pass). Nothing is re-rated meanwhile. */
+  | { kind: 'reassessment_needed'; rating: 'low' | 'medium' | 'high'; reason: CountryListReassessment; riskAssessmentId: string }
 )
 
 const ORDER: Record<QueueDeadline['kind'], number> = { without_delay: 0, due: 1, not_confirmed: 2, none: 3 }
@@ -159,6 +162,41 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
         since: deal.createdAt,
       })
     }
+  }
+
+  /*
+   * Ratings that need a new assessment because of the high-risk country list
+   * (country limits pass). Checked on read against the newest rating of each
+   * party: the rating row records the list it read (risk_assessments.country_list),
+   * and a row with none, or with another version, is listed here. The stored
+   * rating is never changed and nothing is re-rated: the officer assesses
+   * again (ground rule 1), and the new row clears the item.
+   */
+  const newest = new Map<string, RiskAssessmentRow>()
+  for (const row of await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party' })) {
+    const held = newest.get(row.subjectId)
+    if (held === undefined || row.createdAt >= held.createdAt) newest.set(row.subjectId, row)
+  }
+  for (const [partyId, row] of newest) {
+    if (!parties.some((party) => party.id === partyId)) continue
+    const reason = ratingReassessment(pack, row)
+    const rating = row.rating
+    if (reason === null || (rating !== 'low' && rating !== 'medium' && rating !== 'high')) continue
+    const deal = dealOfParty(partyId)
+    items.push({
+      id: `reassess:${partyId}`,
+      kind: 'reassessment_needed',
+      rating,
+      reason,
+      riskAssessmentId: row.id,
+      dealId: deal?.id ?? null,
+      partyId,
+      community: deal?.community ?? null,
+      unit: deal?.unit ?? null,
+      partyName: partyName(partyId),
+      deadline: { kind: 'none' },
+      since: row.createdAt,
+    })
   }
 
   return items.sort(compare)

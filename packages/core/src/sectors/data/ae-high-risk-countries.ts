@@ -105,6 +105,17 @@ export const AE_HIGH_RISK_COUNTRIES_LIMITS: readonly string[] = [
 ]
 
 /**
+ * The rows the first two limits rest on, shown beside them (country limits
+ * pass): the grey list is to be taken from the FATF (CR-049; CR-034 says to
+ * rely on the latest FATF publications) and the update cycle (CR-037). The
+ * third limit has no row: it is open question 12.
+ */
+export const AE_HIGH_RISK_COUNTRIES_LIMIT_SOURCES: { greyList: GuidanceSource; changes: GuidanceSource } = {
+  greyList: g('CR-049'),
+  changes: g('CR-037'),
+}
+
+/**
  * The three jurisdictions as a list the engine accepts. The caller passes it
  * to evaluateTriggers() or assessRisk(); the engine never loads it itself.
  */

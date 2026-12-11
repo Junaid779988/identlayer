@@ -1,4 +1,5 @@
-import { cddCompleteness, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
+import { cddCompleteness, isCountryRiskFactor, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type CountryListReassessment, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
+import { countryListViewFor, ratingReassessment, type CountryListView } from './_countries'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
@@ -104,6 +105,8 @@ export interface RiskFactorView {
   evidenceEventHash: string | null
   /** The one record the factor rests on, from its evidence references (core riskEvidenceOf); null links to the factor row. */
   evidence: RiskEvidenceView | null
+  /** True when the factor reads the high-risk country list: its limits are shown beside it (country limits pass). */
+  country: boolean
 }
 
 export interface OfficerPartyView {
@@ -130,6 +133,10 @@ export interface OfficerPartyView {
     packVersion: string
     factors: RiskFactorView[]
     earlier: { rating: RiskRating | null; score: number; at: string }[]
+    /** The list a country reason rests on, its date and limits; null outside the UAE (country limits pass). */
+    countryList: CountryListView | null
+    /** Set when this rating was assessed against another country list, or none: the officer assesses again. The rating stays until then. */
+    reassessment: CountryListReassessment | null
   } | null
   enhanced: {
     /** True when the latest rating is high: enhanced checks are then needed before a decision to proceed. */
@@ -262,8 +269,11 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
               source: storedSourceView(factor['source']),
               evidenceEventHash: factor.evidenceEventId,
               evidence: evidence[index] ?? null,
+              country: typeof factor['factorId'] === 'string' && isCountryRiskFactor(pack, factor['factorId']),
             })),
             earlier: assessments.slice(1).map((row) => ({ rating: ratingOf(row.rating), score: row.score, at: row.createdAt })),
+            countryList: countryListViewFor(pack),
+            reassessment: ratingReassessment(pack, latest),
           },
     enhanced: {
       required: rating === 'high',

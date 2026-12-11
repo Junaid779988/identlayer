@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Store } from '@identlayer/core'
+import { acceptedApproval } from './contract'
 import { createPostgresStore } from './postgres-store'
 import { sqlState } from './sql'
 import { createTestDatabase, type TestDatabase } from './testing/pglite'
@@ -55,6 +56,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       await store.organisations.insert(org(PLATFORM_MADE, 'confirm-platform-made', 'developer'))
       await store.organisations.insert(org(PLATFORM, 'confirm-platform', 'platform'))
       await store.memberships.insert(BROKERAGE, { userId: OFFICER, role: 'officer', mfaRequired: true })
+      /* The officer the accepted approval names: only a person who may decide now shares a buyer file (20261211193000_buyer_file_rows_by_decider.sql). */
+      await store.officerApprovals.append(BROKERAGE, acceptedApproval(OFFICER))
       await store.memberships.insert(SELF_MADE, { userId: DEV_OWNER, role: 'owner', mfaRequired: true })
       await store.memberships.insert(PLATFORM, { userId: STAFF, role: 'admin', mfaRequired: true })
       const party = await store.parties.insert(BROKERAGE, { kind: 'individual', displayName: 'Demo Buyer Confirm', residenceCountry: null, nationalityCountry: null, sumsubApplicantId: null, riskRating: null, status: 'invited' })
@@ -70,8 +73,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
     async function share(toOrg: string): Promise<string> {
       const fileId = randomUUID()
       await db.superuser(
-        `insert into public.files (id, org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path) values ($1::uuid, $2::uuid, 'buyer_file', 'party', $3::uuid, '{}'::jsonb, $4, 'files/demo.pdf')`,
-        [fileId, BROKERAGE, partyId, HASH],
+        `insert into public.files (id, org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, created_by) values ($1::uuid, $2::uuid, 'buyer_file', 'party', $3::uuid, '{}'::jsonb, $4, 'files/demo.pdf', $5::uuid)`,
+        [fileId, BROKERAGE, partyId, HASH, OFFICER],
       )
       const consent = await event(BROKERAGE, 'consent.recorded', OFFICER, randomUUID())
       try {

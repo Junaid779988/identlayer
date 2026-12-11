@@ -170,8 +170,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         await enablePurge()
         await retentionEvent('party', PARTY, 'relationship_ended', yearsAgo(6))
         await db.superuser(
-          `insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, retain_until) values ($1::uuid, 'buyer_file', 'party', $2::uuid, '{}'::jsonb, repeat('b', 64), 'files/demo', current_date + 30)`,
-          [ORG, PARTY],
+          `insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, retain_until, created_by) values ($1::uuid, 'buyer_file', 'party', $2::uuid, '{}'::jsonb, repeat('b', 64), 'files/demo', current_date + 30, $3::uuid)`,
+          [ORG, PARTY, officer.userId],
         )
         expect(await callPurge('party', PARTY)).toMatchObject({ refusal: 'not_due' })
       })

@@ -166,6 +166,17 @@ export interface AccountSystemPort {
    * Call it inside `atomically`, before the read (hardening, 10 December 2026).
    */
   lockOrganisation(orgId: string): Promise<void>
+  /**
+   * Holds the organisation's decider lock until the open `atomically` ends
+   * (dbwrites pass, 11 December 2026): the lock every officer approval row
+   * and every decider-checked write takes in the database
+   * (app.lock_deciders), so a read of the approval state after it sees every
+   * upload and acceptance committed before it, and none is committed between
+   * the read and the write. Supabase mode: lockDeciders in packages/db.
+   * Local mode: nothing to do, the local store's transaction already makes
+   * writers wait. Call it inside `atomically`, before the read.
+   */
+  lockDeciders(orgId: string): Promise<void>
   /** Developer organisations that signed themselves up, waiting or confirmed, for /admin/developers. Names and counts only. */
   developersForConfirmation(): Promise<DeveloperForConfirmation[]>
   /**
@@ -433,6 +444,7 @@ export function createAccountSystem(
     organisationsOfPerson?: (userId: string) => Promise<string[]>
     atomically?: <T>(fn: () => Promise<T>) => Promise<T>
     lockOrganisation?: (orgId: string) => Promise<void>
+    lockDeciders?: (orgId: string) => Promise<void>
     invitations?: InvitationsPort
   } = {},
 ): AccountSystemPort {
@@ -564,6 +576,10 @@ export function createAccountSystem(
 
     async lockOrganisation(orgId) {
       if (options.lockOrganisation !== undefined) await options.lockOrganisation(orgId)
+    },
+
+    async lockDeciders(orgId) {
+      if (options.lockDeciders !== undefined) await options.lockDeciders(orgId)
     },
 
     async developersForConfirmation() {

@@ -55,15 +55,14 @@ async function get(request: APIRequestContext, url: string, headers: Record<stri
 }
 
 /*
- * Two exceptions. "Sale of a property" is a source of money every sector
- * offers. `"role":"buyer"` is the link view's `role` (LinkFlowView in
- * src/server/usecases/linkFlowView.ts): the deal side from the data model,
- * which a dealer's sale and an engagement also record as "buyer". It is a
- * value the flow compares, never shown; renaming it on the wire is left open
- * (payloads pass report).
+ * One exception: "Sale of a property" is a source of money every sector
+ * offers. The link view's `role` (LinkFlowView in
+ * src/server/usecases/linkFlowView.ts) was the second until the country
+ * limits pass: it is now `customer`, the word every sector shares, and the
+ * test below holds it.
  */
 function clean(label: string, text: string) {
-  const words = text.replaceAll('Sale of a property', '').replaceAll('\\"role\\":\\"buyer\\"', '').replaceAll('"role":"buyer"', '')
+  const words = text.replaceAll('Sale of a property', '')
   expect(words, `${label}: ${REAL_ESTATE_WORDS.exec(words)?.[0]}`).not.toMatch(REAL_ESTATE_WORDS)
   expect(text, `${label}: ${STAFF_ONLY.exec(text)?.[0]}`).not.toMatch(STAFF_ONLY)
   expect(text, `${label}: ${REPORT_WORDING.exec(text)?.[0]}`).not.toMatch(REPORT_WORDING)
@@ -85,6 +84,8 @@ test("a party link page of another sector sends no real estate word, no staff-on
     expect(html).toContain('linkError')
     expect(html).toContain('This page did not load')
     clean(`${label} HTML`, html)
+    /* The link view's role is the sector-neutral one, in the inline payload. */
+    expect(html, label).toMatch(/\\?"role\\?":\\?"customer\\?"/)
 
     const flight = await get(request, `/l/${party.token}`, { RSC: '1' })
     expect(flight).toContain('linkError')

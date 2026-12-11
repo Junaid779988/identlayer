@@ -232,6 +232,8 @@ export interface SystemPortOptions {
   atomically?: <T>(fn: () => Promise<T>) => Promise<T>
   /** Holds an organisation's row until the open transaction ends (supabase mode: lockOrganisationRow, ../auth/database.ts). */
   lockOrganisation?: (orgId: string) => Promise<void>
+  /** Holds the organisation's decider lock until the open transaction ends (supabase mode: lockDeciders, ../auth/database.ts). */
+  lockDeciders?: (orgId: string) => Promise<void>
   /** Team invitations (supabase mode: app.invitations through createPostgresInvitations, ../auth/database.ts). Local mode: the local store's own. */
   invitations?: import('@identlayer/core').InvitationsPort
 }

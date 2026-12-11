@@ -11,12 +11,12 @@ const yes = { managingOfficialAccepted: true }
 
 describe('linkFlowSteps', () => {
   it('gives a person buying or selling four steps, in order', () => {
-    expect(linkFlowSteps({ role: 'buyer', ownershipRequired: false, fundsRequired: true })).toEqual(['consent', 'identity', 'funds', 'review'])
+    expect(linkFlowSteps({ role: 'customer', ownershipRequired: false, fundsRequired: true })).toEqual(['consent', 'identity', 'funds', 'review'])
     expect(linkFlowSteps({ role: 'seller', ownershipRequired: false, fundsRequired: true })).toEqual(['consent', 'identity', 'funds', 'review'])
   })
 
   it('adds the owners step for a company, before the funds', () => {
-    expect(linkFlowSteps({ role: 'buyer', ownershipRequired: true, fundsRequired: true })).toEqual(['consent', 'identity', 'owners', 'funds', 'review'])
+    expect(linkFlowSteps({ role: 'customer', ownershipRequired: true, fundsRequired: true })).toEqual(['consent', 'identity', 'owners', 'funds', 'review'])
   })
 
   it('asks someone named as an owner for their identity only', () => {
@@ -24,7 +24,7 @@ describe('linkFlowSteps', () => {
   })
 
   it('leaves the funds step out where the pack does not ask for it', () => {
-    expect(linkFlowSteps({ role: 'buyer', ownershipRequired: false, fundsRequired: false })).toEqual(['consent', 'identity', 'review'])
+    expect(linkFlowSteps({ role: 'customer', ownershipRequired: false, fundsRequired: false })).toEqual(['consent', 'identity', 'review'])
   })
 })
 
@@ -60,7 +60,7 @@ describe('linkIdentityState', () => {
 })
 
 describe('nextLinkStep and canSubmitLink', () => {
-  const steps = linkFlowSteps({ role: 'buyer', ownershipRequired: true, fundsRequired: true })
+  const steps = linkFlowSteps({ role: 'customer', ownershipRequired: true, fundsRequired: true })
   const start: LinkFlowProgress = { consent: false, identity: 'open', ownersComplete: false, fundsDeclared: 0 }
 
   it('walks the steps in order and resumes at the first one still open', () => {

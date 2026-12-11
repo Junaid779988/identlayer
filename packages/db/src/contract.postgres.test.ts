@@ -21,6 +21,7 @@ function harness(open: () => Promise<TestDatabase>) {
           for (const userId of ids) await db.superuser(`insert into auth.users (id) values ($1::uuid) on conflict do nothing`, [userId])
         },
         close: () => db.close(),
+        writingAs: (userId) => createPostgresStore(db.client, { identity: { kind: 'user', userId, aal: 'aal2' } }),
       }
     },
   }

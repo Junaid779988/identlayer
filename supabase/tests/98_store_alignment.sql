@@ -75,7 +75,8 @@ begin
       'a party status may not name a report: ' || w, '23514');
   end loop;
 
-  update public.reports set status = 'ready' where id = report;
+  -- The service role names who marked it ready (dbwrites pass, 20261211190000_remaining_decider_writes.sql).
+  update public.reports set status = 'ready', marked_ready_by = tests.id('a_officer') where id = report;
   -- Earlier files may have ended the fixture's assignment; m_officer3 is assigned to a, not named.
   insert into public.managed_assignments (id, managed_org_id, client_org_id, user_id, named_as_officer)
   select tests.id('a.assignment3.review'), tests.id('m'), org, tests.id('m_officer3'), false

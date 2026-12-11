@@ -85,7 +85,7 @@ describe('linkFlowView', () => {
     expect(view).toMatchObject({
       organisation: { name: 'Demo Realty' },
       party: { id: buyer.party.id, kind: 'individual', displayName: 'Demo Buyer Flow' },
-      role: 'buyer',
+      role: 'customer',
       steps: ['consent', 'identity', 'funds', 'review'],
       stepsDone: [],
       next: 'consent',

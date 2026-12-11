@@ -5,5 +5,5 @@ export { atomically, isUuid, sqlState, withAmbientTransactions, type SqlClient, 
 export { membershipsForUser, type UserMembership } from './memberships'
 export { createAuthPeople, organisationIdsOfPerson, type AuthPeople, type AuthPerson } from './people'
 export { createPostgresRateLimiter, withLocalFallback, type PostgresRateLimiterOptions } from './rate-limits'
-export { lockOrganisationRow } from './row-locks'
+export { lockDeciders, lockOrganisationRow } from './row-locks'
 export { createPostgresInvitations } from './invitations'

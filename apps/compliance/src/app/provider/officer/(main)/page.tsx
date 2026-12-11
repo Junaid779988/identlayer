@@ -10,6 +10,7 @@ import { formatDate, formatNumber, plural } from '@/i18n/format'
 import { homePathFor } from '@/server/access'
 import { getPageContext } from '@/server/context'
 import { engagementsForOfficer } from '@/server/usecases'
+import { ReassessTag } from '@/components/console/countryList'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +35,15 @@ export default async function OfficerEngagementsPage() {
       opened: { node: formatDate(row.createdAt), sort: row.createdAt },
       flags: { node: formatNumber(row.redFlags), sort: row.redFlags },
       undecided: { node: formatNumber(row.undecidedMatches), sort: row.undecidedMatches },
-      rating: { node: <RatingTag t={c} rating={rating(row.rating)} />, sort: rating(row.rating) ?? '' },
+      rating: {
+        node: (
+          <span className="flex flex-wrap items-center gap-2">
+            <RatingTag t={c} rating={rating(row.rating)} />
+            {row.reassessment !== null ? <ReassessTag t={c} /> : null}
+          </span>
+        ),
+        sort: `${row.reassessment !== null ? '0' : '1'}${rating(row.rating) ?? ''}`,
+      },
       status: { node: <SubjectStatus t={c} status={row.status} />, sort: row.status },
       open: {
         node: (
@@ -104,6 +113,7 @@ export default async function OfficerEngagementsPage() {
                         {t('officer.undecided', plural(row.undecidedMatches))}
                       </Tag>
                       <RatingTag t={c} rating={row.rating === 'low' || row.rating === 'medium' || row.rating === 'high' ? row.rating : null} />
+                      {row.reassessment !== null ? <ReassessTag t={c} /> : null}
                       <SubjectStatus t={c} status={row.status} />
                     </div>
                   </div>

@@ -175,6 +175,8 @@ export const TABLES = {
       factors: json('factors'),
       engineVersion: text('engine_version'),
       packVersion: text('pack_version'),
+      /* The high-risk country list the rating read (20261211170500_risk_country_list.sql). Null before it, or with no list. */
+      countryList: json('country_list'),
     }),
     appendOrder: 'append_seq',
   },

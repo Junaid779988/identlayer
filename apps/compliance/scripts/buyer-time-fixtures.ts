@@ -1,7 +1,8 @@
 /**
  * Adds what e2e/buyer-time.spec.ts needs to a freshly seeded local store: one
  * deal with one overseas buyer who has not opened their link (brief section
- * 1: "An overseas buyer finishes on a phone in under 10 minutes"). Run after
+ * 1: "An overseas buyer finishes on a phone in under 10 minutes"), and a
+ * second deal with an overseas company buying (timing pass, question 192). Run after
  * seed:reset and before the server starts, against the same
  * IDENTLAYER_DATA_DIR. It goes through the use-cases as the demo agent, like
  * scripts/link-e2e-fixtures.ts, and writes the token to
@@ -22,6 +23,8 @@ import { addParty, createDeal, issuePartyLink, type Ctx } from '../src/server/us
 export interface BuyerTimeFixtures {
   dealId: string
   buyer: { partyId: string; name: string; token: string }
+  /** A company buying on its own deal, whose link lists two owners (timing pass, question 192). */
+  company: { dealId: string; partyId: string; name: string; token: string }
 }
 
 async function main(): Promise<void> {
@@ -44,7 +47,20 @@ async function main(): Promise<void> {
   const name = 'Demo Buyer Okafor'
   const { party } = await addParty(ctx, { dealId: deal.id, side: 'buyer', kind: 'individual', displayName: name, residenceCountry: 'GB', nationalityCountry: 'IN' })
   const link = await issuePartyLink(ctx, { partyId: party.id, dealId: deal.id })
-  const fixtures: BuyerTimeFixtures = { dealId: deal.id, buyer: { partyId: party.id, name, token: link.token } }
+  /*
+   * Timing pass (11 December 2026, question 192): a company buying on a deal of its own, registered and based in the
+   * United Kingdom, whose link the spec walks with two owners. Each owner's own link is made by that walk, as a
+   * company makes it, not here.
+   */
+  const { deal: companyDeal } = await createDeal(ctx, { type: 'sale', emirate: 'Dubai', community: 'Demo Harbour Point', unit: '1502', permitOrTitleReference: 'DEMO-TITLE-1502', tenure: 'freehold', priceAed: 3_400_000 })
+  const companyName = 'Demo Thames Holdings'
+  const { party: company } = await addParty(ctx, { dealId: companyDeal.id, side: 'buyer', kind: 'company', displayName: companyName, residenceCountry: 'GB', nationalityCountry: 'GB' })
+  const companyLink = await issuePartyLink(ctx, { partyId: company.id, dealId: companyDeal.id })
+  const fixtures: BuyerTimeFixtures = {
+    dealId: deal.id,
+    buyer: { partyId: party.id, name, token: link.token },
+    company: { dealId: companyDeal.id, partyId: company.id, name: companyName, token: companyLink.token },
+  }
   fs.writeFileSync(path.join(dir, 'buyer-time-fixtures.json'), JSON.stringify(fixtures, null, 2), 'utf8')
   console.log('Buyer time fixtures written')
 }

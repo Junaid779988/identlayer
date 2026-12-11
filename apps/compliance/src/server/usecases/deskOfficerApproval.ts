@@ -143,21 +143,28 @@ export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOffic
 
   const sha256 = sha256Hex(bytes)
   const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
-  const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
-  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
 
   try {
     const row = await ctx.system.atomically(async () => {
       /*
-       * Read inside the write (writes pass, 11 December 2026): read before it,
-       * an upload or an acceptance committed in between was missed. The
-       * waiting upload is also refused by the store's own key
-       * (OfficerApprovalWaitingError below); that the accepted approval
-       * already names the desk officer is refused only here.
+       * The check, under the organisation's decider lock, before any write
+       * (dbwrites pass, 11 December 2026). The writes pass read the state
+       * inside the transaction but before the lock, which the insert took: on
+       * Postgres an upload or acceptance committed between the read and the
+       * insert was not seen. And the document was stored before the check, so
+       * a refused upload left a file no row names. Now the lock comes first
+       * (app.lock_deciders, the lock every officer approval row takes), the
+       * state is read after it, and the document is stored only once the
+       * check has passed. The waiting upload is also refused by the store's
+       * own key (OfficerApprovalWaitingError below); that the accepted
+       * approval already names the desk officer is refused only here.
        */
+      await ctx.system.lockDeciders(ctx.orgId)
       const state = await approvalState(ctx)
       if (state.status === 'submitted') throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
       if (standing(state, named.userId) === 'approved') throw new UseCaseError('conflict', WORDS.deskOfficerApproval.alreadyNamed)
+      const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+      if (stored.sha256 !== sha256) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
       const appended = await ctx.store.officerApprovals.append(ctx.orgId, {
         userId: named.userId,
         kind: 'officer',

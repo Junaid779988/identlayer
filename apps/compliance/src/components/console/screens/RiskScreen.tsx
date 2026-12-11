@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { countryName, Section, type ConsoleT } from '@/components/console/parts'
+import { CountryListLimits } from '@/components/console/countryList'
 import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleColumn, type ConsoleRow } from '@/components/console/DenseMode'
 import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { BraBuilder, type BraBuilderWords, type BraSuggestionLine } from '@/components/programme/BraBuilder'
@@ -280,6 +281,8 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
         title={view.draft !== null ? t('risk.builder.titleDraft', { version: String(view.draft.version) }) : t('risk.builder.title')}
         description={revisingFrom !== null ? t('risk.builder.descriptionRevise', { version: String(revisingFrom), next: String(builderVersion) }) : t('risk.builder.description')}
       >
+        {/* Country limits pass: beside the country count the builder suggests, the list's date and what it leaves out. */}
+        {view.countryList !== null && view.suggestions.some((item) => item.kind === 'high_risk_countries') ? <CountryListLimits t={ct} view={view.countryList} /> : null}
         {view.canPrepare ? (
           <BraBuilder
             initial={view.working}

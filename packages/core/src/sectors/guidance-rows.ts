@@ -363,6 +363,13 @@ export const GUIDANCE_ROWS: Record<string, GuidanceRow> = {
     page: 1,
     quote: "Myanmar is a high-risk jurisdiction for which the FATF calls for enhanced",
   },
+  "CR-037": {
+    id: "CR-037",
+    source: "moet-aml-002-2026",
+    section: "A. General Obligations",
+    page: 2,
+    quote: "including following the FATF update cycle three times annually and",
+  },
   "CR-042": {
     id: "CR-042",
     source: "moet-aml-002-2026",
@@ -376,6 +383,13 @@ export const GUIDANCE_ROWS: Record<string, GuidanceRow> = {
     section: "B. Myanmar",
     page: 2,
     quote: "to business relationships and transactions connected with the Republic of the Union of Myanmar, proportionate to the risks arising.",
+  },
+  "CR-049": {
+    id: "CR-049",
+    source: "moet-aml-002-2026",
+    section: "C. Grey List",
+    page: 2,
+    quote: "Review the Grey List regularly and analyze the specific strategic",
   },
   "DG-001": {
     id: "DG-001",

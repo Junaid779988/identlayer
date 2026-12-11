@@ -10,7 +10,9 @@
  *
  * The model is ours, not a measurement, and the identity step counts the
  * time the identity screen promises, since the Sumsub WebSDK has never run
- * here (open questions 148 and 191). Company links are not timed (192).
+ * here (open questions 148 and 191). A company buying with two owners, and
+ * an owner's own link, are timed in e2e/buyer-time.spec.ts (timing pass,
+ * question 192); the other sectors' company links share that flow and copy.
  *
  * Each total must stay under 10 minutes, and the welcome screen's promise
  * (the base "It takes about 9 minutes", which no sector overrides) must be
@@ -43,9 +45,9 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 test.setTimeout(300_000)
 
 const SOURCES = {
-  dealer: { amount: '32,000', detail: 'Demo savings held at a demo bank in London.' },
-  csp: { amount: '50,000', detail: 'Demo savings held at a demo bank in London.' },
-  auditors: { amount: '50,000', detail: 'Demo savings held at a demo bank in London.' },
+  dealer: { kind: 'Savings', amount: '32,000', detail: 'Demo savings held at a demo bank in London.' },
+  csp: { kind: 'Savings', amount: '50,000', detail: 'Demo savings held at a demo bank in London.' },
+  auditors: { kind: 'Savings', amount: '50,000', detail: 'Demo savings held at a demo bank in London.' },
 } as const
 
 for (const [sector, label, address] of [
@@ -58,7 +60,7 @@ for (const [sector, label, address] of [
     const party = fixtures()[sector]
     await context.setExtraHTTPHeaders({ 'x-real-ip': `198.51.100.${String(address)}` })
     await throttle(context, page)
-    const { clock, promisedMinutes, summary } = await walkLink(page, { ...party, ...SOURCES[sector] })
+    const { clock, promisedMinutes, summary } = await walkLink(page, { ...party, source: SOURCES[sector] })
     console.log(`${sector}: ${summary}`)
     for (const step of clock.steps) console.log(`  ${step.seconds.toFixed(1).padStart(6)} s  ${step.step}`)
 
