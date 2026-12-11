@@ -13,8 +13,10 @@
  * here (open questions 148 and 191).
  *
  * Sector link timing (11 December 2026): each sector's company and trust are
- * walked too, each listing two owners who are people, passing each their own
- * link, giving one source with one document and sending; then the company's
+ * walked too, the company listing two owners who are people and the trust
+ * naming its trustee and settlor by role and describing its beneficiaries as
+ * a group (trusts pass, 11 December 2026), each passing every person their
+ * own link, giving one source with one document and sending; then the company's
  * first owner walks their own link (welcome, consent, identity, review,
  * send). Until then only the real estate company and owner were walked
  * (e2e/buyer-time.spec.ts), and the other sectors' welcome screens said the
@@ -128,10 +130,12 @@ for (const [sector, label, address] of [
     await throttle(context, page)
     const time = await walkLink(page, {
       ...party,
-      owners: [
-        { name: 'Demo Trustee Lindqvist', share: '70' },
-        { name: 'Demo Beneficiary Moreau', share: '30' },
+      /* Trusts pass (11 December 2026): named by role with no share, and the beneficiaries as a group. */
+      trustParties: [
+        { name: 'Demo Trustee Lindqvist', role: 'Trustee' },
+        { name: 'Demo Settlor Moreau', role: 'Settlor' },
       ],
+      beneficiaryGroup: 'Demo grandchildren of the settlor',
       source: TRUST_SOURCES[sector],
     })
     printWalk(`${sector} trust`, time)

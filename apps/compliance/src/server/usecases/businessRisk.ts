@@ -40,6 +40,9 @@ import {
   type ReviewState,
   type RiskLevel,
   type SeniorManagementApproval,
+  type RiskAssessmentRow,
+  readProgrammeRows,
+  type Store,
 } from '@identlayer/core'
 import { z } from 'zod'
 import { actorView, type ActorView, type SourceView } from './_console'
@@ -231,20 +234,34 @@ async function suggestionsFor(ctx: Ctx): Promise<BraSuggestion[]> {
   return list === undefined ? suggestions.filter((item) => item.kind !== 'high_risk_countries') : suggestions
 }
 
-/**
- * Whether the signed version in force needs a new look because of the
- * high-risk country list, and the officer-only event once per sign-off
- * (ratings pass, recordStaleRatings). Its sign-off row holds the list
- * (appendProgramme's `countryList`).
- */
-async function signedVersionReassessment(ctx: Ctx, state: BraState): Promise<CountryListReassessment | null> {
+/** The sign-off row of the version in force, or null when nothing is signed (stale pass: the daily ratings job reads it too). */
+async function signOffRowInForce(ctx: Ctx, state: BraState): Promise<RiskAssessmentRow | null> {
   const signOff = state.current?.signOff ?? null
   if (signOff === null) return null
-  const row = (await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'programme' })).find((item) => item.id === signOff.id)
-  if (row === undefined) return null
-  const reason = ratingReassessment(await packFor(ctx), row)
-  if (reason !== null) await recordStaleRatings(ctx, [{ row, reason, subjectType: 'programme', subjectId: row.id }])
-  return reason
+  return (await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'programme' })).find((item) => item.id === signOff.id) ?? null
+}
+
+/**
+ * The sign-off row in force, for the daily ratings job (jobs/run.ts), read
+ * from the server's own store (a system context's store masks officer
+ * material, so it reads no rating). The same state as stateOf. Reads only.
+ */
+export async function businessRiskSignOffInForce(store: Store, orgId: string, asOf: string): Promise<RiskAssessmentRow | null> {
+  const rows = await store.riskAssessments.list(orgId, { subjectType: 'programme' })
+  const stored = readProgrammeRows(rows)
+  const signOff = braState(braRevisions(stored), braSignOffs(stored), asOf).current?.signOff ?? null
+  return signOff === null ? null : (rows.find((row) => row.id === signOff.id) ?? null)
+}
+
+/**
+ * Whether the signed version in force needs a new look because of the
+ * high-risk country list. Its sign-off row holds the list (appendProgramme's
+ * `countryList`). Reading writes nothing (stale pass): the officer-only
+ * event is the daily ratings job's, or the next sign-off's.
+ */
+async function signedVersionReassessment(ctx: Ctx, state: BraState): Promise<CountryListReassessment | null> {
+  const row = await signOffRowInForce(ctx, state)
+  return row === null ? null : ratingReassessment(await packFor(ctx), row)
 }
 
 /** The builder: where the assessment stands, the draft to work on, and the suggestions. */
@@ -342,7 +359,12 @@ export async function signOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRiskIn
   if (gaps.length > 0) throw new UseCaseError('blocked', WORDS.businessRisk.notComplete, [...new Set(gaps.map((gap) => WORDS.businessRisk.gap[gap.kind]))])
   const overall = draft.revision.content.overall as RiskLevel
   /* Ratings pass: the sign-off records the high-risk country list the builder's country suggestion read, so a later list asks for a new look (businessRiskForOfficer). */
-  const stamp = countryListStampFor(await packFor(ctx))
+  const pack = await packFor(ctx)
+  const stamp = countryListStampFor(pack)
+  /* Stale pass: the sign-off this replaces, if it went stale against the list, goes on the officer-only record first (recordStaleRatings). */
+  const replaced = await signOffRowInForce(ctx, state)
+  const staleReason = replaced === null ? null : ratingReassessment(pack, replaced)
+  if (replaced !== null && staleReason !== null) await recordStaleRatings(ctx, pack, [{ row: replaced, reason: staleReason, subjectType: 'programme', subjectId: replaced.id }])
   await appendProgramme(
     ctx,
     { type: 'bra.signoff', revisionId: draft.revision.id, version: draft.version, reviewDue: data.reviewDue, seniorManagement: data.seniorManagement, signedBy: user.userId, overall, at: ctx.now.toISOString() },

@@ -340,7 +340,17 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const pdfIds = (await bare.files.list(ORG)).filter((row) => row.kind === 'buyer_file_pdf' && row.subjectId === file.id).map((row) => row.id)
       expect(await rawDeveloper.files.get(ORG, file.id)).not.toBeNull()
 
-      expect(await code(withdrawBuyerFileShare(officer, { shareId: share.id }))).toBe('ok')
+      /*
+       * Three withdrawals of the share at once (shares pass, 11 December 2026):
+       * one is written and the others are a conflict, under the decider lock
+       * and the database's events_one_share_withdrawal. On the server each
+       * runs on its own connection at once. Before, each wrote an event.
+       */
+      const withdrawals = await Promise.all([1, 2, 3].map(() => code(withdrawBuyerFileShare(as(C.officer), { shareId: share.id }))))
+      expect(withdrawals.sort()).toEqual(['conflict', 'conflict', 'ok'])
+      expect(await bare.events.list(C.officer, ORG, { kind: 'file.share_withdrawn', subjectId: share.id })).toHaveLength(1)
+      /* A file shared and withdrawn is not shared with that developer again: the database's one share per file and developer (question 352). */
+      expect(await code(shareBuyerFile(officer, { fileId: file.id, toOrgId: DEV }))).toBe('conflict')
       expect((await sharedFilesForDeveloper(developer)).map((item) => item.fileId)).not.toContain(file.id)
       expect(await code(sharedFileForDeveloper(developer, { fileId: file.id }))).toBe('not_found')
       /* A withdrawn share opens nothing in the database either: not the file, not its PDF, and no read can be logged against it. */

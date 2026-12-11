@@ -16,7 +16,8 @@
  *    DP-002 says the amount is no exemption), ER-019 for company and trust
  *    service providers (the five named services), ER-018 for accountants
  *    (handling a customer's funds, accounts or transactions);
- *  - owners: the pack's beneficial ownership check (ER-055);
+ *  - owners: the pack's beneficial ownership check (ER-055); for a trust
+ *    (`whyTrust`, trusts pass), the pack's arrangement_parties check (ER-058);
  *  - money: guidance, never "law": DP-093 (dealers, in line with the risk),
  *    TC-021 (company and trust service providers), AA-065 (accountants).
  * `{scopeAmount}` is filled here from the dealer pack's scope rule, so no

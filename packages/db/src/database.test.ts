@@ -13,7 +13,7 @@
  * IDENTLAYER_TEST_DATABASE_URL is set (see docs/SUPABASE.md).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { buildManifest, hashCanonical, type Store } from '@identlayer/core'
+import { buildManifest, hashCanonical, ShareRefusedError, type Store } from '@identlayer/core'
 import { agent, admin, DEAL, developerOfficer, id, managedOfficer, MANAGED_ORG, officer, ORG, DEV_ORG, PARTY, platformAdmin, seedContractFixture, viewer } from './contract'
 import { createPostgresStore, DatabaseRuleError } from './postgres-store'
 import { sqlState, type SqlParam } from './sql'
@@ -363,8 +363,9 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         expect(event.actor).toBe(`link:${link.id}`)
         const share = await store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: consentHash })
         expect(share.consentEventId).toBe(consentHash)
-        await expect(store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: hashCanonical({ other: true }) })).rejects.toBeInstanceOf(DatabaseRuleError)
-        await expect(store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: null })).rejects.toBeInstanceOf(DatabaseRuleError)
+        /* Refusals of the share rules read as ShareRefusedError since the shares pass (shares-parity.test.ts holds each reason in both stores). */
+        await expect(store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: hashCanonical({ other: true }) })).rejects.toBeInstanceOf(ShareRefusedError)
+        await expect(store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: null })).rejects.toBeInstanceOf(ShareRefusedError)
       })
 
       it('refuses ids that are not uuids on write and finds nothing for them on read', async () => {

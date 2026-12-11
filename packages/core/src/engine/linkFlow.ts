@@ -6,6 +6,7 @@
 // managing official are passed in from the sector pack's required checks, so
 // this file states no number.
 
+import type { ArrangementRole } from '../sectors/types'
 import { traceOwnership } from './ownership'
 import type { OwnershipTrace } from './ownership'
 import type { PartyGraph } from './types'
@@ -175,4 +176,25 @@ export function ownershipToDeclare(
     blocking.push({ kind: 'managing_official_missing', entityId: graph.rootId })
   }
   return { complete: blocking.length === 0, blocking, notes, trace }
+}
+
+/**
+ * What the holder of a trust's link still has to tell us about the people
+ * behind it (trusts pass, 11 December 2026): each role the pack's
+ * arrangement_parties check requires (ER-058, DG-204) with nobody recorded
+ * in it directly beneath the trust. Beneficiaries are also met by a class of
+ * beneficiaries recorded on the trust (`beneficiaryClassRecorded`). The roles
+ * come from the pack, so this file names none as required.
+ */
+export interface ArrangementToDeclare {
+  complete: boolean
+  /** Required roles with nobody recorded, in the pack's order. */
+  missingRoles: ArrangementRole[]
+}
+
+export function arrangementToDeclare(graph: PartyGraph, requiredRoles: readonly ArrangementRole[]): ArrangementToDeclare {
+  const root = graph.parties.find((party) => party.id === graph.rootId)
+  const recorded = new Set(graph.links.filter((link) => link.entityId === graph.rootId).map((link) => link.role))
+  const missingRoles = requiredRoles.filter((role) => !recorded.has(role) && !(role === 'beneficiary' && root?.beneficiaryClassRecorded === true))
+  return { complete: missingRoles.length === 0, missingRoles }
 }

@@ -41,6 +41,10 @@ export function ReviewScreen({
   const identity = view.identity.state
   const ownerCount = view.owners?.entities.reduce((sum, entity) => sum + entity.owners.length, 0) ?? 0
   const sources = view.funds?.sources ?? []
+  /* A trust lists the people behind it, not owners (trusts pass). */
+  const trust = view.party.kind === 'legal_arrangement'
+  const grouped = view.owners?.entities.some((entity) => entity.isCustomer && entity.beneficiaryClass !== null) ?? false
+  const people = (n: number) => (grouped ? fill(t.peopleGroup, { n: formatNumber(n) }) : n === 1 ? t.peopleOne : fill(t.peopleMany, { n: formatNumber(n) }))
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
@@ -63,8 +67,8 @@ export function ReviewScreen({
         {view.owners !== null ? (
           <EvidenceCard className="flex flex-col gap-3">
             <Line icon={done}>
-              <span className="block">{t.owners}</span>
-              <span className="block font-normal text-ink-2">{ownerCount === 1 ? t.ownersOne : fill(t.ownersMany, { n: formatNumber(ownerCount) })}</span>
+              <span className="block">{trust ? t.ownersTrust : t.owners}</span>
+              <span className="block font-normal text-ink-2">{trust ? people(ownerCount) : ownerCount === 1 ? t.ownersOne : fill(t.ownersMany, { n: formatNumber(ownerCount) })}</span>
             </Line>
             <Button variant="quiet" size="md" className="self-start" onClick={() => onEdit('owners')}>
               {t.change}

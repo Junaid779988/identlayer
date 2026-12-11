@@ -116,6 +116,18 @@ export interface SumsubBeneficiaryRole {
  *  - `shareholder` is `shareholder`, `director` is `director`,
  *    `signatory` is `authorizedSignatory`, `representative` is `representative`.
  *  - `shareSize` is sent when we hold a percentage.
+ *  - The parties of a trust (trusts pass, 11 December 2026) are the page's
+ *    four trust types: `trustee` is `trustee` ("Holds assets in a trust for
+ *    the benefit of beneficiaries"), `settlor` is `trustSettlor` ("Creates a
+ *    trust and transfers assets into it"), `beneficiary` is
+ *    `trustBeneficiary` ("Entitled to benefit from assets held in a trust")
+ *    and `protector` is `trustProtector` ("Appointed to oversee the
+ *    administration of a trust to safeguard the interests of
+ *    beneficiaries"). Each "Should be used exclusively for Trust flows"
+ *    (same page, read 11 December 2026). The store holds these roles only
+ *    beneath a trust or similar arrangement. How the trust itself is created
+ *    as an applicant at Sumsub, whose `type` takes only `individual` or
+ *    `company`, is open question 363.
  */
 export function sumsubBeneficiaryRole(link: Pick<PartyLinkRow, 'role' | 'ownershipPercent' | 'controlBasis'>): SumsubBeneficiaryRole {
   const shareSize = link.ownershipPercent ?? undefined
@@ -136,6 +148,14 @@ export function sumsubBeneficiaryRole(link: Pick<PartyLinkRow, 'role' | 'ownersh
       return withShare({ types: ['authorizedSignatory'] })
     case 'representative':
       return withShare({ types: ['representative'] })
+    case 'trustee':
+      return withShare({ types: ['trustee'] })
+    case 'settlor':
+      return withShare({ types: ['trustSettlor'] })
+    case 'beneficiary':
+      return withShare({ types: ['trustBeneficiary'] })
+    case 'protector':
+      return withShare({ types: ['trustProtector'] })
   }
 }
 

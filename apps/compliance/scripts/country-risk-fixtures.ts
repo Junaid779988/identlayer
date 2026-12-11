@@ -34,6 +34,8 @@ export interface CountryRiskFixtures {
   providerOrgName: string
   /** Ratings pass: a gold supplier whose rating was stored before the list was read. */
   supplierStaleId: string
+  /** Stale pass: the dealer client the desk's managed officer is also named for, by name as /desk/queue shows it. */
+  dealerOrgName: string
 }
 
 async function main(): Promise<void> {
@@ -95,6 +97,8 @@ async function main(): Promise<void> {
   const { supplierId } = await openSupplierFile(dealerOfficer, { kind: 'company', displayName: 'Demo Refinery Earlier Rating', country: 'AE' })
   await dealerOfficer.store.riskAssessments.append(dealerOfficer.orgId, { subjectType: 'party', subjectId: supplierId, score: 20, rating: 'low', factors: [], engineVersion: '0.1.0', packVersion: 'demo' })
   await assignDeskOfficer(as('platform-admin'), { managedOrgId: DEMO_ORGS.desk.id, clientOrgId: DEMO_ORGS.csp.id, userId: 'user-demo-managed-officer', assignment: 'named', reason: 'Demo: ratings browser test' })
+  /* Stale pass: the same desk officer named for the dealer too, so /desk/queue lists both clients' stale ratings and the desk works the dealer customer's. */
+  await assignDeskOfficer(as('platform-admin'), { managedOrgId: DEMO_ORGS.desk.id, clientOrgId: DEMO_ORGS.dealer.id, userId: 'user-demo-managed-officer', assignment: 'named', reason: 'Demo: stale ratings desk browser test' })
   const content = emptyBra()
   content.methodology = 'Demo method: each factor is rated for likelihood and impact on three levels by the officer.'
   content.appetite = 'medium'
@@ -117,6 +121,7 @@ async function main(): Promise<void> {
     providerStaleClientId: engagement.clientPartyId,
     providerOrgName: DEMO_ORGS.csp.name,
     supplierStaleId: supplierId,
+    dealerOrgName: DEMO_ORGS.dealer.name,
   }
   fs.writeFileSync(path.join(dir, 'country-risk-fixtures.json'), JSON.stringify(fixtures, null, 2), 'utf8')
   console.log('Country risk fixtures written')

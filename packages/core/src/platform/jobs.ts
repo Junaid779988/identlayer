@@ -15,7 +15,7 @@
 import { addDays, formatIsoDate, parseIsoDate } from '../engine/businessDays'
 import { dubaiDate } from './dubai-date'
 
-export type JobId = 'rescreen' | 'reminders' | 'links' | 'webhooks' | 'lists' | 'retention' | 'notifications'
+export type JobId = 'rescreen' | 'ratings' | 'reminders' | 'links' | 'webhooks' | 'lists' | 'retention' | 'notifications'
 
 export interface JobDefinition {
   id: JobId
@@ -46,6 +46,14 @@ export const JOBS: readonly JobDefinition[] = [
     dubaiTime: '04:30',
     cadence: 'daily',
     purpose: 'Screen every party whose relationship is open again, once a day (question 8: daily is our choice). Runs after the list refresh so a list changed overnight is used the same day.',
+  },
+  {
+    id: 'ratings',
+    path: '/api/v1/jobs/ratings',
+    schedule: '45 0 * * *',
+    dubaiTime: '04:45',
+    cadence: 'daily',
+    purpose: 'Put on the officer-only record, once per rating and list version, each newest rating and business risk sign-off assessed against another high-risk country list or none. Nothing is re-rated (stale pass; question 356).',
   },
   {
     id: 'reminders',

@@ -162,7 +162,12 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                 <ul className="flex flex-col gap-6" data-testid="ownership-tree">
                   <OwnerTree t={t} base={scope.base} node={view.ownership.tree} top />
                 </ul>
-                {view.ownership.tree.children.length === 0 ? <p className="text-body text-ink-2">{t('ownership.none')}</p> : null}
+                {view.ownership.tree.children.length === 0 && view.ownership.beneficiaryClass === null ? <p className="text-body text-ink-2">{t('ownership.none')}</p> : null}
+                {view.ownership.beneficiaryClass !== null ? (
+                  <p className="text-body text-ink" data-testid="beneficiary-class">
+                    {t('ownership.beneficiaryClass', { group: view.ownership.beneficiaryClass })}
+                  </p>
+                ) : null}
               </Section>
             ) : null}
 

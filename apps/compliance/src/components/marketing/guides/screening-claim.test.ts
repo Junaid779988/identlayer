@@ -9,11 +9,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { DEMO } from '@/components/marketing/graphics/demo'
 import marketing from '@/messages/en/marketing.json'
 import { createConfirmedListsGateway } from '@/server/gateways/lists'
+import { claimsToday, leaves, literalsOf, sources, SRC, type Literal } from '@/test/claims-gate'
 
 const handles = (marketing.guides.items as unknown as Record<string, { handles: string }>).screening!.handles
 /* Integration of the country, writes, payloads and site passes: the real estate page's screening row and the "after the decision" close said the same without limits. */
@@ -48,53 +48,10 @@ describe('the sanctions screening guide', () => {
  * connected or the list not held, or its key is on ALLOWED below with a
  * reason. A value inside a drawing ("Verified", "No match") is allowed only
  * when the drawing's own label or alt, named in `labelledBy`, says it is a demo.
+ *
+ * The patterns (`claimsToday`) live in `src/test/claims-gate.ts` since the film
+ * pass, which holds the other public surfaces to the same gate.
  */
-
-/*
- * Claims gate on nouns (claims gate pass, 11 December 2026). The verb forms
- * in CLAIMS missed a claim made with a noun: the provider and accountant guides
- * said identlayer keeps "the client's checks, owners and screening on it",
- * which says screening happens today without a verb. These count as claims
- * too, under the same qualifiers. "Sanctions screening" as a topic (a title,
- * a citation, a statement of the law) is allowed by key with its reason.
- */
-const NOUNS: readonly RegExp[] = [
-  /\bwith (the |its |their )?(sanctions )?screening\b/i,
-  /\bscreening on (it|them|each|every|the)\b/i,
-  /\bidentity verification\b/i,
-  /\bsanctions screening\b/i,
-]
-
-/*
- * Review of the claims gate pass: in identlayer's own voice (the string names
- * identlayer) any screening or identity check noun is a claim, whatever the
- * verb around it, unless the string says the check does not run today.
- */
-const VOICE_NOUNS: readonly RegExp[] = [/\bscreening\b/i, /\bidentity checks?\b/i, /\bID checks?\b/]
-
-const CLAIMS: readonly RegExp[] = [
-  /\bscreened\b/i,
-  /\b(identlayer|it|the software) screens\b/i,
-  /\bscreens (each|every|all|four|the) names?\b/i,
-  /\bno match\b/i,
-  /\bverif(ies|ied)\b/i,
-  /\bidentif(ies|ied)\b/i,
-  /\bidentity (is )?checked\b/i,
-  /\bprove who they are\b/i,
-  /\bchecks (both|each|every)\b/i,
-  /\bidentlayer checks\b/i,
-  /\bgets the same checks\b/i,
-  /^checked$/i,
-  /\bchecked against (the |both |two |each )?(sanctions |official )?lists?\b/i,
-  ...NOUNS,
-]
-
-/* A claim with identlayer as its subject: "demo" elsewhere in the string does not excuse it; it must say the check does not run today. */
-const VOICE: readonly RegExp[] = [/\b(identlayer|it|the software) (screens|verifies|identifies|checks)\b/i, /\bscreens (each|every|all|four|the) names?\b/i]
-const NOT_RUNNING = /\bdo not run\b|\bnot connected\b|\bneither list\b|\bno (sanctions )?list is held\b|\bnot (yet )?held\b|\bonce the lists are held\b|\bdoes not run\b/i
-
-/* Words that make a claim true today: it is a demo, or it says the check does not run. */
-const QUALIFIED = /\bdemo\b|\bnot connected\b|\bneither list\b|\bno (sanctions )?list is held\b|\bnot (yet )?held\b|\bonce the lists are held\b/i
 
 type Allowed = { reason: string; labelledBy?: readonly string[] }
 
@@ -140,24 +97,11 @@ const ALLOWED: Record<string, Allowed> = {
   'sectors.dpms.gold.checkOne': { reason: `${DRAWN} A sourcing check the officer records.`, labelledBy: ['sectors.dpms.gold.label', 'sectors.dpms.gold.alt'] },
 }
 
-function leaves(node: unknown, trail: string[] = [], found: Array<[string, string]> = []): Array<[string, string]> {
-  if (typeof node === 'string') found.push([trail.join('.'), node])
-  else if (node !== null && typeof node === 'object') for (const [key, value] of Object.entries(node)) leaves(value, [...trail, key], found)
-  return found
-}
-
 const ALL = new Map(leaves(marketing))
 const text = (key: string): string => {
   const value = ALL.get(key)
   if (value === undefined) throw new Error(`No marketing key ${key}`)
   return value
-}
-
-/** True when the string claims, in the present tense and without saying otherwise, that screening or verification happens. */
-function claimsToday(value: string): boolean {
-  if (VOICE.some((pattern) => pattern.test(value)) && !NOT_RUNNING.test(value)) return true
-  if (/\bidentlayer\b/i.test(value) && [...NOUNS, ...VOICE_NOUNS].some((pattern) => pattern.test(value)) && !NOT_RUNNING.test(value)) return true
-  return CLAIMS.some((pattern) => pattern.test(value)) && !QUALIFIED.test(value)
 }
 
 describe('screening and verification claims on the marketing site', () => {
@@ -256,7 +200,6 @@ describe('screening and verification claims on the marketing site', () => {
  *    run today.
  */
 
-const SRC = path.resolve(import.meta.dirname, '../../..')
 
 /** Every file that prints DEMO.spine or a result drawn from it, and the message keys that label its drawing. */
 const SPINE_DRAWINGS: Record<string, readonly string[]> = {
@@ -267,15 +210,6 @@ const SPINE_DRAWINGS: Record<string, readonly string[]> = {
   'components/marketing/home/Record.tsx': ['home.record.above', 'home.record.table'],
   'components/marketing/home/Readers.tsx': ['home.readers.buyerFile', 'home.readers.developerAlt'],
   'app/(marketing)/inspection/page.tsx': ['inspection.slips.label', 'inspection.slips.alt'],
-}
-
-function sources(dir: string, found: string[] = []): string[] {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) sources(full, found)
-    else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) found.push(full)
-  }
-  return found
 }
 
 describe('the demo record and the drawings that print it', () => {
@@ -323,27 +257,6 @@ describe('the demo record and the drawings that print it', () => {
  */
 
 const MARKETING_ROOTS = ['components/marketing', 'app/(marketing)'] as const
-
-type Literal = { file: string; line: number; text: string }
-
-function literalsOf(file: string): Literal[] {
-  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-  const found: Literal[] = []
-  const add = (node: ts.Node, value: string) => {
-    const text = value.replace(/\s+/g, ' ').trim()
-    if (text === '' || (!/\s/.test(text) && !/^[A-Z]/.test(text))) return
-    found.push({ file: path.relative(SRC, file).split(path.sep).join('/'), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, text })
-  }
-  const visit = (node: ts.Node): void => {
-    if (ts.isJsxText(node)) add(node, node.text)
-    else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-      if (!ts.isImportDeclaration(node.parent) && !ts.isExportDeclaration(node.parent)) add(node, node.text)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(source)
-  return found
-}
 
 const LITERALS: Literal[] = MARKETING_ROOTS.flatMap((root) => sources(path.join(SRC, root))).flatMap(literalsOf)
 

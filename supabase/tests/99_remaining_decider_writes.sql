@@ -61,7 +61,8 @@ language sql
 as $$
   select format(
     'insert into public.events (org_id, subject_type, subject_id, kind, actor, summary, payload_hash, officer_only) values (%L, ''party'', %L, %L, %L, ''Demo buyer file event'', %L, false)',
-    tests.id('dw'), tests.id('dw.buyer'), p_kind, tests.id(p_person)::text, tests.hash(gen_random_uuid()::text))
+    -- A share is withdrawn once (events_one_share_withdrawal, 20261211224000_one_share_withdrawal.sql), so each withdrawal names its own share.
+    tests.id('dw'), case when p_kind = 'file.share_withdrawn' then gen_random_uuid() else tests.id('dw.buyer') end, p_kind, tests.id(p_person)::text, tests.hash(gen_random_uuid()::text))
 $$;
 
 do $$

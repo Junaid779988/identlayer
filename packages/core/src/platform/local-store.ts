@@ -15,6 +15,7 @@ import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, statusNeedsD
 import { holdsSeat, invitationsSentBy, invitationState, mayInvite, maySendInvitation, registerLocalInvitations, senderWithdrawal, type InvitationRow, type InvitationsPort, type SenderWithdrawalReason } from './invitations'
 import { hashCanonical } from './hash'
 import { countryListShapeOk, CountryListShapeError } from '../engine/countries'
+import { isArrangementRole } from '../sectors/types'
 import { dubaiDateOfInstant } from './dubai-date'
 import { isIsoDate } from './jobs'
 import { approvedRowId, OFFICER_APPROVAL_EVENT, officerApprovalState, waitingOfficerUploads } from './account'
@@ -33,6 +34,10 @@ import {
 import {
   DecisionRefusedError,
   IssuedFileRefusedError,
+  SHARE_WITHDRAWN_EVENT,
+  ShareRefusedError,
+  ShareWithdrawnError,
+  type ShareRefusal,
   OfficerApprovalCheckedError,
   InspectionZipExistsError,
   OfficerApprovalWaitingError,
@@ -42,6 +47,7 @@ import {
   ReportTriggerTakenError,
   LegalHoldRecordError,
   ExpectedPaymentMethodsWrittenError,
+  ArrangementRecordError,
   RowNotFoundError,
   StaleProviderScreeningError,
   type AccessLogRow,
@@ -350,6 +356,7 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         const holds = (input as { status?: unknown }).status === 'on_hold'
         if (holds && writer === 'other') throw new HoldRefusedError()
+        if (name === 'parties') checkBeneficiaryClass({ kind: (input as { kind?: unknown }).kind }, input as AnyRow)
         /* A new row has no decisions: an outcome word is refused, as the database's after trigger refuses it. */
         checkStatusNeedsDecision(orgId, kind, typeof (input as { id?: unknown }).id === 'string' ? String((input as { id: string }).id) : null, holds ? 'with_compliance' : (input as { status?: unknown }).status)
         const row = insertNow(name, orgId, input, holds ? { status: 'with_compliance' } : {})
@@ -376,6 +383,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         if (name === 'deals' && changes['expectedPaymentMethods'] !== undefined && JSON.stringify(changes['expectedPaymentMethods']) !== JSON.stringify(row['expectedPaymentMethods'] ?? [])) {
           throw new ExpectedPaymentMethodsWrittenError()
         }
+        /* Written once, on a trust only, as app.parties_beneficiary_class_once in the database (trusts pass). */
+        if (name === 'parties') checkBeneficiaryClass(row, changes)
         /* app.status_needs_decision runs on the visible word, and only when it changes (new.status = old.status skips it). */
         if (changes['status'] !== undefined && changes['status'] !== row['status']) checkStatusNeedsDecision(orgId, kind, id, changes['status'])
         /* A field passed as undefined means "leave it alone", as it does in the database client. */
@@ -421,19 +430,57 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     }
   }
 
+  /* The records of a trust (trusts pass): app.parties_beneficiary_class_once and app.party_links_arrangement_roles in the database. */
+  function checkBeneficiaryClass(row: AnyRow, changes: AnyRow): void {
+    const before = row['beneficiaryClass'] ?? null
+    if (changes['kind'] !== undefined && changes['kind'] !== 'legal_arrangement' && before !== null) throw new ArrangementRecordError('A class of beneficiaries is recorded only for a trust or similar arrangement')
+    const wanted = changes['beneficiaryClass']
+    if (wanted === undefined) return
+    /* Any second write, even in the same words, is refused: two sends at once must not both pass (as app.parties_beneficiary_class_once). */
+    if (before !== null) throw new ArrangementRecordError('The class of beneficiaries is recorded once')
+    const kind = changes['kind'] ?? row['kind']
+    if (wanted !== null && kind !== 'legal_arrangement') throw new ArrangementRecordError('A class of beneficiaries is recorded only for a trust or similar arrangement')
+    if (wanted !== null && (typeof wanted !== 'string' || wanted.trim().length < 1 || wanted.length > 500)) throw new ArrangementRecordError('A class of beneficiaries is 1 to 500 characters')
+  }
+
+  function checkArrangementRole(orgId: string, row: AnyRow): void {
+    if (!isArrangementRole(String(row['role']))) return
+    const parent = find('parties', orgId, String(row['parentPartyId']))
+    if (parent === undefined || parent['kind'] !== 'legal_arrangement') throw new ArrangementRecordError('A trustee, settlor, beneficiary or protector is recorded only beneath a trust or similar arrangement')
+  }
+
   function mutable<T>(name: string): MutableCollection<T> {
+    if (name === 'partyLinks') {
+      return {
+        ...readable<T>(name),
+        insert: async (orgId, row) => {
+          checkArrangementRole(orgId, row as AnyRow)
+          return addRow<T>(name, orgId, row)
+        },
+        update: async (orgId, id, patch) => {
+          const current = find(name, orgId, id)
+          if (current !== undefined) checkArrangementRole(orgId, { ...current, ...Object.fromEntries(Object.entries(patch as AnyRow).filter(([, value]) => value !== undefined)) })
+          return patchRow<T>(name, orgId, id, patch)
+        },
+        remove: mutableRemove(name),
+      }
+    }
     return {
       ...readable<T>(name),
       insert: (orgId, row) => addRow<T>(name, orgId, row),
       update: (orgId, id, patch) => patchRow<T>(name, orgId, id, patch),
-      async remove(orgId, id) {
-        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
-        const list = rows(name)
-        const index = list.findIndex((row) => row['id'] === id && row['orgId'] === orgId)
-        if (index === -1) throw new RowNotFoundError(name)
-        list.splice(index, 1)
-        await save()
-      },
+      remove: mutableRemove(name),
+    }
+  }
+
+  function mutableRemove(name: string) {
+    return async (orgId: string, id: string): Promise<void> => {
+      for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+      const list = rows(name)
+      const index = list.findIndex((row) => row['id'] === id && row['orgId'] === orgId)
+      if (index === -1) throw new RowNotFoundError(name)
+      list.splice(index, 1)
+      await save()
     }
   }
 
@@ -531,6 +578,47 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       approval: officerApprovalState(listRows<OfficerApprovalRow>('officerApprovals', orgId)),
     }
     return mayDecideFor(facts, caller)
+  }
+
+  /** An issued file as the Store returns it: without `createdBy`, which the database writes and never reads back. */
+  function withoutIssuer(row: AnyRow): IssuedFileRow {
+    const { createdBy: _issuer, ...rest } = copy(row)
+    return rest as unknown as IssuedFileRow
+  }
+
+  /**
+   * Every share rule of the database besides the decider rule (shares pass,
+   * 11 December 2026; ShareRefusedError in ./store.ts names each one's
+   * source). Before, the local store wrote any share a decider sent. Read
+   * with no await, so the caller checks and writes in one step. The order
+   * of the checks is ours: the database answers a row that breaks two rules
+   * with whichever it meets first.
+   */
+  function shareRefusal(orgId: string, row: { fileId?: unknown; toOrgId?: unknown; consentEventId?: unknown }): ShareRefusal | null {
+    const file = typeof row.fileId === 'string' ? find('files', orgId, row.fileId) : undefined
+    if (file === undefined || file['kind'] !== 'buyer_file') return 'not_a_buyer_file'
+    const to = rows('organisations').find((org) => org['id'] === row.toOrgId) as unknown as OrganisationRow | undefined
+    if (to === undefined || to.id === orgId || to.type !== 'developer') return 'not_a_developer'
+    if (!developerConfirmed(to.id)) return 'developer_not_confirmed'
+    const consent = row.consentEventId
+    if (typeof consent !== 'string' || !eventsOf(orgId).some((event) => event.hash === consent || (event as unknown as AnyRow)['id'] === consent)) return 'consent_not_found'
+    if (rows('shares').some((kept) => kept['fileId'] === file['id'] && kept['toOrgId'] === to.id)) return 'already_shared'
+    return null
+  }
+
+  /**
+   * As app.developer_confirmed (20261210254300_developer_confirmation.sql): a
+   * developer made by sign-up (its organisation.created event's actor is
+   * system:sign_up, SIGN_UP_ACTOR in the app's system-account.ts) counts only
+   * once its chain holds organisation.developer_confirmed by an owner or admin
+   * of a platform organisation. Any other developer counts.
+   */
+  function developerConfirmed(developerId: string): boolean {
+    const chain = eventsOf(developerId)
+    if (!chain.some((event) => event.kind === 'organisation.created' && event.actor === 'system:sign_up')) return true
+    const platforms = new Set((rows('organisations') as unknown as OrganisationRow[]).filter((org) => org.type === 'platform').map((org) => org.id))
+    const staff = new Set((rows('memberships') as unknown as MembershipRow[]).filter((m) => platforms.has(m.orgId) && (m.role === 'owner' || m.role === 'admin')).map((m) => m.userId))
+    return chain.some((event) => event.kind === 'organisation.developer_confirmed' && staff.has(event.actor))
   }
 
   /** File kinds of the inspection pack, as INSPECTION_PACK_KIND and its ZIP (./inspection.ts), spelled here to keep the store free of that module. */
@@ -839,6 +927,16 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
             throw new OfficerApprovalCheckedError()
           }
         }
+        /*
+         * One withdrawal per share, as the database's unique index
+         * events_one_share_withdrawal (20261211224000_one_share_withdrawal.sql;
+         * shares pass, 11 December 2026). Only events about the share count,
+         * as that index's predicate and app.share_withdrawn. Checked and written with no await
+         * between them, so two withdrawals at once write one event.
+         */
+        if (event.kind === SHARE_WITHDRAWN_EVENT && event.subjectType === 'share' && eventsOf(orgId).some((kept) => kept.kind === SHARE_WITHDRAWN_EVENT && kept.subjectType === 'share' && kept.subjectId === event.subjectId)) {
+          throw new ShareWithdrawnError()
+        }
         const record = appendEventNow(orgId, event)
         await save()
         return record
@@ -862,7 +960,16 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
      * (./inspection.ts), spelled here to keep the store free of that module.
      */
     files: {
-      ...readable<IssuedFileRow>('files'),
+      /* `createdBy` is kept on the stored row and never read back, as the database's created_by (postgres-store RawColumns). */
+      async get(orgId: string, id: string): Promise<IssuedFileRow | null> {
+        const row = find('files', orgId, id)
+        return row === undefined ? null : withoutIssuer(row)
+      },
+      async list(orgId: string, where?: StoreWhere<IssuedFileRow>): Promise<IssuedFileRow[]> {
+        return rows('files')
+          .filter((row) => row['orgId'] === orgId && matches(row, where as Record<string, unknown> | undefined))
+          .map((row) => withoutIssuer(row))
+      },
       /*
        * Issued by someone who may decide now, as decisions.append, and as
        * the database since the review of the dbwrites pass
@@ -876,13 +983,29 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       async append(caller, orgId, row) {
         for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         const pack = PACK_FILE_KINDS.includes(row.kind)
-        if (!mayDecide(caller, orgId) && !(pack && ownsBrokerage(caller, orgId))) throw new IssuedFileRefusedError()
+        const decides = mayDecide(caller, orgId)
+        if (!decides && !(pack && ownsBrokerage(caller, orgId))) throw new IssuedFileRefusedError()
+        /*
+         * The owner's ZIP is for a pack the owner wrote, as files_insert asks
+         * of a signed-in owner (app.is_own_pack,
+         * 20261210270000_owner_inspection_pack.sql and
+         * 20261211193000_buyer_file_rows_by_decider.sql): a ZIP added to an
+         * officer's pack would take that pack's download away (shares pass,
+         * 11 December 2026; before, the local store let the owner add one to
+         * any pack).
+         */
+        if (!decides && row.kind === 'inspection_pack_zip') {
+          const subject = find('files', orgId, row.subjectId)
+          if (subject === undefined || subject['kind'] !== 'inspection_pack' || subject['createdBy'] !== caller.userId) throw new IssuedFileRefusedError()
+        }
         if (row.kind === 'inspection_pack_zip' && rows('files').some((kept) => kept['orgId'] === orgId && kept['kind'] === 'inspection_pack_zip' && kept['subjectId'] === row.subjectId)) {
           throw new InspectionZipExistsError()
         }
-        const added = insertNow('files', orgId, row, {})
+        /* The person who issued it, as the database's created_by (the caller; files_insert asks created_by = auth.uid()). Whatever the row says is not taken. */
+        const { createdBy: _ignored, ...clean } = row as typeof row & { createdBy?: unknown }
+        const added = insertNow('files', orgId, clean, { createdBy: caller.userId })
         await save()
-        return copy(added) as unknown as IssuedFileRow
+        return withoutIssuer(added)
       },
     },
     /*
@@ -897,6 +1020,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
       async append(caller, orgId, row) {
         for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         if (!mayDecide(caller, orgId)) throw new IssuedFileRefusedError()
+        const refusal = shareRefusal(orgId, row)
+        if (refusal !== null) throw new ShareRefusedError(refusal)
         const { sharedBy: _ignored, ...clean } = row as typeof row & { sharedBy?: unknown }
         const added = insertNow('shares', orgId, clean, { sharedBy: caller.userId })
         await save()

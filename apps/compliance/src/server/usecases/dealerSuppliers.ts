@@ -37,7 +37,7 @@ import { emit, notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, requireOfficerHere, requireOfficerView, sourceView, type ActorView, type SourceView } from './_console'
 import { dealerMatchRows, dealerSpine, requireDealerOrg, type DealerMatchRow, type SpineEntry } from './_dealer'
 import { dealerRiskOptions, dealerRiskView, withCountryNotes, type DecisionView, type RiskView } from './dealerOfficer'
-import { ratingCountryNotes, ratingReassessment, recordStaleRatings, type StaleRating } from './_countries'
+import { ratingCountryNotes, ratingReassessment } from './_countries'
 import { riskEvidenceFinder } from './_riskEvidence'
 import { matchesFor, partyGraph } from './_facts'
 
@@ -191,7 +191,6 @@ export interface SupplierListItem {
 export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: SupplierListItem[]; mayPrepare: boolean }> {
   await requireOfficerView(ctx)
   const pack = await requireDealerOrg(ctx)
-  const stale: StaleRating[] = []
   const records = await supplierRecords(ctx)
   const byParty = new Map<string, typeof records>()
   for (const item of records) byParty.set(item.partyId, [...(byParty.get(item.partyId) ?? []), item])
@@ -205,7 +204,6 @@ export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: Suppli
     /* Ratings pass: a supplier is rated with the same list as a customer (assessDealerRisk, riskCountries), so its newest rating is checked the same way. */
     const rated = await latestSupplierRating(ctx, partyId)
     const reassessment = rated === undefined ? null : ratingReassessment(pack, rated)
-    if (rated !== undefined && reassessment !== null) stale.push({ row: rated, reason: reassessment, subjectType: 'party', subjectId: partyId })
     suppliers.push({
       supplierId: party.id,
       name: party.displayName,
@@ -220,7 +218,7 @@ export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: Suppli
       openedAt: opened.createdAt,
     })
   }
-  await recordStaleRatings(ctx, stale)
+  /* Stale pass: reading writes nothing; the stale event is the daily ratings job's (recordStaleRatings). */
   return { suppliers: suppliers.sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1)), mayPrepare: mayPrepare(ctx) }
 }
 

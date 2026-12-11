@@ -13,6 +13,7 @@ import { formatAmount, formatDate, plural } from '@/i18n/format'
 import { homePathFor } from '@/server/access'
 import { getPageContext } from '@/server/context'
 import { getCaller } from '@/server/session'
+import { failIfArmed } from '@/server/test-failure'
 import { onboardingForOwner, planChoices, UseCaseError, type OnboardingView } from '@/server/usecases'
 import { addSampleDealAction, chooseSectorAction, choosePlanAction, completeOnboardingAction, finishTeamAction, inviteAction, saveOrganisationAction } from '../actions'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
@@ -44,6 +45,8 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
   }
   const { step } = await params
   if (!isStep(step)) notFound()
+  /* Test only: reaches setup's own error page (film pass; src/server/test-failure.ts). */
+  failIfArmed('onboarding')
   const t = await getTranslations('onboarding')
 
   let view: OnboardingView

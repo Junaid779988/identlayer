@@ -72,7 +72,12 @@
     "paymentMethodOnce": "Name each payment method once"
   },
   "owners": {
-    "percentage": "Enter the percentage this owner holds"
+    "percentage": "Enter the percentage this owner holds",
+    "trustRoleOnly": "A trustee, settlor, beneficiary or protector is named only for a trust",
+    "trustRole": "Choose who this person or company is in the trust",
+    "notATrust": "A class of beneficiaries is recorded only for a trust",
+    "classRecorded": "The class of beneficiaries is already recorded",
+    "classNotAsked": "This link does not ask for the people behind a trust"
   },
   "dealerSales": {
     "customer": "Choose a customer or add a new one"
@@ -132,5 +137,12 @@
   },
   "matchCalls": {
     "entryChanged": "The list entry changed after this review was opened. Open the match again to see the new entry before you make a call."
+  },
+  "buyerFiles": {
+    "alreadyShared": "This file is already shared with this developer",
+    "sharedBefore": "This file was shared with this developer before and the sharing was withdrawn. It cannot be shared with them again",
+    "sharedBeforeDetail": "Issue the file again to share a new version.",
+    "developerRefused": "This developer cannot receive this file",
+    "alreadyWithdrawn": "This sharing is already withdrawn"
   }
 }

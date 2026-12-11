@@ -9,7 +9,12 @@
  * list row and file, "Needs a new look" on the business risk page for a
  * sign-off with no recorded list, and the desk's managed officer (named for
  * the provider by the fixtures) following a provider client's queue item to
- * the desk's shared party page and assessing again. It runs on its own server:
+ * the desk's shared party page and assessing again. Stale pass: the desk's
+ * cross-client queue (/desk/queue) lists the dealer's and the provider's
+ * stale ratings, and the desk, named for the dealer too, follows the dealer
+ * customer's item to the shared party page and assesses again (screens in
+ * docs/screens/desk: queue-cross-reassess, dealer-queue-reassess,
+ * dealer-party-reassess). It runs on its own server:
  *
  *   NEXT_DIST_DIR=.next-country node_modules/.bin/next build
  *   E2E_PORT=3381 E2E_DATA_NAME=country-e2e NEXT_DIST_DIR=.next-country \
@@ -40,6 +45,7 @@ interface Fixtures {
   providerStaleClientId: string
   providerOrgName: string
   supplierStaleId: string
+  dealerOrgName: string
 }
 
 function fixtures(): Fixtures {
@@ -207,6 +213,81 @@ test('the business risk page: a sign-off with no recorded list needs a new look,
     await expect(notice).toContainText('It stays in force')
     await expect(notice).toContainText('open question 355')
     if (SHOTS) await keyScreenWithDetail(notice, 'console', 'risk-reassess', width)
+    await context.close()
+  }
+})
+
+/*
+ * Stale pass: the desk's cross-client queue lists a stale rating at each
+ * client it is named for (no party name: those are one step on), and the desk,
+ * working for the dealer client, follows the dealer customer's item to the
+ * shared party page and assesses again. The supplier's stale rating at the
+ * dealer and the provider client's stay (the next test assesses the provider's).
+ */
+test('the desk queue and a dealer client: a customer\'s stale rating, from /desk/queue to the shared party page and a new assessment', async ({ browser }) => {
+  const { dealerStaleId, supplierStaleId, dealerOrgName, providerOrgName } = fixtures()
+  const reassessAt = (page: import('@playwright/test').Page, client: string) => page.locator(`[data-testid="desk-queue"] li[data-client="${client}"][data-kind="reassessment_needed"]`)
+  for (const [index, width] of WIDTHS.entries()) {
+    const last = index === WIDTHS.length - 1
+    const { context, page } = await signedIn(browser, width, 'managed-officer')
+    await page.goto('/desk/queue')
+    await streamed(page)
+    /* The dealer's customer and supplier, and the provider's client: one item each, named by client and kind, never by party. */
+    await expect(reassessAt(page, dealerOrgName)).toHaveCount(2)
+    await expect(reassessAt(page, providerOrgName)).toHaveCount(1)
+    const item = reassessAt(page, dealerOrgName).first()
+    await expect(item).toContainText('Rating to assess again')
+    await expect(item).toContainText(dealerOrgName)
+    await expect(page.getByTestId('desk-queue')).not.toContainText('Demo Customer Earlier Rating')
+    /* Stale review: a sale and an engagement are named in their client's words, never as a unit (the invoice reference and the service id were shown as "unit"). */
+    for (const client of [dealerOrgName, providerOrgName]) await expect(page.locator(`[data-testid="desk-queue"] li[data-client="${client}"]`).filter({ hasText: /\bunit\b/ })).toHaveCount(0)
+    await expect(reassessAt(page, dealerOrgName).last()).toContainText('No sale linked')
+    if (SHOTS) await keyScreenWithDetail(item, 'desk', 'queue-cross-reassess', width)
+    /* The oldest first: the customer's rating was stored before the supplier's. */
+    await item.getByTestId('open-item').getByRole('button').click()
+    await page.waitForURL((url) => url.pathname === `/desk/console/parties/${dealerStaleId}`)
+    await streamed(page)
+    const card = page.getByTestId('risk-card')
+    await expect(card.locator('[role="img"][aria-label^="Rating: "]')).toHaveAttribute('aria-label', /low/i)
+    const notice = card.getByTestId('risk-reassess')
+    await expect(notice).toHaveAttribute('data-reason', 'assessed_without_country_list')
+    await expect(notice).toContainText('Needs a new assessment')
+    if (SHOTS) await keyScreenWithDetail(card, 'desk', 'dealer-party-reassess', width)
+
+    /* The dealer client's own console, in the session now: its queue names the customer and links to the same page. */
+    await page.goto('/desk/console')
+    await streamed(page)
+    const consoleItem = page.getByTestId('console-queue').locator('[data-kind="reassessment_needed"]').filter({ hasText: 'Demo Customer Earlier Rating' })
+    await expect(consoleItem).toHaveCount(1)
+    await expect(consoleItem).toContainText('rating low needs a new assessment')
+    await expect(consoleItem.getByRole('link')).toHaveAttribute('href', `/desk/console/parties/${dealerStaleId}#risk`)
+    await expect(page.getByTestId('console-queue').locator('[data-kind="reassessment_needed"]').filter({ hasText: 'Demo Refinery Earlier Rating' })).toHaveCount(1)
+    if (SHOTS) await keyScreenWithDetail(consoleItem, 'desk', 'dealer-queue-reassess', width)
+
+    if (last) {
+      /* The desk officer assesses the dealer customer again: a new rating, the notice and both queue items go; the supplier's stays. */
+      await consoleItem.getByRole('link').click()
+      await page.waitForURL((url) => url.pathname === `/desk/console/parties/${dealerStaleId}`)
+      await streamed(page)
+      await page.getByTestId('assess-risk').locator('summary').click()
+      const form = page.getByTestId('assess-risk-form')
+      await form.getByRole('radio', { name: 'Met in person', exact: true }).click()
+      await page.getByRole('button', { name: 'Record assessment' }).click()
+      await expect(page.getByText('Risk assessment recorded').first()).toBeVisible()
+      await page.reload()
+      await streamed(page)
+      await expect(page.getByTestId('risk-card').getByTestId('risk-reassess')).toHaveCount(0)
+      await page.goto('/desk/console')
+      await streamed(page)
+      await expect(page.getByTestId('console-queue').locator('[data-kind="reassessment_needed"]').filter({ hasText: 'Demo Customer Earlier Rating' })).toHaveCount(0)
+      await page.goto('/desk/queue')
+      await streamed(page)
+      await expect(reassessAt(page, dealerOrgName)).toHaveCount(1)
+      await expect(reassessAt(page, providerOrgName)).toHaveCount(1)
+      /* What is left at the dealer is the supplier's. */
+      await reassessAt(page, dealerOrgName).getByTestId('open-item').getByRole('button').click()
+      await page.waitForURL((url) => url.pathname === `/desk/console/parties/${supplierStaleId}`)
+    }
     await context.close()
   }
 })

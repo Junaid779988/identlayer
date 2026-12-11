@@ -95,7 +95,6 @@
     "queueBody": "What is waiting at this client, most urgent first.",
     "queueEmpty": "Nothing waiting at this client.",
     "queueClosed": "Open to the named officer only.",
-    "deal": "{community}, unit {unit}",
     "noDeal": "No deal",
     "notesTitle": "Hand-off notes",
     "notesBody": "For the next officer on this client. Notes stay on the desk's record and are never shown to the client. Write about the work, not about people.",

@@ -68,6 +68,7 @@ describe('error pages', () => {
     const words = [
       system['error']?.['body'],
       system['rootError']?.['body'],
+      system['onboardingError']?.['body'],
       read('fallback.json')['globalError']?.['body'],
       read('common.json')['linkError']?.['body'],
       read('console.json')['formError']?.['error'],

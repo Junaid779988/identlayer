@@ -12,6 +12,8 @@ import { addHandoffNoteAction, openDeskClientAction } from '../../actions'
 import { deskErrors, DeskQueueRow } from '../../parts'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
 import { recordId } from '@/components/shell/record'
+import { sectorNouns } from '@/components/console/sectorNouns'
+import { consoleSectorFor } from '@/config/console-sector'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,6 +35,8 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
     <RecordSuspense>
       {async () => {
         const t = await getTranslations('desk')
+        /* Stale review: the queue names each record in this client's sector nouns (a sale, an engagement), never "{community}, unit {unit}". */
+        const nouns = await sectorNouns({ sector: consoleSectorFor(view.client.packId, view.client.orgId), base: '/desk/console' })
         return (
           <div className="flex flex-col gap-16" data-testid="desk-client">
             <div className="flex flex-col gap-4">
@@ -83,6 +87,7 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
                           <DeskQueueRow
                             item={item}
                             t={t}
+                            record={nouns.title(item.dealId === null ? null : { dealId: item.dealId, community: item.community, unit: item.unit })}
                             action={<ActionButton action={openDeskClientAction.bind(null, view.client.orgId, deskConsoleHref(item))} label={t('queue.open')} pendingLabel={t('client.openingConsole')} variant="quiet" ariaLabel={t('queue.openAbout', { what: t(`kind.${item.kind}`), client: view.client.name })} />}
                           />
                         </RowCard>

@@ -94,7 +94,7 @@ const DEPARTURES: ReadonlyArray<{ path: string; rule: string; reason: string }> 
     path: 'app/l/[token]/',
     rule: 'page root',
     reason:
-      'Buyer link (question 271): brief 7.3 draws one task per phone screen, the logo, "Step 2 of 4", the card, "Start identity check" and "Verified with identlayer" together, so the sheet and each screen keep their parts 32 apart. Lists of cards on the link are 24 apart.',
+      'Buyer link (question 271): brief 7.3 draws one task per phone screen, the logo, "Step 2 of 4", the card, "Start identity check" and "Verified with identlayer" (now "Runs on identlayer", film pass) together, so the sheet and each screen keep their parts 32 apart. Lists of cards on the link are 24 apart.',
   },
   { path: 'components/link/', rule: 'page root', reason: 'The buyer link screens, as above (question 271).' },
 ]

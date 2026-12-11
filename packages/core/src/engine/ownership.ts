@@ -8,7 +8,16 @@
 // larger of the two is used. A stake held by a nominee is traced on to the
 // person the nominee holds for. A loop in the records stops that branch and is
 // reported, so a loop can never hang the walk.
+//
+// A party of a trust or similar arrangement (trustee, settlor, beneficiary,
+// protector) holds no stake: the arrangement is traced to each of them as
+// control by other means, with no percentage. The sources ask for every one
+// of them to be identified and verified, with "the powers and authorities
+// granted ultimate effective control over the arrangement" (DG-204, ER-058),
+// and for the beneficial owner of a legal person that is a party to the
+// arrangement (ER-059), which the walk on through a company trustee gives.
 
+import { isArrangementRole } from '../sectors/types'
 import type { PartyGraph, PartyLink, PartyNode } from './types'
 
 export interface TracedOwner {
@@ -65,6 +74,7 @@ const EPSILON = 1e-9
 function isOwnershipLink(link: PartyLink): boolean {
   if (link.controlBasis === 'senior_managing_official') return false
   if (link.controlBasis !== undefined) return true
+  if (isArrangementRole(link.role)) return true
   // An owner or shareholder with no percentage recorded is still an owner.
   // It is kept so the missing percentage is reported, not dropped in silence.
   return link.role === 'owner' || link.role === 'shareholder'
@@ -99,7 +109,7 @@ function holdingsOf(links: PartyLink[]): Holding[] {
       percentMissing: false,
       percentInvalid: false,
     }
-    if (link.controlBasis === 'other_control') {
+    if (link.controlBasis === 'other_control' || (link.controlBasis === undefined && isArrangementRole(link.role))) {
       holding.control = true
     } else if (link.ownershipPercent === undefined) {
       holding.percentMissing = true

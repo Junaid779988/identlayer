@@ -43,7 +43,7 @@ import { actorView, mayDecide, mayPrepare, requireOfficerHere, requireOfficerVie
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
 import { matchesFor, partyGraph, proceedFacts, sanctionsDecision, waitingMatches } from './_facts'
 import { riskEvidenceFinder } from './_riskEvidence'
-import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleRatings, riskCountries, type StaleRating } from './_countries'
+import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleBeforeReassessing, riskCountries } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -86,7 +86,6 @@ export async function engagementsForOfficer(ctx: Ctx) {
   await requireOfficerView(ctx)
   const { pack } = await requireEngagementOrg(ctx)
   const rows: OfficerEngagementRow[] = []
-  const stale: StaleRating[] = []
   for (const deal of await engagementsVisible(ctx, pack)) {
     const facts = engagementFacts(deal)
     const client = await clientOf(ctx, deal)
@@ -94,7 +93,6 @@ export async function engagementsForOfficer(ctx: Ctx) {
     const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { dealId: deal.id })
     const rated = client === null ? null : await latestRating(ctx, client.id)
     const reassessment = rated === null ? null : ratingReassessment(pack, rated)
-    if (client !== null && rated !== null && reassessment !== null && !stale.some((item) => item.row.id === rated.id)) stale.push({ row: rated, reason: reassessment, subjectType: 'party', subjectId: client.id })
     rows.push({
       engagementId: facts.engagementId,
       title: facts.title,
@@ -110,8 +108,7 @@ export async function engagementsForOfficer(ctx: Ctx) {
       reportsOpen: reports.filter((report) => report.status !== 'filed').length,
     })
   }
-  /* Ratings pass: the officer-only event, once per stale rating. */
-  await recordStaleRatings(ctx, stale)
+  /* Stale pass: reading writes nothing; the stale event is the daily ratings job's or the officer's new assessment's (recordStaleRatings). */
   return {
     engagements: rows,
     counts: {
@@ -419,6 +416,8 @@ export async function assessEngagementRisk(ctx: Ctx, input: AssessEngagementRisk
   const suspicion = reports.filter((report) => report.type === 'STR' || report.type === 'SAR')
   const recorded = recordedRedFlags(await engagementRecords(ctx, deal.id))
 
+  /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first (recordStaleBeforeReassessing; the daily ratings job writes the rest). */
+  await recordStaleBeforeReassessing(ctx, pack, client.id)
   const assessment = assessRisk(
     {
       subjectType: 'party',

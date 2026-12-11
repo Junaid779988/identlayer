@@ -735,7 +735,9 @@ describe('review: one organisation reading another', () => {
     const asDev = scopeStoreToCaller(store, devOfficer)
     expect(await asDev.files.get(ORG_A, file.id)).toBeNull()
     await expect(asDev.accessLog.append(ORG_A, { fileId: file.id, viewerUserId: 'x', viewerOrgId: 'x', at: '2026-12-08T10:00:00.000Z' })).rejects.toBeInstanceOf(OrgAccessError)
-    const share = await store.shares.append(officerA, ORG_A, { fileId: file.id, toOrgId: DEV, consentEventId: null })
+    /* A share names the buyer's consent, an event of the brokerage (the local store keeps the database's share rules since the shares pass). */
+    const consent = await store.events.append(ORG_A, { subjectType: 'party', subjectId: 'party-a', kind: 'consent.share_with_developer', actor: 'link:demo-review', summary: 'Demo consent', payloadHash: hashCanonical({ consent: true }), officerOnly: false })
+    const share = await store.shares.append(officerA, ORG_A, { fileId: file.id, toOrgId: DEV, consentEventId: consent.hash })
     expect((await asDev.files.get(ORG_A, file.id))?.id).toBe(file.id)
     expect(await asDev.files.get(ORG_A, other.id)).toBeNull()
     expect(await asDev.files.list(ORG_A)).toEqual([])

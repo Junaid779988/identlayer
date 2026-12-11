@@ -33,6 +33,7 @@ import { officerApprovalForOrg } from './officerApproval'
 import { officerDocumentPrefix } from './onboarding'
 import { UPLOAD_MAX_BYTES, UPLOAD_TYPES, type UploadContentType } from './uploadPartyDocument'
 import { WORDS } from './_words'
+import { recordUnclaimedDocument } from './_storedDocument'
 
 /** The owner of the brokerage in hand (a dealer or provider is a brokerage-type organisation too). */
 function requireClientOwner(ctx: Ctx): UserActor {
@@ -143,6 +144,8 @@ export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOffic
 
   const sha256 = sha256Hex(bytes)
   const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
+  /* Whether the document reached the private store: the transaction cannot take it back (question 126). */
+  let stored = false
 
   try {
     const row = await ctx.system.atomically(async () => {
@@ -191,12 +194,20 @@ export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOffic
         summary: 'Officer approval document uploaded for the platform check, naming the managed desk officer',
         payload: { path, sha256, size: bytes.byteLength, outsourced: true, managedOrgId: named.managedOrgId },
       })
-      const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
-      if (stored.path !== path || stored.sha256 !== sha256 || stored.size !== bytes.byteLength) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
+      const put = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+      stored = true
+      if (put.path !== path || put.sha256 !== sha256 || put.size !== bytes.byteLength) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
       return appended
     })
     return { submissionId: row.id }
   } catch (error) {
+    /*
+     * Stored last, the document is still left when what follows it fails:
+     * the differing-store check, or the commit itself. Since the shares pass
+     * (11 December 2026) that is put on the record when no approval names the
+     * path (recordUnclaimedDocument, ./_storedDocument.ts), never left silent.
+     */
+    if (stored) await recordUnclaimedDocument(ctx, { path, sha256, size: bytes.byteLength })
     /* Another upload was written first (officer_approval_one_waiting in the database). */
     if (error instanceof OfficerApprovalWaitingError) throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
     throw error

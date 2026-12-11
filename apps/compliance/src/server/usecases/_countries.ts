@@ -24,6 +24,7 @@ import {
   countryListStamp,
   hashCanonical,
   isCountryRiskFactor,
+  latestOf,
   type CountryList,
   type CountryListReassessment,
   type CountryListStamp,
@@ -31,6 +32,7 @@ import {
   type ReportContext,
   type RiskAssessmentRow,
   type SectorPack,
+  type Store,
   type StoredRiskFactor,
 } from '@identlayer/core'
 import { HIGH_RISK_COUNTRY_REPORTS_ON } from '../high-risk-country-reports'
@@ -67,7 +69,7 @@ export function ratingReassessment(pack: Pick<SectorPack, 'jurisdiction'>, row: 
   return countryListReassessment(row.countryList ?? null, countryListStampFor(pack))
 }
 
-/** A stored rating found on read to need a new assessment, and what it is the rating of. */
+/** A stored rating found to need a new assessment, and what it is the rating of. */
 export interface StaleRating {
   row: Pick<RiskAssessmentRow, 'id'>
   reason: CountryListReassessment
@@ -84,32 +86,119 @@ const STALE_SUMMARY: Record<CountryListReassessment, string> = {
 }
 
 /**
- * Write the officer-only `risk.reassessment_needed` event once per stale
- * rating (ratings pass, 11 December 2026). The check stays on read (nothing
- * else learns that the list changed: the list ships with the code), so the
- * readers that find stale ratings (the officer queue, the dealer queue and
- * supplier list, the provider's engagement list, the business risk page) hand
- * them here. The event is the system's, not the reader's
- * (SystemPort.recordStaleRating): idempotent under the organisation's lock,
- * keyed by the rating's id and reason, and it never re-rates anyone or blocks
- * anything (ground rule 1). A failure to write is not the reader's problem:
- * the page is still shown, and the next read tries again.
+ * The version of the list a rating went stale against: the hash of the list
+ * the pack reads now (its source, date and countries, the stamp a new rating
+ * records), or null outside the UAE (stale pass, 11 December 2026).
  */
-export async function recordStaleRatings(ctx: Ctx, stale: readonly StaleRating[]): Promise<void> {
+export function countryListVersionFor(pack: Pick<SectorPack, 'jurisdiction'>): string | null {
+  const stamp = countryListStampFor(pack)
+  return stamp === null ? null : hashCanonical(stamp)
+}
+
+/**
+ * The key of one stale rating event: the rating, the reason and the list
+ * version it went stale against (stale pass). Keyed by the rating alone (the
+ * ratings pass keyed `{ riskAssessmentId, reason }`), a rating that went
+ * stale again when the list moved a second time, for the same reason, got no
+ * second event; with the list version in the key it gets one per version.
+ */
+export function staleRatingKey(item: Pick<StaleRating, 'row' | 'reason'>, listVersion: string | null): string {
+  return hashCanonical({ riskAssessmentId: item.row.id, reason: item.reason, listVersion })
+}
+
+/** What recordStaleRatings did, by outcome. Counts only. */
+export interface StaleRatingCounts {
+  recorded: number
+  alreadyRecorded: number
+  noOfficer: number
+  failed: number
+}
+
+/**
+ * Write the officer-only `risk.reassessment_needed` event once per stale
+ * rating and list version. Since the stale pass (11 December 2026) only two
+ * paths call this, never a page that is read:
+ *  - the daily `ratings` job (jobs/run.ts, `staleRatingsJob`), over every
+ *    organisation, as the system;
+ *  - an officer's own write that replaces a stale rating (assessing a party,
+ *    a dealer's customer or supplier or a provider's client again, signing
+ *    off a business risk assessment again), just before the new row, so the
+ *    record says the old one went stale even when the job has not run since.
+ * Before, the readers wrote it (the officer queue, the dealer queue and
+ * supplier list, the provider's engagement list, the business risk page), so
+ * an owner who may read the queue but decides nothing made the system write
+ * to the record by opening a page. The check itself stays on read: readers
+ * still show "Needs a new assessment", and write nothing.
+ *
+ * The event is the system's, not the caller's (SystemPort.recordStaleRating):
+ * idempotent under the organisation's lock, keyed by staleRatingKey, and it
+ * never re-rates anyone or blocks anything (ground rule 1). A write that
+ * fails is counted and left for the next run; it never stops the caller.
+ */
+export async function recordStaleRatings(ctx: Ctx, pack: Pick<SectorPack, 'jurisdiction'>, stale: readonly StaleRating[]): Promise<StaleRatingCounts> {
+  const counts: StaleRatingCounts = { recorded: 0, alreadyRecorded: 0, noOfficer: 0, failed: 0 }
+  const listVersion = countryListVersionFor(pack)
   for (const item of stale) {
     try {
-      await ctx.system.recordStaleRating(ctx.orgId, {
+      const outcome = await ctx.system.recordStaleRating(ctx.orgId, {
         subjectType: item.subjectType,
         subjectId: item.subjectId,
         actor: STALE_RATING_ACTOR,
         summary: STALE_SUMMARY[item.reason],
-        payloadHash: hashCanonical({ riskAssessmentId: item.row.id, reason: item.reason }),
+        payloadHash: staleRatingKey(item, listVersion),
         at: ctx.now.toISOString(),
       })
+      if (outcome === 'recorded') counts.recorded += 1
+      else if (outcome === 'already_recorded') counts.alreadyRecorded += 1
+      else counts.noOfficer += 1
     } catch {
-      /* Held by the platform, or a passing database error: the read goes on; nothing is lost, the next read writes it. */
+      /* Held by the platform, or a passing database error: the caller goes on; the next run writes it. */
+      counts.failed += 1
     }
   }
+  return counts
+}
+
+/**
+ * Every stale rating of the organisation in hand, as the job reads them: the
+ * newest party rating of each party (core latestOf, the rule every reader of
+ * the latest rating uses: customers, clients, owners and suppliers are all
+ * `party` ratings) and the business risk sign-off in force (`programme`,
+ * passed in by the caller, which reads the programme state). Reads the
+ * server's own store (the job's; a system context's store masks ratings);
+ * writes nothing.
+ */
+export async function staleRatingsOf(store: Store, orgId: string, pack: Pick<SectorPack, 'jurisdiction'>, signOff: Pick<RiskAssessmentRow, 'id' | 'countryList'> | null): Promise<StaleRating[]> {
+  const stale: StaleRating[] = []
+  const parties = new Set((await store.parties.list(orgId)).map((party) => party.id))
+  const byParty = new Map<string, RiskAssessmentRow[]>()
+  for (const row of await store.riskAssessments.list(orgId, { subjectType: 'party' })) byParty.set(row.subjectId, [...(byParty.get(row.subjectId) ?? []), row])
+  for (const [partyId, rows] of byParty) {
+    if (!parties.has(partyId)) continue
+    const row = latestOf(rows)
+    if (row === undefined) continue
+    const reason = ratingReassessment(pack, row)
+    if (reason !== null) stale.push({ row, reason, subjectType: 'party', subjectId: partyId })
+  }
+  if (signOff !== null) {
+    const reason = ratingReassessment(pack, signOff)
+    if (reason !== null) stale.push({ row: signOff, reason, subjectType: 'programme', subjectId: signOff.id })
+  }
+  return stale
+}
+
+/**
+ * Before an officer's new rating of a party is written: the party's newest
+ * rating, if it went stale, goes on the record first (stale pass). Called
+ * only from the officer's own write (assessPartyRisk, assessDealerRisk,
+ * assessEngagementRisk), after its permission check.
+ */
+export async function recordStaleBeforeReassessing(ctx: Ctx, pack: Pick<SectorPack, 'jurisdiction'>, partyId: string): Promise<void> {
+  const row = latestOf((await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party', subjectId: partyId })).filter((item) => item.subjectType === 'party'))
+  if (row === undefined) return
+  const reason = ratingReassessment(pack, row)
+  if (reason === null) return
+  await recordStaleRatings(ctx, pack, [{ row, reason, subjectType: 'party', subjectId: partyId }])
 }
 
 /**

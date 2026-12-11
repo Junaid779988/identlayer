@@ -10,7 +10,7 @@ export const maxDuration = 300
 
 /**
  * GET or POST /api/v1/jobs/<job>: the scheduler's call for one of the jobs
- * in JOBS (packages/core/src/platform/jobs.ts): lists, rescreen, reminders,
+ * in JOBS (packages/core/src/platform/jobs.ts): lists, rescreen, ratings, reminders,
  * links, notifications, retention. The webhook job has its own route. Needs
  * `Authorization: Bearer <secret>` (src/server/jobs/http.ts); without it, or
  * for a job that does not exist, it answers like an address that does not

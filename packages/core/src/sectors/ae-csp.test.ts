@@ -1102,7 +1102,7 @@ describe('ae.csp pack: limits of the engine for this sector (open question 38)',
     expect(gap?.affects).toEqual(expect.arrayContaining(['nominees', 'csp.nominee_arrangement']))
   })
 
-  it('still shows an item for a fully verified trust until the person who controls it is recorded as holding control', () => {
+  it('clears a fully verified trust with no share recorded: each party of the trust is traced as control (trusts pass)', () => {
     const trust: PartyNode = { ...company('trust', funded), kind: 'legal_arrangement', displayName: 'Demo Trust' }
     const parties = [trust, person('trustee'), person('settlor'), person('beneficiary')]
     const links = (trusteeControl: boolean): PartyGraph['links'] => [
@@ -1110,14 +1110,11 @@ describe('ae.csp pack: limits of the engine for this sector (open question 38)',
       { id: 'l-2', entityId: 'trust', holderId: 'settlor', role: 'settlor' },
       { id: 'l-3', entityId: 'trust', holderId: 'beneficiary', role: 'beneficiary' },
     ]
-    const bare = cddCompleteness({ rootId: 'trust', parties, links: links(false) }, pack)
-    expect(bare.missing.map((item) => item.checkId)).toEqual(['beneficial_owners'])
-    expect(bare.missing.filter((item) => item.checkId === 'arrangement_parties')).toEqual([])
-    const recorded = cddCompleteness({ rootId: 'trust', parties, links: links(true) }, pack)
-    expect(recorded).toMatchObject({ complete: true, missing: [] })
+    expect(cddCompleteness({ rootId: 'trust', parties, links: links(false) }, pack)).toMatchObject({ complete: true, missing: [] })
+    expect(cddCompleteness({ rootId: 'trust', parties, links: links(true) }, pack)).toMatchObject({ complete: true, missing: [] })
     const gap = pack.gaps.find((item) => item.openQuestion === 38)
-    expect(gap?.text).toContain('a trust whose trustee, settlor and beneficiaries are all verified still shows an item')
-    expect(gap?.affects).toContain('beneficial_owners')
+    expect(gap?.text).toContain('a trust whose parties are recorded and verified, or whose beneficiaries are recorded as a class, shows no item')
+    expect(gap?.text).not.toContain('still shows an item')
   })
 
   it('accepts a class of beneficiaries in place of named ones, as the Executive Regulations allow', () => {

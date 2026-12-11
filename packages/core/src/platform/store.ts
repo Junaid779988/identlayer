@@ -29,7 +29,7 @@
 import type { CountryListStamp } from '../engine/countries'
 import type { ChainCheck, EventInput, EventRecord, RedactedEvent } from './events'
 import type { Manifest } from './manifest'
-import type { ReportTypeCode } from '../sectors/types'
+import type { ArrangementRole, ReportTypeCode } from '../sectors/types'
 import type { Caller, OrgType, Role } from './roles'
 import type { EmergencyAccessRow } from './emergency-access'
 import type { CandidateMatch, MatchDecisionKind } from './screening'
@@ -105,12 +105,26 @@ export interface PartyRow extends StoreRow {
   sumsubApplicantId: string | null
   riskRating: string | null
   status: string
+  /**
+   * For a trust or similar arrangement only: the class of beneficiaries, in
+   * the words of the trust's documents, where its beneficiaries are named as
+   * a class and not as people (ER-058, DG-204: "Beneficiaries, or classes of
+   * Beneficiaries"). Recorded once and never changed (trusts pass,
+   * 20261211213100_trust_parties.sql). Absent on rows written before it was
+   * kept, which reads as none recorded.
+   */
+  beneficiaryClass?: string | null
 }
+
+/** Ownership and control roles, and, beneath a trust or similar arrangement only, its parties (ER-058). */
+export type PartyLinkRoleStored = 'owner' | 'director' | 'shareholder' | 'signatory' | 'representative' | ArrangementRole
+
+export const PARTY_LINK_ROLES = ['owner', 'director', 'shareholder', 'signatory', 'representative', 'trustee', 'settlor', 'beneficiary', 'protector'] as const satisfies readonly PartyLinkRoleStored[]
 
 export interface PartyLinkRow extends StoreRow {
   parentPartyId: string
   childPartyId: string
-  role: 'owner' | 'director' | 'shareholder' | 'signatory' | 'representative'
+  role: PartyLinkRoleStored
   ownershipPercent: number | null
   controlBasis: 'shares' | 'voting_rights' | 'other_control' | 'senior_managing_official' | null
   isNominee: boolean
@@ -417,7 +431,9 @@ export interface FilesCollection extends ReadableCollection<IssuedFileRow> {
  * may decide for the organisation now, whose id the store records as
  * `sharedBy` (app.shares_by_decider and shares_insert,
  * 20261211193000_buyer_file_rows_by_decider.sql). `append` throws
- * IssuedFileRefusedError when the rule refuses the caller.
+ * IssuedFileRefusedError when the rule refuses the caller, and
+ * ShareRefusedError when the row breaks one of the database's other share
+ * rules (shares pass, 11 December 2026; see ShareRefusedError).
  */
 export interface SharesCollection extends ReadableCollection<ShareRow> {
   append(caller: Caller, orgId: string, row: Omit<NewStoreRow<ShareRow>, 'sharedBy'>): Promise<ShareRow>
@@ -553,6 +569,54 @@ export class IssuedFileRefusedError extends Error {
 }
 
 /**
+ * Why a share row breaks the database's share rules (shares pass, 11 December
+ * 2026), each a rule the migrations keep:
+ *  - `not_a_buyer_file`: the file is not a buyer file of the organisation
+ *    (app.shares_guard IL003, and the key (org_id, file_id) to public.files,
+ *    20261208100000_schema.sql and 20261208100200_integrity.sql);
+ *  - `not_a_developer`: the receiving organisation is not a developer, or is
+ *    the organisation itself (app.shares_guard IL003, check
+ *    to_org_id <> org_id);
+ *  - `developer_not_confirmed`: a developer that signed itself up and that
+ *    the platform team has not confirmed (app.shares_developer_confirmed
+ *    IL002, 20261210254300_developer_confirmation.sql);
+ *  - `consent_not_found`: the consent the share names is not an event of the
+ *    organisation, or it names none (app.shares_consent_guard IL004 and
+ *    shares_name_their_consent, 20261209100000_store_alignment.sql; the key
+ *    (org_id, consent_event_id) to public.events);
+ *  - `already_shared`: the file was shared with this developer before, even
+ *    if that sharing was withdrawn (unique (file_id, to_org_id); question 352).
+ */
+export type ShareRefusal = 'not_a_buyer_file' | 'not_a_developer' | 'developer_not_confirmed' | 'consent_not_found' | 'already_shared'
+
+/** Thrown by SharesCollection.append when the row breaks a share rule of the database. */
+export class ShareRefusedError extends Error {
+  readonly reason: ShareRefusal
+  constructor(reason: ShareRefusal) {
+    super(`The share was refused: ${reason}`)
+    this.name = 'ShareRefusedError'
+    this.reason = reason
+  }
+}
+
+/**
+ * Thrown when a second `file.share_withdrawn` event is written for a share
+ * that is already withdrawn (shares pass, 11 December 2026). The database
+ * keeps one per share with the unique index events_one_share_withdrawal
+ * (20261211224000_one_share_withdrawal.sql); the local store checks and writes
+ * with no await between them.
+ */
+export class ShareWithdrawnError extends Error {
+  constructor() {
+    super('This sharing is already withdrawn')
+    this.name = 'ShareWithdrawnError'
+  }
+}
+
+/** The event kind of a share's withdrawal: an event about the share (subject type `share`), never a change to it. */
+export const SHARE_WITHDRAWN_EVENT = 'file.share_withdrawn'
+
+/**
  * Thrown to a caller who may see reports when a write would mark a report as
  * filed without a filing, change a filed report, or record a filing without
  * being an officer. Callers who may not see reports get ReportAccessError first.
@@ -649,6 +713,20 @@ export class RowNotFoundError extends Error {
   constructor(collection: string) {
     super(`No such row in ${collection}`)
     this.name = 'RowNotFoundError'
+  }
+}
+
+/**
+ * The records of a trust or similar arrangement (trusts pass, 11 December
+ * 2026): a trustee, settlor, beneficiary or protector is linked only beneath
+ * a party of kind `legal_arrangement`; a class of beneficiaries is recorded
+ * only on one, once, and never changed. The local store refuses with this;
+ * the database refuses with IL001 (20261211213100_trust_parties.sql).
+ */
+export class ArrangementRecordError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ArrangementRecordError'
   }
 }
 

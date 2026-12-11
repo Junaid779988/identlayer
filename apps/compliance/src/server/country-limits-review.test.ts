@@ -111,8 +111,8 @@ describe('a stale rating reaches every officer queue', () => {
   })
 })
 
-describe('reading a stale rating changes nothing but the one event that it went stale', () => {
-  it('writes no rating row, keeps the stored rating, and only the officer-only stale event once (ratings pass)', async () => {
+describe('reading a stale rating changes nothing', () => {
+  it('writes no rating row and no event, and keeps the stored rating (stale pass)', async () => {
     const h = await seededHarness()
     const officer = h.as('officer')
     const dealId = h.seed.deals.highRisk
@@ -125,11 +125,8 @@ describe('reading a stale rating changes nothing but the one event that it went 
       await queueForOfficer(officer)
       await partyForOfficer(officer, { partyId: party.id })
     }
-    /* Ratings pass: the system's officer-only `risk.reassessment_needed`, once for this rating however often it is read (src/server/ratings-stale.test.ts). */
-    expect({ events: await events(), rows: await rows(), rating: (await officer.store.parties.get(officer.orgId, party.id))?.riskRating ?? null }).toEqual({ ...before, events: before.events + 1 })
-    const added = (await officer.store.events.list(storeCaller(officer), officer.orgId, { subjectId: party.id })).filter((event) => event.kind === 'risk.reassessment_needed')
-    expect(added).toHaveLength(1)
-    expect(added[0]).toMatchObject({ officerOnly: true, actor: 'system:country-list' })
+    /* Stale pass: reading writes nothing, not even the stale event; that is the daily ratings job's (src/server/ratings-stale.test.ts). */
+    expect({ events: await events(), rows: await rows(), rating: (await officer.store.parties.get(officer.orgId, party.id))?.riskRating ?? null }).toEqual(before)
     const kept = (await officer.store.riskAssessments.list(officer.orgId, { subjectId: party.id })).find((row) => row.id === old.id)
     expect(kept).toMatchObject({ rating: 'low', score: 20 })
     expect(kept?.countryList ?? null).toBeNull()

@@ -1,0 +1,25 @@
+{
+  "film": "marketing.home.film without alt, pause, play, again and chapters (scripts/site/hero-manifest.mjs)",
+  "wordsSha256": "193593cfb38d7a9e5b2bb41239d0a12eb7315338b07077c083268c787260dbbf",
+  "sourcesSha256": "34ba2ad50b1753a213f9f6ff78f47d58905c6cc64633951b4538cdea39c19e5a",
+  "sourceCommit": "90d3e5fbe993a953a7e005531aee31c0ef836a5a",
+  "sourceDirty": false,
+  "exportedOn": "2026-12-11",
+  "fps": 30,
+  "seconds": 18,
+  "size": "1920x1080",
+  "files": {
+    "hero.mp4": {
+      "bytes": 757637,
+      "sha256": "0faceacc1359f799498028e86d338f55ca31e29a9a04da87199d00e1c576d8c8"
+    },
+    "hero.webm": {
+      "bytes": 695793,
+      "sha256": "6a1e2e4173f054e2acc4eb7d559918217fc35a6338fb7a1aba6faba186005ef1"
+    },
+    "hero-poster.png": {
+      "bytes": 150190,
+      "sha256": "95bfcd919d69dad305d7b51b3bccb378dfd1f96f76cade604f32bf0ec3154e9e"
+    }
+  }
+}

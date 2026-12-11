@@ -31,6 +31,7 @@ No personal data of a real person is stored anywhere by this build today, and no
 | Deal: emirate, community, unit, title or permit reference, tenure, price, the payment methods expected when it starts, whether it was started through the API | The customer | The transaction the checks relate to; expected methods are compared with the payments recorded (166) | `deals`, `deal_parties` |
 | Party: name, kind, country of residence and nationality, role on the deal | Buyers, sellers, company owners | Customer checks the law requires before a sale goes ahead | `parties`, `party_links` |
 | Ownership: who owns or controls a company, percentages and basis | Company owners | Identifying beneficial owners | `parties`, `party_links` |
+| Trust parties: trustee, settlor, beneficiaries or the class of beneficiaries, protector | People behind a trust | Identifying the parties of a trust (ER-058) | `parties` (`beneficiary_class`), `party_links` |
 | Identity check: provider, the provider's applicant id, status, outcome, hash of the result | Buyers, sellers, owners | Evidence that identity was verified | `verifications` |
 | Documents copied from Sumsub: images of identity documents the provider holds | Buyers, sellers, owners | Copied only when the officer asks, and only for a report type whose pack entry lists documents that party answers (134) | The officer bucket at `provider-documents/<org>/<party>/<sha256>.<ext>`, with a manifest per copy at `provider-documents/<org>/<party>/copies/<hash>.json`; an officer-only event per copy and per read |
 | Documents uploaded through the link: PDF, JPEG or PNG, at most 10 MB | Buyers, sellers, owners | Source of funds and identity evidence | The officer bucket at `uploads/<org>/<party>/`, named by SHA-256 |
@@ -216,7 +217,7 @@ Every table the migrations in `supabase/migrations` create, with every field, re
 | `public.memberships` | id, org_id, user_id, role, mfa_required, created_at |
 | `public.officer_approvals` | id, org_id, user_id, kind, outsourced, moet_approval_reference, document_path, approved_at, created_by, created_at |
 | `public.organisations` | id, type, name, slug, trade_licence_number, licensing_authority, jurisdiction_kind, goaml_org_reference, branding, sector_pack_ids, plan, created_at, settings |
-| `public.parties` | id, org_id, kind, display_name, residence_country, nationality_country, sumsub_applicant_id, risk_rating, status, created_by, created_at |
+| `public.parties` | id, org_id, kind, display_name, residence_country, nationality_country, sumsub_applicant_id, risk_rating, status, created_by, created_at, beneficiary_class |
 | `public.party_links` | id, org_id, parent_party_id, child_party_id, role, ownership_percent, control_basis, is_nominee, created_at |
 | `public.payments` | id, org_id, deal_id, payer_party_id, method, amount_aed, paid_on, third_party_payer, virtual_asset_conversion, anonymity_enhanced, created_at |
 | `public.programme_documents` | id, org_id, kind, version, body_path, approved_by, approved_at, created_at |

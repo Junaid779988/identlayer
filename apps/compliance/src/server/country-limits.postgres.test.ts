@@ -84,16 +84,10 @@ async function staleRatingPath(agent: Ctx, officer: Ctx) {
   expect(byParty.get(earlier.id)).toMatchObject({ reason: 'country_list_changed' })
   expect(byParty.has(iran.id)).toBe(false)
 
-  /* Ratings pass: the system's officer-only event that each rating went stale, once per rating, read back on this store; a second read adds none. */
+  /* Stale pass: reading writes nothing; a second read adds nothing either. */
   await queueForOfficer(officer)
   const staleEvents = async (partyId: string) => (await officer.store.events.list(storeCaller(officer), officer.orgId, { subjectId: partyId })).filter((event) => event.kind === 'risk.reassessment_needed')
-  for (const id of [before.id, earlier.id]) {
-    const events = await staleEvents(id)
-    expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({ subjectType: 'party', actor: 'system:country-list', officerOnly: true })
-  }
-  expect(await staleEvents(iran.id)).toEqual([])
-  expect((await staleEvents(before.id))[0]?.payloadHash).toBe(hashCanonical({ riskAssessmentId: old.id, reason: 'assessed_without_country_list' }))
+  for (const id of [before.id, earlier.id, iran.id]) expect(await staleEvents(id)).toEqual([])
 
   /* Ratings pass: the local store repeats the database's shape check on country_list; both refuse a list without countries. */
   await expect(storedRating(officer, iran.id, { sourceName: 'x', asOf: '2026-06-19' } as unknown as CountryListStamp)).rejects.toThrow()
@@ -106,6 +100,12 @@ async function staleRatingPath(agent: Ctx, officer: Ctx) {
 
   /* The officer assesses again: a new row, the old one kept, and the item leaves the queue. */
   await assessPartyRisk(officer, { partyId: before.id, dealId: deal.id, onboardingChannel: 'face_to_face' })
+  /* Stale pass: the officer's new assessment put the replaced rating's stale event on record first, once, by the system, read back on this store. */
+  const recorded = await staleEvents(before.id)
+  expect(recorded).toHaveLength(1)
+  expect(recorded[0]).toMatchObject({ subjectType: 'party', actor: 'system:country-list', officerOnly: true })
+  expect(recorded[0]?.payloadHash).toBe(hashCanonical({ riskAssessmentId: old.id, reason: 'assessed_without_country_list', listVersion: hashCanonical(CURRENT) }))
+  expect(await staleEvents(earlier.id)).toEqual([])
   const rows = await officer.store.riskAssessments.list(officer.orgId, { subjectId: before.id })
   expect(rows.map((row) => row.id)).toContain(old.id)
   expect(rows).toHaveLength(2)

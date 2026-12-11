@@ -15,6 +15,9 @@ import {
   readDeveloperSpine,
   renderBuyerFilePdf,
   rootHashNamedInPdf,
+  SHARE_WITHDRAWN_EVENT,
+  ShareRefusedError,
+  ShareWithdrawnError,
   verifyManifest,
   type BuyerFileChecks,
   type BuyerFileSummary,
@@ -280,7 +283,7 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
 /* Share and withdraw ------------------------------------------------------------------ */
 
 async function withdrawnShareIds(ctx: Ctx): Promise<Map<string, string>> {
-  const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { subjectType: 'share', kind: 'file.share_withdrawn' })) as EventRecord[]
+  const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { subjectType: 'share', kind: SHARE_WITHDRAWN_EVENT })) as EventRecord[]
   return new Map(events.map((event) => [event.subjectId, event.at]))
 }
 
@@ -336,15 +339,24 @@ export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
    * the write: in local mode both wrote a share, and a withdrawal of one left
    * the developer the file through the other; in supabase mode the second
    * met the unique key (file_id, to_org_id) as an unmapped error. Sharing a
-   * file again after a withdrawal still differs between the modes
-   * (question 352).
+   * file again after a withdrawal is refused in both modes since the shares
+   * pass (11 December 2026): the local store keeps the database's one share
+   * per file and developer (question 352 asks whether it should be allowed).
    */
   const { share } = await ctx.system.atomically(async () => {
     await ctx.system.lockDeciders(ctx.orgId)
     const withdrawn = await withdrawnShareIds(ctx)
-    const active = (await ctx.store.shares.list(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId })).filter((share) => !withdrawn.has(share.id))
-    if (active.length > 0) throw new UseCaseError('conflict', 'This file is already shared with this developer')
-    const share = await ctx.store.shares.append(storeCaller(ctx), ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId, consentEventId: consent.hash })
+    const before = await ctx.store.shares.list(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId })
+    if (before.some((share) => !withdrawn.has(share.id))) throw new UseCaseError('conflict', WORDS.buyerFiles.alreadyShared)
+    if (before.length > 0) throw new UseCaseError('conflict', WORDS.buyerFiles.sharedBefore, [WORDS.buyerFiles.sharedBeforeDetail])
+    const share = await ctx.store.shares
+      .append(storeCaller(ctx), ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId, consentEventId: consent.hash })
+      .catch((error: unknown) => {
+        /* A rule the checks above already answer, met here only by a write that raced them. */
+        if (error instanceof ShareRefusedError && error.reason === 'already_shared') throw new UseCaseError('conflict', WORDS.buyerFiles.alreadyShared)
+        if (error instanceof ShareRefusedError) throw new UseCaseError('invalid_input', WORDS.buyerFiles.developerRefused, ['toOrgId'])
+        throw error
+      })
     await emit(ctx, {
       subjectType: 'party',
       subjectId: file.subjectId,
@@ -370,14 +382,34 @@ export async function withdrawBuyerFileShare(ctx: Ctx, input: WithdrawBuyerFileS
   const data = parse(withdrawBuyerFileShareInput, input)
   const share = await ctx.store.shares.get(ctx.orgId, data.shareId)
   if (share === null) throw notFound()
-  if ((await withdrawnShareIds(ctx)).has(share.id)) throw new UseCaseError('conflict', 'This sharing is already withdrawn')
-  const event = await emit(ctx, {
-    subjectType: 'share',
-    subjectId: share.id,
-    kind: 'file.share_withdrawn',
-    summary: 'Sharing of a buyer file withdrawn',
-    payload: { fileId: share.fileId, toOrgId: share.toOrgId },
-  })
+  const already = () => new UseCaseError('conflict', WORDS.buyerFiles.alreadyWithdrawn)
+  if ((await withdrawnShareIds(ctx)).has(share.id)) throw already()
+  /*
+   * "Already withdrawn?" is asked again inside the write, after the
+   * organisation's decider lock (the lock the deciding event takes,
+   * app.lock_deciders), so two withdrawals sent at once write one event
+   * (shares pass, 11 December 2026). Before, the only check was the read
+   * above, outside any write, and both wrote a file.share_withdrawn event.
+   * The stores keep one withdrawal per share too (the database's unique index
+   * events_one_share_withdrawal, 20261211224000_one_share_withdrawal.sql, and
+   * the local store), refused as ShareWithdrawnError.
+   */
+  const event = await ctx.system
+    .atomically(async () => {
+      await ctx.system.lockDeciders(ctx.orgId)
+      if ((await withdrawnShareIds(ctx)).has(share.id)) throw already()
+      return emit(ctx, {
+        subjectType: 'share',
+        subjectId: share.id,
+        kind: SHARE_WITHDRAWN_EVENT,
+        summary: 'Sharing of a buyer file withdrawn',
+        payload: { fileId: share.fileId, toOrgId: share.toOrgId },
+      })
+    })
+    .catch((error: unknown) => {
+      if (error instanceof ShareWithdrawnError) throw already()
+      throw error
+    })
   return { shareId: share.id, withdrawnAt: event.at }
 }
 

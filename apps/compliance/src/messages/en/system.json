@@ -37,6 +37,11 @@
       "home": "Go to the home page"
     }
   },
+  "onboardingError": {
+    "title": "This setup step could not load",
+    "body": "Something went wrong on our side. The steps you finished are saved. If you had just saved this step, it may not have been, so check it once the page loads. Try again in a moment. If it keeps happening, leave setup and come back later: it starts again at the first step you have not finished.",
+    "retry": "Try again"
+  },
   "status": {
     "title": "Status",
     "subtitle": "A plain check of the parts this app depends on",

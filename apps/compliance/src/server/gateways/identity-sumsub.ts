@@ -127,7 +127,14 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
         const applicant = await sumsub().createApplicant({
           levelName,
           externalUserId: input.partyId,
-          /* Sumsub knows `individual` and `company`. For an arrangement the type is left to the level. */
+          /*
+           * Create applicant takes `type` `individual` or `company` and states
+           * no default (https://docs.sumsub.com/reference/create-applicant,
+           * read 11 December 2026). For a trust it is left out, as before:
+           * whether Sumsub creates a trust as a `company` applicant, by its
+           * level, or another way is open question 363. Its parties are
+           * linked with the trust types (core sumsubBeneficiaryRole).
+           */
           ...(input.partyKind === 'legal_arrangement' ? {} : { type: input.partyKind }),
           lang: input.lang,
         })

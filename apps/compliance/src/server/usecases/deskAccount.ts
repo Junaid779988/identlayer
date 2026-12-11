@@ -34,6 +34,8 @@ async function assignmentFor(ctx: Ctx, user: UserActor, clientOrgId: string) {
 export interface DeskQueueItem {
   clientOrgId: string
   clientName: string
+  /** The client's sector pack (its first), so the queue names the item's record in that sector's words: a sale or an engagement, never a deal (stale review). */
+  clientPackId: string | null
   item: QueueItem
 }
 
@@ -53,7 +55,7 @@ export async function deskQueue(ctx: Ctx): Promise<{ items: DeskQueueItem[]; cli
     const org = await ctx.store.organisations.get(assignment.clientOrgId)
     if (org === null) continue
     clientsNamed += 1
-    for (const item of await queueForOfficer({ ...ctx, orgId: org.id })) items.push({ clientOrgId: org.id, clientName: org.name, item })
+    for (const item of await queueForOfficer({ ...ctx, orgId: org.id })) items.push({ clientOrgId: org.id, clientName: org.name, clientPackId: org.sectorPackIds[0] ?? null, item })
   }
   return { items: orderDeskQueue(items), clientsNamed, clientsAssisted: assignments.length - clientsNamed }
 }
@@ -79,7 +81,7 @@ export async function deskClient(ctx: Ctx, input: z.input<typeof deskClientInput
   const clientCtx: Ctx = { ...ctx, orgId: org.id }
   const approval = await officerApprovalForOrg(clientCtx)
   return {
-    client: { orgId: org.id, name: org.name, plan: org.plan },
+    client: { orgId: org.id, name: org.name, plan: org.plan, packId: org.sectorPackIds[0] ?? null },
     namedAsOfficer: assignment.namedAsOfficer,
     officerApproved: approval.mayDecide,
     queue: assignment.namedAsOfficer ? await queueForOfficer(clientCtx) : null,

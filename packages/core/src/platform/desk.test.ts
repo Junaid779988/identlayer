@@ -87,4 +87,18 @@ describe('desk console paths', () => {
       '/desk/console?from=%2Fdesk%2Fqueue',
     ]) expect(safeDeskConsolePath(bad), bad).toBe('/desk/console')
   })
+
+  it("opens a party page with its risk anchor, where a stale rating's queue item goes, and nothing else after it (stale pass)", () => {
+    expect(safeDeskConsolePath('/desk/console/parties/demo-00031#risk')).toBe('/desk/console/parties/demo-00031#risk')
+    expect(safeDeskConsolePath('/desk/console/parties/demo-00031')).toBe('/desk/console/parties/demo-00031')
+    for (const bad of [
+      '/desk/console/parties',
+      '/desk/console/parties/demo-00031#other',
+      '/desk/console/parties/demo-00031/documents/x',
+      '/desk/console/parties/demo-00031?from=%2Fdesk%2Fqueue',
+      '/desk/console/parties/demo-00031#risk#risk',
+      '/desk/console/parties/../admin',
+      '/desk/console/decisions/demo-00012#risk',
+    ]) expect(safeDeskConsolePath(bad), bad).toBe('/desk/console')
+  })
 })

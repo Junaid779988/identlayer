@@ -52,6 +52,8 @@ import { decidersFor } from '../deciders'
 import { buildSystemCtx, buildUserCtx, type CtxBase } from '../ctx-factory'
 import { emit, type Ctx, type OwnerLinksOnFirstOfficer } from '../usecases/_ctx'
 import { runScreening } from '../usecases/runScreening'
+import { recordStaleRatings, staleRatingsOf } from '../usecases/_countries'
+import { businessRiskSignOffInForce } from '../usecases/businessRisk'
 import { reconcileOwnerLinks } from '../usecases/_providerOwners'
 import { agentDealView } from '../usecases/dealStatusForAgent'
 import { emailBranding } from '../email/branding'
@@ -136,6 +138,7 @@ export interface JobResult {
 
 const TASKS: Record<JobId, (deps: JobDeps) => Promise<JobCounts>> = {
   rescreen: rescreenJob,
+  ratings: staleRatingsJob,
   reminders: remindersJob,
   links: linksJob,
   notifications: notificationsJob,
@@ -389,6 +392,48 @@ async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
     }
   }
   return { organisations, screened, failed, ownerLinksRecorded, ownerLinksUnreadable }
+}
+
+/* Stale ratings ----------------------------------------------------------- */
+
+/**
+ * Daily: every newest party rating and business risk sign-off in force that
+ * was assessed against another high-risk country list, or none, gets the
+ * officer-only `risk.reassessment_needed` event, once per rating and list
+ * version (stale pass, 11 December 2026; recordStaleRatings in
+ * usecases/_countries.ts). Before, the event waited for an officer view to
+ * find the rating, and any reader of the queue (an owner who decides
+ * nothing included) made the system write it. Now the readers write nothing:
+ * this job and the officer's own new assessment are the only writers.
+ *
+ * As the system (`jobs.ratings`): the event's actor is `system:country-list`,
+ * the subject's events are read as the officer (SystemPort.recordStaleRating)
+ * and with nobody who may decide nothing is written (`noOfficer`). An
+ * organisation the platform holds is not run (every write to it is refused,
+ * question 246). Nothing is re-rated and nothing is blocked (ground rule 1).
+ * The event carries the time of this run, not the date the list changed
+ * (question 356).
+ */
+async function staleRatingsJob(deps: JobDeps): Promise<JobCounts> {
+  let organisations = 0
+  let stale = 0
+  let recorded = 0
+  let alreadyRecorded = 0
+  let noOfficer = 0
+  let failed = 0
+  for (const { org, pack } of await brokerages(deps, { activeOnly: true })) {
+    organisations += 1
+    const ctx = systemCtx(deps, org.id, 'ratings')
+    /* Read from the job's own store: a system context's store masks officer material (ratings included). */
+    const found = await staleRatingsOf(deps.store, org.id, pack, await businessRiskSignOffInForce(deps.store, org.id, dubaiDate(deps.now)))
+    stale += found.length
+    const counts = await recordStaleRatings(ctx, pack, found)
+    recorded += counts.recorded
+    alreadyRecorded += counts.alreadyRecorded
+    noOfficer += counts.noOfficer
+    failed += counts.failed
+  }
+  return { organisations, stale, recorded, alreadyRecorded, noOfficer, failed }
 }
 
 /* Deadline reminders ------------------------------------------------------ */

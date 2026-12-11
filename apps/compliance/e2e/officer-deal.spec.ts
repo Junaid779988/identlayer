@@ -3,7 +3,9 @@
  * Payments card (one row per payment, the engine's REAR marker on the cash
  * payment), the agent in the subtitle and the link panel on the console's own
  * deal page; the console home's greeting by the Dubai clock and "Reports
- * ready"; the buyer link's footer "Verified with identlayer". It runs on its
+ * ready"; the buyer link's footer "Runs on identlayer" (it read "Verified with
+ * identlayer", brief 7.3, until the film pass: no identity check runs today, so
+ * it claimed what is not true; question 366). It runs on its
  * own server:
  *
  *   NEXT_DIST_DIR=.next-officer node_modules/.bin/next build
@@ -212,17 +214,18 @@ test('the deputy sees the panel too; a deal whose parties have all sent shows no
   await context.close()
 })
 
-test('the buyer link footer reads "Verified with identlayer"', async ({ browser }) => {
+test('the buyer link footer reads "Runs on identlayer", with no claim that anything is verified', async ({ browser }) => {
   const { openLink } = seedInfo()
   for (const width of WIDTHS) {
     const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2 })
     const page = await context.newPage()
     await open(page, `/l/${openLink.token}`)
-    const footer = page.locator('footer').filter({ hasText: 'Verified with' })
+    const footer = page.locator('footer').filter({ hasText: 'Runs on' })
     await expect(footer).toBeVisible()
+    await expect(page.locator('footer').filter({ hasText: /verified/i })).toHaveCount(0)
     await expect(footer.getByRole('img', { name: 'identlayer' })).toBeVisible()
     await footer.scrollIntoViewIfNeeded()
-    await shot(page, 'link', 'footer-verified-with', width, width >= 1000)
+    await shot(page, 'link', 'footer-runs-on', width, width >= 1000)
     await context.close()
   }
 })

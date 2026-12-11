@@ -18,13 +18,14 @@
     "stepDone": "done",
     "overview": "Overview",
     "back": "Back",
-    "footer": "Verified with",
+    "footer": "Runs on",
     "saved": "Your progress is saved. You can close this page and come back with the same link."
   },
   "stepNames": {
     "consent": "Agree",
     "identity": "Identity",
     "owners": "Owners",
+    "ownersTrust": "People",
     "funds": "Money",
     "review": "Send"
   },
@@ -32,10 +33,11 @@
     "title": "Hello {name}",
     "askedBy": "{organisation} asks you to complete a few steps before the sale.",
     "askedByOwner": "{organisation} asks you to confirm who you are. You were named as an owner of a company taking part in a property sale.",
+    "askedByTrustParty": "{organisation} asks you to confirm who you are. You were named as one of the people behind a trust taking part in a property sale.",
     "why": "UAE law requires your broker to confirm who you are before a property sale goes ahead.",
     "time": "It takes about 9 minutes. Have an identity document and a camera ready.",
     "timeCompany": "It takes about 14 minutes. Have the company's official documents and the names of its owners ready.",
-    "timeTrust": "It takes about 14 minutes. Have the trust's documents and the names of the people behind it ready.",
+    "timeTrust": "It takes about 15 minutes. Have the trust's documents and the names of the people behind it ready.",
     "timeOwner": "It takes about 6 minutes. Have an identity document and a camera ready.",
     "timeOwnerCompany": "Have the company's official documents and the names of its owners ready.",
     "timeOwnerTrust": "Have the trust's documents and the names of the people behind it ready.",
@@ -50,7 +52,9 @@
       "consent": "Read and agree",
       "identity": "Prove who you are",
       "identityCompany": "Confirm the company",
+      "identityTrust": "Confirm the trust",
       "owners": "Tell us who owns the company",
+      "ownersTrust": "Tell us who is behind the trust",
       "funds": "Show where the money comes from",
       "review": "Check and send"
     },
@@ -80,11 +84,14 @@
   "identity": {
     "title": "Prove who you are",
     "titleCompany": "Confirm the company",
+    "titleTrust": "Confirm the trust",
     "time": "Takes about 3 minutes.",
     "need": "You need your passport or another identity document, and a camera.",
     "needCompany": "You will need the company's official documents.",
+    "needTrust": "You will need the trust's documents.",
     "why": "Why we ask: UAE law requires your broker to confirm who you are before a sale.",
     "whyCompany": "Why we ask: UAE law requires your broker to confirm the identity of every party to a sale, companies included.",
+    "whyTrust": "Why we ask: UAE law requires your broker to confirm the identity of every party to a sale, trusts included.",
     "start": "Start identity check",
     "starting": "Starting the identity check",
     "open": "Open the identity check",
@@ -110,16 +117,29 @@
   },
   "owners": {
     "title": "Who owns {company}?",
+    "titleTrust": "Who is behind {company}?",
     "intro": "List every person or company that owns {percent}% or more of {company}. Where an owner is a company, list its owners too, until every owner is a person.",
+    "introTrust": "List the trustee, the settlor and the beneficiaries of {company}, and its protector if it has one. Where the beneficiaries are named only as a group, such as the settlor's grandchildren, describe the group instead.",
     "why": "Why we ask: UAE law requires your broker to know the people behind a company.",
+    "whyTrust": "Why we ask: UAE law requires your broker to know the people behind a trust.",
     "empty": "No owners listed yet. Add the first one.",
+    "emptyTrust": "Nobody listed yet. Add the first person.",
     "add": "Add an owner",
+    "addTrust": "Add someone",
     "addFor": "Add an owner of {company}",
+    "addForTrust": "Add someone behind {company}",
     "ownersOf": "Owners of {company}",
+    "peopleOf": "People behind {company}",
     "listed": "{percent}% listed",
     "person": "Person",
     "company": "Company",
     "official": "Runs the company",
+    "roles": {
+      "trustee": "Trustee",
+      "settlor": "Settlor",
+      "beneficiary": "Beneficiary",
+      "protector": "Protector"
+    },
     "share": "{percent}%",
     "nobody": "Nobody owns {percent}% or more",
     "nobodyHint": "Then tell us who runs the company instead.",
@@ -134,7 +154,13 @@
       "owners_missing": "Add the owners of {company}.",
       "managing_official_missing": "Nobody listed owns {percent}% or more. Tell us who runs {company}.",
       "stake_unrecorded": "{unlisted}% of {company} has no owner listed. Add anyone else who owns {percent}% or more.",
-      "records_need_correcting": "Something in the owners of {company} does not add up. Carry on, and {organisation} will ask you about it."
+      "records_need_correcting": "Something in the owners of {company} does not add up. Carry on, and {organisation} will ask you about it.",
+      "role_missing": {
+        "trustee": "Add the trustee of {company}.",
+        "settlor": "Add the settlor of {company}.",
+        "beneficiary": "Add the beneficiaries of {company}, or describe them as a group.",
+        "protector": "Add the protector of {company}."
+      }
     },
     "link": {
       "title": "Send {name} their own link",
@@ -144,11 +170,28 @@
       "copied": "Link copied",
       "copyFailed": "Could not copy. Select the link and copy it by hand."
     },
+    "group": {
+      "add": "Describe the beneficiaries as a group",
+      "addHint": "Only where the trust names them as a group, not one by one.",
+      "listed": "Beneficiaries, as a group",
+      "title": "Who are the beneficiaries of {company}?",
+      "intro": "Describe the group as the trust's documents do. You can only do this once, so check it before you save.",
+      "label": "The group of beneficiaries",
+      "hint": "For example the children and grandchildren of the settlor.",
+      "save": "Save the group",
+      "saving": "Saving the group",
+      "error": "Describe the group, at least two letters.",
+      "errorRecorded": "The group of beneficiaries is already saved."
+    },
     "form": {
       "title": "Add an owner of {company}",
       "titleOfficial": "Who runs {company}?",
+      "titleTrust": "Add someone behind {company}",
       "officialIntro": "Name the most senior person who manages the company day to day. They will get their own link to confirm who they are.",
       "type": "Is this owner a person or a company?",
+      "typeTrust": "Is this a person or a company?",
+      "role": "Who are they in the trust?",
+      "roleError": "Choose who they are in the trust.",
       "name": "Full name",
       "nameHint": "As written on their identity document.",
       "nameCompany": "Company name",
@@ -159,7 +202,9 @@
       "emailHint": "We send them their own link, so they can confirm who they are. Leave it empty to pass the link on yourself.",
       "optional": "optional",
       "save": "Add owner",
+      "saveTrust": "Add",
       "saving": "Adding the owner",
+      "savingTrust": "Adding",
       "errorName": "Enter the name, at least two letters.",
       "errorPercent": "Enter a number above 0 and up to 100.",
       "errorTotal": "The owners listed for this company would hold more than 100% between them. Check the share and try again.",
@@ -230,8 +275,12 @@
     "identityPending": "Identity check in progress",
     "identityFailed": "Identity not confirmed. {organisation} will contact you.",
     "owners": "Owners",
+    "ownersTrust": "People behind the trust",
     "ownersOne": "One owner listed",
     "ownersMany": "{n} owners listed",
+    "peopleOne": "One listed",
+    "peopleMany": "{n} listed",
+    "peopleGroup": "{n} listed, and the beneficiaries as a group",
     "funds": "Where the money comes from",
     "change": "Add more",
     "send": "Send to {organisation}",
@@ -247,6 +296,7 @@
     "nextMore": "They may ask you for more details or documents.",
     "nextOutcome": "{organisation} will tell you what happens with the sale. This page cannot show you an outcome.",
     "ownersNote": "Each owner you listed needs to finish their own link.",
+    "ownersNoteTrust": "Each person you listed needs to finish their own link.",
     "close": "This link now opens only this page, until it expires. You can close it."
   },
   "errors": {
@@ -281,6 +331,7 @@
       "welcome": {
         "askedBy": "{organisation} asks you to complete a few steps before they do business with you.",
         "askedByOwner": "{organisation} asks you to confirm who you are. You were named as an owner of a company that does business with {organisation}.",
+        "askedByTrustParty": "{organisation} asks you to confirm who you are. You were named as one of the people behind a trust that does business with {organisation}.",
         "why": "UAE law requires a dealer in precious metals and stones to confirm who it deals with in a cash deal, or linked deals, of {scopeAmount} or more. {organisation} asks everyone, whatever the amount."
       },
       "consent": {
@@ -290,10 +341,12 @@
       },
       "identity": {
         "why": "Why we ask: UAE law requires a dealer in precious metals and stones to confirm who it deals with in a cash deal, or linked deals, of {scopeAmount} or more. {organisation} asks everyone, whatever the amount.",
-        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too."
+        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too.",
+        "whyTrust": "Why we ask: the same rules cover trusts, so {organisation} confirms the trust too."
       },
       "owners": {
-        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company."
+        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company.",
+        "whyTrust": "Why we ask: UAE law requires {organisation} to know the people behind a trust."
       },
       "funds": {
         "intro": "Tell us each source of the money you will use, and how much comes from each.",
@@ -315,6 +368,7 @@
       "welcome": {
         "askedBy": "{organisation} asks you to complete a few steps before they work for you.",
         "askedByOwner": "{organisation} asks you to confirm who you are. You were named as an owner of a company that {organisation} works for.",
+        "askedByTrustParty": "{organisation} asks you to confirm who you are. You were named as one of the people behind a trust that {organisation} works for.",
         "why": "UAE law requires a company or trust service provider to confirm who its customers are for the services the law names, such as forming a company or giving a company its registered address."
       },
       "consent": {
@@ -324,10 +378,12 @@
       },
       "identity": {
         "why": "Why we ask: UAE law requires a company or trust service provider to confirm who its customers are for the services the law names, such as forming a company or giving a company its registered address.",
-        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too."
+        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too.",
+        "whyTrust": "Why we ask: the same rules cover trusts, so {organisation} confirms the trust too."
       },
       "owners": {
-        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company."
+        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company.",
+        "whyTrust": "Why we ask: UAE law requires {organisation} to know the people behind a trust."
       },
       "funds": {
         "intro": "Tell us each source of the money you will use, and how much comes from each.",
@@ -349,6 +405,7 @@
       "welcome": {
         "askedBy": "{organisation} asks you to complete a few steps before they work for you.",
         "askedByOwner": "{organisation} asks you to confirm who you are. You were named as an owner of a company that {organisation} works for.",
+        "askedByTrustParty": "{organisation} asks you to confirm who you are. You were named as one of the people behind a trust that {organisation} works for.",
         "why": "UAE law requires an accountant who handles money or transactions for a customer, such as managing their funds or bank accounts, to confirm who that customer is."
       },
       "consent": {
@@ -358,10 +415,12 @@
       },
       "identity": {
         "why": "Why we ask: UAE law requires an accountant who handles money or transactions for a customer, such as managing their funds or bank accounts, to confirm who that customer is.",
-        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too."
+        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too.",
+        "whyTrust": "Why we ask: the same rules cover trusts, so {organisation} confirms the trust too."
       },
       "owners": {
-        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company."
+        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company.",
+        "whyTrust": "Why we ask: UAE law requires {organisation} to know the people behind a trust."
       },
       "funds": {
         "intro": "Tell us each source of the money you will use, and how much comes from each.",

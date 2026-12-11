@@ -34,7 +34,9 @@
  *
  * BUYER_TIME_LINES=1 prints the lines counted as read on each screen.
  * LINK_TIME_SCREENS=<folder> also writes the owner's welcome screen at 390
- * and 1440 (sector link timing). A trust buying is walked after the owner.
+ * and 1440 (sector link timing), and a trust's welcome and owners step at both
+ * widths (trusts pass). A trust buying is walked after the owner, and a trust's
+ * own link is checked at 390 and 1440 last.
  */
 import { expect as baseExpect, test } from '@playwright/test'
 import fs from 'node:fs'
@@ -125,10 +127,12 @@ test("an owner a company named finishes their own link on a phone over slow 4G, 
  * Sector link timing (11 December 2026). A trust buying, a legal arrangement,
  * by the same model and walk as the company: the pack's legal_arrangement
  * checks ask for the people behind it and the source of its money, so its link
- * has the company's steps. It lists two people (70 and 30 per cent), passes
- * each their own link, gives one source with one document and sends. Its
- * welcome screen has its own line (link.json welcome.timeTrust), held to the
- * model like the others.
+ * has the company's steps. It names two people by role, a trustee and a
+ * settlor, with no share (trusts pass, 11 December 2026: before, it listed
+ * them as owners with 70 and 30 per cent, which a trust's parties may not
+ * hold), passes each their own link, describes its beneficiaries as a group,
+ * gives one source with one document and sends. Its welcome screen has its
+ * own line (link.json welcome.timeTrust), held to the model like the others.
  */
 test('an overseas trust buying lists two people behind it, passes each their own link and finishes on a phone over slow 4G, and the welcome screen says how long', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
@@ -139,10 +143,11 @@ test('an overseas trust buying lists two people behind it, passes each their own
   const time = await walkLink(page, {
     ...trust,
     organisation: 'Demo Realty',
-    owners: [
-      { name: 'Demo Trustee Lindqvist', share: '70' },
-      { name: 'Demo Beneficiary Moreau', share: '30' },
+    trustParties: [
+      { name: 'Demo Trustee Lindqvist', role: 'Trustee' },
+      { name: 'Demo Settlor Moreau', role: 'Settlor' },
     ],
+    beneficiaryGroup: 'Demo grandchildren of the settlor',
     source: { kind: 'Savings', amount: '2,800,000', detail: 'Demo savings of the trust, held at a demo bank in London.' },
   })
   print('trust', time)
@@ -179,6 +184,84 @@ test("screenshots of an owner's welcome screen", async ({ browser }) => {
     await expect(flow).toContainText(`It takes about ${String(MODELLED_LINK_MINUTES['ae.real_estate'].owner.promise)} minutes.`)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: path.join(out, `link-welcome-owner-${String(width)}.png`), fullPage: true, animations: 'disabled', caret: 'hide' })
+    await context.close()
+  }
+})
+
+/*
+ * Trusts pass (11 December 2026). A trust's own link at 390 and 1440, unthrottled
+ * and untimed: the welcome screen and the owners step say "trust", never
+ * "company"; the owners step names a trustee and a settlor by role, with no
+ * share, and records the beneficiaries as a group. Each width opens a fresh
+ * trust link (scripts/buyer-time-fixtures.ts, trustShots). With
+ * LINK_TIME_SCREENS set, it also writes link-trust-welcome and
+ * link-trust-owners at both widths, scale 2, for docs/screens/link.
+ */
+test("a trust's link says trust, names its people by role and records the beneficiaries as a group, at 390 and 1440", async ({ browser }) => {
+  const folder = process.env['LINK_TIME_SCREENS']
+  const out = folder === undefined || folder === '' ? undefined : path.resolve(folder)
+  if (out !== undefined) fs.mkdirSync(out, { recursive: true })
+  const { trustShots } = fixtures()
+  const widths = [
+    [390, 844, '198.51.100.88'],
+    [1440, 900, '198.51.100.89'],
+  ] as const
+  for (const [index, [width, height, ip]] of widths.entries()) {
+    const trust = trustShots[index]
+    expect(trust, 'the fixtures made a trust link for each width').toBeDefined()
+    if (trust === undefined) return
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 600, extraHTTPHeaders: { 'x-real-ip': ip }, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
+    const page = await context.newPage()
+    const flow = page.getByTestId('link-flow')
+    const screen = (name: string) => expect(flow).toHaveAttribute('data-screen', name)
+    const shot = async (name: string) => {
+      if (out === undefined) return
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: path.join(out, `${name}-${String(width)}.png`), fullPage: true, animations: 'disabled', caret: 'hide' })
+    }
+
+    await page.goto(`/l/${trust.token}`)
+    await streamed(page)
+    await expect(flow).toHaveAttribute('data-ready', 'true')
+    await screen('welcome')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Hello ${trust.name}`)
+    await expect(flow).toContainText('trust')
+    await expect(flow).not.toContainText(/compan/i)
+    await shot('link-trust-welcome')
+
+    await page.getByRole('button', { name: 'Start' }).click()
+    await screen('consent')
+    await page.getByRole('checkbox', { name: 'I have read this and I agree to these checks' }).click()
+    await page.getByRole('button', { name: 'Agree and continue' }).click()
+    await screen('identity')
+    await expect(flow).not.toContainText(/compan/i)
+    await page.getByRole('button', { name: 'Pass', exact: true }).click()
+    await expect(page.getByTestId('identity-state')).toContainText('Identity check complete')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await screen('owners')
+    await expect(flow).not.toContainText(/compan/i)
+
+    for (const person of [
+      { name: 'Demo Trustee Lindqvist', role: 'Trustee' },
+      { name: 'Demo Settlor Moreau', role: 'Settlor' },
+    ]) {
+      await page.getByRole('button', { name: 'Add someone', exact: true }).click()
+      await screen('ownerForm')
+      await expect(page.getByLabel('Share they own, in percent')).toHaveCount(0)
+      await page.getByRole('radio', { name: person.role, exact: true }).click()
+      await page.getByLabel('Full name').fill(person.name)
+      await page.getByRole('button', { name: 'Add', exact: true }).click()
+      await screen('owners')
+      await expect(page.getByTestId('owner-link').filter({ hasText: `${person.name} must confirm their own identity.` })).toBeVisible()
+    }
+    await page.getByRole('button', { name: 'Describe the beneficiaries as a group' }).click()
+    await screen('groupForm')
+    await page.getByLabel('The group of beneficiaries').fill('Demo grandchildren of the settlor')
+    await page.getByRole('button', { name: 'Save the group' }).click()
+    await screen('owners')
+    await expect(page.getByTestId('owner-group')).toContainText('Demo grandchildren of the settlor')
+    await expect(flow).not.toContainText(/compan/i)
+    await shot('link-trust-owners')
     await context.close()
   }
 })

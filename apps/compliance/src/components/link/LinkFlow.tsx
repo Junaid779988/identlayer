@@ -9,6 +9,7 @@ import {
   declareOwnerAction,
   declareSourceOfFundsAction,
   giveConsentAction,
+  recordBeneficiaryClassAction,
   runIdentityCheckAction,
   submitLinkFlowAction,
 } from '@/app/l/[token]/actions'
@@ -19,21 +20,21 @@ import { fill, type LinkCopy, type LinkSector } from './copy'
 import { DoneScreen } from './DoneScreen'
 import { FundsForm } from './FundsForm'
 import { FundsScreen } from './FundsScreen'
+import { GroupForm } from './GroupForm'
 import { IdentityScreen } from './IdentityScreen'
 import { OwnerForm } from './OwnerForm'
-import { OwnersScreen, type IssuedOwnerLink } from './OwnersScreen'
+import { OwnersScreen, type IssuedOwnerLink, type OwnerTarget } from './OwnersScreen'
 import { Problem } from './parts'
 import { ReviewScreen } from './ReviewScreen'
 import { WelcomeScreen } from './WelcomeScreen'
 
 type StepId = LinkFlowView['steps'][number]
-type Screen = 'welcome' | StepId | 'ownerForm' | 'fundsForm' | 'done'
-type OwnerTarget = { parentPartyId: string; parentName: string; official: boolean }
+type Screen = 'welcome' | StepId | 'ownerForm' | 'groupForm' | 'fundsForm' | 'done'
 
 /** The step a screen belongs to, for the progress bar. */
 function stepOf(screen: Screen): StepId | null {
   if (screen === 'welcome' || screen === 'done') return null
-  if (screen === 'ownerForm') return 'owners'
+  if (screen === 'ownerForm' || screen === 'groupForm') return 'owners'
   if (screen === 'fundsForm') return 'funds'
   return screen
 }
@@ -57,6 +58,7 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
   const [error, setError] = useState<{ text: string; reload: boolean } | null>(null)
   const [hostedUrl, setHostedUrl] = useState<string | null>(null)
   const [ownerTarget, setOwnerTarget] = useState<OwnerTarget | null>(null)
+  const [groupTarget, setGroupTarget] = useState<{ partyId: string; name: string } | null>(null)
   const [issued, setIssued] = useState<Record<string, IssuedOwnerLink>>({})
   const [status, setStatus] = useState<LinkStatusView | null>(null)
   /* True once the buttons answer. Before that a tap on a slow phone would do nothing, so tests and assistive tools can wait for it. */
@@ -128,6 +130,13 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
     go('owners')
   }
 
+  const addGroup = async (input: Parameters<typeof recordBeneficiaryClassAction>[1]) => {
+    const data = await run('group', () => recordBeneficiaryClassAction(token, input), { conflict: copy.owners.group.errorRecorded })
+    if (data === null) return
+    setView(data.view)
+    go('owners')
+  }
+
   const addSource = async (input: Parameters<typeof declareSourceOfFundsAction>[1]) => {
     const data = await run('source', () => declareSourceOfFundsAction(token, input))
     if (data === null) return
@@ -147,7 +156,7 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
   const back: { label: string; to: Screen } | null =
     screen === 'welcome' || screen === 'done'
       ? null
-      : screen === 'ownerForm'
+      : screen === 'ownerForm' || screen === 'groupForm'
         ? { label: copy.shell.back, to: 'owners' }
         : screen === 'fundsForm'
           ? { label: copy.shell.back, to: 'funds' }
@@ -174,7 +183,7 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
             {back.label}
           </Button>
           <Stepper
-            steps={view.steps.map((id) => ({ id, label: copy.stepNames[id] }))}
+            steps={view.steps.map((id) => ({ id, label: id === 'owners' && view.party.kind === 'legal_arrangement' ? copy.stepNames.ownersTrust : copy.stepNames[id] }))}
             current={position}
             label={copy.shell.progress}
             positionLabel={fill(copy.shell.position, { n: position + 1, total: view.steps.length })}
@@ -215,11 +224,26 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
             setOwnerTarget(target)
             go('ownerForm')
           }}
+          onGroup={(target) => {
+            setGroupTarget(target)
+            go('groupForm')
+          }}
           onContinue={() => go(view.next)}
         />
       ) : null}
       {screen === 'ownerForm' && ownerTarget !== null ? (
-        <OwnerForm key="ownerForm" copy={copy} target={ownerTarget} busy={busy === 'owner'} error={text} onSubmit={(input) => void addOwner(input)} />
+        <OwnerForm
+          key="ownerForm"
+          copy={copy}
+          target={ownerTarget}
+          roles={view.owners?.arrangement === null || view.owners === null ? [] : [...view.owners.arrangement.requiredRoles, ...view.owners.arrangement.optionalRoles]}
+          busy={busy === 'owner'}
+          error={text}
+          onSubmit={(input) => void addOwner(input)}
+        />
+      ) : null}
+      {screen === 'groupForm' && groupTarget !== null ? (
+        <GroupForm key="groupForm" copy={copy} target={groupTarget} busy={busy === 'group'} error={text} onSubmit={(input) => void addGroup(input)} />
       ) : null}
       {screen === 'funds' ? <FundsScreen key="funds" view={view} copy={copy} onAdd={() => go('fundsForm')} onContinue={() => go(view.next)} /> : null}
       {screen === 'fundsForm' ? (

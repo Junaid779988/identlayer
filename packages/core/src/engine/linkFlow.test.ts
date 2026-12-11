@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canSubmitLink, linkFlowSteps, linkIdentityState, linkStepDone, nextLinkStep, ownershipToDeclare, type LinkFlowProgress } from './linkFlow'
+import { canSubmitLink, linkFlowSteps, linkIdentityState, linkStepDone, nextLinkStep, ownershipToDeclare, arrangementToDeclare, type LinkFlowProgress } from './linkFlow'
 import type { PartyGraph, PartyLink, PartyNode } from './types'
 
 const person = (id: string): PartyNode => ({ id, kind: 'individual', displayName: `Demo ${id}`, identityVerified: false })
@@ -138,5 +138,30 @@ describe('ownershipToDeclare', () => {
     const looped = graph([company('parent')], [owns('co', 'parent', 60), owns('parent', 'co', 60), owns('co', 'parent', 70)])
     const result = ownershipToDeclare(looped, 25, yes)
     expect(result.notes.filter((note) => note.kind === 'records_need_correcting' && note.entityId === 'co')).toHaveLength(1)
+  })
+})
+
+describe('arrangementToDeclare (trusts pass)', () => {
+  const trust = (extra: Partial<PartyNode> = {}): PartyNode => ({ id: 't', kind: 'legal_arrangement', displayName: 'Demo Trust', identityVerified: false, ...extra })
+  const party = (holderId: string, role: PartyLink['role']): PartyLink => ({ id: `t-${holderId}`, entityId: 't', holderId, role })
+  const roles = ['trustee', 'settlor', 'beneficiary'] as const
+
+  it('asks for every required role while nobody is recorded', () => {
+    expect(arrangementToDeclare({ rootId: 't', parties: [trust()], links: [] }, roles)).toEqual({ complete: false, missingRoles: ['trustee', 'settlor', 'beneficiary'] })
+  })
+
+  it('is complete once each role has someone, a protector being optional', () => {
+    const links = [party('a', 'trustee'), party('b', 'settlor'), party('c', 'beneficiary')]
+    expect(arrangementToDeclare({ rootId: 't', parties: [trust(), person('a'), person('b'), person('c')], links }, roles)).toEqual({ complete: true, missingRoles: [] })
+  })
+
+  it('takes a recorded class of beneficiaries in place of named ones, and nothing else in place of a role', () => {
+    const links = [party('a', 'trustee')]
+    expect(arrangementToDeclare({ rootId: 't', parties: [trust({ beneficiaryClassRecorded: true }), person('a')], links }, roles).missingRoles).toEqual(['settlor'])
+  })
+
+  it('counts only roles directly beneath the trust, never an owner of a company in it', () => {
+    const links: PartyLink[] = [party('co', 'trustee'), { id: 'x', entityId: 'co', holderId: 'b', role: 'settlor' }]
+    expect(arrangementToDeclare({ rootId: 't', parties: [trust(), company('co'), person('b')], links }, roles).missingRoles).toEqual(['settlor', 'beneficiary'])
   })
 })

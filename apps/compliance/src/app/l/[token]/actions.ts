@@ -19,12 +19,14 @@ import {
   identitySdkToken,
   linkFlowView,
   linkReturnUrl,
+  recordBeneficiaryClass,
   runIdentityCheck,
   submitLinkFlowWithStatus,
   type Ctx,
   type DeclareOwnerInput,
   type DeclareSourceOfFundsInput,
   type GiveLinkConsentInput,
+  type RecordBeneficiaryClassInput,
   type RunIdentityCheckInput,
 } from '@/server/usecases'
 
@@ -61,6 +63,11 @@ export async function checkIdentityResultAction(token: string) {
 
 export async function declareOwnerAction(token: string, input: DeclareOwnerInput) {
   return runLinkAction(token, {}, withView((ctx) => declareOwner(ctx, input)))
+}
+
+/** A trust's beneficiaries described as a group (trusts pass). */
+export async function recordBeneficiaryClassAction(token: string, input: RecordBeneficiaryClassInput) {
+  return runLinkAction(token, {}, withView((ctx) => recordBeneficiaryClass(ctx, input)))
 }
 
 export async function declareSourceOfFundsAction(token: string, input: DeclareSourceOfFundsInput) {

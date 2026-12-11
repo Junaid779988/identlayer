@@ -82,6 +82,7 @@ export const TABLES = {
     sumsubApplicantId: text('sumsub_applicant_id'),
     riskRating: enumOf('risk_rating', 'risk_rating'),
     status: text('status'),
+    beneficiaryClass: text('beneficiary_class'),
   }),
   partyLinks: org('party_links', {
     parentPartyId: uuid('parent_party_id'),

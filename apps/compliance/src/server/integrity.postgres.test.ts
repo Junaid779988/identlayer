@@ -28,6 +28,7 @@ import { buildUserCtx } from './ctx-factory'
 import { createMemoryGateways } from './gateways'
 import { createSystemPort } from './system'
 import { chooseSector, deskSaveCourse, exportInspectionPack, requestEmergencyAccess, saveOrganisationDetails, submitOfficerApproval, UseCaseError, type Ctx } from './usecases'
+import { UNCLAIMED_DOCUMENT_EVENT } from './usecases/_storedDocument'
 
 const ORG = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e'
 const PLATFORM = '1c2d3e4f-5a6b-4c7d-9e8f-0a1b2c3d4e5f'
@@ -167,7 +168,13 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(removals).toEqual([])
       expect((await bare.memberships.list(ORG)).map((row) => row.userId)).toEqual([OWNER.userId])
       expect(await bare.officerApprovals.list(ORG)).toEqual([])
-      expect((await bare.events.list(OWNER, ORG)).length).toBe(eventsBefore)
+      /*
+       * The document was stored before the invitation and cannot be taken back
+       * (question 126): since the shares pass the record says so, with one
+       * officer-only officer_approval.document_unclaimed event and nothing else.
+       */
+      const after = await bare.events.list(OWNER, ORG)
+      expect(after.slice(eventsBefore).map((event) => [event.kind, event.officerOnly])).toEqual([[UNCLAIMED_DOCUMENT_EVENT, true]])
       expect((await bare.events.verify(ORG)).ok).toBe(true)
       /* And the person invited for it is out of the sign-in service again. */
       expect(backend.read().users.some((user) => user.email === 'demo.integrity.officer@example.test')).toBe(false)

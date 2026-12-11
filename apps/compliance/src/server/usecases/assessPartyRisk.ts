@@ -4,7 +4,7 @@ import { emit, notFound, packFor, parse, requireOfficer, storeCaller, UseCaseErr
 import { WORDS } from './_words'
 import { partyObservations } from './packPartyOffer'
 import { matchesFor, partyGraph, paymentInput, sanctionsDecision } from './_facts'
-import { countryListStampFor, riskCountries } from './_countries'
+import { countryListStampFor, recordStaleBeforeReassessing, riskCountries } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -50,6 +50,8 @@ export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
   const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { partyId: party.id })
   const suspicion = reports.filter((report) => report.type === 'STR' || report.type === 'SAR')
 
+  /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first (recordStaleBeforeReassessing; the daily ratings job writes the rest). */
+  await recordStaleBeforeReassessing(ctx, pack, party.id)
   const assessment = assessRisk(
     {
       subjectType: 'party',

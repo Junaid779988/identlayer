@@ -39,6 +39,16 @@ describe('job definitions', () => {
     }
     expect(minutes('rescreen')).toBeGreaterThan(minutes('lists'))
   })
+
+  it('the stale ratings job runs daily, after the list refresh and before the officer reminders (stale pass)', () => {
+    const minutes = (id: string) => {
+      const [m, h] = jobById(id)!.schedule.split(' ')
+      return Number(h) * 60 + Number(m)
+    }
+    expect(jobById('ratings')).toMatchObject({ path: '/api/v1/jobs/ratings', cadence: 'daily' })
+    expect(minutes('ratings')).toBeGreaterThan(minutes('lists'))
+    expect(minutes('ratings')).toBeLessThan(minutes('reminders'))
+  })
 })
 
 describe('run keys and Dubai dates', () => {

@@ -230,7 +230,13 @@ export interface CreateApplicantInput {
   levelName: string
   /** Body field `externalUserId`, required: our own id for the party. */
   externalUserId: string
-  /** `individual` or `company`. Optional: the docs say it is set from the level when left out. */
+  /**
+   * `individual` or `company`, the only two values
+   * https://docs.sumsub.com/reference/create-applicant lists ("Defines the
+   * applicant type. Added automatically when the applicant is created."). The
+   * page states no default and does not say the level sets it (read again 11
+   * December 2026, trusts pass). Left out for a trust: open question 363.
+   */
   type?: 'individual' | 'company'
   email?: string
   phone?: string

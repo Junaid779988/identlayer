@@ -27,6 +27,8 @@ export interface BuyerTimeFixtures {
   company: { dealId: string; partyId: string; name: string; token: string }
   /** A trust buying on its own deal, a legal arrangement, whose link lists two people behind it (sector link timing, 11 December 2026). */
   trust: { dealId: string; partyId: string; name: string; token: string }
+  /** Two more trusts, each on a deal of its own, whose links the trust screenshots open at 390 and at 1440 (trusts pass, 11 December 2026). */
+  trustShots: Array<{ dealId: string; partyId: string; name: string; token: string }>
 }
 
 async function main(): Promise<void> {
@@ -67,11 +69,23 @@ async function main(): Promise<void> {
   const trustName = 'Demo Avon Family Trust'
   const { party: trust } = await addParty(ctx, { dealId: trustDeal.id, side: 'buyer', kind: 'legal_arrangement', displayName: trustName, residenceCountry: 'GB', nationalityCountry: 'GB' })
   const trustLink = await issuePartyLink(ctx, { partyId: trust.id, dealId: trustDeal.id })
+  /*
+   * Trusts pass (11 December 2026): one fresh trust link for each screenshot width, since a link that has been
+   * agreed to opens on a later step.
+   */
+  const trustShots: BuyerTimeFixtures['trustShots'] = []
+  for (const unit of ['1604', '1605']) {
+    const { deal: shotDeal } = await createDeal(ctx, { type: 'sale', emirate: 'Dubai', community: 'Demo Harbour Point', unit, permitOrTitleReference: `DEMO-TITLE-${unit}`, tenure: 'freehold', priceAed: 2_800_000 })
+    const { party: shotTrust } = await addParty(ctx, { dealId: shotDeal.id, side: 'buyer', kind: 'legal_arrangement', displayName: trustName, residenceCountry: 'GB', nationalityCountry: 'GB' })
+    const shotLink = await issuePartyLink(ctx, { partyId: shotTrust.id, dealId: shotDeal.id })
+    trustShots.push({ dealId: shotDeal.id, partyId: shotTrust.id, name: trustName, token: shotLink.token })
+  }
   const fixtures: BuyerTimeFixtures = {
     dealId: deal.id,
     buyer: { partyId: party.id, name, token: link.token },
     company: { dealId: companyDeal.id, partyId: company.id, name: companyName, token: companyLink.token },
     trust: { dealId: trustDeal.id, partyId: trust.id, name: trustName, token: trustLink.token },
+    trustShots,
   }
   fs.writeFileSync(path.join(dir, 'buyer-time-fixtures.json'), JSON.stringify(fixtures, null, 2), 'utf8')
   console.log('Buyer time fixtures written')

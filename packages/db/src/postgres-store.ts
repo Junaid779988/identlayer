@@ -26,13 +26,17 @@
  *    `at` the caller passed: the event chain is computed by the database.
  *  - The database refuses some writes the local store accepts: a deal without
  *    an agent, a deal or party with evidence against it being removed, a
- *    filing without a goAML reference, a share without consent.
+ *    filing without a goAML reference. (A share without consent, or breaking
+ *    any other share rule, is refused by both since the shares pass.)
  */
 import {
   appendEvent,
   callerSeesOfficerOnly,
   DecisionRefusedError,
   IssuedFileRefusedError,
+  ShareRefusedError,
+  ShareWithdrawnError,
+  type ShareRefusal,
   EmergencyAccessHeldError,
   InspectionZipExistsError,
   OfficerApprovalWaitingError,
@@ -116,6 +120,27 @@ function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const parsed = new Date(`${value}T00:00:00.000Z`)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+/**
+ * The database's share rules besides the decider rule, read from its refusal
+ * (shares pass, 11 December 2026; ShareRefusedError in core store.ts names
+ * each rule's migration). Null for any other error.
+ */
+function shareRefusalOf(error: unknown): ShareRefusal | null {
+  if (!(error instanceof DatabaseRuleError)) return null
+  const { code, message } = error
+  if (code === 'IL003') return /buyer file/i.test(message) ? 'not_a_buyer_file' : 'not_a_developer'
+  if (code === 'IL004') return 'consent_not_found'
+  if (code === 'IL002' && /not been confirmed/.test(message)) return 'developer_not_confirmed'
+  if (code === '23505' && /shares_file_id_to_org_id_key/.test(message)) return 'already_shared'
+  if (code === '23514') return /shares_name_their_consent/.test(message) ? 'consent_not_found' : /shares/.test(message) ? 'not_a_developer' : null
+  if (code === '23503') {
+    if (/shares_org_id_file_id_fkey/.test(message)) return 'not_a_buyer_file'
+    if (/shares_to_org_id_fkey/.test(message)) return 'not_a_developer'
+    if (/shares_org_id_consent_event_id_fkey/.test(message)) return 'consent_not_found'
+  }
+  return null
 }
 
 function translate(error: unknown, table: string): Error {
@@ -742,6 +767,8 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
           const translated = translate(error, 'events')
           /* A return of an upload another check already closed (20261210180100_officer_approval_checked_once.sql). */
           if (translated instanceof DatabaseRuleError && translated.code === 'IL006') throw new OfficerApprovalCheckedError()
+          /* A share already withdrawn (events_one_share_withdrawal, 20261211224000_one_share_withdrawal.sql). */
+          if (translated instanceof DatabaseRuleError && translated.code === '23505' && /events_one_share_withdrawal/.test(translated.message)) throw new ShareWithdrawnError()
           throw translated
         }
       },
@@ -819,6 +846,8 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
         try {
           return await insertRow<ShareRow>(identity, 'shares', orgId, clean, { sharedBy: person })
         } catch (error) {
+          const refusal = shareRefusalOf(error)
+          if (refusal !== null) throw new ShareRefusedError(refusal)
           if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new IssuedFileRefusedError()
           throw error
         }

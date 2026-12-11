@@ -116,7 +116,7 @@ describe('sharing', () => {
     expect((await sharedFilesForDeveloper(h.as('developer-owner'))).map((file) => file.fileId)).not.toContain(issued.file.id)
   })
 
-  it('is the named officer\'s act, once per developer while it stands, and can be withdrawn and given again', async () => {
+  it('is the named officer\'s act, once per file and developer, and can be withdrawn; a new version can be shared', async () => {
     const buyer = await newClearedBuyer(true)
     const issued = await issueBuyerFile(h.as('officer'), buyer)
     expect(await code(() => shareBuyerFile(h.as('owner'), { fileId: issued.file.id, toOrgId: DEVELOPMENTS }))).toBe('not_permitted')
@@ -130,7 +130,16 @@ describe('sharing', () => {
     expect(await code(() => withdrawBuyerFileShare(h.as('officer'), { shareId: 'no-such-share' }))).toBe('not_found')
     /* The share row stays: shares are append-only. */
     expect(await h.host.store.shares.get(REALTY, share.id)).not.toBeNull()
-    const again = await shareBuyerFile(h.as('officer'), { fileId: issued.file.id, toOrgId: DEVELOPMENTS })
+    /*
+     * The same file is not shared with the same developer again, as the
+     * database keeps one share per file and developer (unique (file_id,
+     * to_org_id); question 352). Before the shares pass local mode allowed it.
+     */
+    expect(await code(() => shareBuyerFile(h.as('officer'), { fileId: issued.file.id, toOrgId: DEVELOPMENTS }))).toBe('conflict')
+    expect(await h.host.store.shares.list(REALTY, { fileId: issued.file.id })).toHaveLength(1)
+    /* A file issued again is a new version, and it can be shared. */
+    const reissued = await issueBuyerFile(h.as('officer'), buyer)
+    const again = await shareBuyerFile(h.as('officer'), { fileId: reissued.file.id, toOrgId: DEVELOPMENTS })
     expect(again.share.id).not.toBe(share.id)
   })
 })

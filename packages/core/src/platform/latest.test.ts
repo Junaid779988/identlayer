@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createLocalStore } from './local-store'
-import { latestOf, newestFirstOf } from './latest'
+import { latestAcross, latestOf, newestFirstAcross, newestFirstOf } from './latest'
 import { countryListShapeOk, CountryListShapeError } from '../engine/countries'
 
 const at = '2026-12-11T10:00:00.000Z'
@@ -69,5 +69,56 @@ describe('the local store repeats the database shape check on country_list (rati
     await expect(store.riskAssessments.append('org-demo-shape', { ...base, countryList } as never)).rejects.toBeInstanceOf(CountryListShapeError)
     expect(await store.riskAssessments.list('org-demo-shape')).toEqual([])
     expect(countryListShapeOk(countryList)).toBe(false)
+  })
+})
+
+describe('rows read from more than one list: createdAt, then the source key, then id (stale pass)', () => {
+  const earlier = '2026-12-11T09:00:00.000Z'
+
+  it('takes the newest createdAt first, whatever list it came from', () => {
+    const sources = [
+      { key: 'a', rows: [{ id: 'a1', createdAt: earlier }] },
+      { key: 'b', rows: [{ id: 'b1', createdAt: at }] },
+    ]
+    expect(newestFirstAcross(sources).map((row) => row.id)).toEqual(['b1', 'a1'])
+    expect(latestAcross([...sources].reverse())?.id).toBe('b1')
+  })
+
+  it('on a same-millisecond tie between two lists, takes the greater source key, in either order the lists are given', () => {
+    const party = { key: 'party:DEMO-2', rows: [{ id: 'zzz', createdAt: at }] }
+    const supplier = { key: 'party:DEMO-1', rows: [{ id: 'aaa', createdAt: at }] }
+    expect(latestAcross([party, supplier])?.id).toBe('zzz')
+    expect(latestAcross([supplier, party])?.id).toBe('zzz')
+    expect(newestFirstAcross([supplier, party]).map((row) => row.id)).toEqual(['zzz', 'aaa'])
+  })
+
+  it('within one list keeps append order, so one list alone gives latestOf and newestFirstOf', () => {
+    const rows = [{ id: 'z', createdAt: at }, { id: 'a', createdAt: at }, { id: 'm', createdAt: earlier }]
+    expect(latestAcross([{ key: 'only', rows }])).toBe(latestOf(rows))
+    expect(newestFirstAcross([{ key: 'only', rows }])).toEqual(newestFirstOf(rows))
+    /* With another list beside it the order inside the list is unchanged. */
+    const other = { key: 'aaa', rows: [{ id: 'q', createdAt: at }] }
+    expect(newestFirstAcross([{ key: 'only', rows }, other]).map((row) => row.id)).toEqual(['a', 'z', 'q', 'm'])
+  })
+
+  it('orders the rows of a key given twice by id alone, the same in any order, and never in a circle', () => {
+    const one = { key: 'same', rows: [{ id: 'z', createdAt: at }, { id: 'a', createdAt: at }] }
+    const two = { key: 'same', rows: [{ id: 'm', createdAt: at }] }
+    expect(newestFirstAcross([one, two]).map((row) => row.id)).toEqual(['z', 'm', 'a'])
+    expect(newestFirstAcross([two, one]).map((row) => row.id)).toEqual(['z', 'm', 'a'])
+  })
+
+  it('gives the same order for every arrangement of the same lists', () => {
+    const lists = [
+      { key: 'k1', rows: [{ id: '1', createdAt: at }, { id: '2', createdAt: earlier }] },
+      { key: 'k2', rows: [{ id: '3', createdAt: at }, { id: '4', createdAt: at }] },
+      { key: 'k3', rows: [{ id: '5', createdAt: earlier }] },
+    ]
+    const orders = [
+      [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0],
+    ].map((order) => newestFirstAcross(order.map((index) => lists[index]!)).map((row) => row.id).join(','))
+    expect(new Set(orders).size).toBe(1)
+    expect(orders[0]).toBe('4,3,1,5,2')
+    expect(latestAcross([])).toBeUndefined()
   })
 })

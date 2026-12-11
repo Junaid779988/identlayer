@@ -25,7 +25,7 @@ const owner = who('writes-owner', 'owner')
 const agent = who('writes-agent', 'agent')
 const desk = who('writes-desk', 'officer', DESK, 'managed_service')
 
-const org = (id: string, type: 'brokerage' | 'managed_service') => ({ id, type, name: `Demo ${id}`, slug: id, tradeLicenceNumber: null, licensingAuthority: null, jurisdictionKind: null, goamlOrgReference: null, branding: {}, sectorPackIds: [], plan: null })
+const org = (id: string, type: 'brokerage' | 'managed_service' | 'developer') => ({ id, type, name: `Demo ${id}`, slug: id, tradeLicenceNumber: null, licensingAuthority: null, jurisdictionKind: null, goamlOrgReference: null, branding: {}, sectorPackIds: [], plan: null })
 const draft: Omit<ReportRow, 'id' | 'orgId' | 'createdAt'> = { type: 'STR', dealId: null, partyId: 'party-writes', status: 'draft', triggerRuleId: null, dueAt: null, holdUntil: null, goamlReference: null, filedBy: null, filedAt: null, payload: {} }
 
 let tick = 0
@@ -37,8 +37,12 @@ async function world(): Promise<Store> {
   for (const caller of [officer, other, deputy, owner, agent, desk]) await store.memberships.insert(caller.orgId, { userId: caller.userId, role: caller.role, mfaRequired: true })
   await store.managedAssignments.insert(DESK, { clientOrgId: ORG, userId: desk.userId, namedAsOfficer: true })
   await store.parties.insert(ORG, { id: 'party-writes', kind: 'individual', displayName: 'Demo Writes Buyer', residenceCountry: null, nationalityCountry: null, sumsubApplicantId: null, riskRating: null, status: 'submitted' })
+  /* The developer a buyer file is shared with, and the buyer's consent a share names (the local store keeps the database's share rules since the shares pass). */
+  await store.organisations.insert(org('org-writes-developer', 'developer'))
+  consentHash = (await store.events.append(ORG, { subjectType: 'party', subjectId: 'party-writes', kind: 'consent.share_with_developer', actor: 'link:demo-writes', summary: 'Demo consent', payloadHash: hashCanonical({ consent: true }), officerOnly: false })).hash
   return store
 }
+let consentHash = ''
 
 const approve = (store: Store, userId: string, outsourced = false) =>
   store.officerApprovals.append(ORG, { userId, kind: 'officer', outsourced, moetApprovalReference: 'DEMO-APPROVAL', documentPath: null, approvedAt: '2026-12-01T00:00:00.000Z' })
@@ -152,7 +156,7 @@ describe('every officer write follows the decider rule (writes pass)', () => {
  */
 describe('issued files and shares follow the decider rule in the local store itself', () => {
   const buyerFile = (kind = 'buyer_file') => ({ kind, subjectId: 'party-writes', manifest: { version: 1 } as never, rootHash: hashCanonical({ kind, tick: tick++ }), storagePath: `files/${ORG}/${tick}`, retainUntil: null })
-  const share = (fileId: string) => ({ fileId, toOrgId: 'org-writes-developer', consentEventId: null })
+  const share = (fileId: string) => ({ fileId, toOrgId: 'org-writes-developer', consentEventId: consentHash })
 
   it('issues a buyer file and its PDF only as someone who may decide now', async () => {
     const store = await world()
@@ -229,9 +233,11 @@ describe('the buyer file events are decisions (dbwrites pass)', () => {
 
   it('lets only someone who may decide now write them through the scoped store, in their own name', async () => {
     const store = await world()
+    let n = 0
     const attempt = async (caller: Caller, kind: string, actor = caller.userId) => {
       try {
-        await scopeStoreToCaller(store, caller).events.append(ORG, { ...event(kind, actor), officerOnly: false })
+        /* Each about its own subject: a share is withdrawn once (ShareWithdrawnError). */
+        await scopeStoreToCaller(store, caller).events.append(ORG, { ...event(kind, actor), subjectId: `subject-${n++}`, officerOnly: false })
         return 'ok'
       } catch (error) {
         if (!(error instanceof OrgAccessError)) throw error
@@ -345,7 +351,7 @@ describe('the local store reads the decider rule after it waits for an open writ
     const store2 = await world()
     await approve(store2, officer.userId)
     const file2 = await store2.files.append(officer, ORG, { kind: 'buyer_file', subjectId: 'party-writes', manifest: { version: 1 } as never, rootHash: hashCanonical({ race: 3 }), storagePath: `files/${ORG}/race-3`, retainUntil: null })
-    const shared = await racedWithUpload(store2, () => store2.shares.append(officer, ORG, { fileId: file2.id, toOrgId: 'org-writes-developer', consentEventId: null }))
+    const shared = await racedWithUpload(store2, () => store2.shares.append(officer, ORG, { fileId: file2.id, toOrgId: 'org-writes-developer', consentEventId: consentHash }))
     expect(shared).toBeInstanceOf(IssuedFileRefusedError)
     expect(await store.files.list(ORG)).toEqual([file])
   })

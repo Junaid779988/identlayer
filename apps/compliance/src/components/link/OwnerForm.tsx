@@ -4,20 +4,29 @@ import { Button, Field, Input, RadioGroup } from '@identlayer/ui'
 import { useState } from 'react'
 import type { DeclareOwnerInput } from '@/server/usecases'
 import { fill, type LinkCopy } from './copy'
+import type { OwnerTarget } from './OwnersScreen'
 import { Problem, ScreenTitle } from './parts'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** One owner: a person, a company, or the person who runs the company. Checked here first, in plain words, then by the use-case. */
+type TrustRole = NonNullable<DeclareOwnerInput['role']>
+
+/**
+ * One owner: a person, a company, or the person who runs the company. Checked here first, in plain words, then by the use-case.
+ * Beneath a trust (trusts pass): a person or a company and who they are in the trust, from the roles its pack asks for, with no share.
+ */
 export function OwnerForm({
   copy,
   target,
+  roles = [],
   busy,
   error,
   onSubmit,
 }: {
   copy: LinkCopy
-  target: { parentPartyId: string; parentName: string; official: boolean }
+  target: OwnerTarget
+  /** Beneath a trust: the roles to offer, the pack's required ones first. */
+  roles?: readonly TrustRole[]
   busy: boolean
   error: string | null
   onSubmit: (input: DeclareOwnerInput) => void
@@ -27,14 +36,17 @@ export function OwnerForm({
   const [name, setName] = useState('')
   const [percent, setPercent] = useState('')
   const [email, setEmail] = useState('')
-  const [errors, setErrors] = useState<{ name?: string; percent?: string; email?: string }>({})
+  const [role, setRole] = useState<TrustRole | ''>('')
+  const [errors, setErrors] = useState<{ name?: string; percent?: string; email?: string; role?: string }>({})
+  const trust = target.trust && !target.official
   const person = target.official || type === 'person'
 
   const submit = () => {
     const share = Number(percent.replace(',', '.').replace('%', '').trim())
     const next: typeof errors = {}
     if (name.trim().length < 2) next.name = t.errorName
-    if (!target.official && (percent.trim() === '' || !Number.isFinite(share) || share <= 0 || share > 100)) next.percent = t.errorPercent
+    if (trust && role === '') next.role = t.roleError
+    if (!target.official && !trust && (percent.trim() === '' || !Number.isFinite(share) || share <= 0 || share > 100)) next.percent = t.errorPercent
     if (person && email.trim() !== '' && !EMAIL.test(email.trim())) next.email = t.errorEmail
     setErrors(next)
     if (Object.keys(next).length > 0) return
@@ -42,7 +54,8 @@ export function OwnerForm({
       parentPartyId: target.parentPartyId,
       type: target.official ? 'managing_official' : type,
       displayName: name.trim(),
-      ...(target.official ? {} : { ownershipPercent: share }),
+      ...(target.official || trust ? {} : { ownershipPercent: share }),
+      ...(trust && role !== '' ? { role } : {}),
       ...(person && email.trim() !== '' ? { email: email.trim() } : {}),
     })
   }
@@ -57,12 +70,12 @@ export function OwnerForm({
       }}
     >
       <div className="flex flex-col gap-3">
-        <ScreenTitle>{fill(target.official ? t.titleOfficial : t.title, { company: target.parentName })}</ScreenTitle>
+        <ScreenTitle>{fill(target.official ? t.titleOfficial : trust ? t.titleTrust : t.title, { company: target.parentName })}</ScreenTitle>
         {target.official ? <p className="text-body text-ink-2">{t.officialIntro}</p> : null}
       </div>
       <div className="flex flex-col gap-6">
         {target.official ? null : (
-          <Field label={t.type} group>
+          <Field label={trust ? t.typeTrust : t.type} group>
             <RadioGroup
               value={type}
               onValueChange={(value) => setType(value === 'company' ? 'company' : 'person')}
@@ -73,10 +86,15 @@ export function OwnerForm({
             />
           </Field>
         )}
+        {trust ? (
+          <Field label={t.role} error={errors.role} group required>
+            <RadioGroup value={role} onValueChange={(value) => setRole(roles.find((item) => item === value) ?? '')} options={roles.map((item) => ({ value: item, label: copy.owners.roles[item] }))} />
+          </Field>
+        ) : null}
         <Field label={person ? t.name : t.nameCompany} hint={person ? t.nameHint : t.nameCompanyHint} error={errors.name} required>
           <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" maxLength={200} />
         </Field>
-        {target.official ? null : (
+        {target.official || trust ? null : (
           <Field label={t.percent} hint={t.percentHint} error={errors.percent} required>
             <Input mono inputMode="decimal" value={percent} onChange={(event) => setPercent(event.target.value)} autoComplete="off" maxLength={8} />
           </Field>
@@ -88,8 +106,8 @@ export function OwnerForm({
         ) : null}
       </div>
       {error !== null ? <Problem>{error}</Problem> : null}
-      <Button type="submit" variant="brand" size="lg" fullWidth loading={busy} loadingLabel={t.saving}>
-        {t.save}
+      <Button type="submit" variant="brand" size="lg" fullWidth loading={busy} loadingLabel={trust ? t.savingTrust : t.saving}>
+        {trust ? t.saveTrust : t.save}
       </Button>
     </form>
   )

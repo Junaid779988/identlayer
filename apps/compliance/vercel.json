@@ -2,6 +2,7 @@
   "crons": [
     { "path": "/api/v1/jobs/lists", "schedule": "0 0 * * *" },
     { "path": "/api/v1/jobs/rescreen", "schedule": "30 0 * * *" },
+    { "path": "/api/v1/jobs/ratings", "schedule": "45 0 * * *" },
     { "path": "/api/v1/jobs/reminders", "schedule": "0 3 * * *" },
     { "path": "/api/v1/jobs/links", "schedule": "15 3 * * *" },
     { "path": "/api/v1/jobs/notifications", "schedule": "30 3 * * *" },

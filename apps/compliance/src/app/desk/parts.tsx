@@ -18,15 +18,20 @@ export function deskErrors(t: T): AccountErrorWords {
   }
 }
 
-/** One queue item without party names: what kind of work, which deal, its deadline from the pack, and the way in. */
-export function DeskQueueRow({ item, t, client, action }: { item: QueueItem; t: T; client?: string; action?: ReactNode }) {
+/**
+ * One queue item without party names: what kind of work, which record, its
+ * deadline from the pack, and the way in. `record` is the item's record named
+ * by the page in the client's sector nouns (sectorNouns `title`; stale review,
+ * 11 December 2026): a deal, a sale or an engagement.
+ */
+export function DeskQueueRow({ item, t, record, client, action }: { item: QueueItem; t: T; record: string; client?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6" data-deadline-kind={item.deadline.kind}>
       <div className="flex min-w-0 flex-col gap-1">
         <span className="text-label text-ink">{t(`kind.${item.kind}`)}</span>
         <span className="text-caption text-ink-2">
           {client !== undefined ? `${client}. ` : ''}
-          {item.community !== null && item.unit !== null ? t('client.deal', { community: item.community, unit: item.unit }) : t('client.noDeal')}
+          {record}
         </span>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-4 md:justify-end">

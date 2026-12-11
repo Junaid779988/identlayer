@@ -132,7 +132,7 @@ Gone. Every page is on the v2 system and `src/components/marketing/v1/` has been
 
 ## Exporting the film
 
-`node scripts/site/export-hero.mjs http://localhost:<port> <framesDir>` renders `film(t)` at 1920 x 1080, 30 fps, 16 s plus a 2 s hold, and writes `public/site/hero.mp4` (H.264, yuv420p, faststart), `hero.webm` (VP9) and `hero-poster.png` (the last frame). The site plays the live film; the files are for email, slides and social posts, and the poster is the home page's Open Graph image.
+`node scripts/site/export-hero.mjs http://localhost:<port> <framesDir>` renders `film(t)` at 1920 x 1080, 30 fps, 16 s plus a 2 s hold, and writes `public/site/hero.mp4` (H.264, yuv420p, faststart), `hero.webm` (VP9) and `hero-poster.png` (the last frame). The site plays the live film; the files are for email, slides and social posts, and the poster is the home page's Open Graph image. It also writes `hero.json` (film pass): a hash of the film's words (`marketing.home.film` without `alt` and the play control's labels), a hash of the film's sources that are not words (`FILM_SOURCES`: `Film.tsx`, `film.ts`, `graphics/demo.ts`, `graphics/record.ts`, `home/cite.ts`), the commit it was exported from, and each file's size and hash; `src/components/marketing/film/hero-export.test.ts` fails when the words or those sources no longer match the export. The mp4 is the home page's `og:video` (`seo.tsx`), so re-export whenever the film's words change, and look at a frame at each caption before keeping the files.
 
 ## Metadata, sitemap and sharing
 

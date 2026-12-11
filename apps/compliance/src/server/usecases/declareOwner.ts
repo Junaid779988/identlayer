@@ -15,13 +15,21 @@ export const declareOwnerInput = z
     ownershipPercent: z.number().gt(0).max(100).optional(),
     /** Where to send a person their own link. Without it the link is shown once, to pass on. */
     email: z.email().max(254).optional(),
+    /**
+     * Beneath a trust or similar arrangement only, and required there: who
+     * the person or company is in it (ER-058, DG-204; trusts pass). Named with
+     * no share.
+     */
+    role: z.enum(['trustee', 'settlor', 'beneficiary', 'protector']).optional(),
   })
-  .refine((data) => data.type === 'managing_official' || data.ownershipPercent !== undefined, { path: ['ownershipPercent'], message: WORDS.owners.percentage })
+  .refine((data) => data.type === 'managing_official' || data.role !== undefined || data.ownershipPercent !== undefined, { path: ['ownershipPercent'], message: WORDS.owners.percentage })
 export type DeclareOwnerInput = z.input<typeof declareOwnerInput>
 
 /**
  * The holder of a company's link names one owner of it, or of a company
- * already listed beneath it. A person gets their own link, so they prove
+ * already listed beneath it. The holder of a trust's link names its trustee,
+ * settlor, beneficiaries and any protector the same way, each by role and
+ * with no share (trusts pass). A person gets their own link, so they prove
  * their own identity. A company gets none: its owners are named in turn.
  *
  * The shares listed for one company never pass 100%: the holder cannot take
@@ -35,6 +43,26 @@ export async function declareOwner(ctx: Ctx, input: DeclareOwnerInput) {
   if (view.owners === null) throw new UseCaseError('blocked', 'This link does not ask who owns the company')
   const parent = await partyFor(ctx, data.parentPartyId)
   if (parent.kind === 'individual') throw notFound()
+
+  if (parent.kind === 'legal_arrangement') {
+    /* A trust's parties: a person or a company in one of the four roles, with no share and no managing official. */
+    if (data.type === 'managing_official' || data.role === undefined) throw new UseCaseError('invalid_input', WORDS.owners.trustRole, ['role'])
+    const added = await addOwner(ctx, {
+      parentPartyId: parent.id,
+      dealId: ctx.caller.dealId,
+      kind: data.type === 'company' ? 'company' : 'individual',
+      displayName: data.displayName,
+      role: data.role,
+      ownershipPercent: null,
+      controlBasis: null,
+      ...(data.type === 'person' && data.email !== undefined ? { email: data.email } : {}),
+    })
+    return {
+      ownerPartyId: added.owner.id,
+      ownerLink: added.ownerLink === null ? null : { url: added.ownerLink.url, expiresAt: added.ownerLink.expiresAt, emailed: data.email !== undefined },
+    }
+  }
+  if (data.role !== undefined) throw new UseCaseError('invalid_input', WORDS.owners.trustRoleOnly, ['role'])
 
   if (data.type === 'managing_official') {
     /* The official is the customer's own: named under the party on the link, and only where the pack has that check. */

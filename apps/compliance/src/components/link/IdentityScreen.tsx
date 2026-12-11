@@ -35,6 +35,8 @@ export function IdentityScreen({
   const t = copy.identity
   const state = view.identity.state
   const company = view.party.kind !== 'individual'
+  /* A trust reads "trust", never "company" (trusts pass). */
+  const trust = view.party.kind === 'legal_arrangement'
   const organisation = view.organisation.name
   const settled = state === 'passed' || state === 'failed' || state === 'pending'
   const demo: { outcome: SimulatedIdentityOutcome; label: string }[] = [
@@ -45,10 +47,10 @@ export function IdentityScreen({
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
-        <ScreenTitle>{company ? t.titleCompany : t.title}</ScreenTitle>
+        <ScreenTitle>{trust ? t.titleTrust : company ? t.titleCompany : t.title}</ScreenTitle>
         {state === 'open' ? (
           <p className="text-body text-ink">
-            {t.time} {company ? t.needCompany : t.need}
+            {t.time} {trust ? t.needTrust : company ? t.needCompany : t.need}
           </p>
         ) : null}
       </div>
@@ -74,7 +76,7 @@ export function IdentityScreen({
         </Notice>
       ) : null}
 
-      {state === 'open' ? <Reason>{fill(company ? t.whyCompany : t.why, { organisation: view.organisation.name })}</Reason> : null}
+      {state === 'open' ? <Reason>{fill(trust ? t.whyTrust : company ? t.whyCompany : t.why, { organisation: view.organisation.name })}</Reason> : null}
       {error !== null ? <Problem>{error}</Problem> : null}
 
       {settled ? (

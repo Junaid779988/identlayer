@@ -27,7 +27,7 @@ import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireO
 import { dealerMatchRows, dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type DealerMatchRow, type SaleFacts, type SpineEntry } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision, waitingMatches as waitingMatchesOf } from './_facts'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
-import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleRatings, riskCountries, type CountryListView, type StaleRating } from './_countries'
+import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleBeforeReassessing, riskCountries, type CountryListView } from './_countries'
 
 export type DealerIdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
 type PartyKind = 'individual' | 'company' | 'legal_arrangement'
@@ -151,12 +151,10 @@ export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
   const customerIds = new Set(dealParties.filter((row) => byId.has(row.dealId)).map((row) => row.partyId))
   const waitingMatches = await waitingMatchesOf(ctx, await matchesFor(ctx, [...customerIds]))
   const customersWaiting: DealerQueue['customersWaiting'] = []
-  const stale: StaleRating[] = []
   for (const party of newestFirst(parties.filter((row) => customerIds.has(row.id)))) {
     const latest = await latestDecision(ctx, 'party', party.id)
     const assessment = await latestAssessment(ctx, party.id)
     const reassessment = assessment === null ? null : ratingReassessment(pack, assessment)
-    if (assessment !== null && reassessment !== null) stale.push({ row: assessment, reason: reassessment, subjectType: 'party', subjectId: party.id })
     if (latest !== null && latest.decision !== 'hold' && reassessment === null) continue
     customersWaiting.push({
       customerId: party.id,
@@ -169,8 +167,7 @@ export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
     })
   }
 
-  /* Ratings pass: the officer-only event, once per stale rating. */
-  await recordStaleRatings(ctx, stale)
+  /* Stale pass: reading writes nothing. The officer-only stale event is the daily ratings job's, or the officer's new assessment's (recordStaleRatings). */
   const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString()
   const decided = (await ctx.store.decisions.list(ctx.orgId)).filter((row) => row.createdAt >= weekAgo && row.decision !== 'hold')
   return {
@@ -442,6 +439,8 @@ export async function assessDealerRisk(ctx: Ctx, input: AssessDealerRiskInput) {
   const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { partyId: party.id })
   const suspicion = reports.filter((report) => report.type === 'STR' || report.type === 'SAR')
 
+  /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first (recordStaleBeforeReassessing; the daily ratings job writes the rest). */
+  await recordStaleBeforeReassessing(ctx, pack, party.id)
   const assessment = assessRisk(
     {
       subjectType: 'party',

@@ -101,6 +101,13 @@ describe('sumsubBeneficiaryRole', () => {
     expect(sumsubBeneficiaryRole({ role: 'representative', ownershipPercent: null, controlBasis: null }).types).toEqual(['representative'])
   })
 
+  it('maps the parties of a trust to the four trust types, with no subtype or share (link-beneficiary-to-company-kyb-20, "exclusively for Trust flows")', () => {
+    expect(sumsubBeneficiaryRole({ role: 'trustee', ownershipPercent: null, controlBasis: null })).toEqual({ types: ['trustee'] })
+    expect(sumsubBeneficiaryRole({ role: 'settlor', ownershipPercent: null, controlBasis: null })).toEqual({ types: ['trustSettlor'] })
+    expect(sumsubBeneficiaryRole({ role: 'beneficiary', ownershipPercent: null, controlBasis: null })).toEqual({ types: ['trustBeneficiary'] })
+    expect(sumsubBeneficiaryRole({ role: 'protector', ownershipPercent: null, controlBasis: null })).toEqual({ types: ['trustProtector'] })
+  })
+
   it('keeps natureOfControl within the documented 255 characters', () => {
     for (const basis of ['voting_rights', 'other_control'] as const) {
       expect((sumsubBeneficiaryRole({ role: 'owner', ownershipPercent: null, controlBasis: basis }).natureOfControl ?? '').length).toBeLessThanOrEqual(255)

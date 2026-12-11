@@ -37,6 +37,7 @@ function welcomeText(pack: SectorPackId, party: TimedLinkParty): string {
     organisation: { name: 'Demo Organisation', accentColour: null },
     party: { id: 'DEMO-PARTY-1', kind: holder.kind, displayName: 'Demo Holder' },
     role: holder.role,
+    namedInTrust: false,
     steps: holder.steps,
     stepsDone: [],
     next: 'consent',
@@ -71,6 +72,49 @@ describe('welcome screen minutes', () => {
       })
     }
   }
+
+  /*
+   * Stale pass (11 December 2026): the walks assert only the whole minute
+   * (promiseIsTheModel in e2e/link-time.ts), so the recorded tenth was never
+   * checked. A walk prints its model to the tenth, `(seconds / 60).toFixed(1)`
+   * (the summary in e2e/link-time.ts), and the tenth recorded here is that
+   * printed figure. Every walk that prints the recorded tenth must round up to
+   * the recorded promise: a tenth on the whole minute (9.0) is printed for
+   * walks of 8.95 to 9.05 minutes, which round up to 9 or to 10, so it cannot
+   * stand for one promise.
+   */
+  for (const pack of PACKS) {
+    for (const party of PARTIES) {
+      it(`${pack} ${party}: the recorded model is a tenth that every walk printing it rounds up to the promise`, () => {
+        const recorded = MODELLED_LINK_MINUTES[pack][party]
+        const tenth = (seconds: number) => Number((seconds / 60).toFixed(1))
+        expect(Number.isFinite(recorded.modelled) && recorded.modelled > 0, `${pack} ${party}: a model is a positive number of minutes`).toBe(true)
+        expect(Number(recorded.modelled.toFixed(1)), `${pack} ${party}: the model is recorded to the tenth, as the walk prints it`).toBe(recorded.modelled)
+        expect(tenth(recorded.modelled * 60), `${pack} ${party}: the walk prints the recorded tenth back`).toBe(recorded.modelled)
+        /* The shortest and longest walks that print this tenth (one hundredth of a second inside the edges). */
+        const shortest = (recorded.modelled - 0.05) * 60 + 0.01
+        const longest = (recorded.modelled + 0.05) * 60 - 0.01
+        expect([tenth(shortest), tenth(longest)], `${pack} ${party}: both edges print the recorded tenth`).toEqual([recorded.modelled, recorded.modelled])
+        expect(Math.ceil(shortest / 60), `${pack} ${party}: the shortest walk printing ${String(recorded.modelled)} rounds up to the promise`).toBe(recorded.promise)
+        expect(Math.ceil(longest / 60), `${pack} ${party}: the longest walk printing ${String(recorded.modelled)} rounds up to the promise`).toBe(recorded.promise)
+        expect(recorded.measured, `${pack} ${party}: the day of the walk`).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        expect(new Date(`${recorded.measured}T00:00:00Z`).getTime(), `${pack} ${party}: the walk's day is a real day`).not.toBeNaN()
+      })
+    }
+  }
+
+  it('a tenth on the whole minute, or a figure finer than a tenth, fails the check above', () => {
+    const holds = (modelled: number, promise: number) => {
+      const tenth = (seconds: number) => Number((seconds / 60).toFixed(1))
+      const shortest = (modelled - 0.05) * 60 + 0.01
+      const longest = (modelled + 0.05) * 60 - 0.01
+      return Number(modelled.toFixed(1)) === modelled && tenth(shortest) === modelled && tenth(longest) === modelled && Math.ceil(shortest / 60) === promise && Math.ceil(longest / 60) === promise
+    }
+    expect(holds(8.8, 9)).toBe(true)
+    expect(holds(9.0, 9)).toBe(false)
+    expect(holds(8.85, 9)).toBe(false)
+    expect(holds(8.8, 10)).toBe(false)
+  })
 
   it('every minute in the welcome lines of link.json is one some link holder is shown', () => {
     const shown = new Set(PACKS.flatMap((pack) => PARTIES.map((party) => MODELLED_LINK_MINUTES[pack][party].promise)))

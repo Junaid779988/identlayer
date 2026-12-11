@@ -129,6 +129,14 @@ export interface TimedParty {
    * share; each owner's own link is copied and passed on (timing pass).
    */
   owners?: Array<{ name: string; share: string }>
+  /**
+   * A trust's people (trusts pass, 11 December 2026), each a person, added on
+   * the owners screen by role with no share; each one's own link is copied
+   * and passed on as an owner's is. Then, when given, its beneficiaries
+   * described as a group.
+   */
+  trustParties?: Array<{ name: string; role: 'Trustee' | 'Settlor' | 'Beneficiary' | 'Protector' }>
+  beneficiaryGroup?: string
 }
 
 /** What one timed walk came to. */
@@ -194,11 +202,59 @@ export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime>
     await expect(page.getByTestId('identity-state')).toContainText('Identity check complete')
   })
   const ownerLinks: LinkTime['ownerLinks'] = []
-  const after = party.owners !== undefined ? 'owners' : party.source !== undefined ? 'funds' : 'review'
+  const hasOwnersStep = party.owners !== undefined || party.trustParties !== undefined
+  const after = hasOwnersStep ? 'owners' : party.source !== undefined ? 'funds' : 'review'
   await clock.wait(`to ${after}`, async () => {
     await clock.tap(page.getByRole('button', { name: 'Continue' }))
     await screen(after)
   })
+
+  /* The link holder copies a person's own link, shown once, and passes it on outside the app. */
+  const passOn = async (name: string) => {
+    const box = page.getByTestId('owner-link').filter({ hasText: `${name} must confirm their own identity.` })
+    await expect(box).toBeVisible()
+    await clock.read(page, `owners with ${name}`)
+    ownerLinks.push({ name, url: await box.getByTestId('owner-link-url').inputValue() })
+    await clock.tap(box.getByRole('button', { name: 'Copy link' }), 'copy the link')
+    await expect(box.getByRole('button', { name: 'Link copied' })).toBeVisible()
+    clock.pass(name)
+  }
+
+  if (party.trustParties !== undefined) {
+    await clock.read(page, 'owners')
+    for (const person of party.trustParties) {
+      await clock.wait('to the form', async () => {
+        await clock.tap(page.getByRole('button', { name: 'Add someone', exact: true }))
+        await screen('ownerForm')
+      })
+      await clock.read(page, `trust form (${person.name})`)
+      await clock.tap(page.getByRole('radio', { name: person.role, exact: true }))
+      await clock.type(page.getByLabel('Full name'), person.name)
+      await clock.wait('save the person', async () => {
+        await clock.tap(page.getByRole('button', { name: 'Add', exact: true }))
+        await screen('owners')
+      })
+      await passOn(person.name)
+    }
+    if (party.beneficiaryGroup !== undefined) {
+      await clock.wait('to the group form', async () => {
+        await clock.tap(page.getByRole('button', { name: 'Describe the beneficiaries as a group' }))
+        await screen('groupForm')
+      })
+      await clock.read(page, 'group form')
+      await clock.type(page.getByLabel('The group of beneficiaries'), party.beneficiaryGroup)
+      await clock.wait('save the group', async () => {
+        await clock.tap(page.getByRole('button', { name: 'Save the group' }))
+        await screen('owners')
+      })
+      await clock.read(page, 'owners with the group')
+    }
+    const next = party.source !== undefined ? 'funds' : 'review'
+    await clock.wait(`to ${next}`, async () => {
+      await clock.tap(page.getByRole('button', { name: 'Continue' }))
+      await screen(next)
+    })
+  }
 
   if (party.owners !== undefined) {
     await clock.read(page, 'owners')

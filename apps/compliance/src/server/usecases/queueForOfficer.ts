@@ -1,5 +1,5 @@
 import { latestOf, type CountryListReassessment, type DealRow, type ReportRowType, type RiskAssessmentRow } from '@identlayer/core'
-import { ratingReassessment, recordStaleRatings, type StaleRating } from './_countries'
+import { ratingReassessment } from './_countries'
 import { MATCH_CALL_QUESTION, listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
 import { packFor, storeCaller, today, type Ctx } from './_ctx'
 import { identityFailed, matchesFor, needsCall, proceedFacts } from './_facts'
@@ -175,7 +175,6 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
   /* The newest rating per party by core latestOf, the one rule every reader of the latest rating uses (ratings pass). */
   const byParty = new Map<string, RiskAssessmentRow[]>()
   for (const row of await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party' })) byParty.set(row.subjectId, [...(byParty.get(row.subjectId) ?? []), row])
-  const stale: StaleRating[] = []
   for (const [partyId, rows] of byParty) {
     const row = latestOf(rows)
     if (row === undefined) continue
@@ -183,7 +182,6 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
     const reason = ratingReassessment(pack, row)
     const rating = row.rating
     if (reason === null || (rating !== 'low' && rating !== 'medium' && rating !== 'high')) continue
-    stale.push({ row, reason, subjectType: 'party', subjectId: partyId })
     const deal = dealOfParty(partyId)
     items.push({
       id: `reassess:${partyId}`,
@@ -201,7 +199,11 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
     })
   }
 
-  /* Ratings pass: the officer-only event that the rating went stale, once per rating (recordStaleRatings). */
-  await recordStaleRatings(ctx, stale)
+  /*
+   * Stale pass: reading writes nothing, whoever reads (an owner may read this
+   * queue and decides nothing). The officer-only event that the rating went
+   * stale is written by the daily ratings job and by the officer's new
+   * assessment (recordStaleRatings in _countries.ts).
+   */
   return items.sort(compare)
 }

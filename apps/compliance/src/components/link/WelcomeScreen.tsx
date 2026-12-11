@@ -35,7 +35,7 @@ export function WelcomeScreen({ view, copy, sector, expires, onContinue }: { vie
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
         <ScreenTitle>{fill(t.title, { name: view.party.displayName })}</ScreenTitle>
-        <p className="text-body text-ink">{fill(view.role === 'owner' ? t.askedByOwner : t.askedBy, { organisation })}</p>
+        <p className="text-body text-ink">{fill(view.role === 'owner' ? (view.namedInTrust ? t.askedByTrustParty : t.askedByOwner) : t.askedBy, { organisation })}</p>
         <p className="text-body text-ink-2">{fill(t.why, { organisation })}</p>
         <p className="flex items-start gap-2 text-label font-normal text-ink-2">
           <Clock aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
@@ -49,7 +49,15 @@ export function WelcomeScreen({ view, copy, sector, expires, onContinue }: { vie
         <ol className="flex flex-col gap-3">
           {view.steps.map((step) => {
             const state = stepState(view, step, t.state)
-            const label = step === 'identity' && view.party.kind !== 'individual' ? t.steps.identityCompany : t.steps[step]
+            const trust = view.party.kind === 'legal_arrangement'
+            const label =
+              step === 'identity' && view.party.kind !== 'individual'
+                ? trust
+                  ? t.steps.identityTrust
+                  : t.steps.identityCompany
+                : step === 'owners' && trust
+                  ? t.steps.ownersTrust
+                  : t.steps[step]
             return (
               <li key={step} className="flex items-center justify-between gap-3" data-step={step}>
                 <span className="min-w-0 text-body">{label}</span>

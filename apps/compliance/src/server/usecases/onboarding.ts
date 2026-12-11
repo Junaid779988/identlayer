@@ -32,6 +32,7 @@ import { savedName } from './_names'
 import { sourceView, type SourceView } from './_console'
 import { emit, notPermitted, organisation, organisationHasOfficer, parse, reconcileOwnerLinksIfFirstOfficer, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { settleInvitedOfficer } from './_undo'
+import { recordUnclaimedDocument } from './_storedDocument'
 import { createDeal } from './createDeal'
 import { addParty } from './addParty'
 import { officerApprovalForOrg, type OfficerApprovalView } from './officerApproval'
@@ -264,12 +265,27 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
    * was stored first, outside the lock, so an upload the check refused
    * afterwards left a stored file no row names, and nothing can remove a
    * stored file (question 126).
+   *
+   * Storage is not part of the transaction, so a document stored inside it
+   * stays when the rest of the write, its commit, or (for a new officer) the
+   * invitation or the second write fails. Since the shares pass (11 December
+   * 2026) that is never silent: once anything after the store fails,
+   * recordUnclaimedDocument (./_storedDocument.ts) reads the record and, when
+   * no approval names the path, appends an officer-only
+   * officer_approval.document_unclaimed event naming it by hash.
    */
   const sha256 = sha256Hex(bytes)
   const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
+  let stored = false
   const storeDocument = async () => {
-    const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
-    if (stored.path !== path || stored.sha256 !== sha256 || stored.size !== bytes.byteLength) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
+    const put = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+    stored = true
+    if (put.path !== path || put.sha256 !== sha256 || put.size !== bytes.byteLength) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
+  }
+  /* After a failure: put a stored document no approval names on the record, then rethrow. */
+  const unclaimed = async (error: unknown): Promise<never> => {
+    if (stored) await recordUnclaimedDocument(ctx, { path, sha256, size: bytes.byteLength })
+    throw error
   }
 
   /*
@@ -317,6 +333,7 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
         await storeDocument()
         return appended
       })
+      .catch(unclaimed)
       .catch(waitingConflict)
     return { submissionId: row.id }
   }
@@ -332,10 +349,12 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
    * transaction, and holding the decider lock across it would hold every
    * decider write of the organisation.
    */
-  await ctx.system.atomically(async () => {
-    await checkUnderLock()
-    await storeDocument()
-  })
+  await ctx.system
+    .atomically(async () => {
+      await checkUnderLock()
+      await storeDocument()
+    })
+    .catch(unclaimed)
   /* Local mode: an account on this computer. Supabase mode: Supabase Auth invites them by email; the link lands on /auth/callback. */
   const account = await ctx.gateways.accounts
     .create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
@@ -343,12 +362,14 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
       if (error instanceof AccountExistsError) throw taken()
       throw error
     })
+    .catch(unclaimed)
   /*
    * The check again under the lock, then the membership, the approval naming
    * them and both events, as one write: in supabase mode one database
    * transaction, so a failure anywhere leaves none of them. An upload or
    * acceptance written between the two checks is seen here and refused,
-   * leaving the stored document behind (STATUS, store pass). Then, whatever
+   * leaving the stored document behind, now on the record as an unclaimed
+   * document (shares pass). Then, whatever
    * failed, settleInvitedOfficer looks at the record: a person with no
    * approval here is not left as an officer, and their account goes back out
    * of the accounts gateway (in supabase mode Supabase Auth's deleteUser),
@@ -372,7 +393,7 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
     return { submissionId: row.id }
   } catch (error) {
     await settleInvitedOfficer(ctx, account.userId)
-    return waitingConflict(error)
+    return unclaimed(error).catch(waitingConflict)
   }
 }
 

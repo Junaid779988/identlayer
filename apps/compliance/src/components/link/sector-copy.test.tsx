@@ -17,11 +17,12 @@ import { LINK_CONSENT_VERSIONS } from '@/server/usecases/giveLinkConsent'
 import type { LinkFlowView } from '@/server/usecases'
 import { MAX_CARD_DEPTH, maxCardDepth } from '@/test/card-nesting'
 import { ConsentScreen } from './ConsentScreen'
-import type { LinkSector } from './copy'
+import { fill, type LinkSector } from './copy'
 import { DoneScreen } from './DoneScreen'
 import { FundsForm } from './FundsForm'
 import { FundsScreen } from './FundsScreen'
 import { IdentityScreen } from './IdentityScreen'
+import { GroupForm } from './GroupForm'
 import { OwnerForm } from './OwnerForm'
 import { OwnersScreen } from './OwnersScreen'
 import { ReviewScreen } from './ReviewScreen'
@@ -53,6 +54,7 @@ function view(pack: SectorPackId, over: Partial<LinkFlowView> = {}): LinkFlowVie
     organisation: { name: ORG[pack], accentColour: null },
     party: { id: 'DEMO-PARTY-1', kind: 'company', displayName: 'Demo Cedar Trading' },
     role: 'customer',
+    namedInTrust: false,
     steps: ['consent', 'identity', 'owners', 'funds', 'review'],
     stepsDone: [],
     next: 'consent',
@@ -62,22 +64,25 @@ function view(pack: SectorPackId, over: Partial<LinkFlowView> = {}): LinkFlowVie
     owners: {
       thresholdPercent: 25,
       managingOfficialAccepted: true,
+      arrangement: null,
       complete: false,
       entities: [
         {
           partyId: 'DEMO-PARTY-1',
           displayName: 'Demo Cedar Trading',
           isCustomer: true,
+          kind: 'company',
+          beneficiaryClass: null,
           listedPercent: 60,
           owners: [
-            { partyId: 'DEMO-PARTY-2', displayName: 'Demo Owner Rahma', kind: 'individual', ownershipPercent: 40, basis: 'shares', progress: 'started' },
-            { partyId: 'DEMO-PARTY-3', displayName: 'Demo Holding Parent', kind: 'company', ownershipPercent: 20, basis: 'shares', progress: null },
+            { partyId: 'DEMO-PARTY-2', displayName: 'Demo Owner Rahma', kind: 'individual', ownershipPercent: 40, basis: 'shares', arrangementRole: null, progress: 'started' },
+            { partyId: 'DEMO-PARTY-3', displayName: 'Demo Holding Parent', kind: 'company', ownershipPercent: 20, basis: 'shares', arrangementRole: null, progress: null },
           ],
         },
-        { partyId: 'DEMO-PARTY-3', displayName: 'Demo Holding Parent', isCustomer: false, listedPercent: 0, owners: [] },
+        { partyId: 'DEMO-PARTY-3', displayName: 'Demo Holding Parent', isCustomer: false, kind: 'company', beneficiaryClass: null, listedPercent: 0, owners: [] },
       ],
-      needs: [{ kind: 'stake_unrecorded', entityId: 'DEMO-PARTY-1', entityName: 'Demo Cedar Trading', unlistedPercent: 40 }],
-      notes: [{ kind: 'records_need_correcting', entityId: 'DEMO-PARTY-3', entityName: 'Demo Holding Parent', unlistedPercent: null }],
+      needs: [{ kind: 'stake_unrecorded', role: null, entityId: 'DEMO-PARTY-1', entityName: 'Demo Cedar Trading', unlistedPercent: 40 }],
+      notes: [{ kind: 'records_need_correcting', role: null, entityId: 'DEMO-PARTY-3', entityName: 'Demo Holding Parent', unlistedPercent: null }],
     },
     funds: { sources: [{ id: 'DEMO-SOF-1', sourceType: 'business_income', amountAed: 90_000, description: 'Demo trading income', documents: 2 }] },
     ...over,
@@ -116,11 +121,42 @@ function screens(pack: SectorPackId, copy: LinkCopy): Array<[string, ReactElemen
     }
   }
   const company = view(pack)
-  list.push(['owners', <OwnersScreen key="o" view={company} copy={copy} issued={{ 'DEMO-PARTY-2': { url: 'https://demo.identlayer.test/l/DEMO', emailed: true } }} onAdd={noop} onContinue={noop} />])
-  list.push(['owners empty', <OwnersScreen key="oe" view={{ ...company, owners: { ...company.owners!, entities: [{ ...company.owners!.entities[0]!, owners: [], listedPercent: 0 }], needs: [{ kind: 'owners_missing', entityId: 'DEMO-PARTY-1', entityName: 'Demo Cedar Trading', unlistedPercent: null }] } }} copy={copy} issued={{}} onAdd={noop} onContinue={noop} />])
-  list.push(['owner form', <OwnerForm key="of" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: false }} busy={false} error={null} onSubmit={noop} />])
-  list.push(['owner form official', <OwnerForm key="ofo" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: true }} busy={false} error={null} onSubmit={noop} />])
+  list.push(['owners', <OwnersScreen key="o" view={company} copy={copy} issued={{ 'DEMO-PARTY-2': { url: 'https://demo.identlayer.test/l/DEMO', emailed: true } }} onAdd={noop} onGroup={noop} onContinue={noop} />])
+  list.push(['owners empty', <OwnersScreen key="oe" view={{ ...company, owners: { ...company.owners!, entities: [{ ...company.owners!.entities[0]!, owners: [], listedPercent: 0 }], needs: [{ kind: 'owners_missing', role: null, entityId: 'DEMO-PARTY-1', entityName: 'Demo Cedar Trading', unlistedPercent: null }] } }} copy={copy} issued={{}} onAdd={noop} onGroup={noop} onContinue={noop} />])
+  list.push(['owner form', <OwnerForm key="of" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: false, trust: false }} busy={false} error={null} onSubmit={noop} />])
+  list.push(['owner form official', <OwnerForm key="ofo" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: true, trust: false }} busy={false} error={null} onSubmit={noop} />])
   list.push(['status page', <StatusPanel key="s" status={status} copy={copy} />])
+  /* A trust (trusts pass): its own words on every screen it draws differently, and someone named behind it. */
+  const trustParty = { id: 'DEMO-PARTY-T', kind: 'legal_arrangement' as const, displayName: 'Demo Avon Family Trust' }
+  const trustOwners: NonNullable<LinkFlowView['owners']> = {
+    thresholdPercent: 25,
+    managingOfficialAccepted: false,
+    arrangement: { requiredRoles: ['trustee', 'settlor', 'beneficiary'], optionalRoles: ['protector'] },
+    complete: false,
+    entities: [
+      {
+        partyId: 'DEMO-PARTY-T',
+        displayName: 'Demo Avon Family Trust',
+        isCustomer: true,
+        kind: 'legal_arrangement',
+        beneficiaryClass: 'Demo grandchildren of the settlor',
+        listedPercent: 0,
+        owners: [{ partyId: 'DEMO-PARTY-T1', displayName: 'Demo Trustee Lindqvist', kind: 'individual', ownershipPercent: null, basis: 'shares', arrangementRole: 'trustee', progress: 'waiting' }],
+      },
+    ],
+    needs: [{ kind: 'role_missing', role: 'settlor', entityId: 'DEMO-PARTY-T', entityName: 'Demo Avon Family Trust', unlistedPercent: null }],
+    notes: [],
+  }
+  const trust = view(pack, { party: trustParty, owners: trustOwners })
+  list.push(['welcome trust', <WelcomeScreen key="wt" view={trust} copy={copy} sector={sector} expires="12 December 2026, 10:00" onContinue={noop} />])
+  list.push(['welcome trust party', <WelcomeScreen key="wtp" view={view(pack, { ...person, role: 'owner', namedInTrust: true, steps: ['consent', 'identity', 'review'] })} copy={copy} sector={sector} expires="12 December 2026, 10:00" onContinue={noop} />])
+  list.push(['identity trust', <IdentityScreen key="it" view={trust} copy={copy} hostedUrl={null} busy={null} error={null} onStart={noop} onCheck={noop} onContinue={noop} />])
+  list.push(['owners trust', <OwnersScreen key="ot" view={trust} copy={copy} issued={{}} onAdd={noop} onGroup={noop} onContinue={noop} />])
+  list.push(['owners trust empty', <OwnersScreen key="ote" view={{ ...trust, owners: { ...trustOwners, entities: [{ ...trustOwners.entities[0]!, owners: [], beneficiaryClass: null }] } }} copy={copy} issued={{}} onAdd={noop} onGroup={noop} onContinue={noop} />])
+  list.push(['owner form trust', <OwnerForm key="oft" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-T', parentName: 'Demo Avon Family Trust', official: false, trust: true }} roles={['trustee', 'settlor', 'beneficiary', 'protector']} busy={false} error={null} onSubmit={noop} />])
+  list.push(['group form', <GroupForm key="gf" copy={copy} target={{ partyId: 'DEMO-PARTY-T', name: 'Demo Avon Family Trust' }} busy={false} error={null} onSubmit={noop} />])
+  list.push(['review trust', <ReviewScreen key="rt" view={{ ...trust, canSubmit: true, consent: { given: true }, identity: { state: 'passed', simulated: true } }} copy={copy} busy={false} error={null} onEdit={noop} onSend={noop} />])
+  list.push(['done trust', <DoneScreen key="dt" view={trust} status={status} copy={copy} />])
   return list
 }
 
@@ -236,4 +272,32 @@ describe('the link flow in the sector of the organisation that sent it', () => {
       for (const [name, node] of screens(pack, linkCopyFor(pack, link))) expect(maxCardDepth(renderToStaticMarkup(node)), `${pack} ${name}`).toBeLessThanOrEqual(MAX_CARD_DEPTH)
     }
   })
+})
+
+describe('a trust reads "trust", never "company" (trusts pass, 11 December 2026)', () => {
+  const TRUST_SCREENS = ['welcome trust', 'welcome trust party', 'identity trust', 'owners trust', 'owners trust empty', 'review trust', 'done trust']
+  for (const pack of PACKS) {
+    it(`${pack}: every screen a trust's holder or someone named behind it sees says trust`, () => {
+      const copy = linkCopyFor(pack, link)
+      const drawn = new Map(screens(pack, copy).map(([name, node]) => [name, words(renderToStaticMarkup(node))]))
+      for (const name of TRUST_SCREENS) {
+        /* The organisation's name, and a corporate service provider's own description of what it does ("forming a company"), are not about the trust. */
+        const text = drawn.get(name)?.split(ORG[pack]).join('').split(fill(copy.welcome.why, { organisation: '' })).join('')
+        expect(text, name).toBeDefined()
+        /* The done screen names nobody's kind: it must only not say company. */
+        if (name !== 'done trust') expect(text, `${pack} ${name}`).toMatch(/\btrust\b/i)
+        expect(text, `${pack} ${name}: ${/\bcompan(y|y's|ies)\b/i.exec(text ?? '')?.[0]}`).not.toMatch(/\bcompan(y|y's|ies)\b/i)
+        expect(text, `${pack} ${name}`).not.toMatch(/\{\w+\}/)
+      }
+      /* The owners screen names roles and the group of beneficiaries, never a share. */
+      expect(drawn.get('owners trust')).toContain('Trustee, Person')
+      expect(drawn.get('owners trust')).toContain('Demo grandchildren of the settlor')
+      expect(drawn.get('owners trust')).toContain('Add the settlor of Demo Avon Family Trust.')
+      expect(drawn.get('owners trust empty')).toContain('Describe the beneficiaries as a group')
+      /* A trust may have a company as trustee: the form asks, and offers the roles from the pack. */
+      expect(drawn.get('owner form trust')).toContain('Who are they in the trust?')
+      expect(drawn.get('owner form trust')).not.toContain('Share they own')
+      expect(drawn.get('done trust')).toContain('Each person you listed needs to finish their own link.')
+    })
+  }
 })

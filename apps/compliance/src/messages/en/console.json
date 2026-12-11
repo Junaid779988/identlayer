@@ -345,12 +345,17 @@
     "verified": "Identity checked",
     "notVerified": "Identity not checked",
     "none": "No owners are on record.",
+    "beneficiaryClass": "Beneficiaries recorded as a group: {group}",
     "role": {
       "owner": "Owner",
       "director": "Director",
       "shareholder": "Shareholder",
       "signatory": "Signatory",
-      "representative": "Representative"
+      "representative": "Representative",
+      "trustee": "Trustee",
+      "settlor": "Settlor",
+      "beneficiary": "Beneficiary",
+      "protector": "Protector"
     }
   },
   "funds": {

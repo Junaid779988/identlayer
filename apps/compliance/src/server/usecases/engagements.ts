@@ -10,7 +10,7 @@
  * decisions' reasons and reports are never read into these answers, so a
  * file with a red flag and a file without one read exactly the same.
  */
-import { clientChecks, engagementControls, engagementOutcomeForStaff, engagementService, engagementServices, engagementStaffSpine, type EngagementOutcome, type EngagementStaffSpineKind, type PartyKind } from '@identlayer/core'
+import { clientChecks, engagementControls, engagementOutcomeForStaff, engagementService, engagementServices, engagementStaffSpine, PARTY_LINK_ROLES, type EngagementOutcome, type EngagementStaffSpineKind, type PartyKind } from '@identlayer/core'
 import { z } from 'zod'
 import { savedName } from './_names'
 import { emit, parse, requireUser, requireWriter, seesOfficerOnly, storeCaller, UseCaseError, type Ctx } from './_ctx'
@@ -245,7 +245,8 @@ export const addEngagementOwnerInput = z.object({
   parentPartyId: z.string().min(1),
   kind: z.enum(['individual', 'company', 'legal_arrangement']),
   displayName: z.string().trim().min(2).max(200),
-  role: z.enum(['owner', 'director', 'shareholder', 'signatory', 'representative']).default('owner'),
+  /* The parties of a trust (trustee, settlor, beneficiary, protector) only beneath a trust: addOwner refuses them elsewhere (trusts pass). */
+  role: z.enum(PARTY_LINK_ROLES).default('owner'),
   ownershipPercent: z.number().gt(0).max(100).nullable().default(null),
   isNominee: z.boolean().default(false),
   residenceCountry: country,

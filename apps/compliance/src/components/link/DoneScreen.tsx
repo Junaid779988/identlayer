@@ -37,7 +37,7 @@ export function DoneScreen({ view, status, copy }: { view: LinkFlowView; status:
             </li>
           ))}
         </ol>
-        {hasOwners ? <p className="text-label font-normal text-ink-2">{t.ownersNote}</p> : null}
+        {hasOwners ? <p className="text-label font-normal text-ink-2">{view.party.kind === 'legal_arrangement' ? t.ownersNoteTrust : t.ownersNote}</p> : null}
       </section>
       {status !== null ? (
         <section aria-label={copy.status.title} className="flex flex-col gap-4">

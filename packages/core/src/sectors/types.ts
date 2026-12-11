@@ -205,6 +205,18 @@ export type ControlBasis = 'shares' | 'voting_rights' | 'other_control' | 'senio
 
 export type ArrangementRole = 'trustee' | 'settlor' | 'protector' | 'beneficiary'
 
+/**
+ * The parties of a trust or similar arrangement, as ER-058 and DG-204 name
+ * them: "Trustee, Settlor, Trust Protector, Beneficiaries, or classes of
+ * Beneficiaries". The stored party link roles include them (trusts pass,
+ * 11 December 2026), so the pack's arrangement_parties check can be met.
+ */
+export const ARRANGEMENT_ROLES: readonly ArrangementRole[] = ['trustee', 'settlor', 'beneficiary', 'protector']
+
+export function isArrangementRole(role: string): role is ArrangementRole {
+  return (ARRANGEMENT_ROLES as readonly string[]).includes(role)
+}
+
 export type RequiredCheckSpec =
   | { kind: 'identity_verification' }
   | { kind: 'representative_verification' }

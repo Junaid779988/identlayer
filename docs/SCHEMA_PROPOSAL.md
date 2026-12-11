@@ -129,8 +129,8 @@ The proposal as written on 8 December 2026, kept for its reasons. The tables abo
 
 ### Parties and deals
 
-- **parties**: `org_id`, `kind` (`individual`, `company`, `legal_arrangement`), `display_name`, `residence_country`, `nationality_country`, `sumsub_applicant_id`, `risk_rating`, `status`.
-- **party_links**: `parent_party_id`, `child_party_id`, `role` (`owner`, `director`, `shareholder`, `signatory`, `representative`), `ownership_percent numeric(5,2)`, `control_basis`, `is_nominee`.
+- **parties**: `org_id`, `kind` (`individual`, `company`, `legal_arrangement`), `display_name`, `residence_country`, `nationality_country`, `sumsub_applicant_id`, `risk_rating`, `status`, `beneficiary_class` (a trust's beneficiaries recorded as a class, ER-058; trusts pass, `20261211213100_trust_parties.sql`).
+- **party_links**: `parent_party_id`, `child_party_id`, `role` (`owner`, `director`, `shareholder`, `signatory`, `representative`, and beneath a legal arrangement only `trustee`, `settlor`, `beneficiary`, `protector`, ER-058, trusts pass), `ownership_percent numeric(5,2)`, `control_basis`, `is_nominee`.
 - **deals**: `org_id`, `sector`, `type` (`sale`, `purchase`), `emirate`, `community`, `unit`, `permit_or_title_reference`, `tenure`, `price_aed`, `status`, `agent_user_id`.
 - **deal_parties**: `deal_id`, `party_id`, `side` (`buyer`, `seller`).
 - **payments**: `deal_id`, `payer_party_id`, `method` (`bank_transfer`, `cheque`, `cash`, `virtual_asset`, `mortgage`, `other`), `amount_aed`, `paid_on`, `third_party_payer boolean`, `virtual_asset_conversion`, `anonymity_enhanced`.

@@ -11,13 +11,19 @@
  *   public/site/hero.mp4         H.264, yuv420p, crf 18, faststart
  *   public/site/hero.webm        VP9, yuv420p, crf 30
  *   public/site/hero-poster.png  the last frame
+ *   public/site/hero.json        the manifest (film pass): the hash of the
+ *                                film's words, the commit the export was
+ *                                taken from, and each file's size and hash
+ *                                (scripts/site/hero-manifest.mjs); a test
+ *                                fails when the site's words move on
  * The film is a pure function of time, so every run gives the same frames.
  */
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { filmSourcesHash, filmWordsHash, HERO_FILES, sha256 } from './hero-manifest.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
 
@@ -26,6 +32,16 @@ const FPS = 30
 const DURATION = 16
 const HOLD = 2
 const out = join(dirname(fileURLToPath(import.meta.url)), '../../public/site')
+const messages = join(dirname(fileURLToPath(import.meta.url)), '../../src/messages/en/marketing.json')
+/* The words are read before the frames are taken, so a file edited during the run cannot be recorded as the one exported. */
+const wordsSha256 = filmWordsHash(JSON.parse(readFileSync(messages, 'utf8')))
+const app = join(dirname(fileURLToPath(import.meta.url)), '../..')
+const git = (...args) => execFileSync('git', args, { cwd: app, encoding: 'utf8' }).trim()
+const sourceCommit = git('rev-parse', 'HEAD')
+/* The film's sources that are not words (review of the film pass): demo record, clock times, cash line, layout. */
+const sourcesSha256 = filmSourcesHash(app)
+/* Uncommitted changes to the film's words or code at export time: the commit alone does not name the words, the hash does. */
+const sourceDirty = git('status', '--porcelain', '--', 'src/messages/en/marketing.json', 'src/components/marketing/film', 'src/components/marketing/graphics', 'src/components/marketing/home/cite.ts') !== ''
 rmSync(frames, { recursive: true, force: true })
 mkdirSync(frames, { recursive: true })
 mkdirSync(out, { recursive: true })
@@ -63,4 +79,12 @@ const input = ['-y', '-framerate', String(FPS), '-i', join(frames, 'f%05d.png')]
 execFileSync('ffmpeg', [...input, '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, 'hero.mp4')], { stdio: 'inherit' })
 execFileSync('ffmpeg', [...input, '-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-pix_fmt', 'yuv420p', '-row-mt', '1', join(out, 'hero.webm')], { stdio: 'inherit' })
 copyFileSync(join(frames, `f${String(total - 1).padStart(5, '0')}.png`), join(out, 'hero-poster.png'))
-console.log('wrote hero.mp4, hero.webm and hero-poster.png to', out)
+const files = Object.fromEntries(
+  HERO_FILES.map((name) => {
+    const data = readFileSync(join(out, name))
+    return [name, { bytes: statSync(join(out, name)).size, sha256: sha256(data) }]
+  }),
+)
+const manifest = { film: 'marketing.home.film without alt, pause, play, again and chapters (scripts/site/hero-manifest.mjs)', wordsSha256, sourcesSha256, sourceCommit, sourceDirty, exportedOn: new Date().toISOString().slice(0, 10), fps: FPS, seconds: DURATION + HOLD, size: '1920x1080', files }
+writeFileSync(join(out, 'hero.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+console.log('wrote hero.mp4, hero.webm, hero-poster.png and hero.json to', out)

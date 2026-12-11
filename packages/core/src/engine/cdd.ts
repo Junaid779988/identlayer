@@ -1,6 +1,7 @@
 // cddCompleteness: what is still missing from a party's customer checks,
 // in plain English, each item with the rule it comes from.
 
+import { isArrangementRole } from '../sectors/types'
 import type { RequiredCheck, RuleSource, SectorPack } from '../sectors/types'
 import { assertBuilt } from './guard'
 import { traceOwnership } from './ownership'
@@ -75,6 +76,19 @@ export function cddCompleteness(party: PartyGraph, pack: SectorPack): CddComplet
       (link.role === 'senior_managing_official' || link.controlBasis === 'senior_managing_official'),
   )
 
+  // The parties of an arrangement, recorded directly beneath it. The
+  // arrangement_parties check asks for each by role (ER-058), so the trace
+  // reaching them through control does not ask for them a second time.
+  // Only the roles that check verifies are left out here: a party in a role
+  // it does not name stays a beneficial owner through control, so someone
+  // still verifies them (adversarial review, 11 December 2026).
+  const arrangementVerified = new Set<string>(
+    checks.flatMap((check) => (check.spec.kind === 'arrangement_parties' ? [...check.spec.requiredRoles, ...check.spec.verifiedIfRecorded] : [])),
+  )
+  const arrangementHolders = new Set(
+    party.links.filter((link) => link.entityId === root.id && isArrangementRole(link.role) && arrangementVerified.has(link.role)).map((link) => link.holderId),
+  )
+
   for (const check of checks) {
     const spec = check.spec
     switch (spec.kind) {
@@ -97,6 +111,7 @@ export function cddCompleteness(party: PartyGraph, pack: SectorPack): CddComplet
           add(check, problemParty(problem), problemText(problem, name, spec.thresholdPercent))
         }
         for (const owner of ownership.beneficialOwners) {
+          if (arrangementHolders.has(owner.partyId)) continue
           const basis = owner.byControl && owner.effectivePercent < spec.thresholdPercent
             ? 'a beneficial owner through control'
             : `a beneficial owner with ${percent(owner.effectivePercent)}`

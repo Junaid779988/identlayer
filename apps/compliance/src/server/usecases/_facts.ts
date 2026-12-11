@@ -83,6 +83,8 @@ export async function partyGraph(ctx: Ctx, rootId: string): Promise<PartyGraph> 
       highRisk: (latest?.rating ?? row.riskRating) === 'high',
       ...(row.residenceCountry !== null ? { residenceCountry: row.residenceCountry } : {}),
       ...(row.nationalityCountry !== null ? { nationalityCountry: row.nationalityCountry } : {}),
+      /* A trust whose beneficiaries are recorded as a class (ER-058, "classes of Beneficiaries"): the pack's arrangement_parties check takes it in place of named ones. */
+      ...(row.kind === 'legal_arrangement' && (row.beneficiaryClass ?? null) !== null ? { beneficiaryClassRecorded: true } : {}),
     })
   }
   return { rootId, parties, links }

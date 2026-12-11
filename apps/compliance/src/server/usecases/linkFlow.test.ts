@@ -102,7 +102,7 @@ describe('linkFlowView', () => {
     const view = await linkFlowView(await open(company.token))
     expect(view.steps).toEqual(['consent', 'identity', 'owners', 'funds', 'review'])
     expect(view.owners).toMatchObject({ thresholdPercent: 25, managingOfficialAccepted: true, complete: false, needs: [{ kind: 'owners_missing', entityName: 'Demo Flow Holdings' }] })
-    expect(view.owners?.entities).toEqual([{ partyId: company.party.id, displayName: 'Demo Flow Holdings', isCustomer: true, listedPercent: 0, owners: [] }])
+    expect(view.owners?.entities).toEqual([{ partyId: company.party.id, displayName: 'Demo Flow Holdings', kind: 'company', beneficiaryClass: null, isCustomer: true, listedPercent: 0, owners: [] }])
   })
 
   it('knows a seller from a buyer', async () => {
@@ -455,7 +455,7 @@ describe('a link holder and everyone else', () => {
     expect(text).not.toMatch(/Demo Flow Holdings|Demo Seller Flow|Demo Link Court/)
     expect(text).not.toContain(company.party.id)
     expect(text).not.toMatch(/match|screen|risk|rating|decision|status|cleared|declined|submitted|sumsub|applicant/i)
-    expect(Object.keys(view).sort()).toEqual(['canSubmit', 'consent', 'funds', 'identity', 'next', 'organisation', 'owners', 'party', 'role', 'steps', 'stepsDone'])
+    expect(Object.keys(view).sort()).toEqual(['canSubmit', 'consent', 'funds', 'identity', 'namedInTrust', 'next', 'organisation', 'owners', 'party', 'role', 'steps', 'stepsDone'])
     expect(Object.keys(view.party).sort()).toEqual(['displayName', 'id', 'kind'])
   })
 

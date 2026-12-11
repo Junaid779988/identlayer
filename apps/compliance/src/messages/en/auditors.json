@@ -70,7 +70,11 @@
     "director": "Director",
     "shareholder": "Shareholder",
     "signatory": "Signatory",
-    "representative": "Representative"
+    "representative": "Representative",
+    "trustee": "Trustee",
+    "settlor": "Settlor",
+    "beneficiary": "Beneficiary",
+    "protector": "Protector"
   },
   "identity": {
     "not_started": "Not started",

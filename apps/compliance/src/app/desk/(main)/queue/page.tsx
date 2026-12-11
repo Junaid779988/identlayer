@@ -16,6 +16,8 @@ import {
 } from "@/components/console/DenseMode";
 import { deadlineSort, tableWords, DenseSwitch } from "@/components/console/dense";
 import { deskViewFor, saveDeskView } from "@/components/desk/dense";
+import { sectorNouns, type SectorNouns } from "@/components/console/sectorNouns";
+import { consoleSectorFor } from "@/config/console-sector";
 import { plural } from "@/i18n/format";
 import { getPageContext } from "@/server/context";
 import { deskQueue } from "@/server/usecases";
@@ -34,10 +36,32 @@ export default async function DeskQueue() {
   const view = await deskQueue(page.ctx);
   const t = await getTranslations("desk");
   const ct = await getTranslations("console");
-  const dealOf = (item: (typeof view.items)[number]["item"]) =>
-    item.community !== null && item.unit !== null
-      ? t("client.deal", { community: item.community, unit: item.unit })
-      : t("client.noDeal");
+  /*
+   * Stale review (11 December 2026): each item's record in its client's sector
+   * words (sectorNouns `title`, as the desk's client console reads it): a
+   * dealer's sale by its goods, a provider's engagement by its title. Before,
+   * every record read as a deal, "{community}, unit {unit}", so the invoice
+   * reference and the service id were shown as a unit.
+   */
+  const nounsByClient = new Map<string, SectorNouns>();
+  for (const entry of view.items) {
+    if (nounsByClient.has(entry.clientOrgId)) continue;
+    nounsByClient.set(
+      entry.clientOrgId,
+      await sectorNouns({
+        sector: consoleSectorFor(entry.clientPackId, entry.clientOrgId),
+        base: "/desk/console",
+      }),
+    );
+  }
+  const dealOf = ({ clientOrgId, item }: (typeof view.items)[number]) => {
+    const nouns = nounsByClient.get(clientOrgId);
+    const ref =
+      item.dealId === null
+        ? null
+        : { dealId: item.dealId, community: item.community, unit: item.unit };
+    return nouns === undefined ? t("client.noDeal") : nouns.title(ref);
+  };
   const open = (
     { clientOrgId, clientName, item }: (typeof view.items)[number],
     variant: "secondary" | "quiet",
@@ -63,7 +87,7 @@ export default async function DeskQueue() {
   /* The dense table (brief 6.7): the same items in the same order, one row each. Still no party names: those are one step on, in the client's console. */
   const rows: ConsoleRow[] = view.items.map((entry) => {
     const what = t(`kind.${entry.item.kind}`);
-    const deal = dealOf(entry.item);
+    const deal = dealOf(entry);
     return {
       id: `${entry.clientOrgId}:${entry.item.id}`,
       cells: {
@@ -128,7 +152,7 @@ export default async function DeskQueue() {
             }
             cards={
               <ul className="flex flex-col gap-6" data-testid="desk-queue">
-                {view.items.map(({ clientOrgId, clientName, item }) => {
+                {view.items.map(({ clientOrgId, clientName, clientPackId, item }) => {
                   const what = t(`kind.${item.kind}`);
                   return (
                     <li
@@ -147,13 +171,13 @@ export default async function DeskQueue() {
                           </p>
                           <p className="text-label text-ink">{what}</p>
                           <p className="text-caption font-normal text-ink-2">
-                            {dealOf(item)}
+                            {dealOf({ clientOrgId, clientName, clientPackId, item })}
                           </p>
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-4 md:justify-end">
                           <DeskDeadline t={t} deadline={item.deadline} />
                           <OpensRecord>
-                            {open({ clientOrgId, clientName, item }, "secondary")}
+                            {open({ clientOrgId, clientName, clientPackId, item }, "secondary")}
                           </OpensRecord>
                         </div>
                       </OpenedRowCard>

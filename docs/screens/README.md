@@ -94,6 +94,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `desk-client-390.png`, `desk-client-1440.png`
 - `desk-queue-390.png`, `desk-queue-1440.png`
 - `onboarding-done-390.png`, `onboarding-done-1440.png`
+- `onboarding-error-390.png`, `onboarding-error-1440.png`
 - `onboarding-name-refused-390.png`, `onboarding-name-refused-1440.png`
 - `onboarding-officer-390.png`, `onboarding-officer-1440.png`
 - `onboarding-officer-submitted-390.png`, `onboarding-officer-submitted-1440.png`
@@ -269,6 +270,12 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `queue-reassess-detail-390.png`, `queue-reassess-detail-1440.png`
 - `party-reassess-390.png`, `party-reassess-1440.png` (ratings pass: the desk's shared party page for that client, "Needs a new assessment" beside the kept rating)
 - `party-reassess-detail-390.png`, `party-reassess-detail-1440.png`
+- `queue-cross-reassess-390.png`, `queue-cross-reassess-1440.png` (stale pass: the desk's cross-client queue, a rating to assess again at the dealer client, named by client and kind only)
+- `queue-cross-reassess-detail-390.png`, `queue-cross-reassess-detail-1440.png`
+- `dealer-party-reassess-390.png`, `dealer-party-reassess-1440.png` (stale pass: opened from that queue, the desk's shared party page for the dealer customer, "Needs a new assessment" beside the kept rating)
+- `dealer-party-reassess-detail-390.png`, `dealer-party-reassess-detail-1440.png`
+- `dealer-queue-reassess-390.png`, `dealer-queue-reassess-1440.png` (stale pass: the same customer's item in the dealer client's console queue, linked to that page)
+- `dealer-queue-reassess-detail-390.png`, `dealer-queue-reassess-detail-1440.png`
 
 ### `developer`
 
@@ -370,7 +377,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 ### `link`
 
 - `dealer-consent-390.png`, `dealer-consent-1440.png`, `dealer-funds-390.png`, `dealer-funds-1440.png`, `dealer-identity-390.png`, `dealer-identity-1440.png`, `dealer-welcome-390.png`, `dealer-welcome-1440.png` (sector pass, `sector-words`, `SECTOR_SHOTS`: a dealer's customer on the shared link, in the dealer's words and saffron)
-- `footer-verified-with-390.png`, `footer-verified-with-1440.png`
+- `footer-runs-on-390.png`, `footer-runs-on-1440.png`
 - `link-consent-390.png`, `link-consent-1440.png`
 - `link-consent-missing-390.png`, `link-consent-missing-1440.png`
 - `link-done-390.png`, `link-done-1440.png`
@@ -387,6 +394,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `link-unavailable-390.png`, `link-unavailable-1440.png`
 - `link-welcome-390.png`, `link-welcome-1440.png`
 - `link-welcome-owner-390.png`, `link-welcome-owner-1440.png` (sector link timing pass, `buyer-time`, `LINK_TIME_SCREENS`: an owner a company named, on their own link, told "about 6 minutes")
+- `link-trust-welcome-390.png`, `link-trust-welcome-1440.png`, `link-trust-owners-390.png`, `link-trust-owners-1440.png` (trusts pass, `buyer-time`, `LINK_TIME_SCREENS`: a trust's own link, its welcome told "about 15 minutes" with "Confirm the trust" and "Tell us who is behind the trust", and its owners step with a trustee and a settlor by role, each with their own link, and the beneficiaries recorded as a group)
 - `status-page-390.png`, `status-page-1440.png`
 
 ### `m1`
