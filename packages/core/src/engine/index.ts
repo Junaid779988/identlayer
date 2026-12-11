@@ -23,7 +23,7 @@ export type { RetentionEvent, RetentionRecord, RetentionResult } from './retenti
 export { blockersVisibleToAll, canProceed, holdUntil } from './proceed'
 export type { Blocker, OfficerChoice, ProceedOptions, ProceedSubject, ReportHold } from './proceed'
 export { assertBuilt } from './guard'
-export { checkCountryList, countryListReassessment, countryListStamp, isCountryRiskFactor, onCountryList, readCountryListStamp } from './countries'
+export { checkCountryList, countryListReassessment, countryListShapeOk, CountryListShapeError, countryListStamp, isCountryRiskFactor, onCountryList, readCountryListStamp } from './countries'
 export type { CountryListCheck, CountryListReassessment, CountryListStamp } from './countries'
 export { canSubmitLink, latestVerification, LINK_FLOW_STEPS, linkFlowSteps, linkIdentityState, linkStepDone, nextLinkStep, ownershipToDeclare } from './linkFlow'
 export type { LinkFlowProgress, LinkFlowRole, LinkFlowShape, LinkFlowStepId, LinkIdentityState, LinkVerification, OwnershipNeed, OwnershipToDeclare } from './linkFlow'

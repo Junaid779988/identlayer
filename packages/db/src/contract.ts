@@ -476,7 +476,7 @@ export function describeStoreContract(name: string, harness: ContractHarness): v
         }).toThrow()
         const manifest = buildManifest([{ path: 'summary.json', bytes: new TextEncoder().encode('{}') }])
         const issuer = opened.writingAs?.(officer.userId) ?? store
-        const file = await issuer.files.append(ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
+        const file = await issuer.files.append(officer, ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
         file.rootHash = 'tampered'
         file.manifest.entries.length = 0
         const again = await store.files.get(ORG, file.id)

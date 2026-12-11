@@ -13,6 +13,8 @@
  * mobile connection, not a preset from any other tool.
  */
 import { expect as baseExpect, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import type { SectorPackId } from '@identlayer/core'
+import { MODELLED_LINK_MINUTES, type TimedLinkParty } from '../src/components/link/link-minutes'
 import { streamed } from './helpers'
 
 /** Seconds a careful first-time buyer takes on a phone. Our model, not a measurement. */
@@ -267,4 +269,25 @@ export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime>
   const passing = clock.total('pass') > 0 ? `, passing owners their links ${minutes(clock.total('pass'))}` : ''
   const summary = `modelled ${minutes(clock.seconds)} min: read ${minutes(clock.total('read'))}, type ${minutes(clock.total('type'))}, tap ${minutes(clock.total('tap'))}, file ${minutes(clock.total('file'))}, identity ${minutes(clock.total('identity'))}${passing}, waiting on slow 4G ${minutes(clock.total('wait'))}; welcome says ${String(promisedMinutes)} min`
   return { clock, promisedMinutes, summary, ownerLinks }
+}
+
+/**
+ * Say what is true (sector link timing, 11 December 2026): the welcome
+ * screen's promise is the model rounded up to the minute, not a safe
+ * overstatement, and both are the figure recorded for this sector and party
+ * in src/components/link/link-minutes.ts, which welcome-minutes.test.tsx
+ * holds the copy to in the default checks.
+ */
+export function promiseIsTheModel(time: LinkTime, pack: SectorPackId, party: TimedLinkParty): void {
+  const { clock, promisedMinutes, summary } = time
+  const recorded = MODELLED_LINK_MINUTES[pack][party]
+  baseExpect(promisedMinutes * 60, `the welcome screen promises less than the model: ${summary}`).toBeGreaterThanOrEqual(clock.seconds)
+  baseExpect(promisedMinutes, `the welcome screen promises more than the model, rounded up: ${summary}`).toBe(Math.ceil(clock.seconds / 60))
+  baseExpect(promisedMinutes, `link-minutes.ts records ${String(recorded.promise)} min for ${pack} ${party}: ${summary}`).toBe(recorded.promise)
+}
+
+/** Prints the walk's model and its steps, for docs/STATUS.md and link-minutes.ts. */
+export function printWalk(who: string, time: LinkTime): void {
+  console.log(`${who}: ${time.summary}`)
+  for (const step of time.clock.steps) console.log(`  ${step.seconds.toFixed(1).padStart(6)} s  ${step.step}`)
 }

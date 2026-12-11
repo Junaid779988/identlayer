@@ -103,3 +103,28 @@ export function isCountryRiskFactor(pack: Pick<SectorPack, 'riskFactors'>, facto
   const kind = pack.riskFactors.find((factor) => factor.id === factorId)?.condition.kind
   return kind === 'party_country_on_high_risk_list' || kind === 'payment_country_on_high_risk_list'
 }
+
+/**
+ * The shape the database holds `risk_assessments.country_list` to (check
+ * `risk_assessments_country_list_shape`,
+ * supabase/migrations/20261211170500_risk_country_list.sql): null, or an
+ * object whose `sourceName` and `asOf` are strings and whose `countries` is an
+ * array. The local store asks the same (ratings pass, 11 December 2026), so a
+ * row the database would refuse is refused in local mode too. Like the
+ * database it reads only those three keys: what the array holds is not
+ * checked there either.
+ */
+export function countryListShapeOk(value: unknown): boolean {
+  if (value === null || value === undefined) return true
+  if (typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  return typeof record['sourceName'] === 'string' && typeof record['asOf'] === 'string' && Array.isArray(record['countries'])
+}
+
+/** A rating row whose `countryList` the database's shape check would refuse. */
+export class CountryListShapeError extends Error {
+  constructor() {
+    super('The country list on a risk assessment must be null or an object with sourceName, asOf and countries')
+    this.name = 'CountryListShapeError'
+  }
+}

@@ -1,5 +1,5 @@
-import { EmptyState, Link, RowCard, StatusPill, SummaryCard, TabsIllustration, type Status } from '@identlayer/ui'
-import { CircleAlert, CircleDashed } from 'lucide-react'
+import { EmptyState, ICON_SIZE, Link, RowCard, StatusPill, SummaryCard, TabsIllustration, type Status } from '@identlayer/ui'
+import { CircleAlert, CircleDashed, RefreshCw } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -228,6 +228,17 @@ export async function RiskScreen({ scope }: { scope: ConsoleScope }) {
           )}
         </SummaryCard>
       </div>
+
+      {view.reassessment !== null && view.current !== null ? (
+        /* Ratings pass: the signed version was signed off against another high-risk country list, or before the sign-off recorded one. Icon plus words; nothing is changed (question 355). */
+        <div className="flex max-w-reading flex-col gap-1 rounded-row border border-line bg-mist p-4" data-testid="bra-reassess" data-reason={view.reassessment} role="status">
+          <p className="flex items-start gap-1 text-label text-ink">
+            <RefreshCw aria-hidden size={ICON_SIZE.inline} strokeWidth={1.75} className="mt-1 shrink-0" />
+            <span>{t('risk.reassess.title')}</span>
+          </p>
+          <p className="text-caption font-normal text-ink-2">{t(`risk.reassess.${view.reassessment}`, { version: String(view.current.version), question: '355' })}</p>
+        </div>
+      ) : null}
 
       <div className="flex max-w-reading flex-col gap-3">
         <p className="text-body text-ink">{t('risk.why')}</p>

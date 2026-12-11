@@ -1,5 +1,5 @@
-import { type CountryListReassessment, type DealRow, type ReportRowType, type RiskAssessmentRow } from '@identlayer/core'
-import { ratingReassessment } from './_countries'
+import { latestOf, type CountryListReassessment, type DealRow, type ReportRowType, type RiskAssessmentRow } from '@identlayer/core'
+import { ratingReassessment, recordStaleRatings, type StaleRating } from './_countries'
 import { MATCH_CALL_QUESTION, listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
 import { packFor, storeCaller, today, type Ctx } from './_ctx'
 import { identityFailed, matchesFor, needsCall, proceedFacts } from './_facts'
@@ -172,16 +172,18 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
    * rating is never changed and nothing is re-rated: the officer assesses
    * again (ground rule 1), and the new row clears the item.
    */
-  const newest = new Map<string, RiskAssessmentRow>()
-  for (const row of await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party' })) {
-    const held = newest.get(row.subjectId)
-    if (held === undefined || row.createdAt >= held.createdAt) newest.set(row.subjectId, row)
-  }
-  for (const [partyId, row] of newest) {
+  /* The newest rating per party by core latestOf, the one rule every reader of the latest rating uses (ratings pass). */
+  const byParty = new Map<string, RiskAssessmentRow[]>()
+  for (const row of await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party' })) byParty.set(row.subjectId, [...(byParty.get(row.subjectId) ?? []), row])
+  const stale: StaleRating[] = []
+  for (const [partyId, rows] of byParty) {
+    const row = latestOf(rows)
+    if (row === undefined) continue
     if (!parties.some((party) => party.id === partyId)) continue
     const reason = ratingReassessment(pack, row)
     const rating = row.rating
     if (reason === null || (rating !== 'low' && rating !== 'medium' && rating !== 'high')) continue
+    stale.push({ row, reason, subjectType: 'party', subjectId: partyId })
     const deal = dealOfParty(partyId)
     items.push({
       id: `reassess:${partyId}`,
@@ -199,5 +201,7 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
     })
   }
 
+  /* Ratings pass: the officer-only event that the rating went stale, once per rating (recordStaleRatings). */
+  await recordStaleRatings(ctx, stale)
   return items.sort(compare)
 }

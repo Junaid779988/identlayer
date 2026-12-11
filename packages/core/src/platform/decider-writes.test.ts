@@ -3,16 +3,17 @@
  * caller-scoped store (writes pass, 11 December 2026), as the database does
  * (supabase/migrations/20261211121500_every_decider_write.sql): decisions,
  * match decisions, filings, legal holds, a report marked ready, events that
- * record a decision and the inspection pack's files and events. Who decides
+ * record a decision, the inspection pack's files and events, and (store pass)
+ * buyer files, their PDFs and shares. Who decides
  * is core decidersOf (./deciders.ts). Also: one report draft per trigger key.
  */
 import { describe, expect, it } from 'vitest'
 import { DECIDER_EVENT_KINDS, eventKindDecides, eventKindExportsPack } from './deciders'
 import { hashCanonical } from './hash'
-import { createLocalStore } from './local-store'
+import { createLocalStore, localStoreAtomically } from './local-store'
 import type { Caller } from './roles'
 import { OrgAccessError, scopeStoreToCaller } from './scoped-store'
-import { ReportAccessError, ReportTriggerTakenError, type ReportRow, type Store } from './store'
+import { DecisionRefusedError, IssuedFileRefusedError, ReportAccessError, ReportFiledError, ReportTriggerTakenError, type ReportRow, type Store } from './store'
 
 const ORG = 'org-writes'
 const DESK = 'org-writes-desk'
@@ -57,7 +58,7 @@ async function writes(store: Store, caller: Caller): Promise<string[]> {
     () => scoped.events.append(ORG, event('decision.recorded', caller.userId)),
     () => scoped.matchDecisions.append(ORG, { partyId: 'party-writes', listEntryReference: 'DEMO-L-1', screeningId: null, decision: 'false_positive', reason: 'Demo reason', decidedBy: caller.userId, decidedAt: '2026-12-11T08:00:00.000Z', listEntryHash: null }),
     () => scoped.events.append(ORG, event('inspection.exported', caller.userId)),
-    () => scoped.files.append(ORG, pack(caller.userId) as never),
+    () => scoped.files.append(caller, ORG, pack(caller.userId) as never),
   ]
   const out: string[] = []
   for (const attempt of attempts) {
@@ -136,11 +137,68 @@ describe('every officer write follows the decider rule (writes pass)', () => {
     expect((await store.reportFilings.append(deputy, ORG, { reportId: report.id, goamlReference: 'DEMO-GOAML-1', filedBy: deputy.userId, filedAt: '2026-12-11T09:00:00.000Z' } as never)).filedBy).toBe(deputy.userId)
   })
 
-  it('leaves other events and files to every writer as before', async () => {
+  it('leaves other events to every writer as before', async () => {
     const store = await world()
     await scopeStoreToCaller(store, agent).events.append(ORG, { ...event('party.submitted', agent.userId), officerOnly: false })
     await scopeStoreToCaller(store, other).events.append(ORG, event('note.added', other.userId))
-    await scopeStoreToCaller(store, other).files.append(ORG, { ...pack(other.userId), kind: 'buyer_file', subjectId: 'party-writes' } as never)
+  })
+})
+
+/*
+ * Buyer files, their PDFs and shares in the local store itself (store pass,
+ * 11 December 2026), as the database since the review of the dbwrites pass
+ * (20261211193000_buyer_file_rows_by_decider.sql): the person who issues or
+ * shares decides now; the inspection pack also by the brokerage's owner.
+ */
+describe('issued files and shares follow the decider rule in the local store itself', () => {
+  const buyerFile = (kind = 'buyer_file') => ({ kind, subjectId: 'party-writes', manifest: { version: 1 } as never, rootHash: hashCanonical({ kind, tick: tick++ }), storagePath: `files/${ORG}/${tick}`, retainUntil: null })
+  const share = (fileId: string) => ({ fileId, toOrgId: 'org-writes-developer', consentEventId: null })
+
+  it('issues a buyer file and its PDF only as someone who may decide now', async () => {
+    const store = await world()
+    await expect(store.files.append(officer, ORG, buyerFile())).rejects.toBeInstanceOf(IssuedFileRefusedError)
+    await approve(store, officer.userId)
+    const file = await store.files.append(officer, ORG, buyerFile())
+    expect((await store.files.append(deputy, ORG, { ...buyerFile('buyer_file_pdf'), subjectId: file.id })).kind).toBe('buyer_file_pdf')
+    for (const caller of [other, owner, agent, desk]) {
+      await expect(store.files.append(caller, ORG, buyerFile())).rejects.toBeInstanceOf(IssuedFileRefusedError)
+      await expect(store.files.append(caller, ORG, { ...buyerFile('buyer_file_pdf'), subjectId: file.id })).rejects.toBeInstanceOf(IssuedFileRefusedError)
+    }
+    /* A caller is only a claim: a role the store does not hold counts for nothing. */
+    await expect(store.files.append({ ...agent, role: 'officer' }, ORG, buyerFile())).rejects.toBeInstanceOf(IssuedFileRefusedError)
+    await upload(store, other.userId)
+    await expect(store.files.append(officer, ORG, buyerFile())).rejects.toBeInstanceOf(IssuedFileRefusedError)
+    expect(await store.files.list(ORG)).toHaveLength(2)
+  })
+
+  it('takes the inspection pack from the decider or the brokerage owner only', async () => {
+    const store = await world()
+    expect((await store.files.append(owner, ORG, pack(owner.userId) as never)).kind).toBe('inspection_pack')
+    await expect(store.files.append(officer, ORG, pack(officer.userId) as never)).rejects.toBeInstanceOf(IssuedFileRefusedError)
+    await approve(store, officer.userId)
+    expect((await store.files.append(officer, ORG, pack(officer.userId) as never)).kind).toBe('inspection_pack')
+    for (const caller of [other, agent, desk]) await expect(store.files.append(caller, ORG, pack(caller.userId) as never)).rejects.toBeInstanceOf(IssuedFileRefusedError)
+  })
+
+  it('records a share in the name of the decider who makes it, whoever it claims', async () => {
+    const store = await world()
+    await approve(store, officer.userId)
+    const file = await store.files.append(officer, ORG, buyerFile())
+    const made = await store.shares.append(officer, ORG, { ...share(file.id), sharedBy: other.userId } as never)
+    expect(made.sharedBy).toBe(officer.userId)
+    for (const caller of [other, owner, agent, desk]) await expect(store.shares.append(caller, ORG, share(file.id))).rejects.toBeInstanceOf(IssuedFileRefusedError)
+    await upload(store, other.userId)
+    await expect(store.shares.append(officer, ORG, share(file.id))).rejects.toBeInstanceOf(IssuedFileRefusedError)
+    expect(await store.shares.list(ORG)).toHaveLength(1)
+  })
+
+  it('refuses the same people through the caller-scoped store, as the bound caller', async () => {
+    const store = await world()
+    await approve(store, officer.userId)
+    const file = await scopeStoreToCaller(store, officer).files.append(other, ORG, buyerFile())
+    await expect(scopeStoreToCaller(store, other).files.append(officer, ORG, buyerFile())).rejects.toBeInstanceOf(OrgAccessError)
+    await expect(scopeStoreToCaller(store, other).shares.append(officer, ORG, share(file.id))).rejects.toBeInstanceOf(OrgAccessError)
+    expect((await scopeStoreToCaller(store, deputy).shares.append(officer, ORG, share(file.id))).sharedBy).toBe(deputy.userId)
   })
 })
 
@@ -215,5 +273,99 @@ describe('one report draft per trigger key (writes pass)', () => {
     const results = await Promise.allSettled([store.reports.insert(officer, ORG, { ...draft, triggerKey: 'demo-key-race' }), store.reports.insert(deputy, ORG, { ...draft, triggerKey: 'demo-key-race' })])
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     expect((await store.reports.list(officer, ORG)).filter((row) => row.triggerKey === 'demo-key-race')).toHaveLength(1)
+  })
+})
+
+/*
+ * Review of the store pass (11 December 2026): every decider write of the
+ * local store reads the rule after its wait for another request's open
+ * transaction, with no await before the write, as the database reads it
+ * after app.lock_deciders. Before, decisions.append, reportFilings.append and
+ * reports.update (marking ready) read it before the wait: a decider who
+ * passed the check while a transaction was about to record a newer upload
+ * wrote once it committed, though the rule no longer named them.
+ */
+describe('the local store reads the decider rule after it waits for an open write', () => {
+  /** Runs `write` while another request's transaction is open; that transaction records a newer upload only after `write` has started. */
+  async function racedWithUpload(store: Store, write: () => Promise<unknown>): Promise<unknown> {
+    const atomically = localStoreAtomically(store)
+    if (atomically === null) throw new Error('no local transactions')
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const open = atomically(async () => {
+      await gate
+      await upload(store, other.userId)
+    })
+    const attempt = write().then(
+      () => 'written',
+      (error: unknown) => error,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    release()
+    await open
+    return attempt
+  }
+
+  it('refuses a decision when a newer upload is committed while it waits', async () => {
+    const store = await world()
+    await approve(store, officer.userId)
+    const outcome = await racedWithUpload(store, () => store.decisions.append(officer, ORG, { subjectType: 'party', subjectId: 'party-writes', decision: 'proceed', reason: 'Demo reason', officerUserId: officer.userId } as never))
+    expect(outcome).toBeInstanceOf(DecisionRefusedError)
+    expect(await store.decisions.list(ORG)).toEqual([])
+  })
+
+  it('refuses a filing when a newer upload is committed while it waits', async () => {
+    const store = await world()
+    await approve(store, officer.userId)
+    const report = await store.reports.insert(officer, ORG, draft)
+    await store.reports.update(officer, ORG, report.id, { status: 'ready' })
+    const outcome = await racedWithUpload(store, () => store.reportFilings.append(officer, ORG, { reportId: report.id, goamlReference: 'DEMO-GOAML-RACE', filedBy: officer.userId, filedAt: '2026-12-11T09:00:00.000Z' } as never))
+    expect(outcome).toBeInstanceOf(ReportFiledError)
+    expect(await store.reportFilings.list(deputy, ORG)).toEqual([])
+    expect((await store.reports.get(deputy, ORG, report.id))?.status).toBe('ready')
+  })
+
+  it('refuses marking a report ready when a newer upload is committed while it waits', async () => {
+    const store = await world()
+    await approve(store, officer.userId)
+    const report = await store.reports.insert(officer, ORG, draft)
+    const outcome = await racedWithUpload(store, () => store.reports.update(officer, ORG, report.id, { status: 'ready' }))
+    expect(outcome).toBeInstanceOf(ReportAccessError)
+    expect((await store.reports.get(deputy, ORG, report.id))?.status).toBe('draft')
+  })
+
+  it('refuses a buyer file and a share when a newer upload is committed while they wait', async () => {
+    const store = await world()
+    await approve(store, officer.userId)
+    const file = await store.files.append(officer, ORG, { kind: 'buyer_file', subjectId: 'party-writes', manifest: { version: 1 } as never, rootHash: hashCanonical({ race: 1 }), storagePath: `files/${ORG}/race-1`, retainUntil: null })
+    const filed = await racedWithUpload(store, () => store.files.append(officer, ORG, { kind: 'buyer_file', subjectId: 'party-writes', manifest: { version: 1 } as never, rootHash: hashCanonical({ race: 2 }), storagePath: `files/${ORG}/race-2`, retainUntil: null }))
+    expect(filed).toBeInstanceOf(IssuedFileRefusedError)
+    const store2 = await world()
+    await approve(store2, officer.userId)
+    const file2 = await store2.files.append(officer, ORG, { kind: 'buyer_file', subjectId: 'party-writes', manifest: { version: 1 } as never, rootHash: hashCanonical({ race: 3 }), storagePath: `files/${ORG}/race-3`, retainUntil: null })
+    const shared = await racedWithUpload(store2, () => store2.shares.append(officer, ORG, { fileId: file2.id, toOrgId: 'org-writes-developer', consentEventId: null }))
+    expect(shared).toBeInstanceOf(IssuedFileRefusedError)
+    expect(await store.files.list(ORG)).toEqual([file])
+  })
+
+  it('keeps one report draft per trigger key when the other draft is written by an open transaction', async () => {
+    const store = await world()
+    const atomically = localStoreAtomically(store)!
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const open = atomically(async () => {
+      await gate
+      await store.reports.insert(deputy, ORG, { ...draft, triggerKey: 'demo-key-open' })
+    })
+    const outside = store.reports.insert(officer, ORG, { ...draft, triggerKey: 'demo-key-open' }).then(() => 'written', (error: unknown) => error)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    release()
+    await open
+    expect(await outside).toBeInstanceOf(ReportTriggerTakenError)
+    expect((await store.reports.list(officer, ORG)).filter((row) => row.triggerKey === 'demo-key-open')).toHaveLength(1)
   })
 })

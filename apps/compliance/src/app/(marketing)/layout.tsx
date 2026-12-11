@@ -12,6 +12,7 @@ import type { ReactNode } from 'react'
 import { Footer } from '@/components/marketing/site/Footer'
 import { MENU, NAV, ROUTES, SECTORS } from '@/components/marketing/site/links'
 import { Nav } from '@/components/marketing/site/Nav'
+import { failIfArmed } from '@/server/test-failure'
 import '@/components/marketing/site/site.css'
 
 export const metadata: Metadata = {
@@ -19,6 +20,8 @@ export const metadata: Metadata = {
 }
 
 export default async function MarketingLayout({ children }: { children: ReactNode }) {
+  /* Test only (IDENTLAYER_TEST_ERROR_PAGES, src/server/test-failure.ts): a failure in this layout passes (marketing)/error.tsx by and reaches the root app/error.tsx. Off, nothing is read. */
+  failIfArmed('site-layout')
   const t = await getTranslations('marketing.site')
   return (
     <div className="ed-site">

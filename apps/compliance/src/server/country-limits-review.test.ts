@@ -4,8 +4,9 @@
  * 1. A stale rating surfaces in every officer queue, not only the real
  *    estate console: the dealer's "Customers to review" (even for a customer
  *    already decided) and the provider's engagement list.
- * 2. Reading a queue or a meter writes nothing: no event, no rating row, no
- *    re-rating (ground rule 1, append-only).
+ * 2. Reading a queue or a meter writes no rating row and re-rates nobody
+ *    (ground rule 1, append-only). Since the ratings pass it writes one
+ *    officer-only event that the rating went stale, once per rating.
  * 3. No tipping off: staff views carry no stale mark, no country list view,
  *    and staff cannot read the queues that do.
  * 4. Another organisation's stale rating never reaches this one's queue.
@@ -110,8 +111,8 @@ describe('a stale rating reaches every officer queue', () => {
   })
 })
 
-describe('reading a stale rating changes nothing', () => {
-  it('writes no event and no rating row, and keeps the stored rating', async () => {
+describe('reading a stale rating changes nothing but the one event that it went stale', () => {
+  it('writes no rating row, keeps the stored rating, and only the officer-only stale event once (ratings pass)', async () => {
     const h = await seededHarness()
     const officer = h.as('officer')
     const dealId = h.seed.deals.highRisk
@@ -124,7 +125,11 @@ describe('reading a stale rating changes nothing', () => {
       await queueForOfficer(officer)
       await partyForOfficer(officer, { partyId: party.id })
     }
-    expect({ events: await events(), rows: await rows(), rating: (await officer.store.parties.get(officer.orgId, party.id))?.riskRating ?? null }).toEqual(before)
+    /* Ratings pass: the system's officer-only `risk.reassessment_needed`, once for this rating however often it is read (src/server/ratings-stale.test.ts). */
+    expect({ events: await events(), rows: await rows(), rating: (await officer.store.parties.get(officer.orgId, party.id))?.riskRating ?? null }).toEqual({ ...before, events: before.events + 1 })
+    const added = (await officer.store.events.list(storeCaller(officer), officer.orgId, { subjectId: party.id })).filter((event) => event.kind === 'risk.reassessment_needed')
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({ officerOnly: true, actor: 'system:country-list' })
     const kept = (await officer.store.riskAssessments.list(officer.orgId, { subjectId: party.id })).find((row) => row.id === old.id)
     expect(kept).toMatchObject({ rating: 'low', score: 20 })
     expect(kept?.countryList ?? null).toBeNull()

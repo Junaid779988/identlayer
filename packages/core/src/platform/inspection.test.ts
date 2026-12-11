@@ -229,9 +229,13 @@ describe('a pack', () => {
 describe('hiding packs from people outside compliance', () => {
   it('leaves no file row or access log row of a pack, and refuses to write one', async () => {
     const store = await createLocalStore()
+    /* Files are issued by someone who may decide now (store pass): the officer an accepted approval names. */
+    const officer = { userId: 'u-officer', orgId: 'org-1', role: 'officer', orgType: 'brokerage' } as const
+    await store.memberships.insert('org-1', { userId: officer.userId, role: officer.role, mfaRequired: true })
+    await store.officerApprovals.append('org-1', { userId: officer.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-APPROVAL', documentPath: null, approvedAt: '2026-12-01T00:00:00.000Z' })
     const built = pack()
-    const packFile = await store.files.append('org-1', { kind: INSPECTION_PACK_KIND, subjectId: 'org-1', manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath: 'x', retainUntil: null })
-    const other = await store.files.append('org-1', { kind: 'buyer_file', subjectId: 'party-1', manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath: 'y', retainUntil: null })
+    const packFile = await store.files.append(officer, 'org-1', { kind: INSPECTION_PACK_KIND, subjectId: 'org-1', manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath: 'x', retainUntil: null })
+    const other = await store.files.append(officer, 'org-1', { kind: 'buyer_file', subjectId: 'party-1', manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath: 'y', retainUntil: null })
     const logged = await store.accessLog.append('org-1', { fileId: packFile.id, viewerUserId: 'u', viewerOrgId: 'org-1', at: AT })
     await store.accessLog.append('org-1', { fileId: other.id, viewerUserId: 'u', viewerOrgId: 'org-1', at: AT })
 
@@ -240,7 +244,7 @@ describe('hiding packs from people outside compliance', () => {
       expect(await view.files.get('org-1', packFile.id)).toBeNull()
       expect((await view.accessLog.list('org-1')).map((row) => row.fileId)).toEqual([other.id])
       expect(await view.accessLog.get('org-1', logged.id)).toBeNull()
-      await expect(view.files.append('org-1', { kind: INSPECTION_PACK_KIND, subjectId: 'org-1', manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath: 'z', retainUntil: null })).rejects.toThrow()
+      await expect(view.files.append(officer, 'org-1', { kind: INSPECTION_PACK_KIND, subjectId: 'org-1', manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath: 'z', retainUntil: null })).rejects.toThrow()
       await expect(view.accessLog.append('org-1', { fileId: packFile.id, viewerUserId: 'u', viewerOrgId: 'org-1', at: AT })).rejects.toThrow()
     }
     /* The bare store, which officers read through, still has it. */

@@ -2,7 +2,7 @@
  * Small helpers shared by the console's read use-cases. Everything here is
  * for officers: the callers check `requireOfficerView` first.
  */
-import { businessDaysBetween, DEMO_LIST_ID, dubaiDateOfInstant, type DealRow, type ReportRow, type RuleSource, type SectorPack } from '@identlayer/core'
+import { businessDaysBetween, DEMO_LIST_ID, dubaiDateOfInstant, newestFirstOf, type DealRow, type ReportRow, type RuleSource, type SectorPack } from '@identlayer/core'
 import { demoDisplayName } from '../personas'
 import { notFound, notPermitted, requireNamedOfficer, requireOfficer, requireUser, seesOfficerOnly, UseCaseError, type Ctx, type UserActor } from './_ctx'
 
@@ -157,7 +157,8 @@ export function dealRef(deal: Pick<DealRow, 'id' | 'community' | 'unit'>): DealR
   return { dealId: deal.id, community: deal.community, unit: deal.unit }
 }
 
-const newestFirst = <T extends { createdAt: string }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+/** Newest first, ties as the store appended them (core newestFirstOf, ratings pass): `newestFirst(rows)[0]` is core `latestOf(rows)`. */
+const newestFirst = <T extends { createdAt: string }>(rows: readonly T[]): T[] => newestFirstOf(rows)
 export { newestFirst }
 
 /** The customer a party sits under (itself, or the company it is an owner of), and the deals that customer is on. */

@@ -22,6 +22,7 @@ import {
   aeHighRiskCountryList,
   countryListReassessment,
   countryListStamp,
+  hashCanonical,
   isCountryRiskFactor,
   type CountryList,
   type CountryListReassessment,
@@ -33,6 +34,7 @@ import {
   type StoredRiskFactor,
 } from '@identlayer/core'
 import { HIGH_RISK_COUNTRY_REPORTS_ON } from '../high-risk-country-reports'
+import type { StaleRatingEvent } from '../system'
 import type { Ctx } from './_ctx'
 import { sourceView, type SourceView } from './_console'
 
@@ -63,6 +65,51 @@ export function countryListStampFor(pack: Pick<SectorPack, 'jurisdiction'>): Cou
  */
 export function ratingReassessment(pack: Pick<SectorPack, 'jurisdiction'>, row: Pick<RiskAssessmentRow, 'countryList'>): CountryListReassessment | null {
   return countryListReassessment(row.countryList ?? null, countryListStampFor(pack))
+}
+
+/** A stored rating found on read to need a new assessment, and what it is the rating of. */
+export interface StaleRating {
+  row: Pick<RiskAssessmentRow, 'id'>
+  reason: CountryListReassessment
+  subjectType: StaleRatingEvent['subjectType']
+  subjectId: string
+}
+
+/** The system actor the stale rating event names: nobody decided anything, the list moved past the rating. */
+export const STALE_RATING_ACTOR = 'system:country-list'
+
+const STALE_SUMMARY: Record<CountryListReassessment, string> = {
+  assessed_without_country_list: 'Rating needs a new assessment: stored before the country list was read',
+  country_list_changed: 'Rating needs a new assessment: the country list changed',
+}
+
+/**
+ * Write the officer-only `risk.reassessment_needed` event once per stale
+ * rating (ratings pass, 11 December 2026). The check stays on read (nothing
+ * else learns that the list changed: the list ships with the code), so the
+ * readers that find stale ratings (the officer queue, the dealer queue and
+ * supplier list, the provider's engagement list, the business risk page) hand
+ * them here. The event is the system's, not the reader's
+ * (SystemPort.recordStaleRating): idempotent under the organisation's lock,
+ * keyed by the rating's id and reason, and it never re-rates anyone or blocks
+ * anything (ground rule 1). A failure to write is not the reader's problem:
+ * the page is still shown, and the next read tries again.
+ */
+export async function recordStaleRatings(ctx: Ctx, stale: readonly StaleRating[]): Promise<void> {
+  for (const item of stale) {
+    try {
+      await ctx.system.recordStaleRating(ctx.orgId, {
+        subjectType: item.subjectType,
+        subjectId: item.subjectId,
+        actor: STALE_RATING_ACTOR,
+        summary: STALE_SUMMARY[item.reason],
+        payloadHash: hashCanonical({ riskAssessmentId: item.row.id, reason: item.reason }),
+        at: ctx.now.toISOString(),
+      })
+    } catch {
+      /* Held by the platform, or a passing database error: the read goes on; nothing is lost, the next read writes it. */
+    }
+  }
 }
 
 /**

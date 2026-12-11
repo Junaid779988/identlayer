@@ -19,6 +19,7 @@ import {
   type EventRecord,
   type RiskRating,
   type StoredRiskFactor,
+  latestOf,
 } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, notFound, parse, requireOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
@@ -26,7 +27,7 @@ import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireO
 import { dealerMatchRows, dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type DealerMatchRow, type SaleFacts, type SpineEntry } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision, waitingMatches as waitingMatchesOf } from './_facts'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
-import { countryListStampFor, ratingCountryNotes, ratingReassessment, riskCountries, type CountryListView } from './_countries'
+import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleRatings, riskCountries, type CountryListView, type StaleRating } from './_countries'
 
 export type DealerIdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
 type PartyKind = 'individual' | 'company' | 'legal_arrangement'
@@ -41,7 +42,7 @@ async function identityState(ctx: Ctx, partyId: string): Promise<DealerIdentityS
 }
 
 async function latestAssessment(ctx: Ctx, partyId: string) {
-  return newestFirst((await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: partyId })).filter((row) => row.subjectType === 'party'))[0] ?? null
+  return latestOf((await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: partyId })).filter((row) => row.subjectType === 'party')) ?? null
 }
 
 async function latestDecision(ctx: Ctx, subjectType: 'deal' | 'party', subjectId: string) {
@@ -150,10 +151,12 @@ export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
   const customerIds = new Set(dealParties.filter((row) => byId.has(row.dealId)).map((row) => row.partyId))
   const waitingMatches = await waitingMatchesOf(ctx, await matchesFor(ctx, [...customerIds]))
   const customersWaiting: DealerQueue['customersWaiting'] = []
+  const stale: StaleRating[] = []
   for (const party of newestFirst(parties.filter((row) => customerIds.has(row.id)))) {
     const latest = await latestDecision(ctx, 'party', party.id)
     const assessment = await latestAssessment(ctx, party.id)
     const reassessment = assessment === null ? null : ratingReassessment(pack, assessment)
+    if (assessment !== null && reassessment !== null) stale.push({ row: assessment, reason: reassessment, subjectType: 'party', subjectId: party.id })
     if (latest !== null && latest.decision !== 'hold' && reassessment === null) continue
     customersWaiting.push({
       customerId: party.id,
@@ -166,6 +169,8 @@ export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
     })
   }
 
+  /* Ratings pass: the officer-only event, once per stale rating. */
+  await recordStaleRatings(ctx, stale)
   const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString()
   const decided = (await ctx.store.decisions.list(ctx.orgId)).filter((row) => row.createdAt >= weekAgo && row.decision !== 'hold')
   return {
@@ -297,12 +302,12 @@ export interface RiskView {
   /** What the officer recorded on the assessment, read back from its evidence references. */
   recordedFlags: string[]
   recordedObservations: string[]
-  /** The country list beside a country reason, and a rating the list has moved past (country limits pass). Null on a supplier file. */
+  /** The country list beside a country reason, and a rating the list has moved past (country limits pass; on a supplier file too since the ratings pass). */
   countryList: CountryListView | null
   reassessment: CountryListReassessment | null
 }
 
-function withCountryNotes(view: RiskView | null, notes: Pick<RiskView, 'countryList' | 'reassessment'>): RiskView | null {
+export function withCountryNotes(view: RiskView | null, notes: Pick<RiskView, 'countryList' | 'reassessment'>): RiskView | null {
   return view === null ? null : { ...view, ...notes }
 }
 

@@ -23,7 +23,7 @@ import { buildManifest, MANIFEST_VERSION, verifyManifest, type Manifest, type Ma
 import { A4, renderPdf, textWidth, wrapText, type PdfColour, type PdfFont, type PdfOp } from './pdf'
 import { readZip, writeZip, ZipError, type ZipEntry } from './inspection-zip'
 import { OrgAccessError } from './scoped-store'
-import type { AccessLogRow, AppendOnlyCollection, IssuedFileRow, Store } from './store'
+import type { AccessLogRow, AppendOnlyCollection, FilesCollection, IssuedFileRow, Store } from './store'
 import type { ProgrammeRecordType } from './programme-records'
 
 /* Names --------------------------------------------------------------------- */
@@ -290,15 +290,15 @@ export async function verifyInspectionZip(zip: Uint8Array, options: { expectedRo
  * about it are left out. Applied by maskOfficerMaterial (./officer-mask.ts).
  */
 export function hideInspectionPacks(store: Store): Store {
-  const files: AppendOnlyCollection<IssuedFileRow> = {
+  const files: FilesCollection = {
     get: async (orgId, id) => {
       const row = await store.files.get(orgId, id)
       return row === null || isInspectionFileKind(row.kind) ? null : row
     },
     list: async (orgId, where) => (await store.files.list(orgId, where)).filter((row) => !isInspectionFileKind(row.kind)),
-    append: async (orgId, row) => {
+    append: async (caller, orgId, row) => {
       if (isInspectionFileKind(row.kind)) throw new OrgAccessError()
-      return store.files.append(orgId, row)
+      return store.files.append(caller, orgId, row)
     },
   }
   const accessLog: AppendOnlyCollection<AccessLogRow> = {

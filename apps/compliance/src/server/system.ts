@@ -39,6 +39,24 @@ export interface OwnerLinkEvent {
   at: string
 }
 
+/**
+ * The officer-only event that a stored rating went stale against the
+ * high-risk country list (ratings pass, 11 December 2026). `payloadHash` is
+ * the hash of `{ riskAssessmentId, reason }`, so it names the rating: the
+ * record holds at most one per rating.
+ */
+export interface StaleRatingEvent {
+  /** A party's rating (a customer, a client, a supplier) or a programme record's (a business risk sign-off, by its row id). */
+  subjectType: 'party' | 'programme'
+  subjectId: string
+  actor: string
+  summary: string
+  payloadHash: string
+  at: string
+}
+
+export const STALE_RATING_EVENT = 'risk.reassessment_needed'
+
 export interface ReportDraftSpec {
   type: ReportRowType
   dealId: string | null
@@ -143,6 +161,19 @@ export interface SystemPort extends AccountSystemPort {
    * holds the organisation (question 246).
    */
   recordOwnerLink(orgId: string, companyId: string, event: OwnerLinkEvent): Promise<'recorded' | 'already_recorded' | 'deferred_no_officer'>
+  /**
+   * The one write of a `risk.reassessment_needed` event (ratings pass, 11
+   * December 2026): a stored rating found on read to need a new assessment
+   * because of the high-risk country list. Officer-only and append-only,
+   * written by the system (`event.actor`), never as whoever happened to read.
+   * Like recordOwnerLink: inside one transaction under the organisation's
+   * lock, the subject's events of this kind are read as the officer and the
+   * event is written only when none carries `payloadHash`, so two readers at
+   * once write it once. With no officer it writes nothing and answers
+   * `deferred_no_officer`. Refused, like every write, while the platform
+   * holds the organisation.
+   */
+  recordStaleRating(orgId: string, event: StaleRatingEvent): Promise<'recorded' | 'already_recorded' | 'deferred_no_officer'>
   consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
   /**
    * Whether the organisation has someone the system reads consents and
@@ -515,6 +546,28 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
           at: event.at,
           officerOnly: true,
         })
+        return 'recorded'
+      })
+    },
+
+    async recordStaleRating(orgId, event) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      const held = async (): Promise<string[] | null> => {
+        const reader = await officerReader(orgId)
+        if (reader === null) return null
+        const events = await store.events.list(reader, orgId, { subjectType: event.subjectType, subjectId: event.subjectId, kind: STALE_RATING_EVENT })
+        return events.flatMap((row) => ('payloadHash' in row && typeof row.payloadHash === 'string' ? [row.payloadHash] : []))
+      }
+      /* Read once without the lock: a rating already on record costs no lock on every read of a queue. */
+      const before = await held()
+      if (before === null) return 'deferred_no_officer'
+      if (before.includes(event.payloadHash)) return 'already_recorded'
+      return account.atomically(async () => {
+        await account.lockOrganisation(orgId)
+        const now = await held()
+        if (now === null) return 'deferred_no_officer'
+        if (now.includes(event.payloadHash)) return 'already_recorded'
+        await store.events.append(orgId, { subjectType: event.subjectType, subjectId: event.subjectId, kind: STALE_RATING_EVENT, actor: event.actor, summary: event.summary, payloadHash: event.payloadHash, at: event.at, officerOnly: true })
         return 'recorded'
       })
     },

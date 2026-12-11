@@ -31,8 +31,27 @@ async function render(file: string): Promise<string> {
 }
 
 describe('error pages of the public routes', () => {
-  it('the root error page still speaks to a signed-in team, which is why the public routes need their own', () => {
+  it('the staff segments\' error pages still speak to a signed-in team, which is why the public routes need their own', () => {
     expect(system.error.body).toMatch(/administrator/)
+  })
+
+  /*
+   * Claims gate pass: a failure in the marketing layout itself (or the party
+   * link's, or the sign-in pages') passes the segment's own error.tsx by and
+   * reaches the root app/error.tsx ("does not wrap the layout.js or
+   * template.js above it in the same segment",
+   * node_modules/next/dist/docs/app/api-reference/file-conventions/error.md).
+   * So the root page's words must fit every audience it can reach.
+   */
+  it('the root error page reads its own words, which fit any audience, and offers the home page by a full reload', async () => {
+    const source = fs.readFileSync(path.join(import.meta.dirname, 'error.tsx'), 'utf8')
+    expect(source).toContain("t('rootError.body')")
+    expect(source).not.toContain("t('error.body')")
+    const html = await render('error.tsx')
+    for (const text of Object.values(system.rootError)) expect(html).toContain(text.replace(/’/g, '&#x27;').replace(/'/g, '&#x27;'))
+    expect(html).not.toMatch(/administrator|DEMO-FAIL|Demo Failing/i)
+    expect(html).not.toContain(system.error.body)
+    expect(html).toContain('href="/"')
   })
 
   it.each(PAGES.map((page) => [page.name, page] as const))('%s: has its own error page, in its own words, with no administrator and no detail of the failure', async (_name, page) => {
@@ -44,8 +63,8 @@ describe('error pages of the public routes', () => {
     expect(html).toContain('href="/"')
   })
 
-  it('the words fit a visitor with no account: no administrator, no team, no sign-in, no em dash, and no promise that nothing was lost', () => {
-    for (const words of [system.publicError.site, system.publicError.file]) {
+  it('the words fit a visitor with no account (the root error page\'s too): no administrator, no team, no sign-in, no em dash, and no promise that nothing was lost', () => {
+    for (const words of [system.publicError.site, system.publicError.file, system.rootError]) {
       const text = Object.values(words).join(' ')
       expect(text).not.toMatch(/administrator|your team|sign(ed)? in|officer/i)
       expect(text).not.toMatch(/nothing (you \w+ )?(was|has been) (saved|lost)|was not lost/i)

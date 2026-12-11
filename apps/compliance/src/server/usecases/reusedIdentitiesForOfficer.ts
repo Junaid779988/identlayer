@@ -1,4 +1,4 @@
-import { isReusedVerification, reusedIdentityOutstanding, type ReuseOutstanding } from '@identlayer/core'
+import { latestOf, isReusedVerification, reusedIdentityOutstanding, type ReuseOutstanding } from '@identlayer/core'
 import { mayPrepare, requireOfficerView } from './_console'
 import { storeCaller, type Ctx } from './_ctx'
 import { matchesFor, waitingMatches } from './_facts'
@@ -40,7 +40,8 @@ export interface ReusedIdentitiesView {
   items: ReusedIdentityItem[]
 }
 
-const latestAt = <T extends { createdAt: string }>(rows: readonly T[]): T | undefined => [...rows].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0]
+/* Core latestOf: ties as the store appended them, the rule every latest-row reader uses (ratings pass). */
+const latestAt = <T extends { createdAt: string }>(rows: readonly T[]): T | undefined => latestOf(rows)
 
 /**
  * Parties of this brokerage whose identity came through a share, for its

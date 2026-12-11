@@ -473,8 +473,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const raw = storeBoundToPerson(client, { userId: P.officer, aal: 'aal2' })
       const manifest = { version: 1, entries: [] }
       const hash = 'a'.repeat(64)
-      expect(await code(raw.files.append(ORG, { kind: 'buyer_file_pdf', subjectId: pack.packId, manifest, rootHash: hash, storagePath: 'demo/none', retainUntil: null } as never))).not.toBe('ok')
-      expect(await code(raw.files.append(ORG, { kind: 'inspection_pack_zip', subjectId: crypto.randomUUID(), manifest, rootHash: hash, storagePath: 'demo/none', retainUntil: null } as never))).not.toBe('ok')
+      expect(await code(raw.files.append({ userId: P.officer, orgId: ORG, role: 'officer', orgType: 'brokerage' }, ORG, { kind: 'buyer_file_pdf', subjectId: pack.packId, manifest, rootHash: hash, storagePath: 'demo/none', retainUntil: null } as never))).not.toBe('ok')
+      expect(await code(raw.files.append({ userId: P.officer, orgId: ORG, role: 'officer', orgType: 'brokerage' }, ORG, { kind: 'inspection_pack_zip', subjectId: crypto.randomUUID(), manifest, rootHash: hash, storagePath: 'demo/none', retainUntil: null } as never))).not.toBe('ok')
     }, 240_000)
 
     it('runs onboarding to the end on the owner’s store; the sample deal stays a local mode feature', async () => {

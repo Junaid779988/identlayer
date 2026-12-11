@@ -254,21 +254,48 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
   }
 
   /*
-   * Then the document: it needs nothing from the officer, and a failure here
-   * must not leave an invited person behind (an officer of the organisation
-   * with no approval, whose email is then taken).
+   * The document's path is its hash, known before anything is written. The
+   * document is stored inside the same write as the rows, after the check
+   * under the lock (store pass, 11 December 2026): for the current officer
+   * once the store has accepted the row, so a refused row stores nothing;
+   * for a new officer before the person is invited, so a document that
+   * cannot be stored invites nobody (review of the officer invite). A failed
+   * or differing store takes the rows and events back. Before, the document
+   * was stored first, outside the lock, so an upload the check refused
+   * afterwards left a stored file no row names, and nothing can remove a
+   * stored file (question 126).
    */
   const sha256 = sha256Hex(bytes)
   const path = `${officerDocumentPrefix(ctx.orgId)}${sha256}.${type.extension}`
-  const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
-  if (stored.sha256 !== sha256) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
+  const storeDocument = async () => {
+    const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+    if (stored.path !== path || stored.sha256 !== sha256 || stored.size !== bytes.byteLength) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
+  }
+
+  /*
+   * The check, under the organisation's decider lock, before any write, as
+   * recordDeskOfficerApproval (store pass). The reads above are an early
+   * answer only: before, they were the only check, read outside the lock,
+   * so on Postgres an upload or acceptance committed between them and the
+   * insert was not seen (the unique key officer_approval_one_waiting still
+   * refused a second waiting upload). Now the lock comes first
+   * (app.lock_deciders, the lock every officer approval row takes) and the
+   * state is read again after it. Returns the officer the latest approval
+   * names, read under the lock.
+   */
+  const checkUnderLock = async (): Promise<string | null> => {
+    await ctx.system.lockDeciders(ctx.orgId)
+    const current = await officerApprovalForOrg(ctx)
+    if (current.status === 'submitted') throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
+    return current.officerUserId
+  }
 
   const approvalRow = (userId: string) => ({
     userId,
     kind: 'officer' as const,
     outsourced: false,
     moetApprovalReference: data.supervisorReference && data.supervisorReference.length > 0 ? data.supervisorReference : null,
-    documentPath: stored.path,
+    documentPath: path,
     approvedAt: null,
   })
   const submitted = (rowId: string) =>
@@ -277,15 +304,17 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
       subjectId: rowId,
       kind: OFFICER_APPROVAL_EVENT.submitted,
       summary: 'Officer approval document uploaded for the platform check',
-      payload: { path: stored.path, sha256, size: stored.size },
+      payload: { path, sha256, size: bytes.byteLength },
     })
 
   if (data.officer.kind === 'current') {
-    const officerUserId = state.approval.officerUserId ?? ''
     const row = await ctx.system
       .atomically(async () => {
+        const officerUserId = await checkUnderLock()
+        if (officerUserId === null) throw new UseCaseError('invalid_input', WORDS.onboarding.nameOfficerFirst, ['officer'])
         const appended = await ctx.store.officerApprovals.append(ctx.orgId, approvalRow(officerUserId))
         await submitted(appended.id)
+        await storeDocument()
         return appended
       })
       .catch(waitingConflict)
@@ -294,6 +323,19 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
 
   /* Whether this names the organisation's first officer: then the deferred owner link reconcile runs once it is written. */
   const hadOfficer = await organisationHasOfficer(ctx, ctx.orgId)
+  /*
+   * The document first, after the check under the lock, in its own short
+   * write: it needs nothing from the officer, and a failure here must not
+   * leave an invited person behind (an officer of the organisation with no
+   * approval, whose email is then taken). The person is invited outside any
+   * write, as before: the invitation is not part of the database's
+   * transaction, and holding the decider lock across it would hold every
+   * decider write of the organisation.
+   */
+  await ctx.system.atomically(async () => {
+    await checkUnderLock()
+    await storeDocument()
+  })
   /* Local mode: an account on this computer. Supabase mode: Supabase Auth invites them by email; the link lands on /auth/callback. */
   const account = await ctx.gateways.accounts
     .create({ orgId: ctx.orgId, displayName: data.officer.name, email: data.officer.email, redirectTo: `${ctx.baseUrl}/auth/callback` })
@@ -302,16 +344,20 @@ export async function submitOfficerApproval(ctx: Ctx, input: SubmitOfficerApprov
       throw error
     })
   /*
-   * The membership, the approval naming them and both events are one write:
-   * in supabase mode one database transaction, so a failure anywhere leaves
-   * none of them. Then, whatever failed, settleInvitedOfficer looks at the
-   * record: a person with no approval here is not left as an officer, and
-   * their account goes back out of the accounts gateway (in supabase mode
-   * Supabase Auth's deleteUser), tried again and recorded for the platform
-   * team if it still fails. The original failure is what the owner sees.
+   * The check again under the lock, then the membership, the approval naming
+   * them and both events, as one write: in supabase mode one database
+   * transaction, so a failure anywhere leaves none of them. An upload or
+   * acceptance written between the two checks is seen here and refused,
+   * leaving the stored document behind (STATUS, store pass). Then, whatever
+   * failed, settleInvitedOfficer looks at the record: a person with no
+   * approval here is not left as an officer, and their account goes back out
+   * of the accounts gateway (in supabase mode Supabase Auth's deleteUser),
+   * tried again and recorded for the platform team if it still fails. The
+   * original failure is what the owner sees.
    */
   try {
     const row = await ctx.system.atomically(async () => {
+      await checkUnderLock()
       const membership = await ctx.store.memberships.insert(ctx.orgId, { userId: account.userId, role: 'officer', mfaRequired: true })
       const appended = await ctx.store.officerApprovals.append(ctx.orgId, approvalRow(account.userId))
       await emit(ctx, { subjectType: 'membership', subjectId: membership.id, kind: 'membership.added', summary: 'Member added', payload: { role: 'officer' } })

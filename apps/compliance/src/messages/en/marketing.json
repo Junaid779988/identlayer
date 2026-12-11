@@ -2118,7 +2118,7 @@
             "p3": "The executive regulations set that period at five years, counted from the latest of several events, among them the end of the business relationship, the completion of a one-off transaction and a final court judgment.<n>19</n>"
           }
         },
-        "handles": "identlayer opens an engagement for each piece of work and keeps the client’s checks, owners and screening on it, so the compliance officer decides before the work goes ahead. It does not yet record which of the five services an engagement is for, and a suspicion is raised only by the officer, out of sight of staff who are not officers.",
+        "handles": "identlayer opens an engagement for each piece of work and asks on it for the client’s identity, owners and screening, so the compliance officer decides before the work goes ahead. Those checks are written but do not run today: the identity check waits on Sumsub, which is not connected yet, and no sanctions list is held yet. It does not yet record which of the five services an engagement is for, and a suspicion is raised only by the officer, out of sight of staff who are not officers.",
         "notes": {
           "n1": "{cr134}, Article 3(5).",
           "n2": "Provider guidance, section 1.2, page 3.",
@@ -2222,7 +2222,7 @@
             "p3": "Keep records of transactions, customer checks, business correspondence and the results of any analysis, for at least five years from the latest of several events, among them the end of the relationship, a one-off transaction and a final judgment.<n>16</n>"
           }
         },
-        "handles": "identlayer opens an engagement for each piece of work, with the client’s checks, owners and screening on it, for the compliance officer to decide. A suspicion is raised only by the officer, who weighs the secrecy exemption before recording it, and reports are kept out of sight of staff who are not officers.",
+        "handles": "identlayer opens an engagement for each piece of work and asks on it for the client’s identity, owners and screening, for the compliance officer to decide. Those checks are written but do not run today: the identity check waits on Sumsub, which is not connected yet, and no sanctions list is held yet. A suspicion is raised only by the officer, who weighs the secrecy exemption before recording it, and reports are kept out of sight of staff who are not officers.",
         "notes": {
           "n1": "{cr134}, Article 3(4).",
           "n2": "Accountants’ guidance, section 2.1, page 6, footnote 3.",

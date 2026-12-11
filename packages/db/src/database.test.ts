@@ -128,7 +128,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const manifest = buildManifest([{ path: 'summary.json', bytes: new TextEncoder().encode('{}') }])
       /* A buyer file names the decider who issued it (20261211193000_buyer_file_rows_by_decider.sql): written in the officer's own session. */
       const issuer = createPostgresStore(db.client, { identity: { kind: 'user', userId: officer.userId, aal: 'aal2' } })
-      const file = await issuer.files.append(ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
+      const file = await issuer.files.append(officer, ORG, { kind: 'buyer_file', subjectId: DEAL, manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
       fileId = file.id
       await store.accessLog.append(ORG, { fileId, viewerUserId: officer.userId, viewerOrgId: ORG, at: '2026-12-09T11:00:00.000Z' })
     })
@@ -361,10 +361,10 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
           officerOnly: false,
         })
         expect(event.actor).toBe(`link:${link.id}`)
-        const share = await store.shares.append(ORG, { fileId, toOrgId: DEV_ORG, consentEventId: consentHash, sharedBy: officer.userId })
+        const share = await store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: consentHash })
         expect(share.consentEventId).toBe(consentHash)
-        await expect(store.shares.append(ORG, { fileId, toOrgId: DEV_ORG, consentEventId: hashCanonical({ other: true }), sharedBy: officer.userId })).rejects.toBeInstanceOf(DatabaseRuleError)
-        await expect(store.shares.append(ORG, { fileId, toOrgId: DEV_ORG, consentEventId: null, sharedBy: officer.userId })).rejects.toBeInstanceOf(DatabaseRuleError)
+        await expect(store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: hashCanonical({ other: true }) })).rejects.toBeInstanceOf(DatabaseRuleError)
+        await expect(store.shares.append(officer, ORG, { fileId, toOrgId: DEV_ORG, consentEventId: null })).rejects.toBeInstanceOf(DatabaseRuleError)
       })
 
       it('refuses ids that are not uuids on write and finds nothing for them on read', async () => {

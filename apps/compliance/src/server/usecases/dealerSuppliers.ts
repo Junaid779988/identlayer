@@ -24,23 +24,31 @@ import {
   supplierRequirements,
   supplierRow,
   supplierSubjectId,
+  type CountryListReassessment,
   type CustodyDocumentKind,
   type GoldForm,
   type SupplierCheckOutcome,
   type SupplierRecord,
   type SupplierRequirementGroup,
+  latestOf,
 } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, requireOfficerHere, requireOfficerView, sourceView, type ActorView, type SourceView } from './_console'
 import { dealerMatchRows, dealerSpine, requireDealerOrg, type DealerMatchRow, type SpineEntry } from './_dealer'
-import { dealerRiskOptions, dealerRiskView, type DecisionView, type RiskView } from './dealerOfficer'
+import { dealerRiskOptions, dealerRiskView, withCountryNotes, type DecisionView, type RiskView } from './dealerOfficer'
+import { ratingCountryNotes, ratingReassessment, recordStaleRatings, type StaleRating } from './_countries'
 import { riskEvidenceFinder } from './_riskEvidence'
 import { matchesFor, partyGraph } from './_facts'
 
 async function supplierRecords(ctx: Ctx, partyId?: string) {
   const rows = await ctx.store.riskAssessments.list(ctx.orgId, partyId === undefined ? { subjectType: SUPPLIER_SUBJECT } : { subjectType: SUPPLIER_SUBJECT, subjectId: supplierSubjectId(partyId) })
   return readSupplierRows(rows)
+}
+
+/** The supplier's newest rating (core latestOf, the rule every reader of the latest rating uses). Its rows are `party` ratings; the file's own rows are `supplier_file`. */
+async function latestSupplierRating(ctx: Ctx, partyId: string) {
+  return latestOf((await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: partyId })).filter((row) => row.subjectType === 'party'))
 }
 
 /** The supplier, when there is a file for them. The same `not_found` as a party that does not exist. */
@@ -174,13 +182,16 @@ export interface SupplierListItem {
   total: number
   couldNotComplete: number
   decision: string | null
+  /** The supplier's newest rating needs a new assessment because of the high-risk country list (ratings pass; core countryListReassessment). Null when it does not, or there is no rating. */
+  reassessment: CountryListReassessment | null
   openedAt: string
 }
 
 /** Every supplier with a file, newest first. */
 export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: SupplierListItem[]; mayPrepare: boolean }> {
   await requireOfficerView(ctx)
-  await requireDealerOrg(ctx)
+  const pack = await requireDealerOrg(ctx)
+  const stale: StaleRating[] = []
   const records = await supplierRecords(ctx)
   const byParty = new Map<string, typeof records>()
   for (const item of records) byParty.set(item.partyId, [...(byParty.get(item.partyId) ?? []), item])
@@ -191,6 +202,10 @@ export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: Suppli
     if (party === null || opened === undefined) continue
     const state = supplierFileState(items)
     const decision = newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: partyId }))[0]
+    /* Ratings pass: a supplier is rated with the same list as a customer (assessDealerRisk, riskCountries), so its newest rating is checked the same way. */
+    const rated = await latestSupplierRating(ctx, partyId)
+    const reassessment = rated === undefined ? null : ratingReassessment(pack, rated)
+    if (rated !== undefined && reassessment !== null) stale.push({ row: rated, reason: reassessment, subjectType: 'party', subjectId: partyId })
     suppliers.push({
       supplierId: party.id,
       name: party.displayName,
@@ -201,9 +216,11 @@ export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: Suppli
       total: state.checks.length,
       couldNotComplete: state.couldNotComplete.length,
       decision: decision?.decision ?? null,
+      reassessment,
       openedAt: opened.createdAt,
     })
   }
+  await recordStaleRatings(ctx, stale)
   return { suppliers: suppliers.sort((a, b) => (a.openedAt < b.openedAt ? 1 : -1)), mayPrepare: mayPrepare(ctx) }
 }
 
@@ -258,7 +275,8 @@ export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOff
   const data = parse(supplierFileForOfficerInput, input)
   const { party, records } = await supplierFor(ctx, data.supplierId)
   const state = supplierFileState(records)
-  const latestRisk = newestFirst((await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id })).filter((row) => row.subjectType === 'party'))[0]
+  const latestRisk = await latestSupplierRating(ctx, party.id)
+  const pack = await requireDealerOrg(ctx)
   /* The same parties the risk assessment reads its sanctions decisions from (assessDealerRisk: partyGraph, then matchesFor). */
   const graph = await partyGraph(ctx, party.id)
   const matches = await matchesFor(ctx, graph.parties.map((node) => node.id))
@@ -282,7 +300,8 @@ export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOff
     notConfirmed: SUPPLIER_NOT_CONFIRMED.map((item) => ({ id: item.id, openQuestion: item.openQuestion })),
     progress: { settled: state.settled, open: state.open, total: state.checks.length, couldNotComplete: state.couldNotComplete },
     matches: await dealerMatchRows(ctx, matches),
-    risk: latestRisk === undefined ? null : dealerRiskView(latestRisk, await Promise.all(latestRisk.factors.map(riskEvidenceFinder(ctx)))),
+    /* Ratings pass: the country list's notes and "Needs a new assessment" on a supplier's rating, as on a customer's (they were null here before). */
+    risk: latestRisk === undefined ? null : withCountryNotes(dealerRiskView(latestRisk, await Promise.all(latestRisk.factors.map(riskEvidenceFinder(ctx)))), ratingCountryNotes(pack, latestRisk, latestRisk.factors)),
     riskOptions: dealerRiskOptions('supplier'),
     decisions: newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: party.id })).map((row) => ({ decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),
     spine: await dealerSpine(ctx, new Set([party.id])),

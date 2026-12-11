@@ -17,6 +17,12 @@
     "body": "If you had just sent something, it may not have been saved. Try again, then check that it is there. If this keeps happening, tell your administrator.",
     "retry": "Try again"
   },
+  "rootError": {
+    "title": "Something went wrong on our side",
+    "body": "This page could not load. If you had just sent something, it may not have been saved, so check it once the page loads. Try again, or go to the home page.",
+    "retry": "Try again",
+    "home": "Go to the home page"
+  },
   "publicError": {
     "site": {
       "title": "This page could not load",

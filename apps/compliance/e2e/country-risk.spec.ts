@@ -5,7 +5,11 @@
  * and the reason links to the buyer's answers. Country limits pass: beside
  * the reason, and on the business risk page, the list's date and what it
  * leaves out; a rating stored before the list was read is in the queue and
- * says it needs a new assessment. It runs on its own server:
+ * says it needs a new assessment. Ratings pass: the same on a gold supplier's
+ * list row and file, "Needs a new look" on the business risk page for a
+ * sign-off with no recorded list, and the desk's managed officer (named for
+ * the provider by the fixtures) following a provider client's queue item to
+ * the desk's shared party page and assessing again. It runs on its own server:
  *
  *   NEXT_DIST_DIR=.next-country node_modules/.bin/next build
  *   E2E_PORT=3381 E2E_DATA_NAME=country-e2e NEXT_DIST_DIR=.next-country \
@@ -33,6 +37,9 @@ interface Fixtures {
   staleId: string
   dealerStaleId: string
   providerStaleEngagementId: string
+  providerStaleClientId: string
+  providerOrgName: string
+  supplierStaleId: string
 }
 
 function fixtures(): Fixtures {
@@ -52,7 +59,7 @@ async function limitsShown(scope: import('@playwright/test').Locator) {
   return limits
 }
 
-async function signedIn(browser: Browser, width: number, persona: 'officer' | 'dealer-officer' | 'csp-officer' = 'officer') {
+async function signedIn(browser: Browser, width: number, persona: 'officer' | 'dealer-officer' | 'csp-officer' | 'managed-officer' = 'officer') {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2 })
   const page = await context.newPage()
   await signInAs(page, persona)
@@ -162,5 +169,94 @@ test('the dealer and provider queues: a rating stored before the list was read n
     await expect(provider.page.getByTestId('reassess-tag')).toHaveCount(1)
     if (SHOTS) await keyScreenWithDetail(row, 'csp-auditors', 'engagements-reassess', width)
     await provider.context.close()
+  }
+})
+
+/* Ratings pass: a gold supplier's rating stored before the list was read, on the supplier list and the supplier file. */
+test('the supplier list and file: a rating stored before the list was read needs a new assessment', async ({ browser }) => {
+  const { supplierStaleId } = fixtures()
+  for (const width of WIDTHS) {
+    const { context, page } = await signedIn(browser, width, 'dealer-officer')
+    await page.goto('/dealer/officer/suppliers')
+    await streamed(page)
+    const row = page.getByTestId('supplier-list').locator('li').filter({ has: page.locator(`a[href$="${supplierStaleId}"]`) })
+    await expect(row).toHaveCount(1)
+    await expect(row.getByTestId('reassess-tag')).toHaveText('Needs a new assessment')
+    await expect(page.getByTestId('supplier-list').getByTestId('reassess-tag')).toHaveCount(1)
+    if (SHOTS) await keyScreenWithDetail(row, 'dpms', 'suppliers-reassess', width)
+
+    await page.goto(`/dealer/officer/suppliers/${supplierStaleId}`)
+    await streamed(page)
+    const notice = page.locator('#risk').getByTestId('risk-reassess')
+    await expect(notice).toHaveAttribute('data-reason', 'assessed_without_country_list')
+    await expect(notice).toContainText('Needs a new assessment')
+    if (SHOTS) await keyScreenWithDetail(page.locator('#risk'), 'dpms', 'supplier-reassess', width)
+    await context.close()
+  }
+})
+
+/* Ratings pass: a business risk sign-off stored before the sign-off recorded the list. */
+test('the business risk page: a sign-off with no recorded list needs a new look, and says it stays in force', async ({ browser }) => {
+  for (const width of WIDTHS) {
+    const { context, page } = await signedIn(browser, width)
+    await page.goto('/console/risk')
+    await streamed(page)
+    const notice = page.getByTestId('bra-reassess')
+    await expect(notice).toHaveAttribute('data-reason', 'assessed_without_country_list')
+    await expect(notice).toContainText('Needs a new look')
+    await expect(notice).toContainText('It stays in force')
+    await expect(notice).toContainText('open question 355')
+    if (SHOTS) await keyScreenWithDetail(notice, 'console', 'risk-reassess', width)
+    await context.close()
+  }
+})
+
+/*
+ * Ratings pass: the desk's managed officer, named for the provider, sees the
+ * provider client's stale rating in the client console's queue; the item
+ * opens the desk's shared party page (not /console), whose meter says it needs
+ * a new assessment; and a new assessment there clears both. Last: it changes
+ * the fixture.
+ */
+test('the desk: a provider client\'s stale rating, from the queue item to the shared party page and a new assessment', async ({ browser }) => {
+  const { providerStaleClientId, providerOrgName } = fixtures()
+  for (const [index, width] of WIDTHS.entries()) {
+    const { context, page } = await signedIn(browser, width, 'managed-officer')
+    await page.goto('/desk')
+    await streamed(page)
+    await page.locator(`[data-testid="clients"] li[data-client="${providerOrgName}"]`).getByTestId('open-console').getByRole('button').click()
+    await page.waitForURL((url) => url.pathname === '/desk/console')
+    await streamed(page)
+    const item = page.getByTestId('console-queue').locator('[data-kind="reassessment_needed"]').filter({ hasText: 'Demo Client Earlier Rating' })
+    const last = index === WIDTHS.length - 1
+    await expect(item).toHaveCount(1)
+    await expect(item).toContainText('rating low needs a new assessment')
+    const link = item.getByRole('link')
+    await expect(link).toHaveAttribute('href', `/desk/console/parties/${providerStaleClientId}#risk`)
+    if (SHOTS) await keyScreenWithDetail(item, 'desk', 'queue-reassess', width)
+    await link.click()
+    await page.waitForURL((url) => url.pathname === `/desk/console/parties/${providerStaleClientId}`)
+    await streamed(page)
+    const card = page.getByTestId('risk-card')
+    await expect(card.locator('[role="img"][aria-label^="Rating: "]')).toHaveAttribute('aria-label', /low/i)
+    const notice = card.getByTestId('risk-reassess')
+    await expect(notice).toHaveAttribute('data-reason', 'assessed_without_country_list')
+    await expect(notice).toContainText('Needs a new assessment')
+    if (SHOTS) await keyScreenWithDetail(card, 'desk', 'party-reassess', width)
+    if (last) {
+      /* The desk officer assesses again: a new rating, the notice and the queue item go. */
+      await page.getByTestId('assess-risk').locator('summary').click()
+      const form = page.getByTestId('assess-risk-form')
+      await form.getByRole('radio', { name: 'Met in person', exact: true }).click()
+      await page.getByRole('button', { name: 'Record assessment' }).click()
+      await expect(page.getByText('Risk assessment recorded').first()).toBeVisible()
+      await page.reload()
+      await streamed(page)
+      await expect(page.getByTestId('risk-card').getByTestId('risk-reassess')).toHaveCount(0)
+      await page.goto('/desk/console')
+      await streamed(page)
+      await expect(page.getByTestId('console-queue').locator('[data-kind="reassessment_needed"]').filter({ hasText: 'Demo Client Earlier Rating' })).toHaveCount(0)
+    }
+    await context.close()
   }
 })

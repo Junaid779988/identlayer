@@ -9,6 +9,7 @@ import {
   getSectorPack,
   programmeRow,
   readProgrammeRows,
+  type CountryListStamp,
   type GuidanceSource,
   type ProgrammeRecord,
   type Role,
@@ -68,8 +69,9 @@ async function packVersion(ctx: Ctx): Promise<string> {
  * business risk rating is officer material, and a policy or training entry
  * is nobody else's business either.
  */
-export async function appendProgramme(ctx: Ctx, record: ProgrammeRecord, event: { kind: string; summary: string; subjectId: string }): Promise<string> {
-  const row = programmeRow(record, await packVersion(ctx))
+export async function appendProgramme(ctx: Ctx, record: ProgrammeRecord, event: { kind: string; summary: string; subjectId: string }, extra: { countryList?: CountryListStamp | null } = {}): Promise<string> {
+  /* `countryList`: on a business risk sign-off, the high-risk country list the officer was shown (ratings pass; risk_assessments.country_list). */
+  const row = { ...programmeRow(record, await packVersion(ctx)), ...(extra.countryList !== undefined ? { countryList: extra.countryList } : {}) }
   /* The record and its event are one write. */
   return ctx.system.atomically(async () => {
     const appended = await ctx.store.riskAssessments.append(ctx.orgId, row)

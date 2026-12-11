@@ -63,9 +63,11 @@ export const LOCALE = 'en'
  *
  * Only the keys a client component reads (payloads pass, 11 December 2026).
  * Every page carries these, the root layout's: the segment error pages'
- * words (`system.error`, read by every error.tsx but the link's, the
- * marketing site's and the public file check's; and `system.publicError`,
- * read by those two, claims pass). The party
+ * words (`system.error`, read by every segment error.tsx but the link's,
+ * the marketing site's and the public file check's; `system.rootError`, read
+ * by the root `app/error.tsx`, which any audience can reach (claims gate
+ * pass); and `system.publicError`, read by the site's and the file check's,
+ * claims pass). The party
  * link adds its own error page's (`linkClientMessages`, in
  * src/app/l/[token]/layout.tsx). Before, the root sent the whole of
  * `common`, so "This area is for brokerage teams", "Buyer" and the staff
@@ -74,7 +76,7 @@ export const LOCALE = 'en'
  * real estate meta description and party link email (sector pass review).
  * messages.test.ts holds these lists to the client components' own keys.
  */
-export const clientMessages = { system: { error: system.error, publicError: system.publicError } }
+export const clientMessages = { system: { error: system.error, rootError: system.rootError, publicError: system.publicError } }
 
 /** The party link's error page's words (src/app/l/[token]/error.tsx), and nothing else of `common`. */
 export const linkClientMessages = { common: { linkError: common.linkError } }

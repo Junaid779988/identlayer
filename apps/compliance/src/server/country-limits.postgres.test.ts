@@ -16,7 +16,7 @@
  * On the local store and on PGlite with every migration (and on a throwaway
  * Postgres server when IDENTLAYER_TEST_DATABASE_URL names one).
  */
-import { AE_HIGH_RISK_COUNTRIES_LIMITS, countryListStamp, aeHighRiskCountryList, type CountryListStamp } from '@identlayer/core'
+import { AE_HIGH_RISK_COUNTRIES_LIMITS, countryListStamp, aeHighRiskCountryList, hashCanonical, type CountryListStamp } from '@identlayer/core'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
 import consoleWords from '@/messages/en/console.json'
@@ -38,6 +38,7 @@ import {
   partyForOfficer,
   queueForOfficer,
   recordDealerSale,
+  storeCaller,
   type Ctx,
 } from './usecases'
 
@@ -82,6 +83,20 @@ async function staleRatingPath(agent: Ctx, officer: Ctx) {
   expect(byParty.get(before.id)).toMatchObject({ kind: 'reassessment_needed', reason: 'assessed_without_country_list', rating: 'low', riskAssessmentId: old.id, dealId: deal.id, deadline: { kind: 'none' } })
   expect(byParty.get(earlier.id)).toMatchObject({ reason: 'country_list_changed' })
   expect(byParty.has(iran.id)).toBe(false)
+
+  /* Ratings pass: the system's officer-only event that each rating went stale, once per rating, read back on this store; a second read adds none. */
+  await queueForOfficer(officer)
+  const staleEvents = async (partyId: string) => (await officer.store.events.list(storeCaller(officer), officer.orgId, { subjectId: partyId })).filter((event) => event.kind === 'risk.reassessment_needed')
+  for (const id of [before.id, earlier.id]) {
+    const events = await staleEvents(id)
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ subjectType: 'party', actor: 'system:country-list', officerOnly: true })
+  }
+  expect(await staleEvents(iran.id)).toEqual([])
+  expect((await staleEvents(before.id))[0]?.payloadHash).toBe(hashCanonical({ riskAssessmentId: old.id, reason: 'assessed_without_country_list' }))
+
+  /* Ratings pass: the local store repeats the database's shape check on country_list; both refuse a list without countries. */
+  await expect(storedRating(officer, iran.id, { sourceName: 'x', asOf: '2026-06-19' } as unknown as CountryListStamp)).rejects.toThrow()
 
   /* The meter says so; the rating itself is still the stored one. */
   const view = await partyForOfficer(officer, { partyId: before.id })

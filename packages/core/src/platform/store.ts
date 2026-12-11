@@ -400,6 +400,30 @@ export interface DecisionsCollection extends ReadableCollection<DecisionRow> {
 }
 
 /**
+ * Issued files: append-only, written by someone who may decide for the
+ * organisation now (core decidersOf), as the database's files_pack_by_decider
+ * and files_insert (20261211193000_buyer_file_rows_by_decider.sql): a buyer
+ * file and its PDF by the decider only, an inspection pack and its ZIP by the
+ * decider or the brokerage's owner (question 180). `append` takes the person
+ * who issues the file and throws IssuedFileRefusedError when the rule refuses
+ * them, saying nothing more.
+ */
+export interface FilesCollection extends ReadableCollection<IssuedFileRow> {
+  append(caller: Caller, orgId: string, row: NewStoreRow<IssuedFileRow>): Promise<IssuedFileRow>
+}
+
+/**
+ * Shares of a buyer file with a developer: append-only, made by someone who
+ * may decide for the organisation now, whose id the store records as
+ * `sharedBy` (app.shares_by_decider and shares_insert,
+ * 20261211193000_buyer_file_rows_by_decider.sql). `append` throws
+ * IssuedFileRefusedError when the rule refuses the caller.
+ */
+export interface SharesCollection extends ReadableCollection<ShareRow> {
+  append(caller: Caller, orgId: string, row: Omit<NewStoreRow<ShareRow>, 'sharedBy'>): Promise<ShareRow>
+}
+
+/**
  * Reports. Every method takes the caller.
  * For a caller who may not see officer-only content (./roles.ts
  * callerSeesOfficerOnly): `list` returns an empty array, `get` returns null,
@@ -468,8 +492,8 @@ export interface Store {
   reports: ReportsCollection
   reportFilings: ReportFilingsCollection
   events: EventsCollection
-  files: AppendOnlyCollection<IssuedFileRow>
-  shares: AppendOnlyCollection<ShareRow>
+  files: FilesCollection
+  shares: SharesCollection
   accessLog: AppendOnlyCollection<AccessLogRow>
   retentionEvents: MutableCollection<RetentionEventRow>
   legalHolds: MutableCollection<LegalHoldRow>
@@ -513,6 +537,18 @@ export class DecisionRefusedError extends Error {
   constructor(message = 'Only an officer or deputy officer of this organisation can record a decision') {
     super(message)
     this.name = 'DecisionRefusedError'
+  }
+}
+
+/**
+ * Thrown when a buyer file, its PDF, an inspection pack or a share is written
+ * by someone the decider rule refuses (FilesCollection, SharesCollection).
+ * Says nothing about who may decide.
+ */
+export class IssuedFileRefusedError extends Error {
+  constructor() {
+    super('Not permitted')
+    this.name = 'IssuedFileRefusedError'
   }
 }
 

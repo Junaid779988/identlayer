@@ -243,7 +243,7 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
   /* The file, its PDF and the event are one write. The stored bytes go first and are addressed by their hash, so a rolled-back try leaves nothing that names them. */
   const { file, rendition, pdfManifest } = await ctx.system.atomically(async () => {
     for (const source of sources) await ctx.gateways.storage.put({ path: `${storagePath}/${source.path}`, bytes: source.bytes, contentType: 'application/json' })
-    const file = await ctx.store.files.append(ctx.orgId, {
+    const file = await ctx.store.files.append(storeCaller(ctx), ctx.orgId, {
       kind: BUYER_FILE_KIND,
       subjectId: party.partyId,
       manifest,
@@ -257,7 +257,7 @@ export async function issueBuyerFile(ctx: Ctx, input: IssueBuyerFileInput) {
     const pdfManifest = pdfRenditionManifest(pdf)
     const pdfPath = `renditions/${ctx.orgId}/${pdfManifest.rootHash}`
     await ctx.gateways.storage.put({ path: `${pdfPath}/${BUYER_FILE_PDF_ENTRY}`, bytes: pdf, contentType: 'application/pdf' })
-    const rendition = await ctx.store.files.append(ctx.orgId, {
+    const rendition = await ctx.store.files.append(storeCaller(ctx), ctx.orgId, {
       kind: BUYER_FILE_PDF_KIND,
       subjectId: file.id,
       manifest: pdfManifest,
@@ -310,7 +310,7 @@ export type ShareBuyerFileInput = z.input<typeof shareBuyerFileInput>
 
 /** "Share with developer". Refused unless the buyer themselves consented to it through their link, and refused twice over for a file already shared there. */
 export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
-  const officer = await requireNamedOfficer(ctx)
+  await requireNamedOfficer(ctx)
   const data = parse(shareBuyerFileInput, input)
   if ((await ctx.system.organisationType(data.toOrgId)) !== 'developer') {
     throw new UseCaseError('invalid_input', 'A buyer file can be shared with a developer only', ['toOrgId'])
@@ -328,12 +328,23 @@ export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
   if (!(await stillCleared(ctx, file.subjectId))) {
     throw new UseCaseError('blocked', 'The buyer is no longer cleared', ['A later decision replaced the one this file records.'])
   }
-  const withdrawn = await withdrawnShareIds(ctx)
-  const active = (await ctx.store.shares.list(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId })).filter((share) => !withdrawn.has(share.id))
-  if (active.length > 0) throw new UseCaseError('conflict', 'This file is already shared with this developer')
-  /* The share and its event are one write. */
+  /*
+   * The share and its event are one write, and "already shared?" is asked
+   * inside it, after the organisation's decider lock (the lock the share row
+   * takes, app.shares_by_decider), so two requests at once write one share
+   * (review of the store pass, 11 December 2026). Before, it was asked before
+   * the write: in local mode both wrote a share, and a withdrawal of one left
+   * the developer the file through the other; in supabase mode the second
+   * met the unique key (file_id, to_org_id) as an unmapped error. Sharing a
+   * file again after a withdrawal still differs between the modes
+   * (question 352).
+   */
   const { share } = await ctx.system.atomically(async () => {
-    const share = await ctx.store.shares.append(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId, consentEventId: consent.hash, sharedBy: officer.userId })
+    await ctx.system.lockDeciders(ctx.orgId)
+    const withdrawn = await withdrawnShareIds(ctx)
+    const active = (await ctx.store.shares.list(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId })).filter((share) => !withdrawn.has(share.id))
+    if (active.length > 0) throw new UseCaseError('conflict', 'This file is already shared with this developer')
+    const share = await ctx.store.shares.append(storeCaller(ctx), ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId, consentEventId: consent.hash })
     await emit(ctx, {
       subjectType: 'party',
       subjectId: file.subjectId,

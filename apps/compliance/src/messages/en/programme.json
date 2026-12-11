@@ -256,6 +256,11 @@
       "whole": "Whole assessment",
       "newer": "A newer version exists",
       "openLatest": "Open version {version}"
+    },
+    "reassess": {
+      "title": "Needs a new look",
+      "assessed_without_country_list": "Version {version} was signed off before the sign-off recorded which high-risk country list it was shown, so it may not reflect the list in use now. It stays in force. Whether it must be revised when the list changes is open question {question}.",
+      "country_list_changed": "Version {version} was signed off against an earlier high-risk country list. It stays in force. Whether it must be revised when the list changes is open question {question}."
     }
   },
   "policies": {

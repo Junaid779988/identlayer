@@ -14,6 +14,7 @@ import { mayDecideFor, type DeciderFacts } from './deciders'
 import { HELD_OUTCOMES, HoldRefusedError, registerLocalStatusHolds, statusNeedsDecision, StatusNeedsDecisionError, type HoldWriter, type LocalStatusHolds, type StatusHoldRow } from './status-holds'
 import { holdsSeat, invitationsSentBy, invitationState, mayInvite, maySendInvitation, registerLocalInvitations, senderWithdrawal, type InvitationRow, type InvitationsPort, type SenderWithdrawalReason } from './invitations'
 import { hashCanonical } from './hash'
+import { countryListShapeOk, CountryListShapeError } from '../engine/countries'
 import { dubaiDateOfInstant } from './dubai-date'
 import { isIsoDate } from './jobs'
 import { approvedRowId, OFFICER_APPROVAL_EVENT, officerApprovalState, waitingOfficerUploads } from './account'
@@ -31,6 +32,7 @@ import {
 } from './emergency-access'
 import {
   DecisionRefusedError,
+  IssuedFileRefusedError,
   OfficerApprovalCheckedError,
   InspectionZipExistsError,
   OfficerApprovalWaitingError,
@@ -53,8 +55,10 @@ import {
   type OfficerApprovalRow,
   type OrganisationRow,
   type ReportRow,
+  type RiskAssessmentRow,
   type ReportFilingRow,
   type ScreeningRow,
+  type ShareRow,
   type DealRow,
   type PartyRow,
   type ReadableCollection,
@@ -529,6 +533,20 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     return mayDecideFor(facts, caller)
   }
 
+  /** File kinds of the inspection pack, as INSPECTION_PACK_KIND and its ZIP (./inspection.ts), spelled here to keep the store free of that module. */
+  const PACK_FILE_KINDS: readonly string[] = ['inspection_pack', 'inspection_pack_zip']
+
+  /**
+   * The brokerage's own owner, the one person besides a decider who exports
+   * an inspection pack (app.owns_brokerage in the database; question 180).
+   */
+  function ownsBrokerage(claimed: Caller, orgId: string): boolean {
+    const caller = confirmed(claimed)
+    if (caller === null || caller.role !== 'owner' || caller.orgId !== orgId) return false
+    const stored = rows('organisations').find((row) => row['id'] === orgId) as unknown as OrganisationRow | undefined
+    return (stored?.type ?? caller.orgType) === 'brokerage'
+  }
+
   const DECISION_KINDS: readonly string[] = ['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship', 'hold']
   const DECISION_SUBJECTS: Readonly<Record<string, string>> = { deal: 'deals', party: 'parties' }
 
@@ -698,12 +716,28 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
     },
     matchDecisions: appendOnly('matchDecisions'),
     sourceOfFunds: mutable('sourceOfFunds'),
-    riskAssessments: appendOnly('riskAssessments'),
+    riskAssessments: {
+      ...readable<RiskAssessmentRow>('riskAssessments'),
+      /* The database's shape check on country_list (risk_assessments_country_list_shape, 20261211170500_risk_country_list.sql), asked here too (ratings pass). */
+      append: (orgId, row) => {
+        if (!countryListShapeOk((row as { countryList?: unknown }).countryList)) return Promise.reject(new CountryListShapeError())
+        return addRow<RiskAssessmentRow>('riskAssessments', orgId, row)
+      },
+    },
     enhancedChecks: mutable('enhancedChecks'),
 
     decisions: {
       ...readable<DecisionRow>('decisions'),
       async append(caller, orgId, row) {
+        /*
+         * The rule is read after the wait for another request's open write,
+         * with no await before the row is added, as the database reads it
+         * after app.lock_deciders (review of the store pass, 11 December
+         * 2026). Before, it was read before addRow's wait, so a decider who
+         * passed while a transaction was about to record a newer upload wrote
+         * once it committed. The same in reports and reportFilings below.
+         */
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         if (!mayDecide(caller, orgId)) throw new DecisionRefusedError()
         if (typeof row.reason !== 'string' || row.reason.trim().length === 0) {
           throw new DecisionRefusedError('A decision needs a written reason')
@@ -714,7 +748,9 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         if (subjects === undefined || find(subjects, orgId, row.subjectId) === undefined) {
           throw new DecisionRefusedError('A decision needs a deal or party of this organisation as its subject')
         }
-        return addRow<DecisionRow>('decisions', orgId, row, { officerUserId: caller.userId })
+        const added = insertNow('decisions', orgId, row, { officerUserId: caller.userId })
+        await save()
+        return copy(added) as unknown as DecisionRow
       },
     },
 
@@ -729,14 +765,18 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         return listRows<ReportRow>('reports', orgId, where)
       },
       async insert(caller, orgId, row) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         if (!seesOfficerOnly(caller, orgId)) throw new ReportAccessError()
         assertNotFiling(row)
         /* One report per trigger (reports_one_per_trigger in the database). Checked and written with no await between them. */
         const key = row.triggerKey ?? null
         if (key !== null && listRows<ReportRow>('reports', orgId).some((report) => (report.triggerKey ?? null) === key)) throw new ReportTriggerTakenError()
-        return addRow<ReportRow>('reports', orgId, row)
+        const added = insertNow('reports', orgId, row)
+        await save()
+        return copy(added) as unknown as ReportRow
       },
       async update(caller, orgId, id, patch) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         if (!seesOfficerOnly(caller, orgId)) throw new ReportAccessError()
         assertNotFiling(patch)
         const current = find('reports', orgId, id)
@@ -757,6 +797,8 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         return listRows<ReportFilingRow>('reportFilings', orgId, where)
       },
       async append(caller, orgId, row) {
+        /* The filing and the report's new state are one write, and the rule is read after the wait: nothing waits between them. */
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         if (!seesOfficerOnly(caller, orgId)) throw new ReportAccessError()
         /* Owners can read reports, but marking one as filed is the officer's act (brief, section 2 rule 1 and section 14). */
         if (!mayDecide(caller, orgId)) throw new ReportFiledError('Only an officer or deputy officer can mark a report as filed')
@@ -765,8 +807,6 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         if (typeof row.filedAt !== 'string' || Number.isNaN(Date.parse(row.filedAt))) {
           throw new ReportFiledError('A filing needs the time it was filed')
         }
-        /* The filing and the report's new state are one write: nothing waits between them. */
-        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
         /*
          * filed_at is the moment the filing is recorded, on this store's clock,
          * whatever time is sent: the same rule as the database
@@ -823,15 +863,46 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
      */
     files: {
       ...readable<IssuedFileRow>('files'),
-      async append(orgId, row) {
+      /*
+       * Issued by someone who may decide now, as decisions.append, and as
+       * the database since the review of the dbwrites pass
+       * (app.files_pack_by_decider and files_insert,
+       * 20261211193000_buyer_file_rows_by_decider.sql): a buyer file and its
+       * PDF by the decider only, the inspection pack and its ZIP by the
+       * decider or the brokerage's owner (question 180). Before, any caller
+       * reached this write here, though the app asked requireNamedOfficer.
+       * The rule is read after the wait, with no await before the write.
+       */
+      async append(caller, orgId, row) {
         for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        const pack = PACK_FILE_KINDS.includes(row.kind)
+        if (!mayDecide(caller, orgId) && !(pack && ownsBrokerage(caller, orgId))) throw new IssuedFileRefusedError()
         if (row.kind === 'inspection_pack_zip' && rows('files').some((kept) => kept['orgId'] === orgId && kept['kind'] === 'inspection_pack_zip' && kept['subjectId'] === row.subjectId)) {
           throw new InspectionZipExistsError()
         }
-        return addRow<IssuedFileRow>('files', orgId, row)
+        const added = insertNow('files', orgId, row, {})
+        await save()
+        return copy(added) as unknown as IssuedFileRow
       },
     },
-    shares: appendOnly('shares'),
+    /*
+     * A share is made by someone who may decide now, recorded as `sharedBy`
+     * from the caller, as decisions.append records the officer, and as the
+     * database (app.shares_by_decider and shares_insert,
+     * 20261211193000_buyer_file_rows_by_decider.sql). Before, this was a plain
+     * append-only table that took any `sharedBy`.
+     */
+    shares: {
+      ...readable<ShareRow>('shares'),
+      async append(caller, orgId, row) {
+        for (let wait = blockedBy(); wait !== null; wait = blockedBy()) await wait
+        if (!mayDecide(caller, orgId)) throw new IssuedFileRefusedError()
+        const { sharedBy: _ignored, ...clean } = row as typeof row & { sharedBy?: unknown }
+        const added = insertNow('shares', orgId, clean, { sharedBy: caller.userId })
+        await save()
+        return copy(added) as unknown as ShareRow
+      },
+    },
     accessLog: {
       ...readable<AccessLogRow>('accessLog'),
       async append(orgId, row) {

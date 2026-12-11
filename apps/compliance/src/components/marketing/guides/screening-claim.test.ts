@@ -7,7 +7,9 @@
  * screens against lists it holds, as if it held some.
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { DEMO } from '@/components/marketing/graphics/demo'
 import marketing from '@/messages/en/marketing.json'
@@ -47,6 +49,29 @@ describe('the sanctions screening guide', () => {
  * reason. A value inside a drawing ("Verified", "No match") is allowed only
  * when the drawing's own label or alt, named in `labelledBy`, says it is a demo.
  */
+
+/*
+ * Claims gate on nouns (claims gate pass, 11 December 2026). The verb forms
+ * in CLAIMS missed a claim made with a noun: the provider and accountant guides
+ * said identlayer keeps "the client's checks, owners and screening on it",
+ * which says screening happens today without a verb. These count as claims
+ * too, under the same qualifiers. "Sanctions screening" as a topic (a title,
+ * a citation, a statement of the law) is allowed by key with its reason.
+ */
+const NOUNS: readonly RegExp[] = [
+  /\bwith (the |its |their )?(sanctions )?screening\b/i,
+  /\bscreening on (it|them|each|every|the)\b/i,
+  /\bidentity verification\b/i,
+  /\bsanctions screening\b/i,
+]
+
+/*
+ * Review of the claims gate pass: in identlayer's own voice (the string names
+ * identlayer) any screening or identity check noun is a claim, whatever the
+ * verb around it, unless the string says the check does not run today.
+ */
+const VOICE_NOUNS: readonly RegExp[] = [/\bscreening\b/i, /\bidentity checks?\b/i, /\bID checks?\b/]
+
 const CLAIMS: readonly RegExp[] = [
   /\bscreened\b/i,
   /\b(identlayer|it|the software) screens\b/i,
@@ -60,11 +85,13 @@ const CLAIMS: readonly RegExp[] = [
   /\bidentlayer checks\b/i,
   /\bgets the same checks\b/i,
   /^checked$/i,
+  /\bchecked against (the |both |two |each )?(sanctions |official )?lists?\b/i,
+  ...NOUNS,
 ]
 
 /* A claim with identlayer as its subject: "demo" elsewhere in the string does not excuse it; it must say the check does not run today. */
 const VOICE: readonly RegExp[] = [/\b(identlayer|it|the software) (screens|verifies|identifies|checks)\b/i, /\bscreens (each|every|all|four|the) names?\b/i]
-const NOT_RUNNING = /\bnot connected\b|\bneither list\b|\bno (sanctions )?list is held\b|\bnot (yet )?held\b|\bonce the lists are held\b|\bdoes not run\b/i
+const NOT_RUNNING = /\bdo not run\b|\bnot connected\b|\bneither list\b|\bno (sanctions )?list is held\b|\bnot (yet )?held\b|\bonce the lists are held\b|\bdoes not run\b/i
 
 /* Words that make a claim true today: it is a demo, or it says the check does not run. */
 const QUALIFIED = /\bdemo\b|\bnot connected\b|\bneither list\b|\bno (sanctions )?list is held\b|\bnot (yet )?held\b|\bonce the lists are held\b/i
@@ -104,6 +131,12 @@ const ALLOWED: Record<string, Allowed> = {
   'sectors.shared.verified': { reason: DRAWN, labelledBy: ['sectors.dpms.parties.label', 'sectors.csp.nominees.label', 'sectors.csp.trusts.label'] },
   'sectors.shared.noMatch': { reason: DRAWN, labelledBy: ['sectors.dpms.parties.label'] },
   'sectors.dpms.parties.rule': { reason: LAW },
+  'home.film.screening.meta': { reason: `${DRAWN} The heading of the film's screening step.`, labelledBy: ['home.film.who', 'home.film.alt'] },
+  'guides.docs.c3': { reason: 'The title of a cited circular in the guides\' source list ("on sanctions screening"); names a document, not a claim about identlayer.' },
+  'guides.items.screening.meta.title': { reason: 'The page title of the sanctions screening guide; names the topic, and the guide itself says no list is held.' },
+  'guides.items.pep.sections.s3.p1': { reason: LAW },
+  'security.today': { reason: 'Says identlayer runs only with invented data and that who processes identity checks is not decided; names the check to say it does not run on anyone real.' },
+  'legal.privacy.sections.where.body': { reason: 'The privacy notice: says the identity check provider is not decided and identlayer runs only with made-up data; no claim that a check runs.' },
   'sectors.dpms.gold.checkOne': { reason: `${DRAWN} A sourcing check the officer records.`, labelledBy: ['sectors.dpms.gold.label', 'sectors.dpms.gold.alt'] },
 }
 
@@ -123,6 +156,7 @@ const text = (key: string): string => {
 /** True when the string claims, in the present tense and without saying otherwise, that screening or verification happens. */
 function claimsToday(value: string): boolean {
   if (VOICE.some((pattern) => pattern.test(value)) && !NOT_RUNNING.test(value)) return true
+  if (/\bidentlayer\b/i.test(value) && [...NOUNS, ...VOICE_NOUNS].some((pattern) => pattern.test(value)) && !NOT_RUNNING.test(value)) return true
   return CLAIMS.some((pattern) => pattern.test(value)) && !QUALIFIED.test(value)
 }
 
@@ -144,7 +178,30 @@ describe('screening and verification claims on the marketing site', () => {
       'Identity checked',
       'identlayer sends the buyer one link. They prove who they are on their own phone.',
       'identlayer lists each role the arrangement needs and checks each person named in it.',
+      /* Claims gate pass: the provider and accountant guides' "How identlayer handles this", as they read before it. */
+      'identlayer opens an engagement for each piece of work and keeps the client’s checks, owners and screening on it, so the compliance officer decides before the work goes ahead. It does not yet record which of the five services an engagement is for, and a suspicion is raised only by the officer, out of sight of staff who are not officers.',
+      'identlayer opens an engagement for each piece of work, with the client’s checks, owners and screening on it, for the compliance officer to decide. A suspicion is raised only by the officer, who weighs the secrecy exemption before recording it, and reports are kept out of sight of staff who are not officers.',
     ]) expect(claimsToday(old), old).toBe(true)
+  })
+
+  /*
+   * Review of the claims gate pass (11 December 2026): the noun forms were
+   * still narrow. A rewording of the two guide sentences with another verb
+   * ("keeps the client’s screening on file", "identity checks and owners on
+   * it") or a passive "checked against the lists" passed the gate.
+   */
+  it('catches a noun claim in identlayer’s voice whatever the verb, and a name "checked against" the lists', () => {
+    for (const claim of [
+      'identlayer opens an engagement and keeps the client’s screening on file.',
+      'identlayer keeps the client’s identity checks and owners on it.',
+      'identlayer opens an engagement with the client’s screening, owners and identity.',
+      'identlayer handles screening and ID checks for every buyer.',
+      'With identlayer, every client is checked against the sanctions lists.',
+    ]) expect(claimsToday(claim), claim).toBe(true)
+    for (const fine of [
+      'identlayer asks for the client’s screening. Those checks are written but do not run today: no sanctions list is held yet.',
+      'Each entry is checked against its fingerprints before it is shown.',
+    ]) expect(claimsToday(fine), fine).toBe(false)
   })
 
   it('no string claims that screening or verification happens today, unless it is allowed with a reason', () => {
@@ -247,5 +304,111 @@ describe('the demo record and the drawings that print it', () => {
     expect(claimsToday('identlayer verifies the company. See the demo.')).toBe(true)
     expect(claimsToday('In the demo, four names are screened with no match.')).toBe(false)
     expect(claimsToday('identlayer screens each name once the lists are held.')).toBe(false)
+  })
+})
+
+/*
+ * Claims gate pass (11 December 2026): words written straight into the
+ * marketing components. The gates above read the message files and the
+ * demo record only, so a sentence typed into a component's JSX or a string
+ * literal was never checked. This reads every source file under
+ * src/components/marketing and src/app/(marketing) with the TypeScript
+ * parser (as src/server/usecases/copy-literals.test.ts does) and holds each
+ * piece of words to the same gate: JSX text, string literals and the fixed
+ * parts of template literals. A literal with no space that starts with a
+ * small letter is a message key, a prop value or a code ("verified" in
+ * `t('verified')"), not words a visitor reads, and is left out; words on the
+ * site are sentence case, so a one-word label such as "Checked" starts with a
+ * capital and is read.
+ */
+
+const MARKETING_ROOTS = ['components/marketing', 'app/(marketing)'] as const
+
+type Literal = { file: string; line: number; text: string }
+
+function literalsOf(file: string): Literal[] {
+  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const found: Literal[] = []
+  const add = (node: ts.Node, value: string) => {
+    const text = value.replace(/\s+/g, ' ').trim()
+    if (text === '' || (!/\s/.test(text) && !/^[A-Z]/.test(text))) return
+    found.push({ file: path.relative(SRC, file).split(path.sep).join('/'), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, text })
+  }
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxText(node)) add(node, node.text)
+    else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      if (!ts.isImportDeclaration(node.parent) && !ts.isExportDeclaration(node.parent)) add(node, node.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+const LITERALS: Literal[] = MARKETING_ROOTS.flatMap((root) => sources(path.join(SRC, root))).flatMap(literalsOf)
+
+const SPINE_ROW = 'A row of the demo record (DEMO.spine), printed only inside the drawings listed in SPINE_DRAWINGS, each held to a label that says demo by the tests above.'
+
+/** Words in a component that would be a claim alone, keyed `file: text`, each with its reason. */
+const ALLOWED_LITERALS: Record<string, string> = {
+  'components/marketing/graphics/demo.ts: Company identity verified': SPINE_ROW,
+  'components/marketing/graphics/demo.ts: Owners traced: 60% and 40%, both identified': SPINE_ROW,
+  'components/marketing/graphics/demo.ts: Screening: no match': SPINE_ROW,
+}
+
+const literalKey = (literal: Literal) => `${literal.file}: ${literal.text}`
+
+describe('words written straight into the marketing components', () => {
+  it('reads the components and the site pages', () => {
+    const files = new Set(LITERALS.map((literal) => literal.file))
+    expect([...files].some((file) => file.startsWith('components/marketing/'))).toBe(true)
+    expect([...files].some((file) => file.startsWith('app/(marketing)/'))).toBe(true)
+    expect(LITERALS.length).toBeGreaterThan(500)
+  })
+
+  it('no component writes a screening or verification claim, unless it is allowed with a reason', () => {
+    const found = LITERALS.filter((literal) => claimsToday(literal.text) && ALLOWED_LITERALS[literalKey(literal)] === undefined).map((literal) => `${literal.file}:${literal.line}: ${literal.text}`)
+    expect(found).toEqual([])
+  })
+
+  it('every allowed literal is still written and still needs its place, with a reason', () => {
+    const written = new Set(LITERALS.map(literalKey))
+    for (const [key, reason] of Object.entries(ALLOWED_LITERALS)) {
+      expect(written.has(key), `${key} is no longer written`).toBe(true)
+      expect(claimsToday(key.slice(key.indexOf(': ') + 2)), `${key} no longer needs to be allowed`).toBe(true)
+      expect(reason.length, key).toBeGreaterThan(20)
+    }
+  })
+
+  it('would catch a claim typed into JSX text, a string literal or a template literal', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claims-probe-'))
+    const file = path.join(dir, 'Probe.tsx')
+    try {
+      fs.writeFileSync(
+        file,
+        [
+          'export function Probe({ who }: { who: string }) {',
+          '  const alt = `Every name is screened, ${who} included.`',
+          '  return (',
+          '    <section aria-label="identlayer keeps the client’s checks, owners and screening on it">',
+          '      <p>An engagement with screening for every client.</p>',
+          '      <p>Identity verification on every buyer.</p>',
+          '      <img alt={alt} src="/x.png" />',
+          '      <p>{t(\'verified\')}</p>',
+          '    </section>',
+          '  )',
+          '}',
+        ].join('\n'),
+      )
+      const caught = literalsOf(file).filter((literal) => claimsToday(literal.text)).map((literal) => literal.text)
+      expect(caught).toEqual([
+        'Every name is screened,',
+        'identlayer keeps the client’s checks, owners and screening on it',
+        'An engagement with screening for every client.',
+        'Identity verification on every buyer.',
+      ])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

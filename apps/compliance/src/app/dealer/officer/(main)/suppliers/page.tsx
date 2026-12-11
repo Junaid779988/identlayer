@@ -10,6 +10,7 @@ import { ConsoleTable, DenseHeader, DenseModeProvider, type ConsoleRow } from '@
 import { consoleViewFor, DenseSwitch, saveConsoleView, tableWords } from '@/components/console/dense'
 import { dealerFormErrors, load, NotAvailable, supplierHref } from '@/components/dealer/parts'
 import { FormDisclosure } from '@/components/workspace/parts'
+import { ReassessTag } from '@/components/console/countryList'
 import { openSupplierAction } from '@/app/dealer/officer/actions'
 
 export default async function DealerSuppliersPage() {
@@ -32,7 +33,16 @@ export default async function DealerSuppliersPage() {
       country: { node: item.country === null ? <span className="text-ink-2">{k('dense.none')}</span> : countryName(item.country), sort: item.country === null ? '' : countryName(item.country) },
       settled: { node: t('officer.suppliers.progress', { settled: formatNumber(item.settled), total: formatNumber(item.total) }), sort: item.total === 0 ? '' : item.settled / item.total },
       notComplete: { node: formatNumber(item.couldNotComplete), sort: item.couldNotComplete },
-      status: { node: <StatusPill size="sm" status={status(item)} label={t(`officer.suppliers.state.${status(item)}`)} />, sort: t(`officer.suppliers.state.${status(item)}`) },
+      status: {
+        node: (
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusPill size="sm" status={status(item)} label={t(`officer.suppliers.state.${status(item)}`)} />
+            {/* Ratings pass: the supplier's rating needs a new assessment because of the country list. */}
+            {item.reassessment !== null ? <ReassessTag t={k} /> : null}
+          </span>
+        ),
+        sort: `${item.reassessment !== null ? '0' : '1'}${t(`officer.suppliers.state.${status(item)}`)}`,
+      },
       open: {
         node: (
           <Link asChild className="text-label">
@@ -90,6 +100,7 @@ export default async function DealerSuppliersPage() {
                     <StatusPill size="sm" status={status(item)} label={t(`officer.suppliers.state.${status(item)}`)} />
                     <span className="text-label font-normal text-ink-2">{t('officer.suppliers.progress', { settled: formatNumber(item.settled), total: formatNumber(item.total) })}</span>
                     {item.couldNotComplete > 0 ? <span className="text-label font-normal text-ink-2">{t('officer.suppliers.couldNotComplete', plural(item.couldNotComplete))}</span> : null}
+                    {item.reassessment !== null ? <ReassessTag t={k} /> : null}
                   </span>
                 </NextLink>
               </RowCard>

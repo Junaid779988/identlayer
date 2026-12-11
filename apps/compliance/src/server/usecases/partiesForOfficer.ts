@@ -1,4 +1,4 @@
-import { cddCompleteness, isCountryRiskFactor, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type CountryListReassessment, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
+import { latestOf, cddCompleteness, isCountryRiskFactor, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type CountryListReassessment, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
 import { countryListViewFor, ratingReassessment, type CountryListView } from './_countries'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
@@ -56,7 +56,7 @@ export async function partiesForOfficer(ctx: Ctx): Promise<OfficerPartyRow[]> {
     const onDeal = dealParties.find((row) => row.partyId === party.id)
     if (!onDeal) continue
     const verifications = await ctx.store.verifications.list(ctx.orgId, { partyId: party.id })
-    const latest = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id }))[0]
+    const latest = latestOf(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id }))
     const deal = places.dealOf(party.id)
     rows.push({
       partyId: party.id,

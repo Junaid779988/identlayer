@@ -230,7 +230,7 @@ describe('append-only collections', () => {
       ;(first as { summary: string }).summary = 'Changed'
     }).toThrow()
     const manifest = buildManifest([{ path: 'summary.json', bytes: new TextEncoder().encode('{}') }])
-    const file = await store.files.append(ORG, { kind: 'buyer_file', subjectId: 'deal-1', manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
+    const file = await store.files.append(officer, ORG, { kind: 'buyer_file', subjectId: 'deal-1', manifest, rootHash: manifest.rootHash, storagePath: 'files/demo', retainUntil: null })
     file.rootHash = 'tampered'
     file.manifest.entries.length = 0
     const again = await store.files.get(ORG, file.id)

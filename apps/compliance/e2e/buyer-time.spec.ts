@@ -33,13 +33,17 @@
  *     node_modules/.bin/playwright test --project=buyer-time
  *
  * BUYER_TIME_LINES=1 prints the lines counted as read on each screen.
+ * LINK_TIME_SCREENS=<folder> also writes the owner's welcome screen at 390
+ * and 1440 (sector link timing). A trust buying is walked after the owner.
  */
 import { expect as baseExpect, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
+import { MODELLED_LINK_MINUTES } from '../src/components/link/link-minutes'
+import { streamed } from './helpers'
 import type { BuyerTimeFixtures } from '../scripts/buyer-time-fixtures'
-import { LIMIT_SECONDS, throttle, walkLink, type LinkTime } from './link-time'
+import { LIMIT_SECONDS, printWalk as print, promiseIsTheModel as heldTo, throttle, walkLink, type LinkTime } from './link-time'
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 test.setTimeout(300_000)
@@ -49,16 +53,8 @@ const OWNER_LINKS = () => path.join(E2E_DATA_DIR, 'buyer-time-owner-links.json')
 const expect = baseExpect.configure({ timeout: 60_000 })
 const fixtures = (): BuyerTimeFixtures => JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'buyer-time-fixtures.json'), 'utf8')) as BuyerTimeFixtures
 
-/** Say what is true: the welcome screen's promise is the model rounded up to the minute, not a safe overstatement. */
-function promiseIsTheModel({ clock, promisedMinutes, summary }: LinkTime): void {
-  expect(promisedMinutes * 60, `the welcome screen promises less than the model: ${summary}`).toBeGreaterThanOrEqual(clock.seconds)
-  expect(promisedMinutes, `the welcome screen promises more than the model, rounded up: ${summary}`).toBe(Math.ceil(clock.seconds / 60))
-}
-
-function print(who: string, time: LinkTime): void {
-  console.log(`${who}: ${time.summary}`)
-  for (const step of time.clock.steps) console.log(`  ${step.seconds.toFixed(1).padStart(6)} s  ${step.step}`)
-}
+/* The welcome screen's promise is the model rounded up, and the figure link-minutes.ts records (sector link timing). */
+const promiseIsTheModel = (time: LinkTime, party: 'individual' | 'company' | 'trust' | 'owner' = 'individual') => heldTo(time, 'ae.real_estate', party)
 
 test('an overseas buyer finishes the link on a phone over slow 4G in under 10 minutes, and the welcome screen says how long', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
@@ -107,7 +103,7 @@ test('an overseas company buying lists two owners, passes each their own link an
   expect(time.ownerLinks.map((link) => link.name)).toEqual(OWNERS.map((owner) => owner.name))
   for (const link of time.ownerLinks) expect(link.url).toMatch(/\/l\/[\w-]{43}$/)
   fs.writeFileSync(OWNER_LINKS(), JSON.stringify(time.ownerLinks, null, 2), 'utf8')
-  promiseIsTheModel(time)
+  promiseIsTheModel(time, 'company')
 })
 
 test("an owner a company named finishes their own link on a phone over slow 4G, and the welcome screen says how long", async ({ page, context, browserName }) => {
@@ -122,5 +118,67 @@ test("an owner a company named finishes their own link on a phone over slow 4G, 
   const time = await walkLink(page, { name: first.name, token, organisation: 'Demo Realty' })
   print('owner', time)
   expect(time.clock.total('file'), 'an owner has no money step').toBe(0)
-  promiseIsTheModel(time)
+  promiseIsTheModel(time, 'owner')
+})
+
+/*
+ * Sector link timing (11 December 2026). A trust buying, a legal arrangement,
+ * by the same model and walk as the company: the pack's legal_arrangement
+ * checks ask for the people behind it and the source of its money, so its link
+ * has the company's steps. It lists two people (70 and 30 per cent), passes
+ * each their own link, gives one source with one document and sends. Its
+ * welcome screen has its own line (link.json welcome.timeTrust), held to the
+ * model like the others.
+ */
+test('an overseas trust buying lists two people behind it, passes each their own link and finishes on a phone over slow 4G, and the welcome screen says how long', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
+  const { trust } = fixtures()
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await context.setExtraHTTPHeaders({ 'x-real-ip': '198.51.100.85' })
+  await throttle(context, page)
+  const time = await walkLink(page, {
+    ...trust,
+    organisation: 'Demo Realty',
+    owners: [
+      { name: 'Demo Trustee Lindqvist', share: '70' },
+      { name: 'Demo Beneficiary Moreau', share: '30' },
+    ],
+    source: { kind: 'Savings', amount: '2,800,000', detail: 'Demo savings of the trust, held at a demo bank in London.' },
+  })
+  print('trust', time)
+  expect(time.ownerLinks).toHaveLength(2)
+  promiseIsTheModel(time, 'trust')
+})
+
+/*
+ * Sector link timing (11 December 2026): the owner's welcome screen at 390 and
+ * 1440, for docs/screens/link. Runs only with LINK_TIME_SCREENS set to the
+ * folder to write into. Opens the company's second owner's link, unthrottled,
+ * and only looks at the welcome screen.
+ */
+test("screenshots of an owner's welcome screen", async ({ browser }) => {
+  const folder = process.env['LINK_TIME_SCREENS']
+  test.skip(folder === undefined || folder === '', 'Set LINK_TIME_SCREENS to take the screenshots')
+  const out = path.resolve(folder ?? '.')
+  fs.mkdirSync(out, { recursive: true })
+  const ownerLinks = fs.existsSync(OWNER_LINKS()) ? (JSON.parse(fs.readFileSync(OWNER_LINKS(), 'utf8')) as LinkTime['ownerLinks']) : []
+  const second = ownerLinks[1]
+  expect(second, "the company test was shown the owners' links").toBeDefined()
+  if (second === undefined) return
+  for (const [width, height, ip] of [
+    [390, 844, '198.51.100.86'],
+    [1440, 900, '198.51.100.87'],
+  ] as const) {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: width < 600, extraHTTPHeaders: { 'x-real-ip': ip }, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
+    const page = await context.newPage()
+    await page.goto(new URL(second.url).pathname)
+    await streamed(page)
+    const flow = page.getByTestId('link-flow')
+    await expect(flow).toHaveAttribute('data-ready', 'true')
+    await expect(flow).toHaveAttribute('data-screen', 'welcome')
+    await expect(flow).toContainText(`It takes about ${String(MODELLED_LINK_MINUTES['ae.real_estate'].owner.promise)} minutes.`)
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: path.join(out, `link-welcome-owner-${String(width)}.png`), fullPage: true, animations: 'disabled', caret: 'hide' })
+    await context.close()
+  }
 })

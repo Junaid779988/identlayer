@@ -32,6 +32,7 @@ import {
   appendEvent,
   callerSeesOfficerOnly,
   DecisionRefusedError,
+  IssuedFileRefusedError,
   EmergencyAccessHeldError,
   InspectionZipExistsError,
   OfficerApprovalWaitingError,
@@ -56,6 +57,7 @@ import {
   type AccessLogRow,
   type DecisionRow,
   type IssuedFileRow,
+  type ShareRow,
   type EmergencyAccessRow,
   type EventRecord,
   type MutableCollection,
@@ -517,6 +519,16 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
     return mayDecideFor({ orgId, orgType: org.type, members, desk, approval }, caller)
   }
 
+  /** File kinds of the inspection pack (INSPECTION_PACK_KIND and its ZIP in core). */
+  const PACK_FILE_KINDS: readonly string[] = ['inspection_pack', 'inspection_pack_zip']
+
+  /** The brokerage's own owner, who may also export an inspection pack (app.owns_brokerage; question 180). */
+  async function ownsBrokerage(claimed: Caller, orgId: string): Promise<boolean> {
+    if (claimed.orgId !== orgId || claimed.role !== 'owner') return false
+    const caller = await confirmed(claimed)
+    return caller !== null && caller.orgType === 'brokerage'
+  }
+
   const DECISION_KINDS: readonly string[] = ['proceed', 'proceed_after_enhanced_checks', 'decline', 'exit_relationship', 'hold']
   const DECISION_SUBJECTS: Readonly<Record<string, TableName>> = { deal: 'deals', party: 'parties' }
   const REPORT_UPDATABLE = ['type', 'dealId', 'partyId', 'status', 'triggerRuleId', 'dueAt', 'holdUntil', 'payload'] as const
@@ -773,19 +785,45 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
       },
     },
 
+    /*
+     * Issued files and shares: an early refusal by core decidersOf, as
+     * decisions.append, before the database answers the same rule under the
+     * organisation's lock (app.files_pack_by_decider, app.shares_by_decider,
+     * files_insert and shares_insert, 20261211193000_buyer_file_rows_by_decider.sql)
+     * and stays the authority. The row names the person: the bound session's
+     * own (created_by = auth.uid(), shared_by = auth.uid()), or, written by
+     * the service role, the caller.
+     */
     files: {
-      ...appendOnly<IssuedFileRow>('files'),
+      ...readable<IssuedFileRow>('files'),
       /* One ZIP per inspection pack (files_one_zip_per_pack, 20261210294500_one_zip_per_inspection_pack.sql). */
-      async append(orgId, row) {
+      async append(caller, orgId, row) {
+        const pack = PACK_FILE_KINDS.includes(row.kind)
+        if (!(await mayDecide(caller, orgId)) && !(pack && (await ownsBrokerage(caller, orgId)))) throw new IssuedFileRefusedError()
+        const person = identity.kind === 'user' ? identity.userId : caller.userId
         try {
-          return await insertRow<IssuedFileRow>(identity, 'files', orgId, row, {}, author('files'))
+          return await insertRow<IssuedFileRow>(identity, 'files', orgId, row, {}, [['created_by', { col: 'created_by', kind: 'uuid' }, person]])
         } catch (error) {
           if (error instanceof DatabaseRuleError && error.code === '23505' && /files_one_zip_per_pack/.test(error.message)) throw new InspectionZipExistsError()
+          if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new IssuedFileRefusedError()
           throw error
         }
       },
     },
-    shares: appendOnly('shares'),
+    shares: {
+      ...readable<ShareRow>('shares'),
+      async append(caller, orgId, row) {
+        if (!(await mayDecide(caller, orgId))) throw new IssuedFileRefusedError()
+        const { sharedBy: _ignored, ...clean } = row as typeof row & { sharedBy?: unknown }
+        const person = identity.kind === 'user' ? identity.userId : caller.userId
+        try {
+          return await insertRow<ShareRow>(identity, 'shares', orgId, clean, { sharedBy: person })
+        } catch (error) {
+          if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new IssuedFileRefusedError()
+          throw error
+        }
+      },
+    },
     accessLog: {
       ...readable<AccessLogRow>('accessLog'),
       /* The database stamps `at` (access_log_stamp), and a person holds no insert right on it. */

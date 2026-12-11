@@ -15,7 +15,10 @@
  * routes (claims pass): `test-fail-site` makes the marketing catch-all
  * (an unknown address on the site) throw, for `(marketing)/error.tsx`, and
  * `test-fail-file` makes the public file check `/f/[fileNumber]` throw, for
- * its own `error.tsx` (`e2e/public-errors.spec.ts`). The test writes and removes the files. With the switch off
+ * its own `error.tsx` (`e2e/public-errors.spec.ts`). `test-fail-site-layout` makes the
+ * marketing layout itself throw on every site request while armed (the site's
+ * pages are rendered on demand: the root layout reads the locale), which `(marketing)/error.tsx`
+ * cannot catch, for the root `app/error.tsx` (claims gate pass). The test writes and removes the files. With the switch off
  * nothing is read, `/dev/fail` answers 404, and nothing changes. Set the switch on `next start`, never on
  * `next build`: the root layout also runs while the build prerenders static
  * pages, and an armed file there would fail the build.
@@ -29,7 +32,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { dataDir, dataMode } from './env'
 
-export type TestFailure = 'page' | 'root' | 'link' | 'site' | 'file'
+export type TestFailure = 'page' | 'root' | 'link' | 'site' | 'site-layout' | 'file'
 
 /** The demo record the thrown error names. */
 export const TEST_FAILURE_RECORD = 'DEMO-FAIL-0001 Demo Failing Buyer'

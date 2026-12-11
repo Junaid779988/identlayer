@@ -21,12 +21,13 @@
  *  4. Memberships, managed assignments, officer approvals and the organisation
  *     row itself are written only by an owner or admin of that organisation.
  *  5. A match decision, a legal hold, an event that records a decision
- *     (core eventKindDecides) and the inspection pack's files and events are
- *     written only by someone core decidersOf names for the organisation now
- *     (the pack also by the brokerage's owner), and a match decision's
- *     `decidedBy` is set from the caller.
- *  6. Reports, report filings, decisions and the event list use the bound
- *     caller. A caller passed as an argument is ignored.
+ *     (core eventKindDecides), every issued file (a buyer file, its PDF, the
+ *     inspection pack and its ZIP) and every share are written only by
+ *     someone core decidersOf names for the organisation now (the pack also
+ *     by the brokerage's owner), and a match decision's `decidedBy` is set
+ *     from the caller.
+ *  6. Reports, report filings, decisions, issued files, shares and the event
+ *     list use the bound caller. A caller passed as an argument is ignored.
  *  7. An issued file of another organisation can be read, and its access
  *     logged, only when a share row names the caller's organisation. The
  *     access log row always carries the caller as viewer.
@@ -44,7 +45,7 @@ import { HoldRefusedError, localStatusHolds, type HoldWriter } from './status-ho
 import type {
   AccessLogRow,
   AppendOnlyCollection,
-  IssuedFileRow,
+  FilesCollection,
   DealRow,
   LegalHoldRow,
   MatchDecisionRow,
@@ -52,6 +53,7 @@ import type {
   PartyRow,
   NewStoreRow,
   ReadableCollection,
+  SharesCollection,
   Store,
 } from './store'
 
@@ -251,17 +253,30 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
     return shares.some((share) => !withdrawn.has(share.id))
   }
 
-  const files: AppendOnlyCollection<IssuedFileRow> = {
-    ...appendOnly(store.files),
-    /* The inspection pack and its ZIP: the decider or the brokerage's owner (files_pack_by_decider in the database). */
-    async append(orgId, row) {
-      if (PACK_FILE_KINDS.includes(row.kind)) await assertDecides(orgId, true)
-      else await assertWrite(orgId, 'any')
-      return store.files.append(orgId, row)
+  /*
+   * A buyer file and its PDF by the decider, the inspection pack and its ZIP
+   * also by the brokerage's owner (files_pack_by_decider and files_insert in
+   * the database, 20261211193000_buyer_file_rows_by_decider.sql), always as
+   * the bound caller: a caller passed as an argument is ignored (6 above).
+   */
+  const files: FilesCollection = {
+    ...readable(store.files),
+    async append(_caller, orgId, row) {
+      await assertDecides(orgId, PACK_FILE_KINDS.includes(row.kind))
+      return store.files.append(caller, orgId, row)
     },
     async get(orgId, id) {
       if ((await mayRead(orgId)) || (await sharedWithCaller(orgId, id))) return store.files.get(orgId, id)
       return null
+    },
+  }
+
+  /* Shared by the decider, in the bound caller's name (app.shares_by_decider, shares_insert). */
+  const shares: SharesCollection = {
+    ...readable(store.shares),
+    async append(_caller, orgId, row) {
+      await assertDecides(orgId)
+      return store.shares.append(caller, orgId, row)
     },
   }
 
@@ -387,7 +402,7 @@ export function scopeStoreToCaller(store: Store, caller: Caller): Store {
       },
     },
     files,
-    shares: appendOnly(store.shares),
+    shares,
     accessLog,
     retentionEvents: mutable(store.retentionEvents),
     /* Placed and released only by someone who may decide now (app.legal_holds_by_decider). */

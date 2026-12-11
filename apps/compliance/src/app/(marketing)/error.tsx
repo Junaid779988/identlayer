@@ -7,7 +7,9 @@
  * sits inside the marketing layout, so the nav and footer stay, and says what
  * a visitor can do: try again, send a form again, or go to the home page. It
  * shows no detail of what failed. A failure in the marketing layout itself
- * still reaches the root error page. "Try again" calls Next's `retry`, not
+ * passes this page by (error.md: an error.tsx does not wrap the layout above
+ * it in the same segment) and reaches the root `app/error.tsx`, whose words
+ * fit a visitor too since the claims gate pass. "Try again" calls Next's `retry`, not
  * `reset` (node_modules/next/dist/docs/app/api-reference/file-conventions/error.md,
  * "retry").
  */

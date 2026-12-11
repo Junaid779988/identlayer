@@ -1,4 +1,4 @@
-import { comparePaymentMethods, isCountryRiskFactor, partyChecklist, type CountryListReassessment, requiredReports, type ChecklistPartKey, type ChecklistPartState, type DealRow, type DecisionRowKind, type EventRecord, type OfficerChoice, type PaymentMethod, type ReportTypeCode, type RiskRating, type UnexpectedMethod } from '@identlayer/core'
+import { latestOf, comparePaymentMethods, isCountryRiskFactor, partyChecklist, type CountryListReassessment, requiredReports, type ChecklistPartKey, type ChecklistPartState, type DealRow, type DecisionRowKind, type EventRecord, type OfficerChoice, type PaymentMethod, type ReportTypeCode, type RiskRating, type UnexpectedMethod } from '@identlayer/core'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
@@ -175,7 +175,7 @@ export async function dealForDecision(ctx: Ctx, input: DealForDecisionInput): Pr
   const partyDetail: DealForDecision['partyDetail'] = []
   const findEvidence = riskEvidenceFinder(ctx)
   for (const party of base.parties) {
-    const latest = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.partyId }))[0]
+    const latest = latestOf(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.partyId }))
     const rating = latest?.rating
     const missing = facts.cdd.find((item) => item.partyId === party.partyId)?.missing ?? []
     const row = await ctx.store.parties.get(ctx.orgId, party.partyId)

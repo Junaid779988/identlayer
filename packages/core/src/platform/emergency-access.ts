@@ -369,8 +369,8 @@ export function scopeStoreToEmergencyAccess(store: Store, viewer: Caller, orgId:
         return store.events.verify(target)
       },
     },
-    files: closedAppend('files', store.files),
-    shares: closedAppend('shares', store.shares),
+    files: { ...readable('files', store.files), append: async () => refuse() },
+    shares: { ...readable('shares', store.shares), append: async () => refuse() },
     /*
      * The organisation's access log, without the reads other platform staff
      * made under their own grants (access_log_select in

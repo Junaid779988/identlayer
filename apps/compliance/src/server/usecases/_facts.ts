@@ -25,6 +25,7 @@ import {
   type SanctionsMatchDecision,
   type SectorPack,
   type VerificationRow,
+  latestOf,
 } from '@identlayer/core'
 import { storeCaller, today, type Ctx } from './_ctx'
 
@@ -70,7 +71,7 @@ export async function partyGraph(ctx: Ctx, rootId: string): Promise<PartyGraph> 
     const screenings = await ctx.store.screenings.list(ctx.orgId, { partyId: id })
     const funds = await ctx.store.sourceOfFunds.list(ctx.orgId, { partyId: id })
     const assessments = await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: id })
-    const latest = assessments.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0]
+    const latest = latestOf(assessments)
     parties.push({
       id,
       kind: row.kind,
@@ -233,9 +234,7 @@ export async function proceedFacts(
   const dealChecks =
     subject.subjectType === 'deal' ? (await ctx.store.enhancedChecks.list(ctx.orgId, { subjectId: subject.deal.id })).length : 0
   for (const rootId of rootIds) {
-    const latest = (await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: rootId })).sort((a, b) =>
-      a.createdAt < b.createdAt ? 1 : -1,
-    )[0]
+    const latest = latestOf(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: rootId }))
     const partyRating = (latest?.rating ?? 'low') as RiskRating
     if ((RATING_ORDER[partyRating] ?? 0) > (RATING_ORDER[rating] ?? 0)) rating = partyRating
     if (partyRating === 'high') {

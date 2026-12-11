@@ -162,7 +162,7 @@ export default defineConfig({
     { name: 'card-nesting', testMatch: /\/card-nesting\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: what a party link page of another sector sends to the browser, its payload and its script chunks (payloads pass), on the same server as sector-words. See the top of e2e/link-payload.spec.ts. */
     { name: 'link-payload', testMatch: /\/link-payload\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
-    /* Not part of `e2e`: brief section 1's time measure for a dealer's customer, a corporate services client and an accounting client, modelled over slow 4G like buyer-time (payloads pass). See the top of e2e/sector-time.spec.ts. */
+    /* Not part of `e2e`: brief section 1's time measure for a dealer's customer, a corporate services client and an accounting client, modelled over slow 4G like buyer-time (payloads pass), and each sector's company, owner and trust (sector link timing). See the top of e2e/sector-time.spec.ts. */
     { name: 'sector-time', testMatch: /\/sector-time\.spec\.ts$/, use: { ...devices['iPhone 13'], browserName: 'chromium' } },
     { name: 'catalogue', testMatch: /\/catalogue\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: a match call sent from a review drawn before its list entry changed is refused and nothing is written (checks pass), with scripts/restartable-server.mjs and scripts/stale-call-fixtures.ts. See the top of e2e/stale-call.spec.ts. */

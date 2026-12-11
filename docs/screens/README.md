@@ -50,6 +50,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 - Checks pass (11 December 2026): `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES` for the three new guides, their drawings, the guides list and the three sector pages, into a scratch `GALLERY_DIR`) wrote the `site-v2` guide files for the dealer, company service provider and accountant guides and retook `site-v2/guides` and the three `site-sectors` sector pages; `e2e/desk-decides.spec.ts` (`DESK_DECIDES_SHOTS=1`) retook `team/desk-officer-not-recorded` and `team/desk-officer-waiting` with their details, now showing the standing as an icon and label; the other files that run writes were put back as they were. `src/test/screens-written.test.ts` fails when a file listed below is written by no spec; its list of hand-taken shots is empty.
 - Site pass (11 December 2026): `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES` for the three `-guide-link` shots and `og-cards`, into a scratch `GALLERY_DIR`) wrote `site-sectors/*-guide-link-*` (the close of each sector page with its guide link, at 390 and 1440, scale 2) and the social cards. The cards are now read from the `og:image` every page names, not from the files on record, so the ten missing cards (seven guides, three sector pages) were written; the other 17 came out the same bytes. `seo.test.ts` fails when a card the site serves is not on record and listed here.
 - Claims pass (11 December 2026): `e2e/public-errors.spec.ts` (`PUBLIC_ERRORS_SHOTS=1`) wrote `site-v2/site-error` (the marketing site's own error page, `(marketing)/error.tsx`) and `files/f-error` (the public file check's, `f/[fileNumber]/error.tsx`) at 390 and 1440, scale 2, each reached by a real failed request; `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES`, into a scratch `GALLERY_DIR`) retook the marketing pages whose drawings and words the pass changed (`site-v2/how-it-works`, `inspection` and `real-estate-guide-links`, `site-sectors/inspection`; the home, real estate and sector pages came out the same bytes, since a page over 1.5 MB keeps only its first window) and wrote seven new section shots of the drawings now labelled a demo: `site-v2/home-film`, `home-owners`, `real-estate-buyer`, `site-sectors/precious-metals-and-stones-parties`, `precious-metals-and-stones-gold`, `corporate-service-providers-nominees`, `corporate-service-providers-trusts`.
+- Claims gate pass (11 December 2026): `e2e/public-errors.spec.ts` (`PUBLIC_ERRORS_SHOTS=1`) wrote `site-v2/site-layout-error` (a failure in the marketing layout itself, which reaches the root `app/error.tsx`, now in words for every audience with a link home), and `e2e/surfaces.spec.ts` (`SURFACES_SHOTS=1`, `--grep "error pages"`) retook `surfaces/error-page` (the same root page, reached from `/dev/fail`), at 390 and 1440, scale 2, each reached by a real failed request.
 - `e2e/catalogue.spec.ts` (`CATALOGUE_SHOTS=1`, catalogue pass) writes the new `/design` sections to `m1` (`design-logo`, `design-index-tabs`, `design-developer-portal`, `design-shell-summary`, `design-wizard-stepper`, `design-upload-image`, `design-record-kinds`, and since the cleanup pass `design-card-states`, the index card at rest, held in its hover state and selected) and the root error page to `site-sectors/global-error`.
 - `e2e/polish.spec.ts` (`POLISH_SHOTS=1`) writes the inspection history as a dense table on the console and the desk (`console/inspection-history-table` and `desk/desk-inspection-history-table`, each a key screen with its `-detail`).
 
@@ -188,6 +189,8 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `queue-dense-390.png`, `queue-dense-1440.png`
 - `queue-reassess-390.png`, `queue-reassess-1440.png` (country limits pass: a rating to assess again in the officer queue)
 - `queue-reassess-detail-390.png`, `queue-reassess-detail-1440.png`
+- `risk-reassess-390.png`, `risk-reassess-1440.png` (ratings pass: a business risk sign-off with no recorded country list, "Needs a new look", kept in force, question 355)
+- `risk-reassess-detail-390.png`, `risk-reassess-detail-1440.png`
 - `risk-country-limits-390.png`, `risk-country-limits-1440.png` (country limits pass: the business risk page's country suggestion with the list's date and limits)
 - `risk-country-limits-detail-390.png`, `risk-country-limits-detail-1440.png`
 - `report-390.png`, `report-1440.png`
@@ -262,6 +265,10 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `desk-sector-provider-party-390.png`, `desk-sector-provider-party-1440.png`
 - `new-deal-390.png`, `new-deal-1440.png`
 - `queue-dense-390.png`, `queue-dense-1440.png`
+- `queue-reassess-390.png`, `queue-reassess-1440.png` (ratings pass: a provider client's rating to assess again in the desk's client console queue, linked to the desk's party page)
+- `queue-reassess-detail-390.png`, `queue-reassess-detail-1440.png`
+- `party-reassess-390.png`, `party-reassess-1440.png` (ratings pass: the desk's shared party page for that client, "Needs a new assessment" beside the kept rating)
+- `party-reassess-detail-390.png`, `party-reassess-detail-1440.png`
 
 ### `developer`
 
@@ -315,7 +322,10 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `supplier-spine-detail-390.png`, `supplier-spine-detail-1440.png`
 - `queue-reassess-390.png`, `queue-reassess-1440.png` (country limits review: a customer whose rating needs a new assessment, in the dealer's customers to review)
 - `queue-reassess-detail-390.png`, `queue-reassess-detail-1440.png`
-
+- `suppliers-reassess-390.png`, `suppliers-reassess-1440.png` (ratings pass: a supplier whose rating needs a new assessment, in the supplier list)
+- `suppliers-reassess-detail-390.png`, `suppliers-reassess-detail-1440.png`
+- `supplier-reassess-390.png`, `supplier-reassess-1440.png` (ratings pass: the supplier file's meter, "Needs a new assessment")
+- `supplier-reassess-detail-390.png`, `supplier-reassess-detail-1440.png`
 
 ### `files`
 
@@ -376,6 +386,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `link-review-390.png`, `link-review-1440.png`
 - `link-unavailable-390.png`, `link-unavailable-1440.png`
 - `link-welcome-390.png`, `link-welcome-1440.png`
+- `link-welcome-owner-390.png`, `link-welcome-owner-1440.png` (sector link timing pass, `buyer-time`, `LINK_TIME_SCREENS`: an owner a company named, on their own link, told "about 6 minutes")
 - `status-page-390.png`, `status-page-1440.png`
 
 ### `m1`
@@ -531,6 +542,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `real-estate-report-guides-detail-390.png`, `real-estate-report-guides-detail-1440.png`
 - `security-390.png`, `security-1440.png`
 - `site-error-390.png`, `site-error-1440.png`
+- `site-layout-error-390.png`, `site-layout-error-1440.png`
 - `terms-390.png`, `terms-1440.png`
 
 ### `site-v2/og`

@@ -157,20 +157,31 @@ export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOffic
        * state is read after it, and the document is stored only once the
        * check has passed. The waiting upload is also refused by the store's
        * own key (OfficerApprovalWaitingError below); that the accepted
-       * approval already names the desk officer is refused only here.
+       * approval already names the desk officer is refused only here. Since
+       * the store pass the document is stored after the row, not before it
+       * (below).
        */
       await ctx.system.lockDeciders(ctx.orgId)
       const state = await approvalState(ctx)
       if (state.status === 'submitted') throw new UseCaseError('conflict', WORDS.onboarding.approvalWaiting)
       if (standing(state, named.userId) === 'approved') throw new UseCaseError('conflict', WORDS.deskOfficerApproval.alreadyNamed)
-      const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
-      if (stored.sha256 !== sha256) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
+      /*
+       * The row and its event go first, naming the path the document will
+       * have (the path is its hash), and the document is stored only once
+       * the store has accepted them (store pass, 11 December 2026). Before,
+       * the document was stored after the check but before the row, so a row
+       * the database still refused (officer_approval_one_waiting, IL002, a
+       * lost connection) left a stored file no row names, and nothing can
+       * remove a stored file (question 126). Now a refused row stores
+       * nothing; a failed or differing store throws, and the transaction
+       * takes the row and the event back.
+       */
       const appended = await ctx.store.officerApprovals.append(ctx.orgId, {
         userId: named.userId,
         kind: 'officer',
         outsourced: true,
         moetApprovalReference: data.supervisorReference && data.supervisorReference.length > 0 ? data.supervisorReference : null,
-        documentPath: stored.path,
+        documentPath: path,
         approvedAt: null,
       })
       await emit(ctx, {
@@ -178,8 +189,10 @@ export async function recordDeskOfficerApproval(ctx: Ctx, input: RecordDeskOffic
         subjectId: appended.id,
         kind: OFFICER_APPROVAL_EVENT.submitted,
         summary: 'Officer approval document uploaded for the platform check, naming the managed desk officer',
-        payload: { path: stored.path, sha256, size: stored.size, outsourced: true, managedOrgId: named.managedOrgId },
+        payload: { path, sha256, size: bytes.byteLength, outsourced: true, managedOrgId: named.managedOrgId },
       })
+      const stored = await ctx.gateways.storage.put({ path, bytes, contentType: data.contentType })
+      if (stored.path !== path || stored.sha256 !== sha256 || stored.size !== bytes.byteLength) throw new UseCaseError('conflict', WORDS.onboarding.storedDiffers)
       return appended
     })
     return { submissionId: row.id }

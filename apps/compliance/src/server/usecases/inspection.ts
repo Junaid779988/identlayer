@@ -43,6 +43,7 @@ import {
   type StoredProgrammeRecord,
   type SectorPack,
   type ZipEntry,
+  latestOf,
 } from '@identlayer/core'
 import { LOGO_LOCKUP_HEIGHT, LOGO_LOCKUP_MARK, LOGO_LOCKUP_WIDTH, LOGO_LOCKUP_WORD } from '@identlayer/ui/logo-paths'
 import { z } from 'zod'
@@ -403,7 +404,7 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
           enhancedChecks: enhanced.map((row) => ({ measure: row.measure, finding: row.finding, recordedBy: name(row.recordedBy), recordedByUserId: row.recordedBy, at: row.createdAt })),
         })
       }
-      const latest = byTime(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: rootId })).at(-1)
+      const latest = latestOf(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: rootId }))
       const rootFunds = await ctx.store.sourceOfFunds.list(ctx.orgId, { partyId: rootId })
       const path = `${dealPath}/parties/${rootId}.json`
       evidence.push({ path, bytes: inspectionJson({ dealId: deal.id, customer: rootId, side, parties: people }) })
@@ -1114,8 +1115,8 @@ export async function exportInspectionPack(ctx: Ctx, input: ExportInspectionPack
    * their hash, so a failure leaves nothing that names them.
    */
   const file = await ctx.system.atomically(async () => {
-    const pack = await ctx.store.files.append(ctx.orgId, { kind: INSPECTION_PACK_KIND, subjectId: ctx.orgId, manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath, retainUntil: null })
-    await ctx.store.files.append(ctx.orgId, { kind: INSPECTION_PACK_ZIP_KIND, subjectId: pack.id, manifest: zipManifest, rootHash: zipManifest.rootHash, storagePath: zipPath, retainUntil: null })
+    const pack = await ctx.store.files.append(storeCaller(ctx), ctx.orgId, { kind: INSPECTION_PACK_KIND, subjectId: ctx.orgId, manifest: built.manifest, rootHash: built.manifest.rootHash, storagePath, retainUntil: null })
+    await ctx.store.files.append(storeCaller(ctx), ctx.orgId, { kind: INSPECTION_PACK_ZIP_KIND, subjectId: pack.id, manifest: zipManifest, rootHash: zipManifest.rootHash, storagePath: zipPath, retainUntil: null })
     await ctx.store.accessLog.append(ctx.orgId, { fileId: pack.id, viewerUserId: officer.userId, viewerOrgId: officer.orgId, at: ctx.now.toISOString() })
     await emit(ctx, {
       subjectType: 'inspection_pack',

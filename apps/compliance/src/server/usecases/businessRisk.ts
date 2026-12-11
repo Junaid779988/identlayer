@@ -34,6 +34,7 @@ import {
   type BraDimensionId,
   type BraGap,
   type BraState,
+  type CountryListReassessment,
   type BraSuggestion,
   type BraVersion,
   type ReviewState,
@@ -43,7 +44,7 @@ import {
 import { z } from 'zod'
 import { actorView, type ActorView, type SourceView } from './_console'
 import { notFound, packFor, parse, today, UseCaseError, type Ctx } from './_ctx'
-import { countryListViewFor, highRiskCountriesFor, type CountryListView } from './_countries'
+import { countryListStampFor, countryListViewFor, highRiskCountriesFor, ratingReassessment, recordStaleRatings, type CountryListView } from './_countries'
 import { appendProgramme, isoDay, programmeAbilities, readProgramme, requireProgrammeReader, requireProgrammeSigner, requireProgrammeWriter, seniorManagementInput, sourceViews } from './_programme'
 import { fill, WORDS } from './_words'
 
@@ -137,6 +138,14 @@ export interface BusinessRiskView {
   suggestions: BraSuggestion[]
   /** The high-risk country list behind the country suggestion: its date and what it leaves out (country limits pass). Null outside the UAE. */
   countryList: CountryListView | null
+  /**
+   * The signed version in force was signed off against an earlier high-risk
+   * country list, or before the sign-off recorded one (ratings pass; core
+   * countryListReassessment on its row's country_list). Null when it was not,
+   * when nothing is signed, or outside the UAE. Whether the assessment must be
+   * revised when the list changes is open question 355; nothing is changed.
+   */
+  reassessment: CountryListReassessment | null
   dimensions: BraDimensionView[]
   rules: BraRulesView
   /** DG-152's "at least annually", offered as the review date. The officer chooses. */
@@ -222,6 +231,22 @@ async function suggestionsFor(ctx: Ctx): Promise<BraSuggestion[]> {
   return list === undefined ? suggestions.filter((item) => item.kind !== 'high_risk_countries') : suggestions
 }
 
+/**
+ * Whether the signed version in force needs a new look because of the
+ * high-risk country list, and the officer-only event once per sign-off
+ * (ratings pass, recordStaleRatings). Its sign-off row holds the list
+ * (appendProgramme's `countryList`).
+ */
+async function signedVersionReassessment(ctx: Ctx, state: BraState): Promise<CountryListReassessment | null> {
+  const signOff = state.current?.signOff ?? null
+  if (signOff === null) return null
+  const row = (await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'programme' })).find((item) => item.id === signOff.id)
+  if (row === undefined) return null
+  const reason = ratingReassessment(await packFor(ctx), row)
+  if (reason !== null) await recordStaleRatings(ctx, [{ row, reason, subjectType: 'programme', subjectId: row.id }])
+  return reason
+}
+
 /** The builder: where the assessment stands, the draft to work on, and the suggestions. */
 export async function businessRiskForOfficer(ctx: Ctx): Promise<BusinessRiskView> {
   await requireProgrammeReader(ctx)
@@ -241,6 +266,7 @@ export async function businessRiskForOfficer(ctx: Ctx): Promise<BusinessRiskView
     gaps: state.draft === null ? null : braGaps(state.draft.revision.content),
     suggestions: await suggestionsFor(ctx),
     countryList: countryListViewFor(await packFor(ctx)),
+    reassessment: await signedVersionReassessment(ctx, state),
     dimensions: dimensionsView(),
     rules: rulesView(),
     suggestedReviewDue: addMonths(today(ctx), BRA_SUGGESTED_REVIEW_MONTHS),
@@ -315,10 +341,13 @@ export async function signOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRiskIn
   const gaps = braGaps(draft.revision.content)
   if (gaps.length > 0) throw new UseCaseError('blocked', WORDS.businessRisk.notComplete, [...new Set(gaps.map((gap) => WORDS.businessRisk.gap[gap.kind]))])
   const overall = draft.revision.content.overall as RiskLevel
+  /* Ratings pass: the sign-off records the high-risk country list the builder's country suggestion read, so a later list asks for a new look (businessRiskForOfficer). */
+  const stamp = countryListStampFor(await packFor(ctx))
   await appendProgramme(
     ctx,
     { type: 'bra.signoff', revisionId: draft.revision.id, version: draft.version, reviewDue: data.reviewDue, seniorManagement: data.seniorManagement, signedBy: user.userId, overall, at: ctx.now.toISOString() },
     { kind: 'programme.risk_assessment.signed_off', summary: `Business risk assessment version ${draft.version} signed off`, subjectId: 'business' },
+    { countryList: stamp },
   )
   return { version: draft.version, reviewDue: data.reviewDue }
 }

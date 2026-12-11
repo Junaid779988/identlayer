@@ -4,6 +4,7 @@ import { ICON_SIZE, Button, IndexCard, StatusPill, type Status } from '@identlay
 import { Circle, Clock } from 'lucide-react'
 import type { LinkFlowView } from '@/server/usecases'
 import { fill, type LinkCopy, type LinkSector } from './copy'
+import { welcomeTimeKey } from './link-minutes'
 import { ScreenTitle } from './parts'
 
 type StepId = LinkFlowView['steps'][number]
@@ -28,7 +29,8 @@ export function WelcomeScreen({ view, copy, sector, expires, onContinue }: { vie
   const started = view.stepsDone.length > 0
   const left = view.steps.filter((step) => step !== 'review' && !view.stepsDone.includes(step)).length
   const leftLabel = left === 0 ? t.leftNone : left === 1 ? t.leftOne : fill(t.leftMany, { n: left })
-  const time = view.role === 'owner' ? t.timeOwner : view.party.kind === 'individual' ? t.time : t.timeCompany
+  /* Each line's minutes are held to the timed model by ./link-minutes.ts and welcome-minutes.test.tsx. */
+  const time = t[welcomeTimeKey(view.role, view.party.kind)]
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">

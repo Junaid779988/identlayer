@@ -18,7 +18,8 @@ import { localStorePath } from '../src/server/local-data'
 import { createLocalHost } from '../src/server/local-host'
 import { DEMO_ORGS, PERSONAS } from '../src/server/personas'
 import { createSystemPort } from '../src/server/system'
-import { addParty, assessPartyRisk, createDeal, openEngagement, recordDealerSale, type Ctx } from '../src/server/usecases'
+import { addParty, assessPartyRisk, assignDeskOfficer, createDeal, openEngagement, openSupplierFile, recordDealerSale, saveBusinessRiskDraft, type Ctx } from '../src/server/usecases'
+import { BRA_DIMENSION_IDS, emptyBra, programmeRow } from '@identlayer/core'
 
 export interface CountryRiskFixtures {
   dealId: string
@@ -28,6 +29,11 @@ export interface CountryRiskFixtures {
   /** Country limits review: a dealer customer and a provider client whose ratings were stored before the list was read. */
   dealerStaleId: string
   providerStaleEngagementId: string
+  /** Ratings pass: the provider client behind that engagement, for the desk's shared party page. */
+  providerStaleClientId: string
+  providerOrgName: string
+  /** Ratings pass: a gold supplier whose rating was stored before the list was read. */
+  supplierStaleId: string
 }
 
 async function main(): Promise<void> {
@@ -37,7 +43,7 @@ async function main(): Promise<void> {
   if ((await host.store.organisations.list()).length === 0) throw new Error('Seed the store first (seed:reset).')
   const gateways = createLocalGateways(dir)
   const system = createSystemPort(host.store)
-  const as = (id: 'agent' | 'officer' | 'dealer-sales' | 'dealer-officer' | 'csp-staff' | 'csp-officer'): Ctx => {
+  const as = (id: 'agent' | 'officer' | 'dealer-sales' | 'dealer-officer' | 'csp-staff' | 'csp-officer' | 'platform-admin'): Ctx => {
     const persona = PERSONAS.find((item) => item.id === id)
     if (persona === undefined) throw new Error(`The demo ${id} is missing`)
     const org = Object.values(DEMO_ORGS).find((item) => item.id === persona.orgId)
@@ -78,7 +84,40 @@ async function main(): Promise<void> {
   })
   const cspOfficer = as('csp-officer')
   await cspOfficer.store.riskAssessments.append(cspOfficer.orgId, { subjectType: 'party', subjectId: engagement.clientPartyId, score: 20, rating: 'low', factors: [], engineVersion: '0.1.0', packVersion: 'demo' })
-  const fixtures: CountryRiskFixtures = { dealId: deal.id, partyId: party.id, staleId: stale.id, dealerStaleId: sale.customerId, providerStaleEngagementId: engagement.engagementId }
+  /*
+   * Ratings pass: a gold supplier whose rating was stored before the list was
+   * read (the supplier list and file say it needs a new assessment); the
+   * desk's managed officer named for the provider, as on /admin/desks, so the
+   * desk's queue and shared party page carry the provider client's stale
+   * rating; and a business risk sign-off as one stored before the sign-off
+   * recorded the list (no country_list), appended as the officer.
+   */
+  const { supplierId } = await openSupplierFile(dealerOfficer, { kind: 'company', displayName: 'Demo Refinery Earlier Rating', country: 'AE' })
+  await dealerOfficer.store.riskAssessments.append(dealerOfficer.orgId, { subjectType: 'party', subjectId: supplierId, score: 20, rating: 'low', factors: [], engineVersion: '0.1.0', packVersion: 'demo' })
+  await assignDeskOfficer(as('platform-admin'), { managedOrgId: DEMO_ORGS.desk.id, clientOrgId: DEMO_ORGS.csp.id, userId: 'user-demo-managed-officer', assignment: 'named', reason: 'Demo: ratings browser test' })
+  const content = emptyBra()
+  content.methodology = 'Demo method: each factor is rated for likelihood and impact on three levels by the officer.'
+  content.appetite = 'medium'
+  content.nationalAssessment = 'Demo note: the sector guidance rates real estate inherent risk as high.'
+  for (const id of BRA_DIMENSION_IDS) {
+    content.dimensions[id] = { likelihood: 'medium', impact: 'high', evidence: '', controls: 'Demo control: every party is identified, screened and reviewed by the officer.', controlStrength: 'strong', residual: 'medium', rationale: '' }
+  }
+  content.overall = 'medium'
+  const draft = await saveBusinessRiskDraft(officer, { content, basedOnRevisionId: null })
+  await officer.store.riskAssessments.append(
+    officer.orgId,
+    programmeRow({ type: 'bra.signoff', revisionId: draft.revisionId, version: draft.version, reviewDue: '2027-12-09', seniorManagement: null, signedBy: 'user-demo-officer', overall: 'medium', at: new Date().toISOString() }, 'demo'),
+  )
+  const fixtures: CountryRiskFixtures = {
+    dealId: deal.id,
+    partyId: party.id,
+    staleId: stale.id,
+    dealerStaleId: sale.customerId,
+    providerStaleEngagementId: engagement.engagementId,
+    providerStaleClientId: engagement.clientPartyId,
+    providerOrgName: DEMO_ORGS.csp.name,
+    supplierStaleId: supplierId,
+  }
   fs.writeFileSync(path.join(dir, 'country-risk-fixtures.json'), JSON.stringify(fixtures, null, 2), 'utf8')
   console.log('Country risk fixtures written')
 }

@@ -35,6 +35,7 @@ import {
   type CountryListReassessment,
   type RiskAssessmentRow,
   type StoredRiskFactor,
+  latestOf,
 } from '@identlayer/core'
 import { z } from 'zod'
 import { emit, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
@@ -42,7 +43,7 @@ import { actorView, mayDecide, mayPrepare, requireOfficerHere, requireOfficerVie
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
 import { matchesFor, partyGraph, proceedFacts, sanctionsDecision, waitingMatches } from './_facts'
 import { riskEvidenceFinder } from './_riskEvidence'
-import { countryListStampFor, ratingCountryNotes, ratingReassessment, riskCountries } from './_countries'
+import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleRatings, riskCountries, type StaleRating } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -50,11 +51,11 @@ async function engagementRecords(ctx: Ctx, engagementId: string) {
   return readEngagementRecords(await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: ENGAGEMENT_SUBJECT, subjectId: engagementSubjectId(engagementId) }), engagementId)
 }
 
-async function latestRating(ctx: Ctx, partyId: string): Promise<{ rating: RiskRating; score: number; at: string; factors: StoredRiskFactor[]; countryList: RiskAssessmentRow['countryList'] } | null> {
-  const rows = (await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party', subjectId: partyId })).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-  const latest = rows[0]
+async function latestRating(ctx: Ctx, partyId: string): Promise<{ id: string; rating: RiskRating; score: number; at: string; factors: StoredRiskFactor[]; countryList: RiskAssessmentRow['countryList'] } | null> {
+  /* Core latestOf: the same latest rating as the queue and the party page, also on a same-millisecond tie (ratings pass). */
+  const latest = latestOf(await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party', subjectId: partyId }))
   if (latest === undefined) return null
-  return { rating: latest.rating as RiskRating, score: latest.score, at: latest.createdAt, factors: latest.factors, countryList: latest.countryList ?? null }
+  return { id: latest.id, rating: latest.rating as RiskRating, score: latest.score, at: latest.createdAt, factors: latest.factors, countryList: latest.countryList ?? null }
 }
 
 async function openMatchCount(ctx: Ctx, partyIds: readonly string[]): Promise<{ possible: number; undecided: number }> {
@@ -85,12 +86,15 @@ export async function engagementsForOfficer(ctx: Ctx) {
   await requireOfficerView(ctx)
   const { pack } = await requireEngagementOrg(ctx)
   const rows: OfficerEngagementRow[] = []
+  const stale: StaleRating[] = []
   for (const deal of await engagementsVisible(ctx, pack)) {
     const facts = engagementFacts(deal)
     const client = await clientOf(ctx, deal)
     const partyIds = client === null ? [] : [client.id, ...(await ownersOf(ctx, client.id)).map((owner) => owner.party.id)]
     const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { dealId: deal.id })
     const rated = client === null ? null : await latestRating(ctx, client.id)
+    const reassessment = rated === null ? null : ratingReassessment(pack, rated)
+    if (client !== null && rated !== null && reassessment !== null && !stale.some((item) => item.row.id === rated.id)) stale.push({ row: rated, reason: reassessment, subjectType: 'party', subjectId: client.id })
     rows.push({
       engagementId: facts.engagementId,
       title: facts.title,
@@ -100,12 +104,14 @@ export async function engagementsForOfficer(ctx: Ctx) {
       createdAt: facts.createdAt,
       client: client === null ? null : { partyId: client.id, name: client.displayName, kind: client.kind },
       rating: rated?.rating ?? null,
-      reassessment: rated === null ? null : ratingReassessment(pack, rated),
+      reassessment,
       redFlags: recordedRedFlags(await engagementRecords(ctx, deal.id)).length,
       undecidedMatches: (await openMatchCount(ctx, partyIds)).undecided,
       reportsOpen: reports.filter((report) => report.status !== 'filed').length,
     })
   }
+  /* Ratings pass: the officer-only event, once per stale rating. */
+  await recordStaleRatings(ctx, stale)
   return {
     engagements: rows,
     counts: {

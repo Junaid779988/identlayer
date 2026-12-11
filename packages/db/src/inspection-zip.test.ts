@@ -6,8 +6,8 @@
  * separate connections at once).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { buildManifest, createLocalStore, InspectionZipExistsError, localStoreAtomically, type Store } from '@identlayer/core'
-import { officer, ORG, seedContractFixture } from './contract'
+import { buildManifest, createLocalStore, InspectionZipExistsError, IssuedFileRefusedError, localStoreAtomically, type Store } from '@identlayer/core'
+import { agent, officer, ORG, seedContractFixture } from './contract'
 import { createPostgresStore } from './postgres-store'
 import { sqlState } from './sql'
 import { createTestDatabase, type TestDatabase } from './testing/pglite'
@@ -17,7 +17,7 @@ const bytes = (text: string) => new TextEncoder().encode(text)
 
 async function pack(store: Store, orgId = ORG) {
   const manifest = buildManifest([{ path: 'index.json', bytes: bytes(`{"demo":"${crypto.randomUUID()}"}`) }])
-  return store.files.append(orgId, { kind: 'inspection_pack', subjectId: orgId, manifest, rootHash: manifest.rootHash, storagePath: `inspection/${orgId}/${manifest.rootHash}`, retainUntil: null })
+  return store.files.append(officer, orgId, { kind: 'inspection_pack', subjectId: orgId, manifest, rootHash: manifest.rootHash, storagePath: `inspection/${orgId}/${manifest.rootHash}`, retainUntil: null })
 }
 
 function zipOf(packId: string, label: string = crypto.randomUUID()) {
@@ -28,17 +28,17 @@ function zipOf(packId: string, label: string = crypto.randomUUID()) {
 /** The rules every store keeps: a second ZIP is refused, eight at once leave one, other packs are free. */
 async function oneZip(write: () => Store, read: Store) {
   const first = await pack(write())
-  await write().files.append(ORG, zipOf(first.id))
-  await expect(write().files.append(ORG, zipOf(first.id))).rejects.toThrow(InspectionZipExistsError)
+  await write().files.append(officer, ORG, zipOf(first.id))
+  await expect(write().files.append(officer, ORG, zipOf(first.id))).rejects.toThrow(InspectionZipExistsError)
 
   const second = await pack(write())
-  const outcomes = await Promise.allSettled(Array.from({ length: 8 }, (_, index) => write().files.append(ORG, zipOf(second.id, String(index)))))
+  const outcomes = await Promise.allSettled(Array.from({ length: 8 }, (_, index) => write().files.append(officer, ORG, zipOf(second.id, String(index)))))
   expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1)
   for (const outcome of outcomes) if (outcome.status === 'rejected') expect(outcome.reason).toBeInstanceOf(InspectionZipExistsError)
 
   /* Each pack has exactly one ZIP; another pack still takes its own. */
   const third = await pack(write())
-  await write().files.append(ORG, zipOf(third.id))
+  await write().files.append(officer, ORG, zipOf(third.id))
   for (const packId of [first.id, second.id, third.id]) expect(await read.files.list(ORG, { kind: 'inspection_pack_zip', subjectId: packId })).toHaveLength(1)
 }
 
@@ -53,10 +53,10 @@ describe('one ZIP per inspection pack (local store)', () => {
     const store = await createLocalStore()
     await seedContractFixture({ store, addUsers: async () => undefined, close: async () => undefined })
     const first = await pack(store)
-    await store.files.append(ORG, zipOf(first.id))
+    await store.files.append(officer, ORG, zipOf(first.id))
     const atomically = localStoreAtomically(store)
     if (atomically === null) throw new Error('The local store should have its own transactions')
-    await expect(atomically(() => store.files.append(ORG, zipOf(first.id)))).rejects.toThrow(InspectionZipExistsError)
+    await expect(atomically(() => store.files.append(officer, ORG, zipOf(first.id)))).rejects.toThrow(InspectionZipExistsError)
     expect(await store.files.list(ORG, { kind: 'inspection_pack_zip', subjectId: first.id })).toHaveLength(1)
   })
 })
@@ -91,8 +91,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       /*
        * The service role names the person who exported the pack (created_by):
        * since the dbwrites pass a pack naming nobody is refused for every role
-       * (app.files_pack_by_decider, IL002), so the server's store, which
-       * names nobody, cannot write one.
+       * (app.files_pack_by_decider, IL002). The server's store names the
+       * caller it is given (below).
        */
       const asService = async (orgId: string, kind: 'inspection_pack' | 'inspection_pack_zip', subjectId: string, label: string) => {
         const manifest = buildManifest([{ path: 'index.json', bytes: bytes(`{"demo":"${label}"}`) }])
@@ -109,8 +109,27 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const first = await asService(ORG, 'inspection_pack', ORG, 'pack-1')
       await asService(ORG, 'inspection_pack_zip', first, 'zip-1')
       expect(await asService(ORG, 'inspection_pack_zip', first, 'zip-2').then(() => 'succeeded').catch((error: unknown) => sqlState(error) ?? 'error')).toBe('23505')
-      /* The server's store names nobody: refused whatever the pack. */
-      await expect(pack(service)).rejects.toMatchObject({ code: 'IL002' })
+      /*
+       * The server's store names the caller as the person who exported the
+       * pack (store pass, 11 December 2026): the approved officer passes;
+       * an agent is refused before the database is asked, and the database
+       * refuses a row naming them too (IL002).
+       */
+      expect((await pack(service)).kind).toBe('inspection_pack')
+      await expect(service.files.append(agent, ORG, zipOf(first))).rejects.toBeInstanceOf(IssuedFileRefusedError)
+      const named = await db.client
+        .transaction(async (tx) => {
+          await tx.query(`select set_config('role', 'service_role', true)`)
+          const manifest = buildManifest([{ path: 'index.json', bytes: bytes('{"demo":"agent"}') }])
+          await tx.query(
+            `insert into public.files (org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, created_by)
+             values ($1::uuid, 'inspection_pack', 'organisation', $1::uuid, $2::text::jsonb, $3, $4, $5::uuid)`,
+            [ORG, JSON.stringify(manifest), manifest.rootHash, `inspection/${ORG}/${manifest.rootHash}`, agent.userId],
+          )
+        })
+        .then(() => 'succeeded')
+        .catch((error: unknown) => sqlState(error) ?? 'error')
+      expect(named).toBe('IL002')
       const zip = zipOf(first)
       const code = await db
         .superuser(

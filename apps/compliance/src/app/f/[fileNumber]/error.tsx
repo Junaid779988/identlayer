@@ -8,7 +8,7 @@ import { BrandMark } from '@/components/BrandMark'
 /**
  * The public file check's error page (claims pass, 11 December 2026). Anyone
  * holding a buyer file can open /f/[fileNumber] without signing in, so the
- * root `app/error.tsx` ("tell your administrator") does not fit them. This
+ * root `app/error.tsx` (then "tell your administrator") did not fit them. This
  * says the check gave no answer, that this says nothing against the file, and
  * offers "Try again" (Next's `retry`, not `reset`:
  * node_modules/next/dist/docs/app/api-reference/file-conventions/error.md,
