@@ -29,7 +29,7 @@ import { z } from 'zod'
 import { PROVIDER_COSTS } from '../../config/costs'
 import { demoDisplayName } from '../personas'
 import type { PlatformOrganisation } from '../system-account'
-import { emit, notFound, notPermitted, parse, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { emit, notFound, notPermitted, organisationHasOfficer, parse, reconcileOwnerLinksIfFirstOfficer, requireUser, storeCaller, UseCaseError, type Ctx, type UserActor } from './_ctx'
 import { plansWithAmounts } from './billingAccount'
 import { officerDocumentPrefix } from './onboarding'
 
@@ -85,7 +85,14 @@ export async function approvalsForPlatform(ctx: Ctx) {
     if (org.type !== 'brokerage' || org.approval.status === 'none') continue
     /* The check is "is this the supervisor's approval of the person named", so the name is part of it. A member of the brokerage, never a party. */
     const officerName = org.approval.officerUserId === null ? null : await officerDisplayName(ctx, org.approval.officerUserId)
-    items.push({ orgId: org.id, orgName: org.name, approval: org.approval, officerName, waiting: awaitingPlatformCheck(org.approval) })
+    /*
+     * Leftovers pass: what accepting the upload changes. It may name an
+     * outsourced officer (a managed desk's, `outsourced`), and it may replace
+     * an officer already approved; while it waits nobody decides (question 283).
+     */
+    /* Review of the leftovers pass: only while the upload waits. A returned upload has been checked, so "until this upload is checked" no longer holds. */
+    const replaces = org.approvalReplaces === null || !awaitingPlatformCheck(org.approval) ? null : { officerName: await officerDisplayName(ctx, org.approvalReplaces.officerUserId), approvedAt: org.approvalReplaces.approvedAt }
+    items.push({ orgId: org.id, orgName: org.name, approval: org.approval, officerName, outsourced: org.approval.outsourced, replaces, waiting: awaitingPlatformCheck(org.approval) })
   }
   return items
     .sort((a, b) => rank[a.approval.status] - rank[b.approval.status] || ((a.approval.submittedAt ?? '') < (b.approval.submittedAt ?? '') ? -1 : 1))
@@ -105,6 +112,13 @@ export type ReviewOfficerApprovalInput = z.input<typeof reviewOfficerApprovalInp
 export async function reviewOfficerApproval(ctx: Ctx, input: ReviewOfficerApprovalInput) {
   const user = requirePlatformStaff(ctx)
   const data = parse(reviewOfficerApprovalInput, input)
+  /*
+   * Since the officers pass (11 December 2026) nobody counts as the
+   * organisation's officer until an approval is accepted (core decidersOf),
+   * so the acceptance, not the naming, is what gives a brokerage its first
+   * officer: the deferred owner link reconcile runs once it commits.
+   */
+  const hadOfficer = data.outcome !== 'approved' || (await organisationHasOfficer(ctx, data.orgId))
   /* The organisation's record of the check and the platform's own are one write. */
   await ctx.system.atomically(async () => {
     const result = await ctx.system.recordOfficerApprovalCheck({
@@ -125,6 +139,7 @@ export async function reviewOfficerApproval(ctx: Ctx, input: ReviewOfficerApprov
       payload: data,
     })
   })
+  if (data.outcome === 'approved') await reconcileOwnerLinksIfFirstOfficer(ctx, data.orgId, hadOfficer)
   return { outcome: data.outcome }
 }
 

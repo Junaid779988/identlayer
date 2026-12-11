@@ -44,6 +44,8 @@ export const PERSONAS = [
   { id: 'platform-admin', userId: 'user-demo-platform-admin', displayName: 'Adam Demo', orgId: DEMO_ORGS.platform.id, role: 'admin' },
   { id: 'dealer-officer', userId: 'user-demo-dealer-officer', displayName: 'Rashid Demo', orgId: DEMO_ORGS.dealer.id, role: 'officer' },
   { id: 'dealer-sales', userId: 'user-demo-dealer-sales', displayName: 'Aisha Demo', orgId: DEMO_ORGS.dealer.id, role: 'agent' },
+  /* Leftovers pass (11 December 2026): the dealer's owner, so the owner's pages (the team page's managed desk officer upload among them) can be driven in a browser. */
+  { id: 'dealer-owner', userId: 'user-demo-dealer-owner', displayName: 'Mansour Demo', orgId: DEMO_ORGS.dealer.id, role: 'owner' },
   { id: 'csp-officer', userId: 'user-demo-csp-officer', displayName: 'Hamdan Demo', orgId: DEMO_ORGS.csp.id, role: 'officer' },
   { id: 'csp-staff', userId: 'user-demo-csp-staff', displayName: 'Reem Demo', orgId: DEMO_ORGS.csp.id, role: 'agent' },
   { id: 'auditors-officer', userId: 'user-demo-auditors-officer', displayName: 'Zayed Demo', orgId: DEMO_ORGS.auditors.id, role: 'officer' },

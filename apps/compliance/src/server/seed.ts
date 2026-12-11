@@ -474,6 +474,8 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   await recordMatchDecision(as('officer'), {
     partyId: declinedBuyer.partyId,
     listEntryReference: declinedMatch.listEntryRef,
+    /* The entry the seed just read from the screening, as the review sends the one it drew (leftovers pass). */
+    listEntryHash: declinedMatch.listEntryHash,
     decision: 'partial',
     reason: 'Demo reason: the name is close and the date of birth could not be compared.',
     dealId: declined,

@@ -97,7 +97,7 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
   /* Possible matches no officer has ruled on. The procedure and its timing sit in guidance not yet read (open question 5). */
   for (const open of await matchesFor(ctx, parties.map((party) => party.id))) {
     /* Desk pass: a match whose entry changed since its call is back in the queue (needsCall); the earlier call stays on record. */
-    if (!needsCall(open)) continue
+    if (!(await needsCall(ctx, open))) continue
     const deal = dealOfParty(open.partyId)
     const screening = await ctx.store.screenings.get(ctx.orgId, open.screeningId)
     items.push({

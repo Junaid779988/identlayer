@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import { DEMO_ORGS } from '../personas'
 import { dealerCustomerForOfficer, dealerSaleForOfficer, matchForReview, openSupplierFile, recordMatchDecision, supplierFileForOfficer, UseCaseError, type Ctx } from './index'
+import { readEntry } from '../../test/entry-read'
 
 /** No call yet: the standing every surface reads (calls pass, callStandingOf). */
 const NO_CALL = { state: 'none', earlierListVersion: false, callListVersionHash: null }
@@ -74,7 +75,7 @@ describe('two parties matching one list entry on a dealer file', () => {
     expect((await matchForReview(officer(h), { partyId: ownerId, listEntryReference: REFERENCE })).partyName).toBe('Demo Shared Owner')
 
     /* A call on the owner names the call on the owner's row only. */
-    await recordMatchDecision(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth on the passport.' })
+    await recordMatchDecision(officer(h), await readEntry(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth on the passport.' }))
     const after = (await dealerCustomerForOfficer(officer(h), { customerId })).matches.filter((item) => item.listEntryReference === REFERENCE)
     expect(after.map((item) => [item.partyId, item.decision])).toEqual([
       [customerId, null],
@@ -100,7 +101,7 @@ describe('two parties matching one list entry on a dealer file', () => {
     expect((await matchForReview(officer(h), { partyId: supplierId, listEntryReference: REFERENCE })).partyName).toBe('Demo Shared Refiner Ltd')
     expect((await matchForReview(officer(h), { partyId: ownerId, listEntryReference: REFERENCE })).partyName).toBe('Demo Shared Refiner Owner')
 
-    await recordMatchDecision(officer(h), { partyId: supplierId, listEntryReference: REFERENCE, decision: 'confirmed', reason: 'Demo: the same company on the list entry.' })
+    await recordMatchDecision(officer(h), await readEntry(officer(h), { partyId: supplierId, listEntryReference: REFERENCE, decision: 'confirmed', reason: 'Demo: the same company on the list entry.' }))
     expect((await supplierFileForOfficer(officer(h), { supplierId })).matches.map((item) => item.decision)).toEqual(['confirmed', null])
 
     expect(await code(supplierFileForOfficer(h.as('dealer-sales'), { supplierId }))).toBe('not_permitted')

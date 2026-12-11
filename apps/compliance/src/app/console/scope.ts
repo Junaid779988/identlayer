@@ -3,7 +3,8 @@ import type { ConsoleScope } from '@/components/console/scope'
 import { issueBuyerFileAction, shareBuyerFileAction, withdrawShareAction } from '@/components/files/actions'
 import { placeLegalHoldAction, releaseLegalHoldAction } from '@/components/console/retention-actions'
 import { copyProviderDocumentsAction, retryOwnerLinksAction } from '@/components/console/provider-actions'
-import type { Ctx } from '@/server/usecases'
+import { newLinkExpiresAt, type Ctx } from '@/server/usecases'
+import { formatDate } from '@/i18n/format'
 import { sectorOf } from '@/components/console/sectorNouns'
 import { consoleListsFor, sectorHomeFor } from '@/config/console-sector'
 import { recordDecisionAction, sendLinkAction } from './(main)/decisions/actions'
@@ -55,7 +56,8 @@ export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
       },
       title: w('link.title'),
       resendTitle: w('link.resendTitle'),
-      description: w('link.description'),
+      /* When a link sent now stops working, under the lifetime the organisation chose, as a Dubai date (address pass). */
+      description: w('link.description', { date: formatDate(await newLinkExpiresAt(ctx)) }),
     },
     actions: {
       /* Brief 7.2: the officer's deal page sends links too, like the desk's. The use-case is the workspace's (issuePartyLink). */

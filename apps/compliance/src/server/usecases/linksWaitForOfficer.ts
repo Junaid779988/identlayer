@@ -1,7 +1,8 @@
 /**
  * Question 265 (doors pass, 11 December 2026): while an organisation has no
- * one the system reads as its officer (an officer, a deputy officer or a
- * named desk officer), a buyer or seller who agrees to the checks through a
+ * one the system reads as its officer (someone who may decide now, core
+ * decidersOf: the officer the accepted approval names, at the brokerage or
+ * the desk, or a deputy; officers pass), a buyer or seller who agrees to the checks through a
  * link reads as not having agreed, and cannot start the identity check
  * (consentRecorded in system.ts, linkFlowView.ts). The owner has not decided
  * whether links should wait for a named officer, so sending one is not
@@ -13,7 +14,14 @@
  */
 import { requireWriter, type Ctx } from './_ctx'
 
-export type LinksWaitForOfficer = { waiting: false } | { waiting: true; youName: boolean }
+/**
+ * `awaitingCheck`: an officer is named and the latest approval upload waits
+ * for the platform's check, so nobody counts as the officer yet (officers
+ * pass, 11 December 2026: core decidersOf counts nobody until an approval is
+ * accepted; questions 283 and 293). Then there is nobody to name, only a
+ * check to wait for. Yes or no only, as the onboarding status shows the owner.
+ */
+export type LinksWaitForOfficer = { waiting: false } | { waiting: true; youName: boolean; awaitingCheck: boolean }
 
 /**
  * For whoever may send links: whether links wait for an officer to be
@@ -23,5 +31,6 @@ export type LinksWaitForOfficer = { waiting: false } | { waiting: true; youName:
 export async function linksWaitForOfficer(ctx: Ctx): Promise<LinksWaitForOfficer> {
   const user = requireWriter(ctx)
   if (await ctx.system.officerNamed(ctx.orgId)) return { waiting: false }
-  return { waiting: true, youName: user.role === 'owner' && user.orgType === 'brokerage' }
+  const approval = await ctx.system.officerApproval(ctx.orgId)
+  return { waiting: true, youName: user.role === 'owner' && user.orgType === 'brokerage', awaitingCheck: approval?.status === 'submitted' }
 }

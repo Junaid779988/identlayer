@@ -26,7 +26,13 @@ import { localStorePath } from '../src/server/local-data'
 import { createLocalHost } from '../src/server/local-host'
 import { DEMO_ORGS, PERSONAS, type PersonaId } from '../src/server/personas'
 import { createSystemPort } from '../src/server/system'
-import { recordMatchDecision } from '../src/server/usecases'
+import { recordMatchDecision, matchForReview } from '../src/server/usecases'
+
+/** The entry as the officer's review draws it: a call names the entry its officer read (leftovers pass). */
+async function readEntry<T extends { partyId: string; listEntryReference: string }>(ctx: Parameters<typeof matchForReview>[0], input: T): Promise<T & { listEntryHash: string }> {
+  return { ...input, listEntryHash: (await matchForReview(ctx, { partyId: input.partyId, listEntryReference: input.listEntryReference })).listEntryHash }
+}
+
 
 export interface CallStandingFixtures {
   realty: { partyId: string; partyName: string; listEntryReference: string; earlierCall: string }
@@ -76,8 +82,8 @@ async function main(): Promise<void> {
 
   /* Demo Gold and Gems: a call on the customer's and the supplier's own match, then the entry changes. */
   const dealerOfficer = as('dealer-officer', DEMO_ORGS.dealer.type)
-  await recordMatchDecision(dealerOfficer, { partyId: dealerMatches.customer.customerId, listEntryReference: dealerMatches.listEntryReference, decision: 'false_positive', reason: 'Demo: the passport shows another date of birth.' })
-  await recordMatchDecision(dealerOfficer, { partyId: dealerMatches.supplier.supplierId, listEntryReference: dealerMatches.listEntryReference, decision: 'partial', reason: 'Demo: the name is close and the country could not be compared.' })
+  await recordMatchDecision(dealerOfficer, await readEntry(dealerOfficer, { partyId: dealerMatches.customer.customerId, listEntryReference: dealerMatches.listEntryReference, decision: 'false_positive', reason: 'Demo: the passport shows another date of birth.' }))
+  await recordMatchDecision(dealerOfficer, await readEntry(dealerOfficer, { partyId: dealerMatches.supplier.supplierId, listEntryReference: dealerMatches.listEntryReference, decision: 'partial', reason: 'Demo: the name is close and the country could not be compared.' }))
   await pause()
   await changed(DEMO_ORGS.dealer.id, dealerMatches.customer.customerId, dealerMatches.listEntryReference)
   await changed(DEMO_ORGS.dealer.id, dealerMatches.supplier.supplierId, dealerMatches.listEntryReference)

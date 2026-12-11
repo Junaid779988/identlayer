@@ -36,6 +36,7 @@ import {
   verifySourceOfFunds,
   type Ctx,
 } from './index'
+import { readEntry } from '../../test/entry-read'
 
 const REALTY = DEMO_ORGS.realty.id
 let h: Harness
@@ -241,7 +242,7 @@ describe('screening and match decisions', () => {
     const queue = await queueForOfficer(h.as('officer'))
     const match = queue.find((item) => item.kind === 'match_review' && item.dealId === h.seed.deals.marinaGate)
     if (match?.kind !== 'match_review' || match.partyId === null) throw new Error('no match')
-    const input = { partyId: match.partyId, listEntryReference: match.listEntryReference, decision: 'false_positive', reason: 'Demo: different date of birth.' } as const
+    const input = await readEntry(h.as('officer'), { partyId: match.partyId, listEntryReference: match.listEntryReference, decision: 'false_positive', reason: 'Demo: different date of birth.' } as const)
     expect(await code(recordMatchDecision(h.as('agent'), input))).toBe('not_permitted')
     expect(await code(recordMatchDecision(h.as('owner'), input))).toBe('not_permitted')
     expect(await code(recordMatchDecision(h.as('officer'), { ...input, reason: '  ' }))).toBe('invalid_input')
@@ -262,6 +263,7 @@ describe('screening and match decisions', () => {
     const { reportIds } = await recordMatchDecision(h.as('officer'), {
       partyId: match.partyId,
       listEntryReference: match.listEntryReference,
+      listEntryHash: (await readEntry(h.as('officer'), { partyId: match.partyId, listEntryReference: match.listEntryReference })).listEntryHash,
       decision: 'partial',
       reason: 'Demo: cannot rule it out.',
       dealId: h.seed.deals.palmCourt,

@@ -29,6 +29,7 @@ import {
   type VerificationRow,
 } from '@identlayer/core'
 import { createAccountSystem, developerStanding, refuseUnlessActive, type AccountSystemPort } from './system-account'
+import { decidersFor } from './deciders'
 
 /** What recordOwnerLink writes: who caused it, the summary and the hash of ownerLinkedPayload. */
 export interface OwnerLinkEvent {
@@ -110,8 +111,8 @@ export interface SystemPort extends AccountSystemPort {
   /** Whether a party gave this consent through its own link. Yes or no only: the link flow reads it, and the event history stays closed to link holders. */
   /**
    * The payload hashes of the `verification.owner_linked` events on a company,
-   * read as the organisation's officer (officerReader: its officer, deputy
-   * officer or a managed officer named for it). Only hashes: the owner-link
+   * read as the organisation's officer (officerReader: someone who may
+   * decide for it now, core decidersOf). Only hashes: the owner-link
    * write checks it under the organisation's lock so a link is recorded once
    * whoever writes it, a link holder who reads no events included (review of
    * the sumsub pass, 10 December 2026: Sumsub's companyStructureChanged
@@ -145,8 +146,8 @@ export interface SystemPort extends AccountSystemPort {
   consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
   /**
    * Whether the organisation has someone the system reads consents and
-   * shared files as (officerReader: its officer, deputy officer or a named
-   * desk officer). Yes or no only, no name (doors pass, 11 December 2026):
+   * shared files as (officerReader: someone who may decide for it now, core
+   * decidersOf; officers pass). Yes or no only, no name (doors pass, 11 December 2026):
    * with none, a link holder's consent reads as not given (question 265), so
    * the screens that send links say so first.
    */
@@ -238,8 +239,7 @@ export interface SystemPortOptions {
 export function createSystemPort(store: Store, options: SystemPortOptions = {}): SystemPort {
   /**
    * Who reads officer-only data, and writes reports, for a system operation:
-   * the organisation's officer, then its deputy, then a managed officer named
-   * for it. Never the owner or anyone else (owner links pass, 10 December
+   * someone who may decide for the organisation now (see below). Never the owner or anyone else (owner links pass, 10 December
    * 2026): with none of them, null, and the caller defers.
    *
    * Report drafts (syncReportDrafts), a link holder's consent
@@ -255,28 +255,20 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
    * either (CLAUDE.md rule 1: a named officer decides).
    */
   async function officerReader(orgId: string): Promise<Caller | null> {
-    const org = await store.organisations.get(orgId)
-    if (org === null) return null
-    const members = await store.memberships.list(orgId)
-    for (const role of ['officer', 'deputy_officer'] as const) {
-      const member = members.find((row) => row.role === role)
-      if (member) return { userId: member.userId, orgId, role, orgType: org.type }
-    }
     /*
-     * Every named assignment, not only the first: one whose holder is no longer
-     * an officer at the desk must not hide one who is. The same set officersOf
-     * (jobs/run.ts) finds, so the webhook's gate and this reader agree (review
-     * of the owner links pass, 11 December 2026).
+     * The first of the people who may decide for the organisation now (core
+     * decidersOf through ../deciders.ts, officers pass, 11 December 2026):
+     * the officer the latest accepted approval names, at the brokerage or as
+     * its named desk officer, then its deputies. The same set officersOf
+     * (jobs/run.ts) finds and requireNamedOfficer checks, so the webhook's
+     * gate, this reader, the reminders and the decision gate agree. Before,
+     * the first officer member was read as whatever the approval said, and
+     * any named desk officer without one. With nobody (before the first
+     * acceptance, or while a newer upload waits for its check, question 283)
+     * the answer is null and the caller defers, as before with no officer.
      */
-    for (const other of await store.organisations.list({ type: 'managed_service' })) {
-      for (const assigned of (await store.managedAssignments.list(other.id, { clientOrgId: orgId })).filter((row) => row.namedAsOfficer)) {
-        const membership = (await store.memberships.list(other.id, { userId: assigned.userId })).find(
-          (row) => row.role === 'officer' || row.role === 'deputy_officer',
-        )
-        if (membership) return { userId: assigned.userId, orgId: other.id, role: membership.role, orgType: 'managed_service' }
-      }
-    }
-    return null
+    const [first] = await decidersFor(store, orgId)
+    return first === undefined ? null : { userId: first.userId, orgId: first.orgId, role: first.role, orgType: first.orgType }
   }
 
   async function ownerLinkHashesAsOfficer(orgId: string, companyId: string): Promise<string[] | null> {

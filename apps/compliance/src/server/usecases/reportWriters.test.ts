@@ -17,6 +17,7 @@ import path from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import { flagSuspicion, markReportFiled, markReportReady, recordMatchDecision, reportsForOfficer, UseCaseError } from './index'
+import { UNREAD_ENTRY } from '../../test/entry-read'
 
 let h: Harness
 
@@ -46,7 +47,7 @@ describe('who writes a report (question 97)', () => {
     expect(await code(markReportFiled(owner, { reportId, goamlReference: 'DEMO-REF-97', filedOn: '2026-12-09' }))).toBe('not_permitted')
     expect(await code(flagSuspicion(owner, { reportType: 'STR', dealId: h.seed.deals.creekVista, reason: 'Demo grounds' }))).toBe('not_permitted')
     expect(
-      await code(recordMatchDecision(owner, { partyId: 'any', listEntryReference: 'DEMO-ENTRY', decision: 'confirmed', reason: 'Demo reason', dealId: null })),
+      await code(recordMatchDecision(owner, { partyId: 'any', listEntryReference: 'DEMO-ENTRY', listEntryHash: UNREAD_ENTRY, decision: 'confirmed', reason: 'Demo reason', dealId: null })),
     ).toBe('not_permitted')
 
     const after = await reportsForOfficer(owner)

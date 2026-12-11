@@ -30,6 +30,8 @@ No function in the engine returns an approval. `canProceed` returns blockers and
 
 Which officer decides is read from the organisation's latest officer approval (`requireNamedOfficer`). A managed desk officer decides for a client only once the client's owner has uploaded the supervisor's approval naming them and the platform team has checked it, and only while the desk still names them (`recordDeskOfficerApproval`, `SystemPort.namedDeskOfficer`); naming them on `/admin/desks` grants nothing by itself (282, 283). A match call is recorded against the list entry the officer read: the review sends the entry hash it showed, and a call on an entry that changed since is refused (`recordMatchDecision`). A call on an entry that changed after it was made reads "Needs a new call" on every surface through one reader (`callStandingOf`, core `matchCallStanding`); the engine still reads the earlier call (270).
 
+The app reads who may decide through one rule (core `decidersOf`), but the database does not yet: its decision triggers (`app.is_officer_user`) and `app.can_decide` still accept any officer or deputy of the brokerage and any desk officer the desk names for it, whatever the latest approval says. Through the app this changes nothing, since every write passes `requireNamedOfficer` first; through the Data API, if it is exposed, a former officer could still write a decision with their own access token (`docs/STATUS.md`, officers pass).
+
 ## No tipping off
 
 Three layers, so a mistake in one does not leak:
@@ -40,7 +42,7 @@ Three layers, so a mistake in one does not leak:
 
 Agents see three states only: "With compliance", "Cleared", "Declined".
 
-Work the server does for an organisation without a person (report drafts, owner links, reading a party's consent and the files shared with a developer) runs as an officer: the officer, then the deputy, then each named desk officer whose holder is still an officer or deputy at the desk (`officerReader` in `src/server/system.ts`, the set `officersOf` finds), never the owner. With none, nothing is written and an officer-only event says why (`report.draft_not_created`), and consent reads as not given (265). The browser keeps no record name either: a card list remembers the card opened last only as a digest of its key (`OpenedRowCard`), since a tab's storage outlives a sign-out.
+Work the server does for an organisation without a person (report drafts, owner links, reading a party's consent and the files shared with a developer) runs as someone who may decide for it now, by the one rule the decision gate uses (core `decidersOf`, read by `src/server/deciders.ts`: the officer the latest accepted approval names, at the brokerage or as the desk officer the desk names for it, then the brokerage's deputies; `officerReader` in `src/server/system.ts`, the set `officersOf` finds, which also gets the deadline reminders), never the owner. With none, including while no approval is accepted (293), nothing is written and an officer-only event says why (`report.draft_not_created`), and consent reads as not given (265). The browser keeps no record name either: a card list remembers the card opened last only as a digest of its key (`OpenedRowCard`), since a tab's storage outlives a sign-out.
 
 Two checks sit outside the three layers, on what leaves the app or is drawn from events:
 

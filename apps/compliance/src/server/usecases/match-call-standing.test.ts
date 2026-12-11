@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import { DEMO_ORGS } from '../personas'
 import { matchesForOfficer, matchForReview, queueForOfficer, recordMatchDecision, UseCaseError } from './index'
+import { readEntry } from '../../test/entry-read'
 
 const REALTY = DEMO_ORGS.realty.id
 const REFERENCE = 'DEMO-UN-STANDING-1'
@@ -46,7 +47,7 @@ async function screen(h: Harness, partyId: string, version: string, entryHash: s
 async function partyWithCall(h: Harness): Promise<string> {
   const party = await h.host.store.parties.insert(REALTY, { kind: 'individual', displayName: 'Demo Standing Person', residenceCountry: 'AE', nationalityCountry: 'AE', sumsubApplicantId: null, riskRating: null, status: 'in_progress' })
   await screen(h, party.id, V1, ENTRY_A)
-  await recordMatchDecision(h.as('officer'), { partyId: party.id, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth on the passport.' })
+  await recordMatchDecision(h.as('officer'), await readEntry(h.as('officer'), { partyId: party.id, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth on the passport.' }))
   return party.id
 }
 
@@ -90,7 +91,7 @@ describe('a match call after the list changes', () => {
     await screen(h, partyId, V2, ENTRY_B)
     await new Promise((resolve) => setTimeout(resolve, 5))
     h.now = new Date(h.now.getTime() + 60_000)
-    await recordMatchDecision(h.as('officer'), { partyId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: the changed entry still names someone else.' })
+    await recordMatchDecision(h.as('officer'), await readEntry(h.as('officer'), { partyId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: the changed entry still names someone else.' }))
     const rows = await h.host.store.matchDecisions.list(REALTY, { partyId })
     expect(rows.filter((item) => item.listEntryReference === REFERENCE)).toHaveLength(2)
     const review = await matchForReview(h.as('officer'), { partyId, listEntryReference: REFERENCE })

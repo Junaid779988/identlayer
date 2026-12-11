@@ -19,6 +19,7 @@ import { READ_ONLY_REFUSAL } from './account-store'
 import { getSupabasePersonStore, getSupabaseSystemOptions } from './auth/database'
 import { buildLinkCtx, buildSystemCtx, buildUserCtx, type CtxBase } from './ctx-factory'
 import { getStore } from './data'
+import { clientAddressFrom, clientAddressSource } from './client-address'
 import { baseUrl, dataMode } from './env'
 import { getGateways, getOutbox, type StoredEmail } from './gateways'
 import { officersOf, ownerLinksOnFirstOfficer } from './jobs/run'
@@ -27,6 +28,7 @@ import { createSystemPort, type SystemPort } from './system'
 import { doorLimitFor } from './test-door-limit'
 import { createPostgresSeenStore } from './webhooks/seen-store'
 import { SUMSUB_WEBHOOK_ACTOR, sumsubSandboxOnly, type SumsubWebhookDeps } from './webhooks/sumsub'
+import { throughDoor } from './usecases/_door'
 import { linkStatusForHolder, localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type InvitationDeps, type InvitationDoor, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput, type LinkStatusView } from './usecases'
 
 async function base(): Promise<CtxBase> {
@@ -123,7 +125,7 @@ export async function getPageContext(surface: SurfaceId, options: { orgId?: stri
  * mode per process only (one process, demo data).
  */
 const limiterSlot = globalThis as unknown as { __identlayerLimiters?: Map<string, { local: RateLimiter; shared?: AnyRateLimiter }> }
-function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check' | 'walkthrough_address' | 'walkthrough_everyone' | 'invite_address' | 'invite_everyone', limit: number): AnyRateLimiter {
+function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check' | 'walkthrough_address' | 'walkthrough_everyone' | 'invite_address' | 'invite_everyone' | 'file_check_everyone', limit: number): AnyRateLimiter {
   const all = (limiterSlot.__identlayerLimiters ??= new Map())
   let entry = all.get(scope)
   if (entry === undefined) {
@@ -136,7 +138,7 @@ function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check' | 'w
 }
 /** Public links: 20 tries a minute per address. */
 const linkLimiter = (): AnyRateLimiter => doorLimiter('link_address', 20)
-/** And 600 a minute for everyone together, which holds even when the address header is made up. Our numbers, not a rule. */
+/** And 600 a minute for everyone together, which holds whatever address a caller writes, and is the only limit when no address is trusted (./client-address.ts). Our numbers, not a rule. */
 const globalLinkLimiter = (): AnyRateLimiter => doorLimiter('link_everyone', 600)
 
 /**
@@ -151,11 +153,15 @@ const globalWalkthroughLimiter = (): AnyRateLimiter => doorLimiter('walkthrough_
 const inviteLimiter = (): AnyRateLimiter => doorLimiter('invite_address', 20)
 const globalInviteLimiter = (): AnyRateLimiter => doorLimiter('invite_everyone', 600)
 
-/** The client address a door counts by: `x-real-ip` set by the host's proxy, else the first `x-forwarded-for`, else `unknown`. */
-async function clientAddress(): Promise<string> {
-  const requestHeaders = await headers()
-  const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
-  return forwarded && forwarded.length > 0 ? forwarded : 'unknown'
+/**
+ * The client address every public door counts by (address pass): only from
+ * the header the owner names for their host (IDENTLAYER_CLIENT_IP_HEADER,
+ * ./client-address.ts, question 296), else null. With null a door counts
+ * only its limit for everyone together, which no header a caller writes can
+ * get around. The one place a door reads an address.
+ */
+async function clientAddress(): Promise<string | null> {
+  return clientAddressFrom(await headers(), clientAddressSource())
 }
 
 export type LinkContext = { ok: true; ctx: Ctx; expiresAt: string } | { ok: false; reason: 'unavailable' | 'rate_limited' }
@@ -163,12 +169,9 @@ export type LinkContext = { ok: true; ctx: Ctx; expiresAt: string } | { ok: fals
 /** The context for the holder of a party link, or the one refusal a link page shows. */
 export async function getLinkContext(token: string): Promise<LinkContext> {
   const shared = await base()
-  const requestHeaders = await headers()
-  /* `x-real-ip` is set by the host's proxy. `x-forwarded-for` can be written by the caller where no proxy overwrites it. */
-  const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
   const opened = await openPartyLink(
     { system: shared.system ?? createSystemPort(shared.store), now: shared.now, rateLimiter: linkLimiter(), globalRateLimiter: globalLinkLimiter() },
-    { token, clientKey: forwarded && forwarded.length > 0 ? forwarded : 'unknown' },
+    { token, clientKey: await clientAddress() },
   )
   if (!opened.ok) return opened
   /* A suspended organisation's links do not open. The holder reads the same calm page as for any link that does not open. */
@@ -189,11 +192,9 @@ export type LinkPage =
  */
 export async function openLinkPage(token: string): Promise<LinkPage> {
   const shared = await base()
-  const requestHeaders = await headers()
-  const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
   const opened = await openPartyLink(
     { system: shared.system ?? createSystemPort(shared.store), now: shared.now, rateLimiter: linkLimiter(), globalRateLimiter: globalLinkLimiter() },
-    { token, clientKey: forwarded && forwarded.length > 0 ? forwarded : 'unknown' },
+    { token, clientKey: await clientAddress() },
     { allowUsed: true },
   )
   if (!opened.ok) return { kind: 'closed', reason: opened.reason }
@@ -209,8 +210,9 @@ export async function getSystemContext(orgId: string, name: string): Promise<Ctx
   return buildSystemCtx(await base(), orgId, name)
 }
 
-/** Public file checks: 30 a minute per address. Our number, not a rule. */
+/** Public file checks: 30 a minute per address, and (address pass) 300 for everyone together, so the page keeps a limit when no address is trusted. Our numbers, not a rule (question 155). */
 const fileCheckLimiter = (): AnyRateLimiter => doorLimiter('file_check', 30)
+const globalFileCheckLimiter = (): AnyRateLimiter => doorLimiter('file_check_everyone', 300)
 
 /**
  * For the public page /f/[fileNumber]: whether a buyer file with this number
@@ -218,9 +220,7 @@ const fileCheckLimiter = (): AnyRateLimiter => doorLimiter('file_check', 30)
  * the system port and storage alone, and returns no personal data.
  */
 export async function checkFilePublicly(input: PublicFileCheckInput): Promise<PublicFileCheck | { state: 'rate_limited' }> {
-  const requestHeaders = await headers()
-  const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
-  if (!(await fileCheckLimiter().hit(forwarded && forwarded.length > 0 ? forwarded : 'unknown')).allowed) return { state: 'rate_limited' }
+  if (!(await throughDoor({ rateLimiter: fileCheckLimiter(), globalRateLimiter: globalFileCheckLimiter(), clientKey: await clientAddress() }))) return { state: 'rate_limited' }
   const shared = await base()
   return publicFileCheck({ system: shared.system ?? createSystemPort(shared.store), storage: shared.gateways.storage }, input)
 }
@@ -262,7 +262,7 @@ export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env)
     refuseTestEvents: env['NODE_ENV'] === 'production' && dataMode() !== 'local',
     sandboxOnly: sumsubSandboxOnly(env),
     allowLegacySha1: env['SUMSUB_WEBHOOK_ALLOW_LEGACY_SHA1'] === 'true',
-    /* companyStructureChanged: whether there is an officer to read and write the record as (officersOf, the set the system port reads as). */
+    /* companyStructureChanged: whether there is an officer to read and write the record as (officersOf: who may decide now, core decidersOf, the set the system port reads as). */
     officerExists: async (orgId) => (await officersOf({ store: shared.store }, orgId)).length > 0,
   }
 }

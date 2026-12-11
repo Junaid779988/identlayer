@@ -25,6 +25,7 @@ import {
   supplierFileForOfficer,
   UseCaseError,
 } from './index'
+import { readEntry } from '../../test/entry-read'
 
 const DEALER = DEMO_ORGS.dealer.id
 const REALTY = DEMO_ORGS.realty.id
@@ -54,7 +55,7 @@ describe('the dealer files read a call on a changed entry as the console does', 
     const sale = await dealerSaleForOfficer(officer, { saleId: h.seed.dealer.saleEntityWire })
     const customerId = sale.customers[0]?.customerId ?? ''
     await screen(h, DEALER, customerId, REFERENCE, V1, ENTRY_A)
-    await recordMatchDecision(officer, { partyId: customerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: another date of birth.' })
+    await recordMatchDecision(officer, await readEntry(officer, { partyId: customerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: another date of birth.' }))
 
     const before = (await dealerCustomerForOfficer(officer, { customerId })).matches.find((row) => row.listEntryReference === REFERENCE)
     expect(before).toMatchObject({ decision: 'false_positive', standing: { state: 'in_force', earlierListVersion: false } })
@@ -77,7 +78,7 @@ describe('the dealer files read a call on a changed entry as the console does', 
     const officer = h.as('dealer-officer')
     const { supplierId } = await openSupplierFile(officer, { kind: 'company', displayName: 'Demo Calls Refiner Ltd', country: 'CH' })
     await screen(h, DEALER, supplierId, REFERENCE, V1, ENTRY_A)
-    await recordMatchDecision(officer, { partyId: supplierId, listEntryReference: REFERENCE, decision: 'partial', reason: 'Demo: the name is close.' })
+    await recordMatchDecision(officer, await readEntry(officer, { partyId: supplierId, listEntryReference: REFERENCE, decision: 'partial', reason: 'Demo: the name is close.' }))
     await screen(h, DEALER, supplierId, REFERENCE, V2, ENTRY_B)
 
     const row = (await supplierFileForOfficer(officer, { supplierId })).matches.find((item) => item.listEntryReference === REFERENCE)
@@ -86,7 +87,7 @@ describe('the dealer files read a call on a changed entry as the console does', 
     expect(consoleRow?.standing).toEqual(row?.standing)
     expect(await code(supplierFileForOfficer(h.as('dealer-sales'), { supplierId }))).not.toBe('ok')
 
-    await recordMatchDecision(officer, { partyId: supplierId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: the amended entry names another country.' })
+    await recordMatchDecision(officer, await readEntry(officer, { partyId: supplierId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: the amended entry names another country.' }))
     const after = (await supplierFileForOfficer(officer, { supplierId })).matches.find((item) => item.listEntryReference === REFERENCE)
     expect(after).toMatchObject({ decision: 'false_positive', standing: { state: 'in_force' } })
     /* Append-only: both calls are on record. */

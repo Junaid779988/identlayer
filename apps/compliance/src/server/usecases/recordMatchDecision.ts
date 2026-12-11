@@ -19,10 +19,16 @@ export const recordMatchDecisionInput = z.object({
    * the entry changed after the page was opened and the call is refused
    * (`conflict`): a call is kept with the entry it was made on, so it must
    * be the one the officer saw (review of the calls pass, 11 December 2026).
-   * The console and desk review always send it; scripts that read the
-   * match themselves may leave it out.
+   * Required since the leftovers pass (11 December 2026): before, a call
+   * sent without it (the seed, scripts) took whatever entry the latest
+   * screening held, so nothing showed the caller had read that entry. The
+   * console and desk review send the hash they drew; the seed, the fixture
+   * scripts and the tests read it through `matchForReview` first, as an
+   * officer opening the review does. Calls already on record are not
+   * rewritten (append-only); how one that kept no hash reads is decided by
+   * the one reading of a call's standing in core (screening.ts).
    */
-  listEntryHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  listEntryHash: z.string().regex(/^[0-9a-f]{64}$/),
 })
 export type RecordMatchDecisionInput = z.input<typeof recordMatchDecisionInput>
 
@@ -43,7 +49,7 @@ export async function recordMatchDecision(ctx: Ctx, input: RecordMatchDecisionIn
   if (party === null) throw notFound()
   const open = (await matchesFor(ctx, [party.id])).find((item) => item.match.listEntryRef === data.listEntryReference)
   if (open === undefined) throw notFound()
-  if (data.listEntryHash !== undefined && data.listEntryHash !== open.match.listEntryHash) throw new UseCaseError('conflict', WORDS.matchCalls.entryChanged)
+  if (data.listEntryHash !== open.match.listEntryHash) throw new UseCaseError('conflict', WORDS.matchCalls.entryChanged)
 
   /* The match decision, the report drafts it calls for and their events are one write. */
   const { row, reportIds } = await ctx.system.atomically(async () => {

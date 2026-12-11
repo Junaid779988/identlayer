@@ -26,11 +26,17 @@
  *   E2E_PORT=3335 E2E_DATA_NAME=workspace-e2e NEXT_DIST_DIR=.next-workspace E2E_SERVER_COMMAND="$CMD" \
  *     node_modules/.bin/playwright test --project=m6
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { totpCode } from '../src/server/auth/totp'
 import { signInAs, streamed } from './helpers'
 
 test.setTimeout(300_000)
+
+/** `M6_SHOTS=1` saves the deal page's note while the approval waits for the check (officers pass) to docs/screens/doors at 390 and 1440, scale 2. */
+const SHOTS = process.env['M6_SHOTS'] === '1'
+const SHOTS_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'doors')
 
 /** Seconds a careful first-time user takes. Our model, not a measurement. */
 const HUMAN = {
@@ -211,6 +217,31 @@ test('a new brokerage signs up, sets up the owner\'s second factor, uploads its 
 
   const brokerageSeconds = clock.seconds
   const brokerageWall = (Date.now() - started) / 1000
+
+  /*
+   * Officers pass (11 December 2026): until the platform checks the approval nobody counts as the
+   * officer (core decidersOf), so a buyer cannot start the checks yet (question 293). The deal page
+   * says the approval waits for the check, with no way to name another officer. Outside the timing.
+   */
+  const note = page.getByTestId('links-wait-for-officer').filter({ visible: true }).first()
+  await expect(note).toContainText("Your compliance officer's approval is waiting for the platform check")
+  await expect(note).toContainText('Until it is checked, a buyer or seller who opens their link cannot start their checks.')
+  await expect(note.getByRole('link')).toHaveCount(0)
+  if (SHOTS) {
+    const state = await context.storageState()
+    for (const width of [390, 1440] as const) {
+      const shotContext = await context.browser()!.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai', storageState: state })
+      const shotPage = await shotContext.newPage()
+      await shotPage.goto(page.url(), { waitUntil: 'networkidle' })
+      await streamed(shotPage)
+      await expect(shotPage.getByTestId('links-wait-for-officer').filter({ visible: true }).first()).toBeVisible()
+      fs.mkdirSync(SHOTS_ROOT, { recursive: true })
+      const file = path.join(SHOTS_ROOT, `deal-officer-check-owner-${String(width)}.png`)
+      await shotPage.screenshot({ path: file, fullPage: true, animations: 'disabled', caret: 'hide' })
+      expect(fs.statSync(file).size, file).toBeLessThan(1_500_000)
+      await shotContext.close()
+    }
+  }
 
   /* The officer approval checked inside the product by the platform team: the other half of section 1's sentence. */
   await page.context().clearCookies()

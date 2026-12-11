@@ -176,6 +176,23 @@ export function currentOfficerApprovals(rows: readonly OfficerApprovalRow[]): Ar
   })
 }
 
+/**
+ * The approval an upload waiting for the platform's check (or returned)
+ * would replace: the officer approval in force before the latest upload, or
+ * null when there was none or the latest row is itself the approval
+ * (leftovers pass, 11 December 2026). The platform's check on /admin shows
+ * it, since accepting the upload moves decisions to the person it names, and
+ * while it waits nobody decides (the latest row decides, officerApprovalState;
+ * question 283).
+ */
+export function approvalReplacedByUpload(rows: readonly OfficerApprovalRow[]): { officerUserId: string; approvedAt: string } | null {
+  const officerRows = officerRowsInOrder(rows.filter((row) => row.kind === 'officer'))
+  const latest = officerRows[officerRows.length - 1]
+  if (latest === undefined || latest.approvedAt !== null) return null
+  const before = officerApprovalState(officerRows.slice(0, -1))
+  return before.status === 'approved' && before.officerUserId !== null && before.approvedAt !== null ? { officerUserId: before.officerUserId, approvedAt: before.approvedAt } : null
+}
+
 /** Decisions, reports and filings are recorded only once the officer's approval is on record and checked. */
 export function officerMayDecide(state: Pick<OfficerApprovalState, 'status'>): boolean {
   return state.status === 'approved'

@@ -252,7 +252,7 @@
   "link": {
     "title": "Send a link",
     "resendTitle": "Send a new link",
-    "description": "The link opens their own steps. It works for three days.",
+    "description": "The link opens their own steps. It works until {date}.",
     "email": "Their email address",
     "emailHint": "We send the link from your brokerage's name.",
     "emailRequired": "Enter an email address, or create the link to copy instead.",
@@ -273,7 +273,16 @@
       "titleOther": "No compliance officer is named yet",
       "body": "Until one is named, a buyer or seller who opens their link cannot start their checks.",
       "askOwner": "Ask your owner to name one before you send links.",
-      "nameOne": "Name a compliance officer"
+      "nameOne": "Name a compliance officer",
+      "titleCheck": "Your compliance officer's approval is waiting for the platform check",
+      "bodyCheck": "Until it is checked, a buyer or seller who opens their link cannot start their checks.",
+      "bodySale": "Until one is named, a customer who opens their link cannot start their checks.",
+      "bodyCheckSale": "Until it is checked, a customer who opens their link cannot start their checks.",
+      "bodyAny": "Until one is named, anyone who opens a link from this client cannot start their checks.",
+      "bodyCheckAny": "Until it is checked, anyone who opens a link from this client cannot start their checks.",
+      "titleClient": "This client has no compliance officer who may decide yet",
+      "titleCheckClient": "This client's officer approval is waiting for the platform check",
+      "askClientOwner": "Ask the client's owner to name one, or to upload the approval of the desk officer named for them."
     }
   },
   "payment": {
@@ -432,10 +441,13 @@
       "standing": {
         "approved": "Approved and on record. {name} records your decisions.",
         "waiting": "Waiting for the platform check. Until it passes, nobody records a decision for you.",
-        "not_recorded": "Not your approved compliance officer yet. Decisions stay with the officer your approval names.",
+        "not_recorded": "Not your approved compliance officer yet. Decisions stay with the officer your accepted approval names.",
+        "other_waiting": "Not your approved compliance officer. An upload naming another officer waits for the platform check, and until it passes, nobody records a decision for you.",
+        "none": "Not your approved compliance officer. No approval of an officer is accepted yet, so nobody records a decision for you.",
         "returned": "The platform team returned the last upload. Until a new one is checked, nobody records a decision for you. Upload the approval again."
       },
       "record": "Upload the supervisor's approval of {name}",
+      "recordCloses": "Once you upload it, nobody records a decision for you until the platform team checks it, the officer approved now included.",
       "uploaded": "Approval uploaded for the check. The platform team checks it before {name} can decide."
     }
   },

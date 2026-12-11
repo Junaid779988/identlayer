@@ -48,6 +48,7 @@ import {
 } from '@identlayer/core'
 import type { Gateways } from '../gateways/types'
 import type { SystemPort } from '../system'
+import { decidersFor } from '../deciders'
 import { buildSystemCtx, buildUserCtx, type CtxBase } from '../ctx-factory'
 import { emit, type Ctx, type OwnerLinksOnFirstOfficer } from '../usecases/_ctx'
 import { runScreening } from '../usecases/runScreening'
@@ -220,28 +221,22 @@ async function brokerages(deps: JobDeps, options: { activeOnly: boolean }) {
 }
 
 /**
- * Who gets a brokerage's deadline reminders: its own officers and deputies,
- * and the desk officer a managed service desk names as its officer (one per
- * client across all desks, platformDesks.ts), who is a member of the desk and
- * not of the brokerage. A desk officer who only assists gets none, as they
- * may not decide (requireNamedOfficer; question 101). Hardening, 10 December
- * 2026: a desk client with no officer of its own got no reminders at all.
- * Also the reader of the Sumsub companyStructureChanged webhook (context.ts,
- * sumsub pass).
+ * Who gets a brokerage's deadline reminders, and who the system reads its
+ * officer-only record as: exactly the people who may decide for it now (core
+ * `decidersOf`, read by ../deciders.ts; officers pass, 11 December 2026).
+ * That is the officer the latest accepted officer approval names, at the
+ * brokerage or as the desk officer a managed service desk names for it, and
+ * the brokerage's own deputies (brief 5). Before, every desk officer named
+ * on a desk counted whether or not the approval named them, and the
+ * brokerage's own officers kept counting after an accepted approval named the
+ * desk officer, while requireNamedOfficer refused both. Nobody counts before
+ * the first acceptance or while a newer upload waits for its check
+ * (question 283), so reminders stop with decisions; whether they should is
+ * question 293. Also the reader of the Sumsub companyStructureChanged webhook
+ * (context.ts, sumsub pass) and of the owner link reconcile.
  */
 export async function officersOf(deps: Pick<JobDeps, 'store'>, orgId: string): Promise<Caller[]> {
-  const own: Caller[] = (await deps.store.memberships.list(orgId))
-    .filter((row) => row.role === 'officer' || row.role === 'deputy_officer')
-    .map((row) => ({ userId: row.userId, orgId, role: row.role, orgType: 'brokerage' as const }))
-  for (const desk of await deps.store.organisations.list({ type: 'managed_service' })) {
-    const named = (await deps.store.managedAssignments.list(desk.id, { clientOrgId: orgId })).filter((row) => row.namedAsOfficer)
-    for (const assignment of named) {
-      if (own.some((caller) => caller.userId === assignment.userId)) continue
-      const membership = (await deps.store.memberships.list(desk.id, { userId: assignment.userId })).find((row) => row.role === 'officer' || row.role === 'deputy_officer')
-      if (membership) own.push({ userId: assignment.userId, orgId: desk.id, role: membership.role, orgType: 'managed_service' })
-    }
-  }
-  return own
+  return (await decidersFor(deps.store, orgId)).map(({ userId, orgId: memberOf, role, orgType }) => ({ userId, orgId: memberOf, role, orgType }))
 }
 
 /** The summary of an owner link recorded when an organisation's first officer is named. No names, no numbers. */
@@ -399,8 +394,10 @@ async function rescreenJob(deps: JobDeps): Promise<JobCounts> {
 /* Deadline reminders ------------------------------------------------------ */
 
 /**
- * Email each brokerage's officers and deputies about deadlines that are
- * close (two days), today, or passed, once per item and stage. The email
+ * Email the people who may decide for each brokerage now (officersOf: the
+ * officer the accepted approval names, at the brokerage or the desk, and
+ * the brokerage's deputies) about deadlines that are close (two days),
+ * today, or passed, once per item and stage. The email
  * names the day only. Read as the organisation's officer: no one else may
  * read what the deadline is for.
  */

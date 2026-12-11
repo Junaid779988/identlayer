@@ -417,8 +417,15 @@ export function applyPriorDecisions(
  * whose list version hash says which version of the list the officer read.
  *
  *  - `none`: nobody has made a call.
- *  - `in_force`: the entry is the one the call was made on, or the call kept
- *    no hash (made before it was recorded), so nothing shows it changed.
+ *  - `in_force`: the entry is the one the call was made on; or the call kept
+ *    no hash (made before it was recorded) and nothing shows it changed.
+ *    A call that kept no hash but was made on a screening of another list
+ *    version than the one now on file reads `needs_new_call` (leftovers
+ *    pass, 11 December 2026): the list changed under it and nothing says
+ *    which entry the officer read, so no officer has decided on this one
+ *    (CLAUDE.md rule 1). On the same list version it stands, since the
+ *    entry cannot differ; with either version unknown it stands as before,
+ *    as applyPriorDecisions reads it. The call itself is never rewritten.
  *  - `needs_new_call`: the entry has changed since the call. The earlier call
  *    stays on record (calls are append-only); an officer makes a new one.
  *
@@ -438,8 +445,8 @@ export function matchCallStanding(
   current: { listEntryHash: string; listVersionHash: string | null },
 ): MatchCallStanding {
   if (call === null) return { state: 'none', earlierListVersion: false, callListVersionHash: null }
-  const entryChanged = call.listEntryHash !== null && call.listEntryHash !== current.listEntryHash
   const earlierListVersion = call.listVersionHash !== null && current.listVersionHash !== null && call.listVersionHash !== current.listVersionHash
+  const entryChanged = call.listEntryHash === null ? earlierListVersion : call.listEntryHash !== current.listEntryHash
   return { state: entryChanged ? 'needs_new_call' : 'in_force', earlierListVersion, callListVersionHash: call.listVersionHash }
 }
 

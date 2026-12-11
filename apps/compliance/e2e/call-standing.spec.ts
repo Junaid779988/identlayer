@@ -81,7 +81,9 @@ test('the console: the match list, the party page and the review say "Needs a ne
     const waitingTable = page.getByTestId('matches-waiting-table')
     if ((await waitingCard.count()) > 0) {
       await expect(waitingCard.first()).toHaveAttribute('data-earlier-call', f.earlierCall)
-      await expect(waitingCard.first()).toContainText('needs a new call')
+      await expect(waitingCard.first()).toContainText('Needs a new call')
+      /* Leftovers pass: a status (icon plus label), as the table and the party page draw it, not a caption sentence. */
+      await expect(waitingCard.first().locator('svg')).not.toHaveCount(0)
       await expect(waitingCard.first()).toContainText(earlier)
     } else {
       await expect(waitingTable).toContainText('Needs a new call')

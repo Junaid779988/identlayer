@@ -31,6 +31,7 @@ import {
   createDeal,
   addParty,
 } from './index'
+import { readEntry } from '../../test/entry-read'
 
 const REALTY = DEMO_ORGS.realty.id
 let h: Harness
@@ -135,7 +136,7 @@ describe('match review', () => {
   it('puts a partial match in the queue as a report with the deadline the pack gives', async () => {
     const officer = h.as('officer')
     const palm = (await matchesForOfficer(officer)).waiting.find((item) => item.partyId === h.seed.parties.palmCourtBuyer)
-    const { reportIds } = await recordMatchDecision(officer, { partyId: palm?.partyId ?? '', listEntryReference: palm?.listEntryReference ?? '', decision: 'partial', reason: 'Demo reason.', dealId: h.seed.deals.palmCourt })
+    const { reportIds } = await recordMatchDecision(officer, await readEntry(officer, { partyId: palm?.partyId ?? '', listEntryReference: palm?.listEntryReference ?? '', decision: 'partial', reason: 'Demo reason.', dealId: h.seed.deals.palmCourt }))
     expect(reportIds.length).toBeGreaterThan(0)
     const queue = await queueForOfficer(officer)
     expect(queue.some((item) => item.kind === 'match_review' && item.partyId === h.seed.parties.palmCourtBuyer)).toBe(false)

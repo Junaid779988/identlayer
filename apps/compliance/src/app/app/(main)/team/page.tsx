@@ -129,6 +129,12 @@ export default async function TeamPage() {
                 name: desk.named.name ?? t("team.unnamed"),
               })}
             </p>
+            {/* Leftovers pass: an upload closes decisions until the platform's check, even while another officer is approved (question 283). */}
+            {desk.mayRecord && desk.approval === "not_recorded" ? (
+              <p className="max-w-reading text-body text-ink-2" data-testid="desk-officer-closes">
+                {t("team.desk.recordCloses")}
+              </p>
+            ) : null}
             {desk.mayRecord ? (
               <FormDisclosure
                 label={t("team.desk.record", {

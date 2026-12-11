@@ -10,6 +10,7 @@ import { seededHarness, type Harness } from '../../test/harness'
 import { buildUserCtx } from '../ctx-factory'
 import { DEMO_ORGS } from '../personas'
 import {
+  approvalsForPlatform,
   assignDeskOfficer,
   deskOfficerForOwner,
   recordDeskOfficerApproval,
@@ -41,8 +42,9 @@ async function code(promise: Promise<unknown>): Promise<string> {
 }
 
 const admin = () => h.as('platform-admin')
+const OTHER = 'user-demo-dealer-other'
 const desk = () => h.as('managed-officer', DEALER)
-const call = (ctx: Ctx) => recordMatchDecision(ctx, { partyId: customerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: another date of birth on the passport.' })
+const call = (ctx: Ctx) => recordMatchDecision(ctx, { partyId: customerId, listEntryReference: REFERENCE, listEntryHash: 'f'.repeat(64), decision: 'false_positive', reason: 'Demo: another date of birth on the passport.' })
 const name = () => assignDeskOfficer(admin(), { managedOrgId: DESK, clientOrgId: DEALER, userId: FATIMA, assignment: 'named', reason: 'Demo: desk officer for the dealer test' })
 const upload = (ctx: Ctx = owner) => recordDeskOfficerApproval(ctx, { contentType: 'application/pdf', bytes: PDF, supervisorReference: 'DEMO-MOET-0282' })
 
@@ -79,6 +81,10 @@ describe('a named desk officer deciding for a dealer client', () => {
     expect(rows.slice(0, earlier.length)).toEqual(earlier)
     expect(rows[rows.length - 1]).toMatchObject({ id: submissionId, userId: FATIMA, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-MOET-0282', approvedAt: null })
     expect(await deskOfficerForOwner(owner)).toMatchObject({ approval: 'waiting', mayRecord: false })
+    /* Leftovers pass: the platform's check says the upload names an outsourced desk officer and replaces the dealer's approved officer. */
+    const check = (await approvalsForPlatform(admin())).find((item) => item.orgId === DEALER)
+    expect(check).toMatchObject({ waiting: true, outsourced: true, officerName: 'Fatima Demo', replaces: { officerName: expect.stringContaining('Demo') } })
+    expect(check?.replaces?.approvedAt).toBe(earlier.filter((row) => row.kind === 'officer' && row.approvedAt !== null).at(-1)?.approvedAt)
     /* Waiting for the check: nobody decides, the desk officer nor the dealer's own officer. */
     expect(await code(call(desk()))).toBe('blocked')
     expect(await code(call(h.as('dealer-officer')))).toBe('blocked')
@@ -126,10 +132,20 @@ describe('a named desk officer deciding for a dealer client', () => {
     const { submissionId } = await upload()
     await reviewOfficerApproval(admin(), { orgId: DEALER, submissionId, outcome: 'returned', reason: 'not_signed' })
     /* A returned upload no longer waits: the owner sees it may upload again, and the upload is taken. */
-    expect(await deskOfficerForOwner(owner)).toMatchObject({ approval: 'not_recorded', returned: true, mayRecord: true })
+    expect(await deskOfficerForOwner(owner)).toMatchObject({ approval: 'none', returned: true, mayRecord: true })
+    /* Review of the leftovers pass: the check no longer says "until this upload is checked" on an upload already checked and returned. */
+    expect((await approvalsForPlatform(admin())).find((item) => item.orgId === DEALER)).toMatchObject({ waiting: false, replaces: null })
     const again = await upload()
     expect(again.submissionId).not.toBe(submissionId)
     expect(await deskOfficerForOwner(owner)).toMatchObject({ approval: 'waiting', returned: false, mayRecord: false })
+  })
+
+  it('says nobody decides while an upload naming another officer waits, not that the approved officer still does (leftovers pass)', async () => {
+    await name()
+    /* An onboarding upload naming another person, waiting for the platform's check (the latest row decides: question 283). */
+    await h.host.store.officerApprovals.append(DEALER, { userId: OTHER, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-MOET-0302', documentPath: 'demo/other.pdf', approvedAt: null })
+    expect(await deskOfficerForOwner(owner)).toMatchObject({ approval: 'other_waiting', returned: false, mayRecord: false })
+    expect(await code(call(h.as('dealer-officer')))).toBe('blocked')
   })
 
   it('names only the desk officer the platform team named: the upload carries no person', async () => {

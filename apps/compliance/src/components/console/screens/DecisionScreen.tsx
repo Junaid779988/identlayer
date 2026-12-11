@@ -6,7 +6,8 @@ import { OfficerForm } from '@/components/console/OfficerForm'
 import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
 import { actorName, formErrors, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatAmount, formatDate, formatDateTime, plural } from '@/i18n/format'
-import { dealForDecision, UseCaseError, type DealForDecision } from '@/server/usecases'
+import { dealForDecision, linksWaitForOfficer, UseCaseError, type DealForDecision } from '@/server/usecases'
+import { OfficerNeededNote } from '@/components/workspace/OfficerNeededNote'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
 import { RaiseReportSection } from '@/components/console/RaiseReport'
@@ -44,6 +45,16 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
     const proceedOpen = view.mayChoose.includes(proceedKind)
     const raise = await RaiseReportSection({ scope, subjectType: 'deal', subjectId: view.deal.dealId, description: nouns.raiseAbout })
     const enhancedChecks = view.partyDetail.reduce((least, party) => (party.rating === 'high' ? Math.min(least, party.enhancedChecks) : least), Number.POSITIVE_INFINITY)
+    /*
+     * Question 265, leftovers pass: where this surface sends links, the sender
+     * reads first why they would stall while nobody may decide for the
+     * organisation, as on the brokerage deal page. On the desk the words are
+     * the client's (ask the client's owner), and name nobody by sector.
+     */
+    const w = await getTranslations('workspace')
+    const officerNote = scope.actions.sendLink === undefined ? null : (
+      <OfficerNeededNote t={w} state={await linksWaitForOfficer(scope.ctx)} who={scope.surface === 'desk' ? 'any' : nouns.kind === 'dealer' ? 'sale' : 'deal'} client={scope.surface === 'desk'} />
+    )
 
     return (
       <div className="flex flex-col gap-16">
@@ -105,6 +116,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
         <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
           <div className="flex min-w-0 flex-col gap-16 lg:col-span-8">
             <Section id="parties" title={t('decision.parties')}>
+              {officerNote}
               {view.partyDetail.length === 0 ? (
                 <p className="text-body text-ink-2">{t('decisions.noParties')}</p>
               ) : (

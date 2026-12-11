@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest'
 import { seededHarness, type Harness } from '../../test/harness'
 import { DEMO_ORGS } from '../personas'
 import { assessPartyRisk, dealerQueue, dealerSaleForOfficer, engagementForOfficer, engagementsForOfficer, openSupplierFile, packPartyOffer, recordMatchDecision, UseCaseError } from './index'
+import { readEntry } from '../../test/entry-read'
 
 const DEALER = DEMO_ORGS.dealer.id
 const CSP = DEMO_ORGS.csp.id
@@ -84,7 +85,7 @@ describe('a call on a changed entry counts as waiting on the sector pages too', 
     const sale = await dealerSaleForOfficer(h.as('dealer-officer'), { saleId: h.seed.dealer.saleEntityWire })
     const customerId = sale.customers[0]?.customerId ?? ''
     await screen(h, DEALER, customerId, V1, ENTRY_A)
-    await recordMatchDecision(h.as('dealer-officer'), { partyId: customerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth.' })
+    await recordMatchDecision(h.as('dealer-officer'), await readEntry(h.as('dealer-officer'), { partyId: customerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth.' }))
     const waitingBefore = (await dealerQueue(h.as('dealer-officer'))).customersWaiting.find((item) => item.customerId === customerId)
     await screen(h, DEALER, customerId, V2, ENTRY_A)
     expect((await dealerQueue(h.as('dealer-officer'))).customersWaiting.find((item) => item.customerId === customerId)?.matchesWaiting).toBe(waitingBefore?.matchesWaiting)
@@ -100,7 +101,7 @@ describe('a call on a changed entry counts as waiting on the sector pages too', 
     const before = await engagementForOfficer(h.as('csp-officer'), { engagementId })
     const clientId = before.parties[0]?.partyId ?? ''
     await screen(h, CSP, clientId, V1, ENTRY_A)
-    await recordMatchDecision(h.as('csp-officer'), { partyId: clientId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth.' })
+    await recordMatchDecision(h.as('csp-officer'), await readEntry(h.as('csp-officer'), { partyId: clientId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: a different date of birth.' }))
     const decided = (await engagementForOfficer(h.as('csp-officer'), { engagementId })).parties[0]?.undecidedMatches ?? 0
     await screen(h, CSP, clientId, V2, ENTRY_B)
     expect((await engagementForOfficer(h.as('csp-officer'), { engagementId })).parties[0]?.undecidedMatches).toBe(decided + 1)

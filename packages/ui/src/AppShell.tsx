@@ -167,7 +167,7 @@ export function AppShell({
       </a>
 
       {/* Small screens: a top bar with the menu button. */}
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-line bg-mist px-4 md:hidden">
+      <header data-app-bar className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-line bg-mist px-4 md:hidden">
         <div className="min-w-0">{brand}</div>
         <DialogPrimitive.Root open={sheetOpen} onOpenChange={setSheetOpen}>
           <DialogPrimitive.Trigger asChild>

@@ -7,6 +7,7 @@ import {
   brandingLogo,
   brandingLogoOf,
   issuePartyLink,
+  newLinkExpiresAt,
   openPartyLink,
   removeBrandingLogo,
   updateLinkDefaults,
@@ -94,6 +95,16 @@ describe('link defaults', () => {
     expect(new Date(link.expiresAt).getTime() - h.now.getTime()).toBe(24 * 3_600_000)
     const longer = await issuePartyLink(h.as('agent'), { partyId: h.seed.parties.creekVistaBuyer, dealId: h.seed.deals.creekVista, ttlHours: 48 })
     expect(new Date(longer.expiresAt).getTime() - h.now.getTime()).toBe(48 * 3_600_000)
+  })
+
+  it('names the expiry a link sent now would have, under a lifetime other than the default (address pass)', async () => {
+    expect(new Date(await newLinkExpiresAt(h.as('agent'))).getTime() - h.now.getTime()).toBe(LINK_LIFETIME_DEFAULT_HOURS * 3_600_000)
+    await updateLinkDefaults(h.as('owner'), { linkLifetimeHours: 336 })
+    const until = await newLinkExpiresAt(h.as('agent'))
+    expect(new Date(until).getTime() - h.now.getTime()).toBe(336 * 3_600_000)
+    /* The same instant the link itself is given when it is sent. */
+    const link = await issuePartyLink(h.as('agent'), { partyId: h.seed.parties.creekVistaBuyer, dealId: h.seed.deals.creekVista })
+    expect(link.expiresAt).toBe(until)
   })
 })
 

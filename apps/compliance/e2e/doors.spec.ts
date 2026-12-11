@@ -7,8 +7,9 @@
  *   and join). With the test-only IDENTLAYER_TEST_DOOR_LIMIT=3
  *   (`src/server/test-door-limit.ts`, local mode only, refused at start in
  *   supabase mode) the per-address limit is 3, so the limited state is reached
- *   in a few tries. Each try writes its own made-up address
- *   (`x-forwarded-for`), so every check has its own count. Over the limit each
+ *   in a few tries. Each try writes its own made-up address in `x-real-ip`,
+ *   the header the e2e server is told to trust (IDENTLAYER_CLIENT_IP_HEADER in
+ *   playwright.config.ts, address pass), so every check has its own count. Over the limit each
  *   door shows only its wait words: no field problem, no refusal reason, no
  *   organisation, and nothing is sent.
  * - Brief 6.6, "Selected adds a 2px cobalt-500 outline": on the console queue
@@ -60,7 +61,7 @@ async function contextAt(browser: Browser, width: 390 | 1440, address?: string) 
     deviceScaleFactor: 2,
     locale: 'en-AE',
     timezoneId: 'Asia/Dubai',
-    ...(address === undefined ? {} : { extraHTTPHeaders: { 'x-forwarded-for': address } }),
+    ...(address === undefined ? {} : { extraHTTPHeaders: { 'x-real-ip': address } }),
   })
   return { context, page: await context.newPage() }
 }

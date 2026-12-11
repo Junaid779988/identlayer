@@ -111,6 +111,7 @@ import {
 import { createFakeAccounts } from './accounts'
 import { storeBoundToPerson } from './bound-store'
 import { createMemoryFakeAuthBackend } from './fake-provider'
+import { readEntry } from '../../test/entry-read'
 
 const ORG = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d'
 const CLIENT = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e'
@@ -268,7 +269,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(await code(deskRunScreening(client, { partyId }))).toBe('ok')
       const match = (await matchesForOfficer(client)).waiting.find((item) => item.partyId === partyId)
       expect(match).toBeDefined()
-      expect(await code(deskRecordMatchDecision(client, { partyId, listEntryReference: match?.listEntryReference ?? '', decision: 'false_positive', reason: 'Demo: different date of birth.' }))).toBe('ok')
+      expect(await code(deskRecordMatchDecision(client, await readEntry(client, { partyId, listEntryReference: match?.listEntryReference ?? '', decision: 'false_positive' as const, reason: 'Demo: different date of birth.' })))).toBe('ok')
       expect(await code(deskAssessPartyRisk(client, { partyId, dealId }))).toBe('ok')
       expect(await code(deskRecordEnhancedCheck(client, { subjectType: 'party', subjectId: partyId, measure: 'Demo measure', finding: 'Demo finding' }))).toBe('ok')
       const funds = (await bare.sourceOfFunds.list(CLIENT)).find((row) => row.partyId === partyId)
@@ -504,7 +505,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       expect(await code(runScreening(officer, { partyId }))).toBe('ok')
       const match = (await matchesForOfficer(officer)).waiting.find((item) => item.partyId === partyId)
       expect(match).toBeDefined()
-      expect(await code(recordMatchDecision(officer, { partyId, listEntryReference: match?.listEntryReference ?? '', decision: 'false_positive', reason: 'Demo: a different person.', dealId }))).toBe('ok')
+      expect(await code(recordMatchDecision(officer, await readEntry(officer, { partyId, listEntryReference: match?.listEntryReference ?? '', decision: 'false_positive' as const, reason: 'Demo: a different person.', dealId })))).toBe('ok')
       expect(await code(rescreenParties(officer))).toBe('ok')
       expect(await code(monitoringForOfficer(officer))).toBe('ok')
       expect((await bare.matchDecisions.list(ORG)).length).toBe(1)

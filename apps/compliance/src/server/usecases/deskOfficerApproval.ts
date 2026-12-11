@@ -47,10 +47,17 @@ export interface DeskOfficerForOwner {
   /**
    * Where the organisation's officer approval stands for that person:
    * `approved` when the accepted approval names them, `waiting` when an
-   * upload naming them waits for the platform's check, `not_recorded`
-   * otherwise (the approval names someone else, or nobody).
+   * upload naming them waits for the platform's check. Otherwise the
+   * approval does not name them, and the leftovers pass (11 December 2026)
+   * says who decides meanwhile, since the latest approval row decides
+   * (officerApprovalState, question 283): `not_recorded` when an accepted
+   * approval names someone else (they decide), `other_waiting` when an
+   * upload naming someone else waits for its check (nobody decides), `none`
+   * when nothing is accepted or the latest upload was returned (nobody
+   * decides). Before, all three read "Decisions stay with the officer your
+   * approval names", which was wrong for the last two.
    */
-  approval: 'approved' | 'waiting' | 'not_recorded'
+  approval: 'approved' | 'waiting' | 'not_recorded' | 'other_waiting' | 'none'
   /** True when the platform returned the latest upload: it no longer waits, and the owner may upload again. */
   returned: boolean
   /** True when the owner may upload the supervisor's approval of the desk officer now. */
@@ -68,10 +75,10 @@ async function approvalState(ctx: Ctx): Promise<OfficerApprovalState> {
 }
 
 function standing(state: OfficerApprovalState, userId: string): DeskOfficerForOwner['approval'] {
-  if (state.officerUserId !== userId) return 'not_recorded'
-  if (state.status === 'approved') return 'approved'
-  if (state.status === 'submitted') return 'waiting'
-  return 'not_recorded'
+  const names = state.officerUserId === userId
+  if (state.status === 'approved') return names ? 'approved' : 'not_recorded'
+  if (state.status === 'submitted') return names ? 'waiting' : 'other_waiting'
+  return 'none'
 }
 
 async function nameOf(ctx: Ctx, userId: string): Promise<string | null> {
@@ -100,7 +107,7 @@ export async function deskOfficerForOwner(ctx: Ctx): Promise<DeskOfficerForOwner
     named: { userId: named.userId, name: await nameOf(ctx, named.userId), deskName: named.deskName },
     approval,
     returned: state.status === 'returned',
-    mayRecord: approval === 'not_recorded' && state.status !== 'submitted',
+    mayRecord: approval === 'not_recorded' || approval === 'none',
   }
 }
 

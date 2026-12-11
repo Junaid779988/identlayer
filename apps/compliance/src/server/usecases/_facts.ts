@@ -122,12 +122,21 @@ export interface OpenMatch {
 
 /**
  * True while an officer has a call to make on this match: none yet, or the
- * list entry changed since the latest one (desk pass; core matchCallStanding,
- * which agrees with applyPriorDecisions). The earlier call stays on record.
+ * latest call no longer stands (desk pass). Read through callStandingOf, the
+ * surfaces' own reading, so a call that kept no entry hash on a list that has
+ * moved on is back in the queue as the match list shows it (review of the
+ * leftovers pass, 11 December 2026; question 302). The earlier call stays on
+ * record.
  */
-export function needsCall(open: OpenMatch): boolean {
-  const call = open.decision === null ? null : { listEntryHash: open.decision.listEntryHash, listVersionHash: null }
-  return matchCallStanding(call, { listEntryHash: open.match.listEntryHash, listVersionHash: null }).state !== 'in_force'
+export async function needsCall(ctx: Ctx, open: OpenMatch): Promise<boolean> {
+  return (await callStandingOf(ctx, open)).state !== 'in_force'
+}
+
+/** The matches among `opens` an officer has a call to make on (needsCall). */
+export async function waitingMatches(ctx: Ctx, opens: readonly OpenMatch[]): Promise<OpenMatch[]> {
+  const waiting: OpenMatch[] = []
+  for (const open of opens) if (await needsCall(ctx, open)) waiting.push(open)
+  return waiting
 }
 
 /**

@@ -361,6 +361,8 @@ test.describe('cross-links between the surfaces', () => {
     'platform-admin': ['/admin', '/admin/approvals', '/admin/plans', '/admin/usage', '/admin/packs', '/admin/lists', '/admin/emergency'],
     /* The sector workspaces (M12, M13), added by the integration of M7 to M15. */
     'dealer-sales': ['/dealer', '/dealer/customers', '/dealer/sales/new'],
+    /* Leftovers pass: the dealer's owner; its team page is driven by desk-decides.spec.ts. */
+    'dealer-owner': [],
     'dealer-officer': ['/dealer/officer', '/dealer/officer/customers', '/dealer/officer/suppliers', '/dealer'],
     'csp-staff': ['/provider', '/provider/engagements/new'],
     'csp-officer': ['/provider/officer', '/provider'],

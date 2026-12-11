@@ -126,9 +126,42 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  /*
+   * An outline's resting colour is currentColor (CSS Basic UI 4,
+   * "outline-color", initial value currentcolor), and Tailwind v4's
+   * `transition-colors` lists outline-color, so a focused control faded its
+   * ring in from its own text colour (white on a primary button) over 150ms.
+   * Resting on the ring colour, the 2px cobalt-500 ring of brief 6.11 shows
+   * from the first frame. Utilities that set an outline colour still win.
+   */
+  *, ::before, ::after {
+    outline-color: var(--focus-ring);
+  }
   :focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+  }
+  /*
+   * Below md the app shell's top bar (AppShell, `data-app-bar`, h-16) is
+   * sticky. A control reached with Shift+Tab is scrolled to the top edge of
+   * the window, under the bar, ring and all. Brief 6.11 asks for visible focus
+   * rings; WCAG 2.2 SC 2.4.11 (Focus Not Obscured, Minimum, AA) says a focused
+   * component may not be entirely hidden by content the author put over it.
+   * scroll-padding-top keeps the bar's height and 8px clear (CSS Scroll Snap
+   * 1, "scroll-padding": it applies to scroll-into-view, which a focus change
+   * is in Blink). The bar is hidden from md, so is this.
+   */
+  /* While a toast shows (Toast.tsx, useKeepFocusClearOf): a focused control is kept above it, and the last ones on the page can scroll that far. */
+  html {
+    scroll-padding-bottom: var(--toast-clearance, 0px);
+  }
+  body {
+    padding-block-end: var(--toast-clearance, 0px);
+  }
+  @media (width < 48rem) {
+    html:has([data-app-bar]) {
+      scroll-padding-top: calc(var(--spacing) * 18);
+    }
   }
   p {
     max-inline-size: var(--measure);

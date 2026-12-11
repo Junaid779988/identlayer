@@ -1,6 +1,6 @@
 import { EmptyState, Link, matchStatus, OverlapIllustration, StatusPill } from '@identlayer/ui'
 import { OpenedRowCard, OpensRecord } from '@/components/shell/OpenedCard'
-import { callStandingView, type ShownCall } from '@/components/console/callStanding'
+import { callStandingView } from '@/components/console/callStanding'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { actorName, DeadlineBadge, listName, matchHref, Section, type ConsoleT } from '@/components/console/parts'
@@ -16,17 +16,20 @@ function who(t: ConsoleT, match: MatchSummary): string {
   return match.customer === null ? match.partyName : t('matches.ownerOf', { party: match.partyName, customer: match.customer.name })
 }
 
-/** The earlier call kept beside "Needs a new call", or null (callStandingView, calls pass). */
-const earlierCallOf = (match: MatchSummary): ShownCall | null => callStandingView(match.standing, match.decision?.decision ?? null).earlierCall
-
-/** "Needs a new call" on a waiting card, with the earlier call kept visible beside it. */
-function EarlierCall({ t, earlier }: { t: ConsoleT; earlier: ShownCall | null }) {
-  if (earlier === null) return null
+/**
+ * "Needs a new call" on a waiting card, drawn as a status (icon plus label) as
+ * the table, the party page, the dealer files and the review draw it, with the
+ * earlier call kept visible beside it (leftovers pass, 11 December 2026; was a
+ * caption sentence).
+ */
+function EarlierCall({ t, match }: { t: ConsoleT; match: MatchSummary }) {
+  const view = callStandingView(match.standing, match.decision?.decision ?? null)
+  if (view.earlierCall === null) return null
   return (
-    <p className="flex flex-col gap-1 text-caption font-normal text-ink-2" data-testid="needs-new-call" data-earlier-call={earlier}>
-      <span>{t('matches.needsNewCall')}</span>
-      <span>{t('review.earlierCall', { call: t(`matches.call.${earlier}`) })}</span>
-    </p>
+    <div className="flex flex-col items-start gap-1" data-testid="needs-new-call" data-earlier-call={view.earlierCall}>
+      <StatusPill size="sm" status={matchStatus[view.state]} label={t(view.label)} />
+      <span className="text-caption font-normal text-ink-2">{t('review.earlierCall', { call: t(`matches.call.${view.earlierCall}`) })}</span>
+    </div>
   )
 }
 
@@ -123,7 +126,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                         <p className="text-label text-ink">{who(t, match)}</p>
                         <p className="text-body text-ink-2">{t(match.band === 'strong' ? 'matches.rowStrong' : 'matches.rowPossible', { list: listName(t, match.list), entry: match.entryName })}</p>
                         <p className="text-caption font-normal text-ink-2">{nouns.title(match.deal)}</p>
-                        <EarlierCall t={t} earlier={earlierCallOf(match)} />
+                        <EarlierCall t={t} match={match} />
                       </div>
                       <div className="flex shrink-0 flex-wrap items-start gap-4 md:justify-end">
                         <DeadlineBadge t={t} deadline={match.deadline} />

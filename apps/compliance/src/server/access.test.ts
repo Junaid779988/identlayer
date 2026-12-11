@@ -44,6 +44,8 @@ const EXPECTED: Record<PersonaId, SurfaceId[]> = {
   /* The dealer workspace (M12) sits inside the workspace and console surfaces: /dealer and /dealer/officer. */
   'dealer-officer': ['workspace', 'console'],
   'dealer-sales': ['workspace'],
+  /* Leftovers pass: the dealer's owner, as the brokerage's owner. */
+  'dealer-owner': ['workspace', 'console', 'billing'],
   /* The engagement workspace (M13) sits inside the workspace and console surfaces: /provider and /provider/officer. */
   'csp-officer': ['workspace', 'console'],
   'csp-staff': ['workspace'],
@@ -92,6 +94,7 @@ describe('surface gates', () => {
       /* The sector workspaces (M12, M13) are homes of their own, inside the workspace and console surfaces. */
       'dealer-officer': '/dealer/officer',
       'dealer-sales': '/dealer',
+      'dealer-owner': '/dealer',
       'csp-officer': '/provider/officer',
       'csp-staff': '/provider',
       'auditors-officer': '/provider/officer',

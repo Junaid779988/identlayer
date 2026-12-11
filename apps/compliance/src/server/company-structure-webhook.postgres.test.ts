@@ -33,7 +33,7 @@ import { createMemorySeenStore, type Caller, type EventRecord, type OrgType, typ
 import { atomically, createPostgresStore, lockOrganisationRow } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TEST_BASE_URL } from '../test/harness'
+import { TEST_BASE_URL, TEST_CLOCK } from '../test/harness'
 import { storeBoundToPerson } from './auth/bound-store'
 import { buildLinkCtx, buildSystemCtx, buildUserCtx } from './ctx-factory'
 import { createMemoryGateways } from './gateways'
@@ -95,6 +95,11 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const bare: Store = createPostgresStore(opened.client)
       for (const who of [OFFICER, AGENT]) await opened.superuser(`insert into auth.users (id) values ($1::uuid)`, [who.userId])
       await bare.organisations.insert(organisation(ORG, 'webhook-realty', 'brokerage'))
+      /*
+       * The platform accepted an approval naming OFFICER: since the officers pass only the officer an accepted
+       * approval names counts (core decidersOf), so "an officer" below means that membership with this approval.
+       */
+      await bare.officerApprovals.append(ORG, { userId: OFFICER.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-MOET-WEBHOOK', documentPath: null, approvedAt: TEST_CLOCK.toISOString() })
       if (options.officer) await bare.memberships.insert(ORG, { userId: OFFICER.userId, role: 'officer', mfaRequired: true })
       await bare.memberships.insert(ORG, { userId: AGENT.userId, role: 'agent', mfaRequired: false })
 

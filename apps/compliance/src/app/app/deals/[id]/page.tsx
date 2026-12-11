@@ -6,7 +6,7 @@ import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { formatAmount, formatDate, formatDateTime } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { dealFileForAgent, linksWaitForOfficer } from '@/server/usecases'
+import { dealFileForAgent, linksWaitForOfficer, newLinkExpiresAt } from '@/server/usecases'
 import { recordId, recordOrNull } from '@/components/shell/record'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -69,6 +69,8 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   if (file === null) notFound()
   /* Question 265: whoever may send links reads first why links would stall while no officer is named. */
   const officerWait = file.canWrite ? await linksWaitForOfficer(page.ctx) : ({ waiting: false } as const)
+  /* When a link sent now stops working, under the lifetime the organisation chose (1, 2, 3, 7 or 14 days), as a Dubai date (address pass). */
+  const linkUntil = file.canWrite ? formatDate(await newLinkExpiresAt(page.ctx)) : ''
 
   return (
     <RecordSuspense>
@@ -134,7 +136,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                                     action={sendLinkAction.bind(null, deal.dealId, party.partyId)}
                                     testId="send-link"
                                     title={t(party.stage === 'needs_link' ? 'link.title' : 'link.resendTitle')}
-                                    description={t('link.description')}
+                                    description={t('link.description', { date: linkUntil })}
                                     folded={party.stage !== 'needs_link' && party.stage !== 'link_expired'}
                                   />
                                 </div>

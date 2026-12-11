@@ -1,6 +1,7 @@
 /** Environment readers. Nothing here throws at import time; baseUrl() throws on a value no email link can be built on. */
 import path from 'node:path'
 import { checkBaseUrl } from '@identlayer/core'
+import { clientAddressSettingProblems } from './client-address'
 
 export type DataMode = 'local' | 'supabase'
 
@@ -46,7 +47,8 @@ export function baseUrl(env: NodeJS.ProcessEnv = process.env): string {
  * first email (hardening pass). In production: IDENTLAYER_BASE_URL, when
  * set, must pass baseUrl(); in supabase mode it must be set, because sign-in
  * links and every email link are built on it. A local run without it keeps
- * DEFAULT_BASE_URL. Returns the problems; an empty list means none.
+ * DEFAULT_BASE_URL. IDENTLAYER_CLIENT_IP_HEADER and IDENTLAYER_CLIENT_IP_HOP,
+ * when set, must be usable (client-address.ts). Returns the problems; an empty list means none.
  */
 export function startupEnvProblems(env: NodeJS.ProcessEnv = process.env): string[] {
   const problems: string[] = []
@@ -61,6 +63,8 @@ export function startupEnvProblems(env: NodeJS.ProcessEnv = process.env): string
       problems.push(error instanceof Error ? error.message : 'IDENTLAYER_BASE_URL is not usable.')
     }
   }
+  /* Which header holds the client address, if any (client-address.ts, question 296): a setting that cannot be used stops the server, as a bad base address does. */
+  problems.push(...clientAddressSettingProblems(env))
   /* A test-only switch (test-door-limit.ts) is refused outright in supabase mode, where it would do nothing anyway. */
   if (dataMode(env) === 'supabase' && (env['IDENTLAYER_TEST_DOOR_LIMIT'] ?? '') !== '') {
     problems.push('IDENTLAYER_TEST_DOOR_LIMIT is a test-only switch for local mode. Remove it in supabase mode.')

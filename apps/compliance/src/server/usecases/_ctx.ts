@@ -11,10 +11,12 @@ import {
   dubaiDate,
   getSectorPack,
   hashCanonical,
+  mayDecideFor,
   officerApprovalState,
   officerMayDecide,
   roleMayDecide,
   type Caller,
+  type DeciderFacts,
   type EventRecord,
   type OfficerApprovalState,
   type OrganisationRow,
@@ -83,7 +85,7 @@ export interface Ctx {
 
 /** See Ctx.ownerLinksOnFirstOfficer. */
 export interface OwnerLinksOnFirstOfficer {
-  /** The organisation's officers and deputies, its named desk officer included. */
+  /** How many people may decide for the organisation now (officersOf, core decidersOf): the approved officer, at the brokerage or the desk, and its deputies. */
   officerCount(orgId: string): Promise<number>
   /** Record, officer-only, each owner link the provider holds and the record does not. Never links. */
   reconcile(orgId: string): Promise<{ recorded: number; unreadable: number }>
@@ -177,24 +179,44 @@ export function requireOfficer(ctx: Ctx): UserActor {
 }
 
 /**
- * The officer who may decide for the organisation in hand: an officer or
- * deputy of that brokerage, or a managed officer the client names as its
- * officer. A managed officer who is only assigned may read and prepare, and
- * may not decide (brief, section 5). Use this in every use-case that records
- * a human decision.
+ * The officer who may decide for the organisation in hand, by core's rule
+ * of who may decide now (`decidersOf`, packages/core/src/platform/deciders.ts;
+ * officers pass, 11 December 2026), the same rule the reminders, the
+ * system's report drafts, consent reads and the webhook's officer gate follow
+ * (../deciders.ts). That is the officer the latest accepted officer approval
+ * names, at the brokerage or as the desk officer the desk names for it, and
+ * the brokerage's own deputies (brief 5). A managed officer who is only
+ * assigned may read and prepare, and may not decide. Use this in every
+ * use-case that records a human decision.
+ *
+ * The rule is asked about the person asking only, from their own rows (their
+ * role, their own desk assignment for this client), so it reads nothing a
+ * person's store may not: whether others count never changes whether they do.
+ * Refusals: `not_permitted` for someone who could never decide here, then
+ * `blocked` while no approval is accepted (requireApprovedOfficer), then
+ * `not_permitted` for someone the accepted approval does not cover.
  */
 export async function requireNamedOfficer(ctx: Ctx): Promise<UserActor> {
   const user = requireOfficer(ctx)
+  let desk: DeciderFacts['desk'] = []
   if (user.orgId === ctx.orgId) {
     if (user.orgType !== 'brokerage') throw notPermitted()
   } else {
     if (user.orgType !== 'managed_service') throw notPermitted()
     const assignments = await ctx.store.managedAssignments.list(user.orgId, { clientOrgId: ctx.orgId, userId: user.userId })
     if (!assignments.some((row) => row.namedAsOfficer)) throw notPermitted()
+    desk = assignments.map((row) => ({ deskOrgId: user.orgId, userId: user.userId, deskRole: user.role, namedAsOfficer: row.namedAsOfficer }))
   }
   const approval = await requireApprovedOfficer(ctx)
-  /* The approval names one person. An officer (or managed officer) it does not name, for example one replaced by a newer approved upload, is not the named officer. Deputies are not separately approved yet (open question 58). */
-  if (user.role === 'officer' && approval.officerUserId !== user.userId) throw notPermitted()
+  /* A desk assignment is only ever made to a brokerage (system-account.ts, setManagedAssignment), and an own member here is a brokerage's. */
+  const facts: DeciderFacts = {
+    orgId: ctx.orgId,
+    orgType: 'brokerage',
+    members: user.orgId === ctx.orgId ? [{ userId: user.userId, role: user.role }] : [],
+    desk,
+    approval,
+  }
+  if (!mayDecideFor(facts, user)) throw notPermitted()
   return user
 }
 

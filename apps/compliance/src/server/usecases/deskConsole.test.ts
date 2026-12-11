@@ -50,6 +50,7 @@ import {
   reportsForOfficer,
   UseCaseError,
 } from './index'
+import { UNREAD_ENTRY } from '../../test/entry-read'
 
 const DESK = DEMO_ORGS.desk.id
 const ESTATES = DEMO_ORGS.estates.id
@@ -158,7 +159,7 @@ describe('work through the desk', () => {
     const ctx = h.as('managed-officer', REALTY)
     const before = (await h.host.store.decisions.list(REALTY)).length
     expect(await code(deskRecordDecision(ctx, { subjectType: 'deal', subjectId: h.seed.deals.highRisk, decision: 'decline', reason: 'Demo reason' }))).toBe('not_permitted')
-    expect(await code(deskRecordMatchDecision(ctx, { partyId: h.seed.parties.demoHoldings, listEntryReference: 'X', decision: 'false_positive', reason: 'Demo reason' }))).toBe('not_permitted')
+    expect(await code(deskRecordMatchDecision(ctx, { partyId: h.seed.parties.demoHoldings, listEntryReference: 'X', listEntryHash: UNREAD_ENTRY, decision: 'false_positive', reason: 'Demo reason' }))).toBe('not_permitted')
     expect(await code(deskMarkReportReady(ctx, { reportId: 'any' }))).toBe('not_permitted')
     expect(await code(deskMarkReportFiled(ctx, { reportId: 'any', goamlReference: 'DEMO-1', filedOn: '2026-12-09' }))).toBe('not_permitted')
     expect((await h.host.store.decisions.list(REALTY)).length).toBe(before)

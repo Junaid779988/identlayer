@@ -180,6 +180,37 @@ test('sign-up: sections 64 apart and page padding, at 390 and 1440', async ({ br
   }
 })
 
+/*
+ * Leftovers pass (11 December 2026): brief 6.5's "32 on tablet" was measured
+ * nowhere. At 768 the sign-up column and every onboarding step (in the
+ * onboarding test) are padded 32 inside, and the buyer link's column keeps
+ * at least 32 from each window edge.
+ */
+test('page padding on a tablet: 32 at 768 on sign-up and the buyer link (each onboarding step in its own test)', async ({ browser }) => {
+  const TABLET = 768
+  const context = await browser.newContext({ viewport: { width: TABLET, height: 1024 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai', extraHTTPHeaders: { 'x-real-ip': '198.51.100.130' } })
+  const page = await context.newPage()
+  const column = async (content: Locator, where: string): Promise<void> => {
+    await expect(content, where).toBeVisible()
+    /* The column's own padding: from 768 the auth column shares the row with a panel on its end side, so its box meets that panel. */
+    const padding = await content.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return [style.paddingInlineStart, style.paddingInlineEnd]
+    })
+    expect(padding, `${where}: the column's padding at ${String(TABLET)}`).toEqual(['32px', '32px'])
+  }
+  await open(page, '/sign-up')
+  await column(page.locator('#main-content'), 'sign-up at 768')
+  const fixtures = JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'link-fixtures.json'), 'utf8')) as LinkFixtures
+  await open(page, `/l/${fixtures.parties.screens390.token}`)
+  const flow = page.getByTestId('link-flow')
+  await expect(flow).toHaveAttribute('data-ready', 'true')
+  const at = await edges(page, flow)
+  expect(at.start, 'buyer link at 768').toBeGreaterThanOrEqual(32)
+  expect(at.end, 'buyer link at 768').toBeGreaterThanOrEqual(32)
+  await context.close()
+})
+
 test('the invitation page, open and closed: sections 64 apart and page padding, at 390 and 1440', async ({ browser }) => {
   const owner = await contextAt(browser, 1440, '198.51.100.122')
   await signInAs(owner.page, 'owner')
@@ -223,6 +254,14 @@ test('onboarding, every step: sections 64 apart, cards 24 apart, card padding an
       await padded(page, root, width, `onboarding ${step} at ${String(width)}`, true)
       await cardPadding(page, `onboarding ${step} at ${String(width)}`)
     }
+    /* Leftovers pass: brief 6.5's 32 on a tablet, inside the onboarding column. */
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await expect(page.locator(`#main-content [data-step="${step}"]`)).toBeVisible()
+    const tablet = await page.locator('#main-content').evaluate((element) => {
+      const style = getComputedStyle(element)
+      return [style.paddingInlineStart, style.paddingInlineEnd]
+    })
+    expect(tablet, `onboarding ${step}: the column's padding at 768`).toEqual(['32px', '32px'])
     await page.setViewportSize({ width: 390, height: 844 })
   }
 
@@ -293,12 +332,15 @@ test('the buyer link: lists of cards 24 apart, the parts of a screen 32 (questio
     const { context, page } = await contextAt(browser, width, ip)
     const flow = page.getByTestId('link-flow')
     const screen = (name: string) => expect(flow).toHaveAttribute('data-screen', name)
+    /* Leftovers pass: a screen's flow may have one part only, but across the run some screen must give a gap, or the 32 is never measured. */
+    let flowGaps = 0
     /** The sheet (brand, task, foot) and the screen inside it keep 32 between their parts; the content keeps the page padding. */
     const sheet = async (name: string) => {
       const where = `link ${name} at ${String(width)}`
       await gapsAre(page.locator('#main-content'), LINK_PARTS, `${where}: the sheet`, 2)
       /* The flow (back button and stepper, a problem, the screen, a note under it) and the screen's own root, the part that holds its heading. */
       await gapsAre(flow, LINK_PARTS, `${where}: the flow`, 0)
+      flowGaps += (await childGaps(flow)).length
       await flow.evaluate((element) => {
         element.querySelector(':scope > [data-measure-screen]')?.removeAttribute('data-measure-screen')
         ;[...element.children].find((child) => child.querySelector('h1') !== null)?.setAttribute('data-measure-screen', '')
@@ -372,6 +414,7 @@ test('the buyer link: lists of cards 24 apart, the parts of a screen 32 (questio
     await screen('review')
     await gapsAre(page.getByTestId('review-summary'), CARD_GAP, `link review summary at ${String(width)}`)
     await sheet('review')
+    expect(flowGaps, `link at ${String(width)}: some screen's flow has a gap to measure`).toBeGreaterThan(0)
     await context.close()
   }
 })

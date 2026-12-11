@@ -218,8 +218,7 @@
       "false_positive": "Not the same person",
       "partial": "Partial match, more information needed",
       "confirmed": "Confirmed match"
-    },
-    "needsNewCall": "The list entry changed after the last call, so it needs a new call"
+    }
   },
   "review": {
     "title": "Match for {party}",

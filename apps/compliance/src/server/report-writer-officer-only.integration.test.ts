@@ -2,10 +2,11 @@
  * Writer pass, 11 December 2026, on the local store. The system's report
  * drafts (SystemPort.syncReportDrafts), a link holder's consent
  * (consentRecorded) and withdrawn shares (sharesTo) are read and written as
- * an officer only: the organisation's officer, then its deputy, then every
- * named desk assignment in turn whose holder is an officer or deputy at the
- * desk (officerReader in ../system.ts, the set officersOf in jobs/run.ts
- * finds). Never the owner. Before, a reportWriter fell back to the owner
+ * an officer only: since the officers pass, someone who may decide for the
+ * organisation now (core decidersOf: the officer the accepted approval names,
+ * at the brokerage or as the named desk officer, then the deputies;
+ * officerReader in ../system.ts, the set officersOf in jobs/run.ts finds;
+ * officers-who-decide.integration.test.ts). Never the owner. Before, a reportWriter fell back to the owner
  * before a named desk officer and read only the first desk assignment, so
  * `report.draft_not_created` could never fire in an organisation with an
  * owner, and a new payment put a ready report back to draft as the owner
@@ -60,6 +61,11 @@ async function withoutOwnOfficers(): Promise<void> {
   }
 }
 
+/** An accepted officer approval naming `userId`, as the platform's check leaves it (officers pass: only the person the accepted approval names counts as the officer). */
+async function approvalNames(userId: string): Promise<void> {
+  await h.host.store.officerApprovals.append(REALTY, { userId, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-MOET-WRITER', documentPath: null, approvedAt: h.now.toISOString() })
+}
+
 async function withoutDeskAssignments(): Promise<void> {
   for (const row of await h.host.store.managedAssignments.list(DESK, { clientOrgId: REALTY })) await h.host.store.managedAssignments.remove(DESK, row.id)
 }
@@ -103,10 +109,11 @@ describe('report drafts are written as an officer, never the owner (writer pass)
     expect((await eventsOf('report.draft_not_created')).at(-1)?.subjectId).toBe(dealId)
   })
 
-  it('writes as a named desk officer, never the owner, when the client has no officer of its own', async () => {
+  it('writes as a named desk officer the accepted approval names, never the owner, when the client has no officer of its own', async () => {
     await withoutOwnOfficers()
     await withoutDeskAssignments()
     await h.host.store.managedAssignments.insert(DESK, { clientOrgId: REALTY, userId: FATIMA, namedAsOfficer: true })
+    await approvalNames(FATIMA)
     await system.syncReportDrafts(REALTY, [spec(['demo-writer-payment-5'])], h.now)
     expect(reportCallers().length).toBeGreaterThan(0)
     expect(reportCallers().every((caller) => caller.userId === FATIMA && caller.orgId === DESK && caller.orgType === 'managed_service')).toBe(true)
@@ -119,6 +126,7 @@ describe('report drafts are written as an officer, never the owner (writer pass)
     await h.host.store.memberships.insert(DESK, { userId: FORMER, role: 'agent', mfaRequired: false })
     await h.host.store.managedAssignments.insert(DESK, { clientOrgId: REALTY, userId: FORMER, namedAsOfficer: true })
     await h.host.store.managedAssignments.insert(DESK, { clientOrgId: REALTY, userId: FATIMA, namedAsOfficer: true })
+    await approvalNames(FATIMA)
     expect((await officersOf({ store: h.host.store }, REALTY)).map((caller) => caller.userId)).toEqual([FATIMA])
     const notCreated = (await eventsOf('report.draft_not_created')).length
     await system.syncReportDrafts(REALTY, [spec(['demo-writer-payment-6'])], h.now)

@@ -1,6 +1,6 @@
 # Data: what we store, why, where and for how long
 
-Status: a description of the build as it stands on 10 December 2026, for the owner and for legal review. It is not legal advice. Where a decision has not been made, this says so and points to `docs/OPEN_QUESTIONS.md` (numbers in brackets). Rules are cited from the sector pack, which cites the source; nothing here adds a regulatory fact.
+Status: a description of the build as it stands on 11 December 2026, for the owner and for legal review. It is not legal advice. Where a decision has not been made, this says so and points to `docs/OPEN_QUESTIONS.md` (numbers in brackets). Rules are cited from the sector pack, which cites the source; nothing here adds a regulatory fact.
 
 Two data modes exist (`docs/ARCHITECTURE.md`, "Data modes"):
 
@@ -20,32 +20,40 @@ No personal data of a real person is stored anywhere by this build today, and no
 | Logo: a PNG or JPEG of at most 512 KB, and its link colour | The customer | Shown on the buyer link, drawn on buyer files issued after it (143) | `organisations.branding`; the image in the officer bucket (the server's only, served by the app) at `branding/<org>/<sha256>.<ext>` (local: `.data/uploads`) |
 | Member: name, email, role, whether a second factor is required | Staff of the customer | Access control. A decision must name the officer who made it | `memberships`; sign-in itself in Supabase Auth (local: demo personas, `.data/accounts.json` for sign-ups) |
 | Team invitation: role, a hash of the invited address, a hash of the single-use token, its state and dates; never the address or the token | People invited to a customer's team | To add the person with the invited role once they accept, and to count the seat while it waits (54, 153) | `app.invitations`, the service role only (local: the store's `invitations` collection) |
-| Officer approval document | The customer's compliance officer | The platform checks the officer is approved before work starts | The officer bucket at `uploads/<org>/officer/`; one waiting upload at a time |
-| Managed desk assignments: which desk officer is named for which client, the reason as a hash | Desk staff and clients | One named officer per client (145) | `managed_assignments` |
+| Officer approval: the person named as officer or deputy, the kind, whether the officer is outsourced, the supervisor's approval reference, the stored document's path, when the platform team accepted it, who recorded it | The customer's compliance officer and deputy | The platform checks the officer is approved before work starts. Decisions follow the latest approval once accepted (58), and so do the deadline reminders, the system's report drafts, consent reads and owner link records: core `decidersOf` counts the officer that approval names and the deputies, nobody while it waits (283, 293) | `officer_approvals`, one row per upload, never edited: a new upload is appended and the earlier one stays on record; the document in the officer bucket at `uploads/<org>/officer/`. `app.officer_approval_waiting` holds one waiting upload per organisation (organisation and upload id only) |
+| The owner's upload naming an outsourced desk officer: the supervisor's written approval of the managed desk officer the platform team named for the client, with `outsourced` true and the desk organisation in its event | The client's owner and the desk officer | Only then may the desk officer decide for the client, and only while they stay named on the desk (282, 283) | An `officer_approvals` row like any other upload, appended after the earlier approval; the document in the officer bucket at `uploads/<org>/officer/`; an `officer_approval.submitted` event |
+| Managed desk assignments: which desk officer is assigned to which client and whether they are named as its officer, the reason as a hash in the event | Desk staff and clients | One named officer per client (145) | `managed_assignments` |
 
 ### Deals, parties and checks
 
 | Data | Whose | Why | Where |
 |---|---|---|---|
-| Deal: emirate, community, unit, title or permit reference, tenure, price | The customer | The transaction the checks relate to | `deals`, `deal_parties` |
+| Deal: emirate, community, unit, title or permit reference, tenure, price, the payment methods expected when it starts, whether it was started through the API | The customer | The transaction the checks relate to; expected methods are compared with the payments recorded (166) | `deals`, `deal_parties` |
 | Party: name, kind, country of residence and nationality, role on the deal | Buyers, sellers, company owners | Customer checks the law requires before a sale goes ahead | `parties`, `party_links` |
 | Ownership: who owns or controls a company, percentages and basis | Company owners | Identifying beneficial owners | `parties`, `party_links` |
 | Identity check: provider, the provider's applicant id, status, outcome, hash of the result | Buyers, sellers, owners | Evidence that identity was verified | `verifications` |
 | Documents copied from Sumsub: images of identity documents the provider holds | Buyers, sellers, owners | Copied only when the officer asks, and only for a report type whose pack entry lists documents that party answers (134) | The officer bucket at `provider-documents/<org>/<party>/<sha256>.<ext>`, with a manifest per copy at `provider-documents/<org>/<party>/copies/<hash>.json`; an officer-only event per copy and per read |
 | Documents uploaded through the link: PDF, JPEG or PNG, at most 10 MB | Buyers, sellers, owners | Source of funds and identity evidence | The officer bucket at `uploads/<org>/<party>/`, named by SHA-256 |
 | Screening: lists checked, list version hashes, candidate matches, and for Sumsub's AML case the provider's own view of each hit (kept, never applied) | Buyers, sellers, owners | Sanctions screening, and proof of which list version was used | `screenings` (with the provider's read time, 147) |
-| Match decisions: the officer's call and reason | Officer and party | The record of a human decision on a possible match | `match_decisions` |
+| Match decisions: the officer's call and reason, the list entry and a hash of it as it was when the call was made | Officer and party | The record of a human decision on a possible match; a changed entry reads "Needs a new call" (270) | `match_decisions` |
 | Source of funds and wealth: type, description, document references | Buyers | Customer checks, and enhanced checks for higher risk | `source_of_funds`, storage |
 | Payments: method, amount, date, payer | Buyers | Report triggers such as cash at or above the threshold | `payments` |
 | Risk assessments: score, rating, factors with reasons and evidence | Parties and deals | A risk-based approach with a written basis | `risk_assessments`, `enhanced_checks` |
 | Decisions: proceed, decline, exit, hold, with the reason and the officer | Officer and party | The software recommends, a named officer decides | `decisions` |
 | Holds: that a deal or party is on hold | Officer | Kept out of the status column so an agent cannot see a hold (127) | `status_holds` (local mode: the store's own hold collection, core `status-holds.ts`; the status column never holds `on_hold` in either mode) |
-| Reports: type, status, draft content, the goAML reference the officer types, filings | Officer and party | Preparing and tracking reports the officer files in goAML. Nothing is filed by the app | `reports`, `report_filings` |
+| Reports: type, status, draft content, the goAML reference the officer types, filings with the day the officer says it was filed in goAML | Officer and party | Preparing and tracking reports the officer files in goAML. Nothing is filed by the app | `reports`, `report_filings` |
 | Consent: which text version was accepted, when, through which link | Buyers, sellers, owners | Evidence of what the person was told and agreed to (52) | `events` |
 | Links: the hash of a link token, its purpose and expiry | Buyers, sellers, owners | Private access for a party without an account | `links` |
 | Issued files and shares: manifest, root hash, retention date, who it was shared with | Buyers | Sharing a buyer file with a developer, with consent | `files`, `shares`, and the records bucket |
 | Access log: every read of a shared file, and every read under emergency access | Developers, platform staff | Evidence of who saw what | `access_log` |
 | Events: a hash-chained log of everything that happened | Everyone above | Evidence that is append-only and can be verified | `events` |
+
+### The compliance programme
+
+| Data | Whose | Why | Where |
+|---|---|---|---|
+| Policies, the business risk assessment and audit reports: kind, version, the stored text's path, who approved it and when | The customer | A written, approved programme kept by version | `programme_documents`; the text in the records bucket under `programme/` |
+| Training: the person, the course, the day completed, an evidence path | Staff of the customer | A record of who was trained and when | `training_records` |
 
 ### Retention and holds
 
@@ -87,10 +95,12 @@ All in schema `api_records`, closed to everyone but the server's role, row-level
 | Job log: job, run key (the Dubai date), started, finished or failed, counts only | Each daily job runs once and leaves a trace (138) | `app.job_runs` (local: `.data/jobs.json`) |
 | Work done once: keys such as a reminder stage or an expired link id | A reminder or an email goes once | `app.job_marks` |
 | Sumsub webhooks already handled: provider and hash of the raw body | Duplicate deliveries are dropped across instances | `app.webhook_deliveries_seen` |
-| Rate limit counters: scope, SHA-256 of the key, window, hits | Limits on public links shared by every instance (78). No address is stored in clear | `app.rate_limit_windows` |
+| Rate limit counters: scope, SHA-256 of the scope and key, window start, hits | Limits on the public doors, shared by every instance (78, 155): the party link (`link_address`, `link_everyone`), the public file check (`file_check`, `file_check_everyone`), the walkthrough forms on `/contact` and `/coming-next` (`walkthrough_address`, `walkthrough_everyone`), invitation tokens on `/invite/<token>` and its two actions (`invite_address`, `invite_everyone`), and the API's keys. A per-address key is the client address only when `IDENTLAYER_CLIENT_IP_HEADER` names the header the host sets (an IPv6 client is counted by its /64 prefix); unset, no address is read and only the counts for everyone are kept (296). No address is stored in clear | `app.rate_limit_windows` (local mode: in the process's memory only) |
 | List snapshots: list id, source address, fetch time, version hash, entries | The 80 per cent rule needs the previous accepted list (139) | `app.list_snapshots` (local: `.data/lists.json`). No real list is downloaded yet |
 | Stored file checksums: path, SHA-256, size | Every read is checked against it | `private_files.objects`, append-only |
 | Emails: recipient, subject, HTML and text, and for mail sent in a brokerage's name its logo as an inline image (189) | Delivering links, reminders and notices | Resend (no key yet). Local mode: `.data/outbox.json` |
+| Walkthrough requests: from "Request a walkthrough" on `/contact`, the name, work email, brokerage, where it is licensed, deals a month and what to cover; from "Tell me when it is ready" on `/coming-next`, the email and the sector. Nothing is written to the database | Answering people who asked for a walkthrough or to be told when a sector opens | One plain-text email to our own inbox through Resend, sent to `IDENTLAYER_WALKTHROUGH_TO`; where it should go is not decided (66). Local mode: `.data/outbox.json`, addressed to a reserved `.invalid` address. Kept by Resend and the inbox for as long as they keep mail, which is not set |
+| Emergency access grants: the organisation, the platform person, the written reason, when it was granted and when it ends (at most 24 hours) | Platform staff | One organisation, read only, every read logged in its access log (106 to 110) | `emergency_access` |
 
 What we do not store:
 
@@ -110,7 +120,7 @@ Enforced in the data layer (`scopeStoreToCaller` in core, `maskOfficerMaterial` 
 | Owner | Everything in their organisation, read only for decisions, reports and filings (97); legal holds, read only (the named officer places and releases them); retention events, which the owner may also record (`recordRetentionEvent`); billing |
 | Buyer, seller, owner (link holder) | Their own steps. Nothing about screening, risk, decisions, holds or reports |
 | Developer | Buyer files shared with their organisation, each checked against its manifest before it is shown |
-| Managed desk officer | Client organisations they are named for (assisting officers see less, 101) |
+| Managed desk officer | Client organisations they are named for (assisting officers see less, 101). Seeing is not deciding: a named desk officer decides, gets the client's reminders and is read as by the system only while the client's accepted officer approval names them (282, core `decidersOf`) |
 | Platform staff | Organisation names, types, plans, member counts, usage counts. Nothing of a customer's records by default. Through emergency access (`/admin/emergency`): one organisation, read only, with a written reason; report metadata but not content or grounds; every read in the customer's access log, seen by its named officer, deputy and owner (106 to 110) |
 | Nobody signed in | Billing records, API records, job logs, purge logs, rate limit counters, list snapshots and the file checksum ledger: the server's role only |
 
@@ -158,7 +168,7 @@ How the build applies it:
 
 ## Security measures in the build
 
-- Private links: token hash only, expiry, single use on completion, rate limits per address and across addresses, shared across instances in supabase mode.
+- Private links: token hash only, expiry, single use on completion, rate limits across addresses and, once the host's address header is named (296), per address, shared across instances in supabase mode.
 - Only a signed-in member of the brokerage can issue a private link. The holder of a link cannot issue another, and can give consent only for themselves.
 - Uploads: type read from the first bytes, size limits (10 MB for documents, 512 KB for logos, with the logo's decoded size bounded), stored under the organisation and party by SHA-256; the name the browser sent is not used.
 - Storage: two private buckets written by the server only, never overwritten, every read checked against the checksum ledger. A signed link (at most 5 minutes) is made only after the stored file is read and matches its recorded size and SHA-256 (157).
@@ -168,6 +178,59 @@ How the build applies it:
 - Only shared and system copy is sent to the browser. Console wording stays on the server. Error pages and action results carry no record content.
 - Dense mode and similar view choices are a cookie on the person's browser (person id to choice), never written to a record.
 
+## Every table and its fields
+
+Every table the migrations in `supabase/migrations` create, with every field, read from the migrated database's catalog (address pass, 11 December 2026). The sections above say why each is kept; `docs/SCHEMA_PROPOSAL.md` says who owns each, its row-level security and whether it is append-only. A test (`packages/db/src/data-doc.test.ts`) fails when a migration creates a table, or a table gains or loses a field, that this list does not match, and when a table is not named in this document.
+
+| Table | Fields |
+|---|---|
+| `api_records.idempotency` | org_id, key, fingerprint, state, status, body, created_at |
+| `api_records.keys` | id, ord, org_id, name, prefix, hash, scopes, mode, created_by, created_at, revoked_at, revoked_by, last_used_at |
+| `api_records.requests` | id, ord, org_id, key_id, key_prefix, method, route, status, request_id, at, replayed |
+| `api_records.snapshots` | org_id, snapshot, updated_at |
+| `api_records.webhook_deliveries` | id, ord, org_id, endpoint_id, event_id, event_type, body, created_at, state, attempts, next_attempt_at, lease_until |
+| `api_records.webhook_endpoints` | id, ord, org_id, url, description, events, secret, created_by, created_at, disabled_at, disabled_by |
+| `app.billing_records` | id, seq, org_id, kind, source_id, customer_id, subscription_id, status, plan_id, quantity, managed_service, period_start, period_end, value, observed_at, recorded_at, expires_at, checkout_key, reason, event_id, event_type, livemode |
+| `app.invitations` | id, org_id, email_hash, role, token_hash, invited_by, seat_limit, status, created_at, expires_at, closed_at, closed_by |
+| `app.job_marks` | key, job, at |
+| `app.job_runs` | id, seq, run_id, job, run_key, phase, counts, at |
+| `app.list_snapshots` | id, ord, list_id, source_url, fetched_at, version_hash, entry_count, entries, accepted_at |
+| `app.officer_approval_waiting` | org_id, submission_id |
+| `app.rate_limit_windows` | scope, key_hash, window_start, hits |
+| `app.retention_purges` | id, seq, org_id, subject_type, subject_id, outcome, refusal, retain_until, removed, requested_by, at |
+| `app.retention_settings` | id, purge_enabled, approved_by, approved_on |
+| `app.webhook_deliveries_seen` | provider, dedupe_key, seen_at |
+| `private_files.objects` | id, bucket, path, sha256, size, content_type, created_at |
+| `public.access_log` | id, org_id, file_id, emergency_access_id, subject_type, subject_id, viewer_user_id, viewer_org_id, at, created_at |
+| `public.deal_parties` | id, org_id, deal_id, party_id, side, created_at |
+| `public.deals` | id, org_id, sector, type, emirate, community, unit, permit_or_title_reference, tenure, price_aed, status, agent_user_id, created_at, api_client, expected_payment_methods |
+| `public.decisions` | id, org_id, subject_type, subject_id, decision, reason, officer_user_id, decided_at, created_at |
+| `public.emergency_access` | id, org_id, platform_user_id, reason, granted_at, expires_at, created_at |
+| `public.enhanced_checks` | id, org_id, subject_type, subject_id, measure, finding, recorded_by, created_at |
+| `public.events` | id, org_id, seq, subject_type, subject_id, kind, actor, actor_user_id, summary, payload_hash, officer_only, prev_hash, hash, created_at |
+| `public.files` | id, org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, retain_until, created_by, created_at |
+| `public.legal_holds` | id, org_id, subject_type, subject_id, reason, placed_by, released_at, created_at, released_by, release_reason |
+| `public.links` | id, org_id, party_id, deal_id, purpose, token_hash, expires_at, used_at, created_by, created_at |
+| `public.managed_assignments` | id, managed_org_id, client_org_id, user_id, named_as_officer, created_at |
+| `public.match_decisions` | id, org_id, party_id, list_entry_reference, screening_id, decision, reason, decided_by, decided_at, created_at, list_entry_hash |
+| `public.memberships` | id, org_id, user_id, role, mfa_required, created_at |
+| `public.officer_approvals` | id, org_id, user_id, kind, outsourced, moet_approval_reference, document_path, approved_at, created_by, created_at |
+| `public.organisations` | id, type, name, slug, trade_licence_number, licensing_authority, jurisdiction_kind, goaml_org_reference, branding, sector_pack_ids, plan, created_at, settings |
+| `public.parties` | id, org_id, kind, display_name, residence_country, nationality_country, sumsub_applicant_id, risk_rating, status, created_by, created_at |
+| `public.party_links` | id, org_id, parent_party_id, child_party_id, role, ownership_percent, control_basis, is_nominee, created_at |
+| `public.payments` | id, org_id, deal_id, payer_party_id, method, amount_aed, paid_on, third_party_payer, virtual_asset_conversion, anonymity_enhanced, created_at |
+| `public.programme_documents` | id, org_id, kind, version, body_path, approved_by, approved_at, created_at |
+| `public.report_filings` | id, org_id, report_id, goaml_reference, filed_by, filed_at, created_at, goaml_filed_on |
+| `public.reports` | id, org_id, type, deal_id, party_id, status, trigger_rule_id, due_at, hold_until, goaml_reference, filed_by, filed_at, payload, created_by, created_at |
+| `public.retention_events` | id, org_id, subject_type, subject_id, kind, occurred_on, recorded_by, created_at |
+| `public.risk_assessments` | id, org_id, subject_type, subject_id, score, rating, factors, engine_version, pack_version, created_at, subject_ref, subject_key, append_seq |
+| `public.screenings` | id, org_id, party_id, list_id, list_version_hash, result, matches, created_at, provider_observed_at |
+| `public.shares` | id, org_id, file_id, to_org_id, consent_event_id, shared_by, created_at, consent_event_hash |
+| `public.source_of_funds` | id, org_id, party_id, deal_id, kind, source_type, description, document_paths, verified_by, verified_at, created_at, amount_aed |
+| `public.status_holds` | id, org_id, subject_type, subject_id, created_at |
+| `public.training_records` | id, org_id, user_id, course, completed_on, evidence_path, created_at |
+| `public.verifications` | id, org_id, party_id, provider, provider_reference, level, status, review_answer, result_hash, created_at, reject_type |
+
 ## Open items for the owner
 
 1. Data residency and hosting region (19, 20). Needs legal advice.
@@ -176,3 +239,4 @@ How the build applies it:
 4. Whether the purge may run and what it removes (137), how stored files go (126), and retention periods for the operational records (158).
 5. Emergency access rules (106 to 110).
 6. Who may see that a record is on hold (127).
+7. Which request header carries the client's address on the chosen host (296). Until it is named, no address is read or counted.

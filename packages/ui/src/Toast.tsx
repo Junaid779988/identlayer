@@ -2,7 +2,7 @@
 
 import * as ToastPrimitive from '@radix-ui/react-toast'
 import { CircleAlert, CircleCheck, X } from 'lucide-react'
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cx } from './cx'
 import { floatingSurface } from './cards'
 import { IconButton } from './Button'
@@ -60,6 +60,8 @@ export function ToastProvider({ children, closeLabel, regionLabel, duration = TO
   }, [])
 
   const value = useMemo(() => ({ toast, dismiss }), [toast, dismiss])
+  const viewport = useRef<HTMLOListElement>(null)
+  useKeepFocusClearOf(viewport)
 
   return (
     <ToastContext.Provider value={value}>
@@ -125,8 +127,45 @@ export function ToastProvider({ children, closeLabel, regionLabel, duration = TO
             </ToastPrimitive.Root>
           )
         })}
-        <ToastPrimitive.Viewport className="fixed end-6 bottom-6 z-50 flex w-[min(400px,calc(100vw-48px))] flex-col gap-3 outline-none" />
+        <ToastPrimitive.Viewport className="fixed end-6 bottom-6 z-50 flex w-[min(400px,calc(100vw-48px))] flex-col gap-3 outline-none" ref={viewport} />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>
   )
+}
+
+/** The viewport's distance from the bottom edge (`bottom-6`) and the gap kept above it. */
+const VIEWPORT_INSET_PX = 24
+
+/**
+ * A toast floats over the bottom trailing corner of the page for 5 seconds
+ * (at 390 it spans the width). A control that takes keyboard focus there is
+ * scrolled to the bottom edge and drawn under the toast, ring and all. Brief
+ * 6.11 asks for visible focus rings, and WCAG 2.2 SC 2.4.11 (Focus Not
+ * Obscured, Minimum, level AA) says a focused component may not be entirely
+ * hidden by content the author put over it. While the region holds a toast,
+ * `--toast-clearance` on the root is its height and the gaps around it;
+ * theme.css uses it as the page's scroll-padding-bottom, so a focused control
+ * is scrolled to just above the toasts (CSS Scroll Snap 1, "scroll-padding",
+ * which applies to scroll-into-view, as a focus change is in Blink), and as
+ * room at the foot of the body, so the last controls on a page can scroll
+ * that far. Removed when the region empties.
+ */
+function useKeepFocusClearOf(viewport: { current: HTMLElement | null }): void {
+  useEffect(() => {
+    const element = viewport.current
+    if (element === null || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const apply = () => {
+      const height = element.getBoundingClientRect().height
+      if (height > 0) root.style.setProperty('--toast-clearance', `${Math.ceil(height) + VIEWPORT_INSET_PX * 2}px`)
+      else root.style.removeProperty('--toast-clearance')
+    }
+    const observer = new ResizeObserver(apply)
+    observer.observe(element)
+    apply()
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--toast-clearance')
+    }
+  }, [viewport])
 }

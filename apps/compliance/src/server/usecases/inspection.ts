@@ -327,9 +327,11 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
         possibleMatches += screenings.reduce((sum, row) => sum + row.matches.length, 0)
         matchCalls += matchDecisions.length
         /* Calls pass: each call's standing against the entry the party's latest screening holds, the console's reading (callStandingOf). */
-        const currentEntry = new Map<string, string>()
+        /* Review of the leftovers pass: each call row is read with its own screening's list version against the current one, so a call that kept no entry hash on a list that moved on is marked as the count reads it (question 302). */
+        const currentEntry = new Map<string, { listEntryHash: string; listVersionHash: string | null }>()
+        const versionOfScreening = new Map(screenings.map((row) => [row.id, row.listVersionHash]))
         for (const open of await matchesFor(ctx, [partyId])) {
-          currentEntry.set(open.match.listEntryRef, open.match.listEntryHash)
+          currentEntry.set(open.match.listEntryRef, { listEntryHash: open.match.listEntryHash, listVersionHash: versionOfScreening.get(open.screeningId) ?? open.match.listVersionHash })
           if ((await callStandingOf(ctx, open)).state === 'needs_new_call') matchCallsNeedingNewCall += 1
         }
         for (const screening of screenings) {
@@ -387,7 +389,7 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
           screening: screenings.map((row) => ({ listId: row.listId, list: listLabel(pack, row.listId), listVersionHash: row.listVersionHash, result: row.result, possibleMatches: row.matches, at: row.createdAt })),
           matchDecisions: matchDecisions.map((row) => {
             const current = currentEntry.get(row.listEntryReference)
-            const standing = current === undefined ? null : matchCallStanding({ listEntryHash: row.listEntryHash, listVersionHash: null }, { listEntryHash: current, listVersionHash: null }).state
+            const standing = current === undefined ? null : matchCallStanding({ listEntryHash: row.listEntryHash, listVersionHash: row.screeningId === null ? null : (versionOfScreening.get(row.screeningId) ?? null) }, current).state
             return { listEntryReference: row.listEntryReference, listEntryHash: row.listEntryHash, decision: row.decision, reason: row.reason, officer: name(row.decidedBy), officerUserId: row.decidedBy, at: row.decidedAt, entryChangedSince: standing === 'needs_new_call' }
           }),
           riskAssessments: assessments.map((row) => ({

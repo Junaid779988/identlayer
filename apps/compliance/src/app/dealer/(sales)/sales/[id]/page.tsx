@@ -5,7 +5,8 @@ import { notFound } from 'next/navigation'
 import NextLink from 'next/link'
 import { formatDate } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
-import { DEALER_PAYMENT_METHODS, dealerSaleForSales } from '@/server/usecases'
+import { DEALER_PAYMENT_METHODS, dealerSaleForSales, linksWaitForOfficer, newLinkExpiresAt } from '@/server/usecases'
+import { OfficerNeededNote } from '@/components/workspace/OfficerNeededNote'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { customerHref, dealerTimelineEntries, load, money, type DealerT, NotAvailable, SaleStatusPill } from '@/components/dealer/parts'
 import { SendLinkPanel, type SendLinkWords } from '@/components/workspace/SendLinkPanel'
@@ -46,6 +47,8 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
   const { id } = await params
   const loaded = await load(() => dealerSaleForSales(page.ctx, { saleId: recordId(id) }))
   if (loaded.kind === 'not_found') notFound()
+  /* When a link sent now stops working, under the organisation's chosen lifetime, as a Dubai date (address pass). */
+  const linkUntil = await newLinkExpiresAt(page.ctx)
 
   return (
     <RecordSuspense>
@@ -57,6 +60,8 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
         const { sale, file } = loaded.data
         const customer = file.deal.parties[0] ?? null
         const paid = file.payments.reduce((total, payment) => total + payment.amountAed, 0)
+        /* Question 265, leftovers pass: whoever may send the customer's link reads first why it would stall while nobody may decide, as on the brokerage deal page. */
+        const officerWait = file.canWrite ? await linksWaitForOfficer(page.ctx) : ({ waiting: false } as const)
 
         return (
           <div className="flex flex-col gap-16" data-testid="dealer-sale">
@@ -77,6 +82,7 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
                 </SummaryCard>
 
                 <Section id="customer" title={t('sales.sale.customerTitle')} description={t('sales.sale.customerDescription')}>
+                  <OfficerNeededNote t={w} state={officerWait} who="sale" />
                   {customer === null ? (
                     <p className="text-body text-ink-2">{t('sales.sale.customerEmpty')}</p>
                   ) : (
@@ -99,7 +105,7 @@ export default async function DealerSalePage({ params }: { params: Promise<{ id:
                             action={sendLinkAction.bind(null, sale.saleId, customer.partyId)}
                             testId="send-link"
                             title={w(customer.stage === 'needs_link' ? 'link.title' : 'link.resendTitle')}
-                            description={w('link.description')}
+                            description={w('link.description', { date: formatDate(linkUntil) })}
                             folded={customer.stage !== 'needs_link' && customer.stage !== 'link_expired'}
                           />
                         </div>

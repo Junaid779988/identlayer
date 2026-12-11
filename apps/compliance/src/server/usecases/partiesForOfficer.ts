@@ -18,7 +18,7 @@ import {
   type ListLabel,
   type SourceView,
 } from './_console'
-import { identityFailed, identityPassed, matchesFor, needsCall, partyGraph } from './_facts'
+import { identityFailed, identityPassed, matchesFor, partyGraph, waitingMatches } from './_facts'
 import { hashFromUploadPath } from './uploadPartyDocument'
 import { matchSummariesFor, type MatchSummary } from './matchesForOfficer'
 
@@ -49,7 +49,7 @@ export async function partiesForOfficer(ctx: Ctx): Promise<OfficerPartyRow[]> {
   const places = await partyPlaces(ctx)
   const dealParties = await ctx.store.dealParties.list(ctx.orgId)
   const parties = await ctx.store.parties.list(ctx.orgId)
-  const waiting = (await matchesFor(ctx, parties.map((party) => party.id))).filter(needsCall)
+  const waiting = await waitingMatches(ctx, await matchesFor(ctx, parties.map((party) => party.id)))
   const rows: OfficerPartyRow[] = []
   for (const party of newestFirst(parties)) {
     const onDeal = dealParties.find((row) => row.partyId === party.id)

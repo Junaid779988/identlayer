@@ -27,7 +27,7 @@ export default async function AdminApprovals() {
         <p className="rounded-index border border-dashed border-line p-7 text-body text-ink-2">{t('approvals.empty')}</p>
       ) : (
         <ul className="flex flex-col gap-6" data-testid="approvals">
-          {items.map(({ orgId, orgName, approval, officerName, waiting: isWaiting }) => (
+          {items.map(({ orgId, orgName, approval, officerName, outsourced, replaces, waiting: isWaiting }) => (
             <li key={`${orgId}:${approval.submissionId}`} data-org={orgName}>
               <IndexCard tab={isWaiting ? t('approvals.waiting') : t('approvals.checked')} sector={isWaiting ? 'cobalt' : 'lagoon'} className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -42,6 +42,9 @@ export default async function AdminApprovals() {
                 <p className="text-body text-ink" data-testid="approval-officer">
                   {officerName !== null ? t('approvals.officer', { name: officerName }) : t('approvals.officerUnknown')}
                 </p>
+                {/* Leftovers pass: what accepting changes. An outsourced desk officer, and the approval this upload replaces while it waits. */}
+                {outsourced ? <p className="text-body text-ink" data-testid="approval-outsourced">{t('approvals.outsourced')}</p> : null}
+                {replaces !== null && approval.status !== 'approved' ? <p className="text-body text-ink" data-testid="approval-replaces">{replaces.officerName !== null ? t('approvals.replaces', { name: replaces.officerName, date: formatDate(replaces.approvedAt) }) : t('approvals.replacesUnnamed', { date: formatDate(replaces.approvedAt) })}</p> : null}
                 <p className="text-body text-ink-2">{approval.supervisorReference !== null ? t('approvals.reference', { reference: approval.supervisorReference }) : t('approvals.noReference')}</p>
                 {approval.status === 'returned' && approval.returnReason !== null ? <p className="text-body text-ink">{t(`approvals.reasons.${approval.returnReason}`)}</p> : null}
                 <div className="flex flex-wrap items-center gap-3">

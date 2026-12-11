@@ -31,7 +31,13 @@ import { localStorePath } from '../src/server/local-data'
 import { createLocalHost } from '../src/server/local-host'
 import { DEMO_ORGS, PERSONAS, type PersonaId } from '../src/server/personas'
 import { createSystemPort } from '../src/server/system'
-import { assignDeskOfficer, dealerSaleForOfficer, recordMatchDecision } from '../src/server/usecases'
+import { assignDeskOfficer, dealerSaleForOfficer, recordMatchDecision, matchForReview } from '../src/server/usecases'
+
+/** The entry as the officer's review draws it: a call names the entry its officer read (leftovers pass). */
+async function readEntry<T extends { partyId: string; listEntryReference: string }>(ctx: Parameters<typeof matchForReview>[0], input: T): Promise<T & { listEntryHash: string }> {
+  return { ...input, listEntryHash: (await matchForReview(ctx, { partyId: input.partyId, listEntryReference: input.listEntryReference })).listEntryHash }
+}
+
 
 export interface DeskSectorFixtures {
   dealer: { orgName: string; saleId: string; customerId: string; customerName: string; listEntryReference: string; earlierVersion: string; laterVersion: string }
@@ -73,13 +79,13 @@ async function main(): Promise<void> {
 
   /* Dealer: a call, then the entry changes on a later list version. */
   const dealerOfficer = as('dealer-officer', DEMO_ORGS.dealer.type)
-  await recordMatchDecision(dealerOfficer, { partyId: dealerMatches.customer.customerId, listEntryReference: dealerMatches.listEntryReference, decision: 'false_positive', reason: 'Demo: the passport shows another date of birth.' })
+  await recordMatchDecision(dealerOfficer, await readEntry(dealerOfficer, { partyId: dealerMatches.customer.customerId, listEntryReference: dealerMatches.listEntryReference, decision: 'false_positive', reason: 'Demo: the passport shows another date of birth.' }))
   await pause()
   await rescreen(DEMO_ORGS.dealer.id, dealerMatches.customer.customerId, dealerMatches.listEntryReference, LATER, 'c'.repeat(64), 'Demo Shared Entry, amended')
 
   /* Provider: a call, then a later list version with the entry unchanged. */
   const cspOfficer = as('csp-officer', DEMO_ORGS.csp.type)
-  await recordMatchDecision(cspOfficer, { partyId: sector.csp.clientPartyId, listEntryReference: sector.listEntryReference, decision: 'false_positive', reason: 'Demo: a different nationality on the passport.' })
+  await recordMatchDecision(cspOfficer, await readEntry(cspOfficer, { partyId: sector.csp.clientPartyId, listEntryReference: sector.listEntryReference, decision: 'false_positive', reason: 'Demo: a different nationality on the passport.' }))
   await pause()
   await rescreen(DEMO_ORGS.csp.id, sector.csp.clientPartyId, sector.listEntryReference, LATER, 'f'.repeat(64), 'Demo Provider Entry')
 

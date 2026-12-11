@@ -294,3 +294,14 @@ export async function defaultLinkLifetimeHours(ctx: Ctx): Promise<number> {
   const org = await ctx.system.publicOrganisation(ctx.orgId)
   return resolveWorkspaceSettings(org?.settings).linkLifetimeHours
 }
+
+/**
+ * When a link sent now would stop working, under the organisation's chosen
+ * lifetime (1, 2, 3, 7 or 14 days): the instant createPartyLink would give
+ * it (`ctx.now` plus the lifetime). For the send-link panel's "It works until
+ * {date}", so it never names a lifetime the organisation did not choose
+ * (address pass).
+ */
+export async function newLinkExpiresAt(ctx: Ctx): Promise<string> {
+  return new Date(ctx.now.getTime() + (await defaultLinkLifetimeHours(ctx)) * 3_600_000).toISOString()
+}

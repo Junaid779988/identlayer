@@ -25,8 +25,14 @@ describe('matchCallStanding', () => {
     expect(matchCallStanding({ listEntryHash: 'entry-a', listVersionHash: 'version-1' }, CURRENT)).toEqual({ state: 'needs_new_call', earlierListVersion: true, callListVersionHash: 'version-1' })
   })
 
-  it('agrees with applyPriorDecisions: a call that kept no entry hash is not shown as changed', () => {
-    expect(matchCallStanding({ listEntryHash: null, listVersionHash: 'version-1' }, CURRENT).state).toBe('in_force')
+  it('keeps a call that kept no entry hash in force on the same list version, or when either version is unknown, as applyPriorDecisions does', () => {
+    expect(matchCallStanding({ listEntryHash: null, listVersionHash: 'version-2' }, CURRENT)).toEqual({ state: 'in_force', earlierListVersion: false, callListVersionHash: 'version-2' })
+    expect(matchCallStanding({ listEntryHash: null, listVersionHash: null }, CURRENT).state).toBe('in_force')
+    expect(matchCallStanding({ listEntryHash: null, listVersionHash: 'version-1' }, { listEntryHash: 'entry-b', listVersionHash: null }).state).toBe('in_force')
+  })
+
+  it('asks for a new call when a call that kept no entry hash was made on another list version (leftovers pass)', () => {
+    expect(matchCallStanding({ listEntryHash: null, listVersionHash: 'version-1' }, CURRENT)).toEqual({ state: 'needs_new_call', earlierListVersion: true, callListVersionHash: 'version-1' })
   })
 
   it('does not call a version earlier when either hash is unknown', () => {

@@ -23,6 +23,12 @@ const env = {
   IDENTLAYER_BASE_URL: baseURL,
   /* The demo cookie is marked Secure in production builds. This run is plain http on localhost. */
   IDENTLAYER_INSECURE_COOKIES: '1',
+  /*
+   * Stands in for a host whose proxy sets x-real-ip (address pass,
+   * src/server/client-address.ts, question 296), so each spec's made-up
+   * address keeps its own per-address count. Not a claim about any host.
+   */
+  IDENTLAYER_CLIENT_IP_HEADER: 'x-real-ip',
 }
 
 export default defineConfig({
@@ -139,6 +145,10 @@ export default defineConfig({
     { name: 'doors', testMatch: /\/doors\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: brief 6.5 measured on the drawn page (bounding boxes) at 390 and 1440: sign-up, the invitation page, every onboarding step, the buyer link and every marketing page (screens pass), on its own server with scripts/link-e2e-fixtures.ts. See the top of e2e/measured-spacing.spec.ts. */
     { name: 'measured-spacing', testMatch: /\/measured-spacing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the link panel's real expiry under a lifetime other than the default (address pass), on its own server. See the top of e2e/address.spec.ts. */
+    { name: 'address', testMatch: /\/address\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: brief 6.8 motion (the decision's pill and spine entry, the buyer's completion check) with and without reduced motion, and a keyboard-only path through the console with brief 6.11 focus rings at 1440 and 390 (motion pass), on its own server with scripts/motion-fixtures.ts. See the top of e2e/motion.spec.ts. */
+    { name: 'motion', testMatch: /\/motion\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the /design catalogue (logo and the states brief 6 and 7 name), on its own server. See the top of e2e/catalogue.spec.ts. */
     { name: 'catalogue', testMatch: /\/catalogue\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */

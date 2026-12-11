@@ -17,6 +17,7 @@ import {
   hashCanonical,
   mayRequestReset,
   OfficerApprovalCheckedError,
+  approvalReplacedByUpload,
   officerApprovalState,
   OFFICER_APPROVAL_EVENT,
   parseReturnEventKind,
@@ -61,6 +62,12 @@ export interface PlatformOrganisation {
   licensingAuthority: string | null
   jurisdictionKind: OrganisationRow['jurisdictionKind']
   approval: OfficerApprovalState
+  /**
+   * The officer approval the latest upload would replace, while that upload
+   * waits for the platform's check or was returned; null otherwise (core
+   * approvalReplacedByUpload, leftovers pass). A member id and a date only.
+   */
+  approvalReplaces: { officerUserId: string; approvedAt: string } | null
   emergency: OrganisationEmergencyState
   onboardingCompleted: boolean
 }
@@ -516,6 +523,7 @@ export function createAccountSystem(
         licensingAuthority: org.licensingAuthority,
         jurisdictionKind: org.jurisdictionKind,
         approval: await approvalOf(org.id, events),
+        approvalReplaces: approvalReplacedByUpload(await store.officerApprovals.list(org.id)),
         emergency: emergencyStateFrom(events.map((event) => event.kind)),
         onboardingCompleted: events.some((event) => event.kind === 'onboarding.completed'),
       },

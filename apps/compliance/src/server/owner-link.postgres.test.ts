@@ -25,7 +25,7 @@ import { type Caller, type EventRecord, type OrgType, type Store } from '@identl
 import { atomically, createPostgresStore, lockOrganisationRow } from '@identlayer/db'
 import { createServerTestDatabase, createTestDatabase, type TestDatabase } from '@identlayer/db/testing'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TEST_BASE_URL } from '../test/harness'
+import { TEST_BASE_URL, TEST_CLOCK } from '../test/harness'
 import { storeBoundToPerson } from './auth/bound-store'
 import { buildSystemCtx, buildUserCtx } from './ctx-factory'
 import { createMemoryGateways } from './gateways'
@@ -74,6 +74,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       for (const who of [OFFICER, AGENT]) await opened.superuser(`insert into auth.users (id) values ($1::uuid)`, [who.userId])
       await bare.organisations.insert(organisation(ORG, 'owner-link-realty', 'brokerage'))
       await bare.memberships.insert(ORG, { userId: OFFICER.userId, role: 'officer', mfaRequired: true })
+      /* Accepted by the platform: since the officers pass only the officer an accepted approval names is read as (core decidersOf). */
+      await bare.officerApprovals.append(ORG, { userId: OFFICER.userId, kind: 'officer', outsourced: false, moetApprovalReference: 'DEMO-MOET-OWNER-LINK', documentPath: null, approvedAt: TEST_CLOCK.toISOString() })
       await bare.memberships.insert(ORG, { userId: AGENT.userId, role: 'agent', mfaRequired: false })
       let reads = 0
       const memory = createMemoryGateways()

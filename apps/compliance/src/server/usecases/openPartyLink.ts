@@ -6,8 +6,8 @@ import { PARTY_LINK_PURPOSE } from './_links'
 
 export const openPartyLinkInput = z.object({
   token: z.string().min(1).max(LINK_TOKEN_MAX_LENGTH),
-  /** What the rate limit counts by: the client address, or a hash of it. */
-  clientKey: z.string().min(1).max(200),
+  /** What the per-address limit counts by: the client address, or null when no address is trusted (../client-address.ts); then only the limit for everyone counts. */
+  clientKey: z.string().min(1).max(200).nullable(),
 })
 export type OpenPartyLinkInput = z.input<typeof openPartyLinkInput>
 
@@ -40,8 +40,7 @@ export async function openPartyLink(ctx: PublicCtx, input: OpenPartyLinkInput, o
   const parsed = openPartyLinkInput.safeParse(input)
   /* The client is counted under its own key even when the token is malformed. */
   const rawKey = (input as { clientKey?: unknown } | null)?.clientKey
-  const clientKey = typeof rawKey === 'string' && rawKey.length > 0 ? rawKey.slice(0, 200) : 'unknown'
-  const own = (await ctx.rateLimiter.hit(clientKey)).allowed
+  const own = typeof rawKey !== 'string' || rawKey.length === 0 || (await ctx.rateLimiter.hit(rawKey.slice(0, 200))).allowed
   const everyone = ctx.globalRateLimiter === undefined || (await ctx.globalRateLimiter.hit('everyone')).allowed
   if (!own || !everyone) return { ok: false, reason: 'rate_limited' }
   if (!parsed.success) return { ok: false, reason: 'unavailable' }

@@ -17,7 +17,7 @@ describe('OfficerNeededNote', () => {
   })
 
   it('is a visible card on the mist page: canvas fill and a line border, not mist on mist', () => {
-    const html = renderToStaticMarkup(<OfficerNeededNote t={t} state={{ waiting: true, youName: false }} />)
+    const html = renderToStaticMarkup(<OfficerNeededNote t={t} state={{ waiting: true, youName: false, awaitingCheck: false }} />)
     const note = /<div class="([^"]+)"[^>]*data-testid="links-wait-for-officer"/.exec(html)
     expect(note).not.toBeNull()
     const classes = note![1]!.split(' ')
@@ -25,5 +25,29 @@ describe('OfficerNeededNote', () => {
     expect(classes).toContain('border')
     expect(classes).toContain('border-line')
     expect(classes).not.toContain('bg-mist')
+  })
+
+  it('says the approval waits for the check, with no way to name another officer, once one is named (officers pass)', () => {
+    const html = renderToStaticMarkup(<OfficerNeededNote t={t} state={{ waiting: true, youName: true, awaitingCheck: true }} />)
+    expect(html).toContain('link.noOfficer.titleCheck')
+    expect(html).toContain('link.noOfficer.bodyCheck')
+    expect(html).not.toContain('/onboarding/officer')
+    expect(html).not.toContain('link.noOfficer.askOwner')
+  })
+
+  it('names a customer on a sale, and on the desk asks the owner of the client, never "your owner" (leftovers pass)', () => {
+    const sale = renderToStaticMarkup(<OfficerNeededNote t={t} state={{ waiting: true, youName: false, awaitingCheck: false }} who="sale" />)
+    expect(sale).toContain('link.noOfficer.bodySale')
+    expect(sale).toContain('link.noOfficer.askOwner')
+    const desk = renderToStaticMarkup(<OfficerNeededNote t={t} state={{ waiting: true, youName: false, awaitingCheck: false }} who="any" client />)
+    expect(desk).toContain('link.noOfficer.titleClient')
+    expect(desk).toContain('link.noOfficer.bodyAny')
+    expect(desk).toContain('link.noOfficer.askClientOwner')
+    expect(desk).not.toContain('link.noOfficer.askOwner')
+    expect(desk).not.toContain('/onboarding/officer')
+    const check = renderToStaticMarkup(<OfficerNeededNote t={t} state={{ waiting: true, youName: true, awaitingCheck: true }} who="any" client />)
+    expect(check).toContain('link.noOfficer.titleCheckClient')
+    expect(check).toContain('link.noOfficer.bodyCheckAny')
+    expect(check).not.toContain('askClientOwner')
   })
 })

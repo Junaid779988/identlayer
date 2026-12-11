@@ -114,6 +114,8 @@ describe('owner links: officer-only, read as an officer only', () => {
     for (const row of await h.host.store.memberships.list(REALTY)) {
       if (row.role === 'officer' || row.role === 'deputy_officer') await h.host.store.memberships.remove(REALTY, row.id)
     }
+    /* The accepted approval now names the desk's officer (question 282), whom the desk does not name yet: nobody may decide (officers pass). */
+    await h.host.store.officerApprovals.append(REALTY, { userId: FATIMA, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-MOET-LINKS', documentPath: null, approvedAt: h.now.toISOString() })
     expect(await officersOf({ store: h.host.store }, REALTY)).toEqual([])
     expect((await h.host.store.memberships.list(REALTY)).some((row) => row.role === 'owner')).toBe(true)
 
@@ -148,6 +150,8 @@ describe('owner links: officer-only, read as an officer only', () => {
     await h.host.store.memberships.insert(DESK, { userId: 'user-demo-desk-former', role: 'agent', mfaRequired: false })
     await h.host.store.managedAssignments.insert(DESK, { clientOrgId: REALTY, userId: 'user-demo-desk-former', namedAsOfficer: true })
     await h.host.store.managedAssignments.insert(DESK, { clientOrgId: REALTY, userId: FATIMA, namedAsOfficer: true })
+    /* The accepted approval names her (officers pass: a named desk officer counts only then). */
+    await h.host.store.officerApprovals.append(REALTY, { userId: FATIMA, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-MOET-LINKS', documentPath: null, approvedAt: h.now.toISOString() })
     expect((await officersOf({ store: h.host.store }, REALTY)).map((caller) => caller.userId)).toEqual([FATIMA])
     /* The webhook's gate (officersOf) and the one write's reader agree: an officer exists, so nothing defers. */
     expect(await h.system.ownerLinkHashes(REALTY, flow.company.id)).toEqual([recorded.payloadHash])

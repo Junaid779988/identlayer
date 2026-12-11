@@ -32,6 +32,7 @@ import {
   issuePartyLink,
   LINK_CONSENT_VERSION,
   openPartyLink,
+  reviewOfficerApproval,
   runIdentityCheck,
   saveOrganisationDetails,
   setOrganisationEmergencyState,
@@ -119,6 +120,12 @@ async function companyLinkedAtSumsubAndNoOfficer() {
   for (const row of await h.host.store.memberships.list(REALTY)) {
     if (row.role === 'officer' || row.role === 'deputy_officer') await h.host.store.memberships.remove(REALTY, row.id)
   }
+  /*
+   * The owner has moved the officer approval to the desk's officer and the platform accepted it
+   * (recordDeskOfficerApproval, question 282), but the desk does not name her yet: since the
+   * officers pass nobody counts until both hold (core decidersOf).
+   */
+  await h.host.store.officerApprovals.append(REALTY, { userId: FATIMA, kind: 'officer', outsourced: true, moetApprovalReference: 'DEMO-MOET-FIRST', documentPath: null, approvedAt: h.now.toISOString() })
   expect(await officersOf({ store: h.host.store }, REALTY)).toEqual([])
   return { company, atSumsub: fake.byExternalUserId(company.id) as FakeApplicant }
 }
@@ -201,8 +208,30 @@ describe('the deferred owner link reconcile when the first officer is named', ()
     const submitted = await submitOfficerApproval(owner, { officer: { kind: 'new', name: 'Demo Fault Officer', email: 'officer@demo-fault.test' }, contentType: 'application/pdf', bytes: PDF })
     expect(submitted.submissionId).toEqual(expect.any(String))
     expect(calls).toEqual([orgId])
-    /* The officer stays named, with the approval that names them. */
-    expect(await officersOf({ store: h.host.store }, orgId)).toHaveLength(1)
+    /* The officer stays named, with the approval that names them; they decide, and count, once the platform accepts it (officers pass). */
+    expect((await h.host.store.memberships.list(orgId)).filter((row) => row.role === 'officer')).toHaveLength(1)
     expect(await h.host.store.officerApprovals.list(orgId)).toHaveLength(1)
+    expect(await officersOf({ store: h.host.store }, orgId)).toEqual([])
+  }, 20_000)
+
+  it('runs when the platform accepts the first approval, the moment the organisation first has someone who may decide (officers pass)', async () => {
+    const { orgId, userId } = await signUpOrganisation({ system: h.system, accounts: h.gateways.accounts, now: h.now }, { name: 'Demo Accept Owner', email: 'owner@demo-accept.test', organisationName: 'Demo Accept Brokerage' })
+    const calls: string[] = []
+    const real = hook()
+    const counting: OwnerLinksOnFirstOfficer = { officerCount: real.officerCount, reconcile: async (id) => (calls.push(id), real.reconcile(id)) }
+    const owner = { ...buildUserCtx(h.base(), { userId, orgId, role: 'owner', orgType: 'brokerage' }), ownerLinksOnFirstOfficer: counting }
+    await saveOrganisationDetails(owner, { name: 'Demo Accept Brokerage', tradeLicenceNumber: 'DEMO-TL-9403', licensingAuthority: 'Demo Licensing Authority', jurisdictionKind: 'mainland' })
+    await chooseSector(owner, { sectorPackId: 'ae.real_estate' })
+    const { submissionId } = await submitOfficerApproval(owner, { officer: { kind: 'new', name: 'Demo Accept Officer', email: 'officer@demo-accept.test' }, contentType: 'application/pdf', bytes: PDF })
+    calls.length = 0
+    const admin = { ...h.as('platform-admin'), ownerLinksOnFirstOfficer: counting }
+    await reviewOfficerApproval(admin, { orgId, submissionId, outcome: 'approved' })
+    expect(calls).toEqual([orgId])
+    expect(await officersOf({ store: h.host.store }, orgId)).toHaveLength(1)
+    /* A newer upload leaves nobody who may decide until it is checked (question 283), so its acceptance runs the reconcile again; the run writes a link once whoever runs it. */
+    calls.length = 0
+    const again = await submitOfficerApproval(owner, { officer: { kind: 'current' }, contentType: 'application/pdf', bytes: PDF })
+    await reviewOfficerApproval(admin, { orgId, submissionId: again.submissionId, outcome: 'approved' })
+    expect(calls).toEqual([orgId])
   }, 20_000)
 })

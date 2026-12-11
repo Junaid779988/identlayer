@@ -124,12 +124,12 @@ async function open(token: string): Promise<Ctx> {
 }
 
 /** Every use-case that changes something, called by one actor against Demo Realty records. */
-function everyWrite(ctx: Ctx, ids: { dealId: string; partyId: string; reportId: string; listEntryReference: string; fundsId: string }) {
+function everyWrite(ctx: Ctx, ids: { dealId: string; partyId: string; reportId: string; listEntryReference: string; listEntryHash: string; fundsId: string }) {
   return {
     recordDecision: () => recordDecision(ctx, { subjectType: 'deal', subjectId: ids.dealId, decision: 'proceed', reason: 'x' }),
     recordDecisionParty: () => recordDecision(ctx, { subjectType: 'party', subjectId: ids.partyId, decision: 'proceed', reason: 'x' }),
     recordDecisionDecline: () => recordDecision(ctx, { subjectType: 'deal', subjectId: ids.dealId, decision: 'decline', reason: 'x' }),
-    recordMatchDecision: () => recordMatchDecision(ctx, { partyId: ids.partyId, listEntryReference: ids.listEntryReference, decision: 'false_positive', reason: 'x' }),
+    recordMatchDecision: () => recordMatchDecision(ctx, { partyId: ids.partyId, listEntryReference: ids.listEntryReference, listEntryHash: ids.listEntryHash, decision: 'false_positive', reason: 'x' }),
     flagSuspicion: () => flagSuspicion(ctx, { reportType: 'STR', dealId: ids.dealId, reason: 'x' }),
     markReportReady: () => markReportReady(ctx, { reportId: ids.reportId }),
     markReportFiled: () => markReportFiled(ctx, { reportId: ids.reportId, goamlReference: 'DEMO-REF-1', filedOn: '2026-12-09' }),
@@ -148,7 +148,7 @@ async function palmCourtIds() {
   const { deal, party, link } = await freshDeal('agent')
   const funds = await submitSourceOfFunds(await open(link.token), { partyId: party.id, dealId: deal.id, sourceType: 'savings', description: 'Demo' })
   if (!match || !report) throw new Error('The seed should have a match on Palm Court and a draft on Creek Vista')
-  return { dealId: h.seed.deals.palmCourt, partyId, reportId: report.id, listEntryReference: match.listEntryRef, fundsId: funds.sourceOfFunds.id }
+  return { dealId: h.seed.deals.palmCourt, partyId, reportId: report.id, listEntryReference: match.listEntryRef, listEntryHash: match.listEntryHash, fundsId: funds.sourceOfFunds.id }
 }
 
 /** A snapshot of everything that records a human decision. */

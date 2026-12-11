@@ -24,6 +24,7 @@ import {
   UseCaseError,
   type Ctx,
 } from './index'
+import { readEntry } from '../../test/entry-read'
 
 const DEALER = DEMO_ORGS.dealer.id
 const REFERENCE = 'DEMO-UN-ATTACK-7'
@@ -68,7 +69,8 @@ describe('dealer match review, attacked', () => {
     const h = await seededHarness()
     const { customerId, ownerId } = await customerWithMatchedOwner(h)
     const input = { partyId: ownerId, listEntryReference: REFERENCE }
-    const call = { ...input, decision: 'confirmed' as const, reason: 'Demo: not this officer to call.' }
+    /* The entry as the dealer's own officer reads it, so only who is calling is wrong. */
+    const call = await readEntry(officer(h), { ...input, decision: 'confirmed' as const, reason: 'Demo: not this officer to call.' })
 
     /* A real estate officer, another dealer-less organisation: the party is not theirs. */
     for (const persona of ['officer', 'csp-officer'] as const) {
@@ -92,9 +94,9 @@ describe('dealer match review, attacked', () => {
   it('keeps every call: a changed call is a new row and the file names the latest', async () => {
     const h = await seededHarness()
     const { customerId, ownerId } = await customerWithMatchedOwner(h)
-    await recordMatchDecision(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: first look.' })
+    await recordMatchDecision(officer(h), await readEntry(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'false_positive', reason: 'Demo: first look.' }))
     h.now = new Date(h.now.getTime() + 60_000)
-    await recordMatchDecision(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'partial', reason: 'Demo: a second document came in.' })
+    await recordMatchDecision(officer(h), await readEntry(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'partial', reason: 'Demo: a second document came in.' }))
 
     const rows = await h.host.store.matchDecisions.list(DEALER, { partyId: ownerId })
     expect(rows.map((row) => row.decision).sort()).toEqual(['false_positive', 'partial'])
@@ -108,7 +110,7 @@ describe('dealer match review, attacked', () => {
     const seen = async () => JSON.stringify([await dealerSaleForSales(sales, { saleId }), await dealerCustomerForSales(sales, { customerId }), await dealerSalesHome(sales)])
 
     const before = await seen()
-    const { reportIds } = await recordMatchDecision(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'confirmed', reason: 'Demo: the same person as the list entry.' })
+    const { reportIds } = await recordMatchDecision(officer(h), await readEntry(officer(h), { partyId: ownerId, listEntryReference: REFERENCE, decision: 'confirmed', reason: 'Demo: the same person as the list entry.' }))
     expect(reportIds.length).toBeGreaterThan(0)
     const after = await seen()
 

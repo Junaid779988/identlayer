@@ -17,6 +17,7 @@ export const PERSONA_HOMES = {
   /* The sector workspaces (M12, M13): demo organisations only, not open to customers. */
   'dealer-officer': '/dealer/officer',
   'dealer-sales': '/dealer',
+  'dealer-owner': '/dealer',
   'csp-officer': '/provider/officer',
   'csp-staff': '/provider',
   'auditors-officer': '/provider/officer',
