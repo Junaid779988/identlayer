@@ -209,6 +209,19 @@ test('after the officer withdraws sharing, the developer can no longer see or do
   await newest.getByRole('button', { name: 'Withdraw sharing' }).click()
   await expect(officer.getByText('Sharing withdrawn').first()).toBeVisible()
   await expect(newest.getByTestId('file-shares').locator('> li[data-withdrawn="true"]')).toHaveCount(1)
+  /*
+   * Shares leftovers pass: this version cannot go to Demo Developments again
+   * (question 352), so the share form no longer offers them, and says why.
+   */
+  await expect(newest.getByTestId('share-withdrawn-not-offered')).toHaveText(
+    'One developer whose sharing of this version was withdrawn is not offered. Issue a new version to share it with them again.',
+  )
+  const form = newest.getByTestId('share-buyer-file')
+  if ((await form.count()) > 0) {
+    await form.getByRole('combobox').click()
+    await expect(officer.getByRole('option', { name: 'Demo Developments' })).toHaveCount(0)
+    await officer.keyboard.press('Escape')
+  }
   await officer.context().close()
 
   const developer = await as(browser, 'developer-owner')

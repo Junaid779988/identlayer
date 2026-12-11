@@ -346,6 +346,17 @@
     "notVerified": "Identity not checked",
     "none": "No owners are on record.",
     "beneficiaryClass": "Beneficiaries recorded as a group: {group}",
+    "group": {
+      "title": "Record the beneficiaries as a group",
+      "body": "Only where the trust's documents name the beneficiaries as a group, not one by one. It is saved once and cannot be changed, so check it before you save.",
+      "label": "The group of beneficiaries",
+      "hint": "In the words of the trust's documents, for example the grandchildren of the settlor.",
+      "required": "Describe the group, at least two letters.",
+      "submit": "Save the group",
+      "submitting": "Saving the group",
+      "done": "Group saved",
+      "recorded": "The group of beneficiaries is already saved."
+    },
     "role": {
       "owner": "Owner",
       "director": "Director",

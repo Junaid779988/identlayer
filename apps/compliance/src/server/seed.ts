@@ -82,7 +82,8 @@ export interface SeedOptions {
    * Also record two clean-ups on the platform's operator queue
    * (/admin/operator), as a failed sign-up and a failed officer approval
    * would: one account to remove, tried three times, and one membership to
-   * take out, not tried. Off by default; `IDENTLAYER_SEED_OPERATOR_DEMO=1`
+   * take out, not tried; and store one officer approval letter no approval
+   * names (/admin/unclaimed-documents). Off by default; `IDENTLAYER_SEED_OPERATOR_DEMO=1`
    * turns it on (e2e/operator.spec.ts does).
    */
   operatorDemo?: boolean
@@ -702,6 +703,14 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
     await system.recordOperatorTask({ kind: 'remove_account', orgId: null, userId: 'user-demo-left-after-sign-up', at: current, tries: UNDO_ATTEMPTS })
     tick()
     await system.recordOperatorTask({ kind: 'remove_membership', orgId: DEMO_ORGS.estates.id, userId: 'user-demo-estates-agent', at: current, tries: 0 })
+    /*
+     * Shares leftovers pass (11 December 2026): an officer approval letter a
+     * failed upload left stored at Demo Estates, which no approval names, for
+     * /admin/unclaimed-documents. Stored under the name onboarding gives one
+     * (officerDocumentPrefix and the hash of its bytes); nothing else is written.
+     */
+    const letter = new TextEncoder().encode('%PDF-1.4\n% Demo officer approval letter left by a failed upload\n')
+    await options.gateways.storage.put({ path: `uploads/${DEMO_ORGS.estates.id}/officer/${sha256Hex(letter)}.pdf`, bytes: letter, contentType: 'application/pdf' })
   }
 
   const dealer = await seedDealer()

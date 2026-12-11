@@ -1,4 +1,5 @@
 import { cx, FileSpine, IndexCard, PageHeader } from '@identlayer/ui'
+import { isArrangementRole, PARTY_LINK_ROLES } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -66,6 +67,7 @@ function CheckButton({ words, engagementId, partyId, testId }: { words: Words; e
       submitting={t('detail.runningChecks')}
       done={t('detail.checksDone')}
       errors={errors}
+      reasons={{ identity_not_started: t('detail.identityNotStarted') }}
       buttonVariant="secondary"
     />
   )
@@ -189,7 +191,8 @@ export default async function EngagementPage({ params }: { params: Promise<{ id:
                                 name: 'role',
                                 label: t('detail.ownerRole'),
                                 defaultValue: 'owner',
-                                options: (['owner', 'director', 'shareholder', 'signatory', 'representative'] as const).map((role) => ({ value: role, label: t(`role.${role}`) })),
+                                /* Every role addEngagementOwner takes (PARTY_LINK_ROLES), the trust roles too (ER-058); a trust role is refused beneath anything but a trust (trusts on every surface pass). */
+                                options: PARTY_LINK_ROLES.map((role) => ({ value: role, label: t(`role.${role}`), ...(isArrangementRole(role) ? { hint: t('detail.ownerRoleTrustHint') } : {}) })),
                               },
                               { kind: 'text', name: 'ownershipPercent', label: t('detail.ownerPercent'), hint: t('detail.ownerPercentHint'), maxLength: 6 },
                             ]}

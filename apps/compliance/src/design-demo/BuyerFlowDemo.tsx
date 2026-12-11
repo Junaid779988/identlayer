@@ -10,6 +10,7 @@ import {
   ICON_SIZE,
 } from '@identlayer/ui'
 import { RotateCcw } from 'lucide-react'
+import { BrandMark } from '@/components/BrandMark'
 import { useEffect, useState } from 'react'
 import { fill, messages as t, type Messages } from './messages'
 import { Filled, Grid, Mono, Section, Specimen, Sub } from './parts'
@@ -73,7 +74,16 @@ function BuyerScreen({ t, accent }: { t: Messages; accent: string }) {
         <Button variant="brand" size="lg" fullWidth className="mt-6">
           {b.start}
         </Button>
-        <p className="mt-3 text-center text-caption font-normal text-ink-2">{b.verified}</p>
+        {/*
+          Copy pass (11 December 2026): the link's own footer, drawn as app/l/[token]/page.tsx draws it, so /design
+          shows what a link holder sees; design.test.ts holds `buyer.footer` to link.json `shell.footer` (a client
+          module may not import a message file). It said "Verified with identlayer" (brief 7.3) while no identity
+          check runs (open question 366).
+        */}
+        <p className="mt-3 flex items-center justify-center gap-2 text-caption font-normal text-ink-2" data-testid="design-link-footer">
+          <span>{b.footer}</span>
+          <BrandMark size={16} tone="ink" />
+        </p>
       </BrandScope>
       <p className="text-caption font-normal text-ink-2">
         {message}

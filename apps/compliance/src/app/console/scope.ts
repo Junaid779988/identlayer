@@ -12,7 +12,7 @@ import { formErrors } from '@/components/workspace/parts'
 import { exportInspectionPackAction } from './(main)/inspection/actions'
 import { recordMatchDecisionAction } from './(main)/matches/actions'
 import { rescreenAction } from './(main)/monitoring/actions'
-import { assessPartyRiskAction, recordEnhancedCheckAction, recordSourceOfWealthAction, verifySourceOfFundsAction } from './(main)/parties/actions'
+import { assessPartyRiskAction, recordBeneficiaryClassAction, recordEnhancedCheckAction, recordSourceOfWealthAction, verifySourceOfFundsAction } from './(main)/parties/actions'
 import { approvePolicyAction } from './(main)/policies/actions'
 import { markReportFiledAction, markReportReadyAction, raiseReportAboutAction, raiseReportAction } from './(main)/reports/actions'
 import { assessReusedPartyAction, screenReusedPartyAction } from './(main)/reused/actions'
@@ -71,6 +71,7 @@ export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
       markReportFiled: markReportFiledAction,
       verifySourceOfFunds: verifySourceOfFundsAction,
       recordEnhancedCheck: recordEnhancedCheckAction,
+      recordBeneficiaryClass: recordBeneficiaryClassAction,
       recordSourceOfWealth: recordSourceOfWealthAction,
       assessPartyRisk: assessPartyRiskAction,
       issueBuyerFile: issueBuyerFileAction,

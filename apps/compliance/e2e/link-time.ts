@@ -14,7 +14,7 @@
  */
 import { expect as baseExpect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import type { SectorPackId } from '@identlayer/core'
-import { MODELLED_LINK_MINUTES, type TimedLinkParty } from '../src/components/link/link-minutes'
+import { MODELLED_LINK_MINUTES, WAIT_TOLERANCE_MINUTES, type ModelledLink, type TimedLinkParty } from '../src/components/link/link-minutes'
 import { streamed } from './helpers'
 
 /** Seconds a careful first-time buyer takes on a phone. Our model, not a measurement. */
@@ -142,7 +142,8 @@ export interface TimedParty {
 /** What one timed walk came to. */
 export interface LinkTime {
   clock: Stopwatch
-  promisedMinutes: number
+  /** The welcome screen's "It takes about N minutes", or null where its line gives no number (a company or trust named as an owner). */
+  promisedMinutes: number | null
   summary: string
   /** Each owner's own link, as the owners screen showed it once, in the order the owners were added. */
   ownerLinks: Array<{ name: string; url: string }>
@@ -178,8 +179,7 @@ export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime>
   await screen('welcome')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Hello ${party.name}`)
   const promise = (await flow.innerText()).match(/It takes about (\d+) minutes\./)
-  expect(promise, 'the welcome screen says how long it takes').not.toBeNull()
-  const promisedMinutes = Number(promise?.[1])
+  const promisedMinutes = promise === null ? null : Number(promise[1])
   await clock.read(page, 'welcome')
   await clock.wait('to consent', async () => {
     await clock.tap(page.getByRole('button', { name: 'Start' }))
@@ -323,7 +323,8 @@ export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime>
 
   const minutes = (seconds: number) => (seconds / 60).toFixed(1)
   const passing = clock.total('pass') > 0 ? `, passing owners their links ${minutes(clock.total('pass'))}` : ''
-  const summary = `modelled ${minutes(clock.seconds)} min: read ${minutes(clock.total('read'))}, type ${minutes(clock.total('type'))}, tap ${minutes(clock.total('tap'))}, file ${minutes(clock.total('file'))}, identity ${minutes(clock.total('identity'))}${passing}, waiting on slow 4G ${minutes(clock.total('wait'))}; welcome says ${String(promisedMinutes)} min`
+  const person = clock.seconds - clock.total('wait')
+  const summary = `modelled ${minutes(clock.seconds)} min (the person ${minutes(person)}): read ${minutes(clock.total('read'))}, type ${minutes(clock.total('type'))}, tap ${minutes(clock.total('tap'))}, file ${minutes(clock.total('file'))}, identity ${minutes(clock.total('identity'))}${passing}, waiting on slow 4G ${minutes(clock.total('wait'))}; welcome says ${promisedMinutes === null ? 'no number' : `${String(promisedMinutes)} min`}`
   return { clock, promisedMinutes, summary, ownerLinks }
 }
 
@@ -335,11 +336,30 @@ export async function walkLink(page: Page, party: TimedParty): Promise<LinkTime>
  * holds the copy to in the default checks.
  */
 export function promiseIsTheModel(time: LinkTime, pack: SectorPackId, party: TimedLinkParty): void {
+  heldToRecord(time, MODELLED_LINK_MINUTES[pack][party], `${pack} ${party}`)
+}
+
+/** The model printed to the tenth, as the summary prints it. */
+const tenth = (seconds: number) => Number((seconds / 60).toFixed(1))
+
+/**
+ * Copy pass (11 December 2026): a walk is held to its record to the tenth, not only to the whole minute. The
+ * person's part (everything but the real waits) is the same on every run of an unchanged flow, so it must print
+ * the recorded `person` tenth exactly; the total must print within WAIT_TOLERANCE_MINUTES of the recorded
+ * `modelled` tenth, as the waits on the throttled connection move by run. Where the welcome screen gives a number,
+ * it must be the record's promise and the total rounded up; where its line gives none, the record says so.
+ */
+export function heldToRecord(time: LinkTime, recorded: ModelledLink<number | null>, who: string): void {
   const { clock, promisedMinutes, summary } = time
-  const recorded = MODELLED_LINK_MINUTES[pack][party]
+  /* LINK_TIME_RECORD=1 walks and prints without holding the walk to its record: for re-recording link-minutes.ts after a flow or copy change. */
+  if (process.env['LINK_TIME_RECORD']) return
+  const person = clock.seconds - clock.total('wait')
+  baseExpect(tenth(person), `link-minutes.ts records the person's part of ${who} as ${String(recorded.person)} min: ${summary}`).toBe(recorded.person)
+  baseExpect(Math.abs(tenth(clock.seconds) - recorded.modelled), `link-minutes.ts records ${who} as ${String(recorded.modelled)} min, within ${String(WAIT_TOLERANCE_MINUTES)}: ${summary}`).toBeLessThanOrEqual(WAIT_TOLERANCE_MINUTES + 1e-9)
+  baseExpect(promisedMinutes, `link-minutes.ts records the welcome screen's number for ${who}: ${summary}`).toBe(recorded.promise)
+  if (promisedMinutes === null) return
   baseExpect(promisedMinutes * 60, `the welcome screen promises less than the model: ${summary}`).toBeGreaterThanOrEqual(clock.seconds)
   baseExpect(promisedMinutes, `the welcome screen promises more than the model, rounded up: ${summary}`).toBe(Math.ceil(clock.seconds / 60))
-  baseExpect(promisedMinutes, `link-minutes.ts records ${String(recorded.promise)} min for ${pack} ${party}: ${summary}`).toBe(recorded.promise)
 }
 
 /** Prints the walk's model and its steps, for docs/STATUS.md and link-minutes.ts. */

@@ -106,6 +106,30 @@ export function staleRatingKey(item: Pick<StaleRating, 'row' | 'reason'>, listVe
   return hashCanonical({ riskAssessmentId: item.row.id, reason: item.reason, listVersion })
 }
 
+/**
+ * The version of the list in force while the ratings pass's key was written
+ * (`{ riskAssessmentId, reason }`, no list version; round 24, until the stale
+ * pass's key replaced it in round 25, both 11 December 2026): the hash of the
+ * stamp of MoET circular MoET/AML/002/2026 as of 19 June 2026, the only list
+ * the code has carried since the country pass (round 23). An event under the
+ * old key was written against this version and no other, so for this version
+ * it counts as already recorded and the job does not write the same stale
+ * rating a second time (shares leftovers pass, 11 December 2026). Under any
+ * later version it counts for nothing, as the new key would not either.
+ * `ratings-stale-compat.test.ts` holds the value to the list.
+ */
+export const LEGACY_STALE_KEY_LIST_VERSION = '77022a06dc99d26460f93cb054461e1ffc02011b7e5ddb803180341169210e6f'
+
+/** The ratings pass's key for the same stale rating: the rating and the reason, no list version. */
+export function legacyStaleRatingKey(item: Pick<StaleRating, 'row' | 'reason'>): string {
+  return hashCanonical({ riskAssessmentId: item.row.id, reason: item.reason })
+}
+
+/** The keys that count as this stale rating already on record: the key, and the ratings pass's key while the list is the one it was written against. */
+export function staleRatingKeysOnRecord(item: Pick<StaleRating, 'row' | 'reason'>, listVersion: string | null): string[] {
+  return listVersion === LEGACY_STALE_KEY_LIST_VERSION ? [legacyStaleRatingKey(item)] : []
+}
+
 /** What recordStaleRatings did, by outcome. Counts only. */
 export interface StaleRatingCounts {
   recorded: number
@@ -135,7 +159,7 @@ export interface StaleRatingCounts {
  * never re-rates anyone or blocks anything (ground rule 1). A write that
  * fails is counted and left for the next run; it never stops the caller.
  */
-export async function recordStaleRatings(ctx: Ctx, pack: Pick<SectorPack, 'jurisdiction'>, stale: readonly StaleRating[]): Promise<StaleRatingCounts> {
+export async function recordStaleRatings(ctx: Ctx, pack: Pick<SectorPack, 'jurisdiction'>, stale: readonly StaleRating[], options: { strict?: boolean } = {}): Promise<StaleRatingCounts> {
   const counts: StaleRatingCounts = { recorded: 0, alreadyRecorded: 0, noOfficer: 0, failed: 0 }
   const listVersion = countryListVersionFor(pack)
   for (const item of stale) {
@@ -146,13 +170,16 @@ export async function recordStaleRatings(ctx: Ctx, pack: Pick<SectorPack, 'juris
         actor: STALE_RATING_ACTOR,
         summary: STALE_SUMMARY[item.reason],
         payloadHash: staleRatingKey(item, listVersion),
+        alsoRecordedAs: staleRatingKeysOnRecord(item, listVersion),
         at: ctx.now.toISOString(),
       })
       if (outcome === 'recorded') counts.recorded += 1
       else if (outcome === 'already_recorded') counts.alreadyRecorded += 1
       else counts.noOfficer += 1
-    } catch {
-      /* Held by the platform, or a passing database error: the caller goes on; the next run writes it. */
+    } catch (error) {
+      /* The officer's own write is one write with the event (strict): a failed event fails it, and nothing of it stays. */
+      if (options.strict === true) throw error
+      /* Held by the platform, or a passing database error: the job goes on; the next run writes it. */
       counts.failed += 1
     }
   }
@@ -191,14 +218,21 @@ export async function staleRatingsOf(store: Store, orgId: string, pack: Pick<Sec
  * Before an officer's new rating of a party is written: the party's newest
  * rating, if it went stale, goes on the record first (stale pass). Called
  * only from the officer's own write (assessPartyRisk, assessDealerRisk,
- * assessEngagementRisk), after its permission check.
+ * assessEngagementRisk), after its permission check, inside the same
+ * ctx.system.atomically as the new rating (shares leftovers pass, 11 December
+ * 2026): the stale event and the new rating commit together or not at all.
+ * Before, they were two writes, so a new rating that then failed left the
+ * stale event alone on the record, and a stale event that failed was dropped
+ * while the new rating replaced the stale one. Strict: a failed event fails
+ * the officer's write. With no officer to read as it writes nothing, as the
+ * job (deferred_no_officer).
  */
 export async function recordStaleBeforeReassessing(ctx: Ctx, pack: Pick<SectorPack, 'jurisdiction'>, partyId: string): Promise<void> {
   const row = latestOf((await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party', subjectId: partyId })).filter((item) => item.subjectType === 'party'))
   if (row === undefined) return
   const reason = ratingReassessment(pack, row)
   if (reason === null) return
-  await recordStaleRatings(ctx, pack, [{ row, reason, subjectType: 'party', subjectId: partyId }])
+  await recordStaleRatings(ctx, pack, [{ row, reason, subjectType: 'party', subjectId: partyId }], { strict: true })
 }
 
 /**

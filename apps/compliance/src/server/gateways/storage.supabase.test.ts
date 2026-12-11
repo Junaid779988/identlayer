@@ -274,6 +274,24 @@ function ledgerSuite(name: string, open: typeof createTestDatabase) {
         await db.close()
       }
     }, 120_000)
+
+    it('lists what was recorded under a prefix, with when, for the platform (shares leftovers pass)', async () => {
+      const db = await open()
+      try {
+        const { storage } = await world({ checksums: createStorageLedger(db.client) })
+        const officerDoc = `uploads/${ORG}/officer/${sha256Hex(bytes('Demo approval'))}.pdf`
+        await storage.put({ path: officerDoc, bytes: bytes('Demo approval'), contentType: 'application/pdf' })
+        await storage.put({ path: `uploads/${ORG}/other/demo.pdf`, bytes: bytes('Demo other') })
+        await storage.put({ path: `files/${ORG}/demo.json`, bytes: bytes('Demo record') })
+        const listed = await storage.list?.(`uploads/${ORG}/officer/`)
+        expect(listed?.map(({ path, size }) => ({ path, size }))).toEqual([{ path: officerDoc, size: 13 }])
+        expect(Number.isNaN(Date.parse(listed?.[0]?.storedAt ?? ''))).toBe(false)
+        /* A prefix with a like wildcard is read as written. */
+        expect(await storage.list?.(`uploads/${ORG}/%/`)).toEqual([])
+      } finally {
+        await db.close()
+      }
+    }, 120_000)
   })
 }
 

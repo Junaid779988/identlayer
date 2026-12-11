@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { emit, notPermitted, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { hashCanonical } from '@identlayer/core'
+import { BeneficiaryClassRecordedError } from '../beneficiary-class'
+import { actorId, notPermitted, parse, partyFor, requireOfficer, requireWriter, UseCaseError, type Ctx } from './_ctx'
 import { linkFlowView, requireLinkConsent } from './linkFlowView'
 import { WORDS } from './_words'
 
@@ -23,6 +25,7 @@ export type RecordBeneficiaryClassInput = z.input<typeof recordBeneficiaryClassI
  *
  * The holder of the trust's link records it after agreeing to the checks;
  * staff who may write (not a viewer) record it for a trust they can reach.
+ * The event kind is BENEFICIARY_CLASS_EVENT in ../system.ts (`arrangement.beneficiary_class_recorded`).
  */
 export async function recordBeneficiaryClass(ctx: Ctx, input: RecordBeneficiaryClassInput) {
   if (ctx.caller.kind === 'system') throw notPermitted()
@@ -35,19 +38,37 @@ export async function recordBeneficiaryClass(ctx: Ctx, input: RecordBeneficiaryC
   }
   const party = await partyFor(ctx, data.partyId)
   if (party.kind !== 'legal_arrangement') throw new UseCaseError('invalid_input', WORDS.owners.notATrust, ['partyId'])
-  /* The row and its event are one write; the check that nothing is recorded yet is inside it. */
-  return ctx.system.atomically(async () => {
-    const current = await ctx.store.parties.get(ctx.orgId, party.id)
-    if (current === null) throw notPermitted()
-    if ((current.beneficiaryClass ?? null) !== null) throw new UseCaseError('conflict', WORDS.owners.classRecorded, ['beneficiaryClass'])
-    await ctx.store.parties.update(ctx.orgId, party.id, { beneficiaryClass: data.beneficiaryClass })
-    await emit(ctx, {
-      subjectType: 'party',
-      subjectId: party.id,
-      kind: 'arrangement.beneficiary_class_recorded',
-      summary: 'Class of beneficiaries recorded',
-      payload: { beneficiaryClass: data.beneficiaryClass },
-    })
-    return { partyId: party.id, beneficiaryClass: data.beneficiaryClass }
-  })
+  /*
+   * The row and its event are one write, as the server (the system port):
+   * signed-in people may not write the column themselves
+   * (20261211233100_trust_class_writes.sql), so it never reaches the record
+   * without its event. The check that nothing is recorded yet is inside it.
+   */
+  const payload = { beneficiaryClass: data.beneficiaryClass }
+  try {
+    await ctx.system.atomically(() =>
+      ctx.system.recordBeneficiaryClass(ctx.orgId, party.id, data.beneficiaryClass, {
+        actor: actorId(ctx),
+        summary: 'Class of beneficiaries recorded',
+        payloadHash: hashCanonical(payload),
+        at: ctx.now.toISOString(),
+      }),
+    )
+  } catch (error) {
+    /* Already recorded, or recorded by another send at the same moment: the same plain answer either way. */
+    if (error instanceof BeneficiaryClassRecordedError) throw new UseCaseError('conflict', WORDS.owners.classRecorded, ['beneficiaryClass'])
+    throw error
+  }
+  return { partyId: party.id, beneficiaryClass: data.beneficiaryClass }
+}
+
+/**
+ * The console's and the desk's "Save the group" (trusts on every surface
+ * pass, 11 December 2026): officer-only, an officer or deputy (requireOfficer,
+ * the same gate as the party page's other officer forms), then the same use
+ * case as the link, with its event.
+ */
+export async function recordBeneficiaryClassAsOfficer(ctx: Ctx, input: RecordBeneficiaryClassInput) {
+  requireOfficer(ctx)
+  return recordBeneficiaryClass(ctx, input)
 }

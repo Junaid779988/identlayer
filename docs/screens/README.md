@@ -86,6 +86,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `admin-organisation-390.png`, `admin-organisation-1440.png`
 - `admin-packs-390.png`, `admin-packs-1440.png`
 - `admin-plans-390.png`, `admin-plans-1440.png`
+- `admin-unclaimed-documents-390.png`, `admin-unclaimed-documents-1440.png` (shares leftovers pass, `operator`, `UNCLAIMED_SHOTS`: officer approval letters no approval names, read only)
 - `admin-usage-390.png`, `admin-usage-1440.png`
 - `billing-390.png`, `billing-1440.png`
 - `billing-new-390.png`, `billing-new-1440.png`
@@ -184,6 +185,10 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `party-country-limits-detail-390.png`, `party-country-limits-detail-1440.png`
 - `party-reassess-390.png`, `party-reassess-1440.png` (a rating stored before the country list was read: needs a new assessment, the rating kept)
 - `party-reassess-detail-390.png`, `party-reassess-detail-1440.png`
+- `party-trust-group-form-390.png`, `party-trust-group-form-1440.png` (trusts on every surface pass, `trust-surfaces.spec.ts`, `TRUST_SHOTS`: a trust's ownership with its trustee and settlor, and the officer's form to record the beneficiaries as a group)
+- `party-trust-group-form-detail-390.png`, `party-trust-group-form-detail-1440.png`
+- `party-trust-group-390.png`, `party-trust-group-1440.png` (the same trust once the group is saved: the form is gone)
+- `party-trust-group-detail-390.png`, `party-trust-group-detail-1440.png`
 - `party-risk-meter-390.png`, `party-risk-meter-1440.png`
 - `party-risk-meter-detail-390.png`, `party-risk-meter-detail-1440.png`
 - `queue-390.png`, `queue-1440.png`
@@ -224,6 +229,10 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `provider-officer-id-csp-390.png`, `provider-officer-id-csp-1440.png`
 - `provider-officer-id-csp-reporting-390.png`, `provider-officer-id-csp-reporting-1440.png`
 - `provider-officer-id-csp-risk-390.png`, `provider-officer-id-csp-risk-1440.png`
+- `provider-officer-id-trust-390.png`, `provider-officer-id-trust-1440.png` (trusts on every surface pass: the provider officer's file for a trust client, with the group of beneficiaries)
+- `provider-officer-id-trust-detail-390.png`, `provider-officer-id-trust-detail-1440.png`
+- `provider-engagement-trust-roles-390.png`, `provider-engagement-trust-roles-1440.png` (the engagement's add owner form offering trustee, settlor, beneficiary and protector)
+- `provider-engagement-trust-roles-detail-390.png`, `provider-engagement-trust-roles-detail-1440.png`
 - `provider-risk-meter-390.png`, `provider-risk-meter-1440.png`
 - `provider-risk-meter-detail-390.png`, `provider-risk-meter-detail-1440.png`
 - `staff-engagements-empty-390.png`, `staff-engagements-empty-1440.png`
@@ -306,6 +315,8 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `customer-matches-detail-390.png`, `customer-matches-detail-1440.png`
 - `customer-risk-meter-390.png`, `customer-risk-meter-1440.png`
 - `customer-risk-meter-detail-390.png`, `customer-risk-meter-detail-1440.png`
+- `customer-trust-390.png`, `customer-trust-1440.png` (trusts on every surface pass: the dealer officer's file for a trust customer, each role in words and the group of beneficiaries)
+- `customer-trust-detail-390.png`, `customer-trust-detail-1440.png`
 - `dealer-390.png`, `dealer-1440.png`
 - `dealer-customers-390.png`, `dealer-customers-1440.png`
 - `dealer-officer-390.png`, `dealer-officer-1440.png`
@@ -412,6 +423,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `design-upload-image-390.png`, `design-upload-image-1440.png`
 - `design-record-kinds-390.png`, `design-record-kinds-1440.png`
 - `design-card-states-390.png`, `design-card-states-1440.png`
+- `design-buyer-footer-390.png`, `design-buyer-footer-1440.png` (copy pass, 11 December 2026: the buyer flow section of `/design`, its sample now drawing the link's own footer, "Runs on identlayer", in place of "Verified with identlayer"; `catalogue.spec.ts`, `CATALOGUE_SHOTS=1`, the `#buyer` section only)
 - `design-risk-meter-states-390.png`, `design-risk-meter-states-1440.png`
 
 ### `m2`

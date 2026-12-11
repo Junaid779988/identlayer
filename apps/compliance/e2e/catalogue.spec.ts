@@ -130,6 +130,17 @@ test('/design catalogues the logo and the states the brief names', async ({ brow
     await expect(agent.getByTestId('design-report-marker')).toHaveCount(0)
     await expect(agent).not.toContainText('REAR')
     await shot(page, 'record-kinds', width, spine.locator('xpath=../..'))
+
+    /* Copy pass (11 December 2026): the buyer flow sample draws the link's own footer, not "Verified with identlayer" (366). */
+    const buyer = page.locator('#buyer')
+    const footers = buyer.getByTestId('design-link-footer')
+    await expect(footers).toHaveCount(2)
+    for (const footer of await footers.all()) {
+      await expect(footer.locator('span').first()).toHaveText('Runs on')
+      await expect(footer.locator('svg[role="img"]')).toHaveAccessibleName('identlayer')
+    }
+    await expect(buyer).not.toContainText('Verified with')
+    await shot(page, 'buyer-footer', width, buyer)
     await context.close()
   }
 })

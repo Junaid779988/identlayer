@@ -84,18 +84,115 @@ export function sources(dir: string, found: string[] = []): string[] {
 
 export type Literal = { file: string; line: number; text: string }
 
+/*
+ * Copy pass (11 December 2026): two holes in the component scan.
+ *
+ * 1. A claim split across concatenation ('Every name is ' + 'screened') or around a template's placeholders
+ *    (`identlayer ${verb} every name`) was read piece by piece, and no piece claimed alone. A `+` chain with a
+ *    string in it, and a template with placeholders, are now read as one text, each part that is not words standing
+ *    as PLACEHOLDER.
+ * 2. A single lower-case word was left out as a message key or a code ("verified" in `t('verified')`), so a drawn
+ *    result typed in lower case ("verified", "screened", "no match" is two words and was read) passed. A single word
+ *    is now read whenever it would be a claim alone, except where it is plainly code: an argument to a call (a
+ *    message key), an element access, a comparison or a `case`, a property name, an import or a type. Anything else
+ *    that is code and a claim goes on the scan's allowlist with its reason, as a drawn result does.
+ */
+export const PLACEHOLDER = '{}'
+
+type Piece = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression
+
+const isPiece = (node: ts.Node): node is Piece => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)
+const isPlus = (node: ts.Node): node is ts.BinaryExpression => ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken
+const unwrap = (node: ts.Node): ts.Node => (ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node)
+/* Review of the copy pass: the node a chain sits in, past any parentheses around it (unwrapping the parent found the chain itself). */
+const outside = (node: ts.Node): ts.Node => (ts.isParenthesizedExpression(node.parent) ? outside(node.parent) : node.parent)
+
+/** The words of a string, a template (placeholders as PLACEHOLDER) or a `+` chain, or null when no part is words. */
+function joined(node: ts.Node): string | null {
+  const inner = unwrap(node)
+  if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) return inner.text
+  if (ts.isTemplateExpression(inner)) return inner.head.text + inner.templateSpans.map((span) => PLACEHOLDER + span.literal.text).join('')
+  if (isPlus(inner)) {
+    const left = joined(inner.left)
+    const right = joined(inner.right)
+    if (left === null && right === null) return null
+    return (left ?? PLACEHOLDER) + (right ?? PLACEHOLDER)
+  }
+  return null
+}
+
+/** True where a single word is plainly code: a message key, an index, a value compared or switched on, a name, a type. */
+function codeWord(node: ts.Node): boolean {
+  let at: ts.Node = node
+  while (ts.isParenthesizedExpression(at.parent) || isPlus(at.parent)) at = at.parent
+  const parent = at.parent
+  if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) return parent.arguments?.some((argument) => argument === at) ?? false
+  if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === at
+  if (ts.isBinaryExpression(parent)) return [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(parent.operatorToken.kind)
+  if (ts.isCaseClause(parent)) return true
+  if (ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodDeclaration(parent)) return parent.name === at
+  if (ts.isLiteralTypeNode(parent) || ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent) || ts.isExternalModuleReference(parent)) return true
+  return false
+}
+
 export function literalsOf(file: string): Literal[] {
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const found: Literal[] = []
   const add = (node: ts.Node, value: string) => {
     const text = value.replace(/\s+/g, ' ').trim()
-    if (text === '' || (!/\s/.test(text) && !/^[A-Z]/.test(text))) return
+    if (text === '' || text === PLACEHOLDER) return
+    /* A single lower-case word is a key or a code unless it would be a claim alone and is not plainly code. */
+    if (!/\s/.test(text) && !/^[A-Z]/.test(text) && (!claimsToday(text) || codeWord(node))) return
     found.push({ file: path.relative(SRC, file).split(path.sep).join('/'), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, text })
   }
   const visit = (node: ts.Node): void => {
-    if (ts.isJsxText(node)) add(node, node.text)
-    else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-      if (!ts.isImportDeclaration(node.parent) && !ts.isExportDeclaration(node.parent)) add(node, node.text)
+    if (ts.isJsxText(node)) {
+      add(node, node.text)
+      return
+    }
+    /*
+     * Review of the copy pass (11 December 2026): an element's own text and the strings in braces beside it render
+     * as one sentence ("Checked against {'the sanctions lists'}"), so they are also read together, any other child
+     * standing as PLACEHOLDER. Read only where a string in braces sits beside text; each part is still read alone.
+     */
+    if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+      const parts = node.children.map((child) => {
+        if (ts.isJsxText(child)) return { text: child.text, kind: 'text' as const }
+        if (ts.isJsxExpression(child)) {
+          if (child.expression === undefined) return { text: '', kind: 'empty' as const }
+          const text = joined(child.expression)
+          return text === null ? { text: PLACEHOLDER, kind: 'other' as const } : { text, kind: 'string' as const }
+        }
+        return { text: PLACEHOLDER, kind: 'other' as const }
+      })
+      const words = parts.filter((part) => part.kind === 'text' && part.text.trim() !== '').length
+      if (parts.some((part) => part.kind === 'string') && words + parts.filter((part) => part.kind === 'string').length > 1) {
+        const text = parts.map((part) => part.text).join('').replace(/\s+/g, ' ').trim()
+        const whole = text.replace(/^(\{\} ?)+|( ?\{\})+$/g, '').trim()
+        if (/\s/.test(whole)) found.push({ file: path.relative(SRC, file).split(path.sep).join('/'), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, text: whole })
+      }
+    }
+    /* The top of a `+` chain holding words: read once as a whole, then visit only the parts that are not words. */
+    if (isPlus(node) && !isPlus(outside(node))) {
+      const text = joined(node)
+      if (text !== null) {
+        add(node, text)
+        const rest = (part: ts.Node): void => {
+          const inner = unwrap(part)
+          if (isPlus(inner)) {
+            rest(inner.left)
+            rest(inner.right)
+          } else if (ts.isTemplateExpression(inner)) for (const span of inner.templateSpans) visit(span.expression)
+          else if (!isPiece(inner)) visit(inner)
+        }
+        rest(node)
+        return
+      }
+    }
+    if (isPiece(node)) {
+      if (!ts.isImportDeclaration(node.parent) && !ts.isExportDeclaration(node.parent)) add(node, joined(node) ?? '')
+      if (ts.isTemplateExpression(node)) for (const span of node.templateSpans) visit(span.expression)
+      return
     }
     ts.forEachChild(node, visit)
   }

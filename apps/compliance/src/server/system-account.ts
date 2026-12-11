@@ -103,6 +103,13 @@ export interface AccountSystemPort {
   /** The approval state of one organisation, read the way the platform reads it. */
   officerApproval(orgId: string): Promise<OfficerApprovalState | null>
   /**
+   * Every document path an officer approval row of the organisation names,
+   * every row and kind (an upload, its acceptance, a desk officer's), for the
+   * platform's list of stored documents no approval names (shares leftovers
+   * pass, 11 December 2026; question 369). Paths only.
+   */
+  officerDocumentPaths(orgId: string): Promise<string[]>
+  /**
    * Record the platform's check of an uploaded approval. Only the latest
    * upload, and only while it waits, can be checked: anything else is a
    * conflict and nothing is written.
@@ -825,6 +832,11 @@ export function createAccountSystem(
     async officerApproval(orgId) {
       if ((await store.organisations.get(orgId)) === null) return null
       return approvalOf(orgId)
+    },
+
+    async officerDocumentPaths(orgId) {
+      const rows = await store.officerApprovals.list(orgId)
+      return [...new Set(rows.flatMap((row) => (typeof row.documentPath === 'string' && row.documentPath.length > 0 ? [row.documentPath] : [])))]
     },
 
     async recordOfficerApprovalCheck({ orgId, submissionId, outcome, reason, actorUserId, at }) {

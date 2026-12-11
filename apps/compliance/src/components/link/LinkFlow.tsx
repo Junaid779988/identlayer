@@ -22,6 +22,7 @@ import { FundsForm } from './FundsForm'
 import { FundsScreen } from './FundsScreen'
 import { GroupForm } from './GroupForm'
 import { IdentityScreen } from './IdentityScreen'
+import { linkRefusalText } from './link-refusal'
 import { OwnerForm } from './OwnerForm'
 import { OwnersScreen, type IssuedOwnerLink, type OwnerTarget } from './OwnersScreen'
 import { Problem } from './parts'
@@ -72,13 +73,7 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
 
   /** Words for a refusal. A link that has closed is the one case where trying again cannot help. */
   const explain = useCallback(
-    (result: { code: string; details: string[] }, overrides: Partial<Record<string, string>> = {}) => {
-      const override = overrides[result.code]
-      if (override !== undefined) return { text: override, reload: false }
-      if (result.code === 'not_found' || result.code === 'not_permitted') return { text: copy.errors.notFound, reload: true }
-      if (result.code === 'blocked') return { text: result.details.length > 0 ? copy.errors.blocked : copy.errors.rateLimited, reload: false }
-      return { text: copy.errors.generic, reload: false }
-    },
+    (result: { code: string; details: string[]; message?: string; reason?: string }, overrides: Partial<Record<string, string>> = {}) => linkRefusalText(result, copy.errors, overrides),
     [copy],
   )
 

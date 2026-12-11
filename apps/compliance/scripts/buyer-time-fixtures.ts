@@ -18,7 +18,7 @@ import { localStorePath } from '../src/server/local-data'
 import { createLocalHost } from '../src/server/local-host'
 import { DEMO_ORGS, PERSONAS } from '../src/server/personas'
 import { createSystemPort } from '../src/server/system'
-import { addParty, createDeal, issuePartyLink, type Ctx } from '../src/server/usecases'
+import { addOwner, addParty, createDeal, issuePartyLink, type Ctx } from '../src/server/usecases'
 
 export interface BuyerTimeFixtures {
   dealId: string
@@ -29,6 +29,14 @@ export interface BuyerTimeFixtures {
   trust: { dealId: string; partyId: string; name: string; token: string }
   /** Two more trusts, each on a deal of its own, whose links the trust screenshots open at 390 and at 1440 (trusts pass, 11 December 2026). */
   trustShots: Array<{ dealId: string; partyId: string; name: string; token: string }>
+  /** A seller on a deal of their own, an overseas person (copy pass, 11 December 2026). */
+  seller: { dealId: string; partyId: string; name: string; token: string }
+  /**
+   * A company and a trust each recorded as an owner of a company buying, each given a link of its own by the
+   * agent (issuePartyLink takes any party), as an officer can (copy pass, 11 December 2026).
+   */
+  ownerCompany: { partyId: string; name: string; token: string }
+  ownerTrust: { partyId: string; name: string; token: string }
 }
 
 async function main(): Promise<void> {
@@ -80,12 +88,35 @@ async function main(): Promise<void> {
     const shotLink = await issuePartyLink(ctx, { partyId: shotTrust.id, dealId: shotDeal.id })
     trustShots.push({ dealId: shotDeal.id, partyId: shotTrust.id, name: trustName, token: shotLink.token })
   }
+  /*
+   * Copy pass (11 December 2026): a seller's link, walked apart from a buyer's. An overseas person selling on a deal of
+   * their own, living in the United Kingdom, a national of Canada.
+   */
+  const { deal: sellerDeal } = await createDeal(ctx, { type: 'sale', emirate: 'Dubai', community: 'Demo Harbour Point', unit: '1701', permitOrTitleReference: 'DEMO-TITLE-1701', tenure: 'freehold', priceAed: 1_900_000 })
+  const sellerName = 'Demo Seller Achterberg'
+  const { party: seller } = await addParty(ctx, { dealId: sellerDeal.id, side: 'seller', kind: 'individual', displayName: sellerName, residenceCountry: 'GB', nationalityCountry: 'CA' })
+  const sellerLink = await issuePartyLink(ctx, { partyId: seller.id, dealId: sellerDeal.id })
+  /*
+   * Copy pass: a company buying whose owners include a company (60 per cent) and a trust (40 per cent), each given
+   * a link of its own. Each such link has the owners step and no money step (core linkFlowSteps).
+   */
+  const { deal: ownersDeal } = await createDeal(ctx, { type: 'sale', emirate: 'Dubai', community: 'Demo Harbour Point', unit: '1702', permitOrTitleReference: 'DEMO-TITLE-1702', tenure: 'freehold', priceAed: 4_200_000 })
+  const { party: parent } = await addParty(ctx, { dealId: ownersDeal.id, side: 'buyer', kind: 'company', displayName: 'Demo Medway Holdings', residenceCountry: 'GB', nationalityCountry: 'GB' })
+  const ownerCompanyName = 'Demo Kennet Investments'
+  const { owner: ownerCompany } = await addOwner(ctx, { parentPartyId: parent.id, kind: 'company', displayName: ownerCompanyName, ownershipPercent: 60, controlBasis: 'shares' })
+  const ownerCompanyLink = await issuePartyLink(ctx, { partyId: ownerCompany.id, dealId: null })
+  const ownerTrustName = 'Demo Lune Family Trust'
+  const { owner: ownerTrust } = await addOwner(ctx, { parentPartyId: parent.id, kind: 'legal_arrangement', displayName: ownerTrustName, ownershipPercent: 40, controlBasis: 'shares' })
+  const ownerTrustLink = await issuePartyLink(ctx, { partyId: ownerTrust.id, dealId: null })
   const fixtures: BuyerTimeFixtures = {
     dealId: deal.id,
     buyer: { partyId: party.id, name, token: link.token },
     company: { dealId: companyDeal.id, partyId: company.id, name: companyName, token: companyLink.token },
     trust: { dealId: trustDeal.id, partyId: trust.id, name: trustName, token: trustLink.token },
     trustShots,
+    seller: { dealId: sellerDeal.id, partyId: seller.id, name: sellerName, token: sellerLink.token },
+    ownerCompany: { partyId: ownerCompany.id, name: ownerCompanyName, token: ownerCompanyLink.token },
+    ownerTrust: { partyId: ownerTrust.id, name: ownerTrustName, token: ownerTrustLink.token },
   }
   fs.writeFileSync(path.join(dir, 'buyer-time-fixtures.json'), JSON.stringify(fixtures, null, 2), 'utf8')
   console.log('Buyer time fixtures written')

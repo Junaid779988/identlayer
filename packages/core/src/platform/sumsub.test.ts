@@ -79,6 +79,17 @@ describe('client', () => {
     expectSigned(call)
   })
 
+  it('sends a company applicant with fixedInfo.companyInfo and refuses one without it (create-applicant)', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { id: 'demo-company-1', externalUserId: 'party-2' } }))
+    const sumsub = client(fetch)
+    await sumsub.createApplicant({ levelName: 'demo-company-level', externalUserId: 'party-2', type: 'company', fixedInfo: { companyInfo: { companyName: 'Demo Holdings LLC', country: 'ARE' } } })
+    expect(JSON.parse(calls[0]?.body ?? '')).toEqual({ externalUserId: 'party-2', type: 'company', fixedInfo: { companyInfo: { companyName: 'Demo Holdings LLC', country: 'ARE' } } })
+    await expect(sumsub.createApplicant({ levelName: 'demo-company-level', externalUserId: 'party-2', type: 'company' })).rejects.toThrow(/fixedInfo.companyInfo/)
+    await expect(sumsub.createApplicant({ levelName: 'demo-company-level', externalUserId: 'party-2', type: 'company', fixedInfo: { companyInfo: { companyName: ' ', country: 'ARE' } } })).rejects.toThrow(/companyName/)
+    await expect(sumsub.createApplicant({ levelName: 'demo-company-level', externalUserId: 'party-2', type: 'company', fixedInfo: { companyInfo: { companyName: 'Demo Holdings LLC', country: 'AE' } } })).rejects.toThrow(/alpha-3/)
+    expect(calls).toHaveLength(1)
+  })
+
   it('encodes a level name with spaces and signs the encoded path', async () => {
     const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { id: 'a' } }))
     await client(fetch).createApplicant({ levelName: 'demo level & co', externalUserId: 'party-1' })
@@ -148,6 +159,17 @@ describe('client', () => {
     await expect(sumsub.linkBeneficiary('demo-company-1', { types: ['ubo'] })).rejects.toThrow(/either/)
     await expect(sumsub.linkBeneficiary('demo-company-1', { types: ['ubo'], applicantId: 'a', beneficiaryInfo: {} })).rejects.toThrow(/either/)
     await expect(sumsub.linkBeneficiary('demo-company-1', { types: [], applicantId: 'a' })).rejects.toThrow(/type/)
+  })
+
+  it('refuses a control UBO without natureOfControl, or with one over 255 characters (link-beneficiary-to-company-kyb-20)', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { id: 'demo-beneficiary-1' } }))
+    const sumsub = client(fetch)
+    await expect(sumsub.linkBeneficiary('demo-company-1', { applicantId: 'a', types: ['ubo'], subtypes: ['controlUbo'] })).rejects.toThrow(/natureOfControl/)
+    await expect(sumsub.linkBeneficiary('demo-company-1', { applicantId: 'a', types: ['ubo'], subtypes: ['controlUbo'], natureOfControl: ' ' })).rejects.toThrow(/natureOfControl/)
+    await expect(sumsub.linkBeneficiary('demo-company-1', { applicantId: 'a', types: ['ubo'], subtypes: ['controlUbo'], natureOfControl: 'x'.repeat(256) })).rejects.toThrow(/255/)
+    expect(calls).toHaveLength(0)
+    await sumsub.linkBeneficiary('demo-company-1', { applicantId: 'a', types: ['ubo'], subtypes: ['controlUbo'], natureOfControl: 'Voting rights' })
+    expect(calls).toHaveLength(1)
   })
 
   it('throws an error without the description in its message', async () => {

@@ -27,7 +27,11 @@
     "checksTitle": "What was checked",
     "check": {
       "identity": "Identity",
-      "owners": "Owners behind the company",
+      "owners": {
+        "individual": "Owners",
+        "company": "Owners behind the company",
+        "legal_arrangement": "People behind the trust"
+      },
       "sourceOfFunds": "Source of funds",
       "screening": "Screening"
     },
@@ -102,7 +106,20 @@
       "not_configured": "This is not set up yet.",
       "error": "Something went wrong on our side. Try again."
     },
-    "accessEarlier": "{count, plural, one {One earlier read is kept in the record and not listed here.} other {{n} earlier reads are kept in the record and not listed here.}}"
+    "accessEarlier": "{count, plural, one {One earlier read is kept in the record and not listed here.} other {{n} earlier reads are kept in the record and not listed here.}}",
+    "withdrawnNotOffered": "{count, plural, one {One developer whose sharing of this version was withdrawn is not offered. Issue a new version to share it with them again.} other {{n} developers whose sharing of this version was withdrawn are not offered. Issue a new version to share it with them again.}}",
+    "allShared": "This version is shared with every developer it can go to.",
+    "refused": {
+      "not_a_buyer_file": "Only a buyer file of this business can be shared. Reload the page.",
+      "not_a_developer": "A buyer file can be shared with a developer only. Choose a developer.",
+      "developer_not_confirmed": "This developer cannot receive buyer files yet. The platform team confirms a developer first.",
+      "consent_not_found": "The buyer's agreement this share names is not on the record. Reload the page and share again.",
+      "already_shared": "This file is already shared with this developer. Reload the page to see it.",
+      "shared_before": "This version was shared with this developer before and the sharing was withdrawn. Issue a new version to share it with them.",
+      "no_consent": "The buyer has not agreed to their file going to a developer. They can agree through their link.",
+      "file_changed": "This file is no longer as it was issued. Issue it again.",
+      "not_cleared": "The buyer is no longer cleared. A later decision replaced the one this file records."
+    }
   },
   "public": {
     "title": "Check a buyer file",

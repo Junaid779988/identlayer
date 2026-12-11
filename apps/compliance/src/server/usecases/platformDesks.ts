@@ -15,7 +15,7 @@
  *
  * Nothing here decides on a party or reads a client's records.
  */
-import { sha256Hex } from '@identlayer/core'
+import { currentSubscription, managedServicePlan, sha256Hex, type ManagedServicePlan } from '@identlayer/core'
 import { z } from 'zod'
 import { savedName } from './_names'
 import { AccountExistsError } from '../gateways/types'
@@ -88,8 +88,22 @@ export interface DeskView {
 
 export interface DesksForPlatform {
   desks: DeskView[]
-  /** Brokerages a desk officer can be assigned to, each with the desk officer named for it, if any. */
-  clients: Array<{ orgId: string; name: string; namedBy: { deskName: string; person: DeskPerson } | null }>
+  /**
+   * Brokerages a desk officer can be assigned to, each with the desk officer named for it, if any, and whether its
+   * plan includes the managed service (copy pass, 11 December 2026: the flag was stored and never read here).
+   */
+  clients: Array<{ orgId: string; name: string; namedBy: { deskName: string; person: DeskPerson } | null; plan: ManagedServicePlan }>
+}
+
+/**
+ * Copy pass (11 December 2026): the plan a client brokerage is on, as core `managedServicePlan` reads it from the
+ * billing record (the live subscription's `managedService`, else the plan chosen at setup). Read for the platform
+ * team so /admin/desks can warn, never block, before a desk officer is named for a client on a self-serve plan.
+ */
+async function clientPlan(ctx: Ctx, org: { id: string; plan: string | null }): Promise<ManagedServicePlan> {
+  const subscription = currentSubscription(await ctx.gateways.billingRecords.list(org.id))
+  const setup = org.plan === null ? undefined : ctx.gateways.billing.plans().find((plan) => plan.id === org.plan)
+  return managedServicePlan({ subscription, setupPlanManaged: setup === undefined ? null : setup.managedService })
 }
 
 async function nameOf(ctx: Ctx, userId: string): Promise<string | null> {
@@ -119,13 +133,19 @@ export async function desksForPlatform(ctx: Ctx): Promise<DesksForPlatform> {
     })
   }
   const brokerages = (await ctx.system.platformOrganisations()).filter((org) => org.type === 'brokerage')
-  const clients = brokerages.map((org) => {
+  const clients: DesksForPlatform['clients'] = []
+  for (const org of brokerages) {
+    const plan = await clientPlan(ctx, org)
+    let namedBy: DesksForPlatform['clients'][number]['namedBy'] = null
     for (const desk of desks) {
       const named = desk.assignments.find((row) => row.clientOrgId === org.id && row.namedAsOfficer)
-      if (named) return { orgId: org.id, name: org.name, namedBy: { deskName: desk.name, person: named.person } }
+      if (named) {
+        namedBy = { deskName: desk.name, person: named.person }
+        break
+      }
     }
-    return { orgId: org.id, name: org.name, namedBy: null }
-  })
+    clients.push({ orgId: org.id, name: org.name, namedBy, plan })
+  }
   return { desks, clients }
 }
 
@@ -181,7 +201,7 @@ export type AssignDeskOfficerInput = z.input<typeof assignDeskOfficerInput>
  * changing takes effect on the officer's next request: every desk read checks
  * the assignment as it stands.
  */
-export async function assignDeskOfficer(ctx: Ctx, input: AssignDeskOfficerInput): Promise<{ outcome: 'recorded' | 'unchanged' }> {
+export async function assignDeskOfficer(ctx: Ctx, input: AssignDeskOfficerInput): Promise<{ outcome: 'recorded' | 'unchanged'; clientPlan: ManagedServicePlan }> {
   const staff = requirePlatformStaff(ctx)
   const data = parse(assignDeskOfficerInput, input)
   const reasonHash = sha256Hex(data.reason)
@@ -205,5 +225,7 @@ export async function assignDeskOfficer(ctx: Ctx, input: AssignDeskOfficerInput)
   if (outcome === 'conflict') throw new UseCaseError('conflict', 'Another desk officer is named for this client. Change that assignment first.')
   /* Committed: links a companyStructureChanged webhook deferred for the client are recorded now, officer-only (jobs/run.ts). */
   if (outcome === 'recorded') await reconcileOwnerLinksIfFirstOfficer(ctx, data.clientOrgId, hadOfficer)
-  return { outcome }
+  /* Copy pass: the client's plan is returned, never checked: a client on a self-serve plan can still be given a desk officer (a warning on /admin/desks). */
+  const client = (await ctx.system.platformOrganisations()).find((org) => org.id === data.clientOrgId)
+  return { outcome, clientPlan: client === undefined ? 'unknown' : await clientPlan(ctx, client) }
 }

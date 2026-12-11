@@ -152,6 +152,11 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                             {party.ownershipPercent === null ? null : ` · ${t('detail.ownership', { percent: formatNumber(party.ownershipPercent) })}`}
                             {party.isNominee ? ` · ${t('detail.nominee')}` : null}
                           </p>
+                          {party.beneficiaryClass === null ? null : (
+                            <p className="text-body break-words text-ink" data-testid="beneficiary-class">
+                              {t('officer.beneficiaryClass', { group: party.beneficiaryClass })}
+                            </p>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <IdentityTag t={t} identity={party.identity} />

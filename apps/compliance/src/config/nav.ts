@@ -173,6 +173,8 @@ export const NAV = {
         { id: 'lists', href: '/admin/lists', icon: 'lists', built: true },
         { id: 'emergency', href: '/admin/emergency', icon: 'emergency', built: true },
         { id: 'operator', href: '/admin/operator', icon: 'queue', built: true },
+        /* Shares leftovers pass (11 December 2026): stored officer approval documents no approval names, read-only (question 369). */
+        { id: 'unclaimed', href: '/admin/unclaimed-documents', icon: 'approvals', built: true },
       ],
     }),
   ],

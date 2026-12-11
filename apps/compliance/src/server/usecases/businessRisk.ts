@@ -361,15 +361,20 @@ export async function signOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRiskIn
   /* Ratings pass: the sign-off records the high-risk country list the builder's country suggestion read, so a later list asks for a new look (businessRiskForOfficer). */
   const pack = await packFor(ctx)
   const stamp = countryListStampFor(pack)
-  /* Stale pass: the sign-off this replaces, if it went stale against the list, goes on the officer-only record first (recordStaleRatings). */
+  /*
+   * Stale pass: the sign-off this replaces, if it went stale against the list, goes on the officer-only record first (recordStaleRatings).
+   * Shares leftovers pass: in the same write as the new sign-off, strict, so the two commit together or not at all.
+   */
   const replaced = await signOffRowInForce(ctx, state)
   const staleReason = replaced === null ? null : ratingReassessment(pack, replaced)
-  if (replaced !== null && staleReason !== null) await recordStaleRatings(ctx, pack, [{ row: replaced, reason: staleReason, subjectType: 'programme', subjectId: replaced.id }])
-  await appendProgramme(
-    ctx,
-    { type: 'bra.signoff', revisionId: draft.revision.id, version: draft.version, reviewDue: data.reviewDue, seniorManagement: data.seniorManagement, signedBy: user.userId, overall, at: ctx.now.toISOString() },
-    { kind: 'programme.risk_assessment.signed_off', summary: `Business risk assessment version ${draft.version} signed off`, subjectId: 'business' },
-    { countryList: stamp },
-  )
+  await ctx.system.atomically(async () => {
+    if (replaced !== null && staleReason !== null) await recordStaleRatings(ctx, pack, [{ row: replaced, reason: staleReason, subjectType: 'programme', subjectId: replaced.id }], { strict: true })
+    await appendProgramme(
+      ctx,
+      { type: 'bra.signoff', revisionId: draft.revision.id, version: draft.version, reviewDue: data.reviewDue, seniorManagement: data.seniorManagement, signedBy: user.userId, overall, at: ctx.now.toISOString() },
+      { kind: 'programme.risk_assessment.signed_off', summary: `Business risk assessment version ${draft.version} signed off`, subjectId: 'business' },
+      { countryList: stamp },
+    )
+  })
   return { version: draft.version, reviewDue: data.reviewDue }
 }

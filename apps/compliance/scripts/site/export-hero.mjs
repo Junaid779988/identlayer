@@ -23,7 +23,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { filmSourcesHash, filmWordsHash, HERO_FILES, sha256 } from './hero-manifest.mjs'
+import { FILM_SOURCES, filmSourcesHash, filmValues, filmWordsHash, HERO_FILES, sha256 } from './hero-manifest.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
 
@@ -40,8 +40,10 @@ const git = (...args) => execFileSync('git', args, { cwd: app, encoding: 'utf8' 
 const sourceCommit = git('rev-parse', 'HEAD')
 /* The film's sources that are not words (review of the film pass): demo record, clock times, cash line, layout. */
 const sourcesSha256 = filmSourcesHash(app)
+/* Copy pass (11 December 2026): values from other packages the film draws (the cash line), as declared at export. */
+const values = filmValues(app)
 /* Uncommitted changes to the film's words or code at export time: the commit alone does not name the words, the hash does. */
-const sourceDirty = git('status', '--porcelain', '--', 'src/messages/en/marketing.json', 'src/components/marketing/film', 'src/components/marketing/graphics', 'src/components/marketing/home/cite.ts') !== ''
+const sourceDirty = git('status', '--porcelain', '--', 'src/messages/en/marketing.json', ...FILM_SOURCES, '../../packages/core/src/sectors/ae-real-estate.ts') !== ''
 rmSync(frames, { recursive: true, force: true })
 mkdirSync(frames, { recursive: true })
 mkdirSync(out, { recursive: true })
@@ -85,6 +87,6 @@ const files = Object.fromEntries(
     return [name, { bytes: statSync(join(out, name)).size, sha256: sha256(data) }]
   }),
 )
-const manifest = { film: 'marketing.home.film without alt, pause, play, again and chapters (scripts/site/hero-manifest.mjs)', wordsSha256, sourcesSha256, sourceCommit, sourceDirty, exportedOn: new Date().toISOString().slice(0, 10), fps: FPS, seconds: DURATION + HOLD, size: '1920x1080', files }
+const manifest = { film: 'marketing.home.film without alt, pause, play, again and chapters (scripts/site/hero-manifest.mjs)', wordsSha256, sourcesSha256, values, sourceCommit, sourceDirty, exportedOn: new Date().toISOString().slice(0, 10), fps: FPS, seconds: DURATION + HOLD, size: '1920x1080', files }
 writeFileSync(join(out, 'hero.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 console.log('wrote hero.mp4, hero.webm, hero-poster.png and hero.json to', out)

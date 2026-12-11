@@ -166,6 +166,26 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         expect((await db.superuser(`select public.verify_event_chain($1::uuid) as broken`, [ORG]))[0]!['broken']).toBeNull()
       })
 
+      it('clears a trust\'s class of beneficiaries with its other personal fields, and only the purge may (trusts on every surface pass)', async () => {
+        await enablePurge()
+        const [row] = await db.superuser(
+          `insert into public.parties (org_id, kind, display_name, residence_country, created_by) values ($1::uuid, 'legal_arrangement', 'Demo Avon Family Trust', 'GB', $2::uuid) returning id`,
+          [ORG, officer.userId],
+        )
+        const trust = String(row!['id'])
+        await db.superuser(`update public.parties set beneficiary_class = 'Demo grandchildren of the settlor' where id = $1::uuid`, [trust])
+        /* Outside the purge nobody clears it, the server included. */
+        await expect(db.superuser(`update public.parties set beneficiary_class = null where id = $1::uuid`, [trust])).rejects.toThrow(/recorded once/)
+        await retentionEvent('party', trust, 'relationship_ended', yearsAgo(6))
+        const done = await callPurge('party', trust)
+        expect(done).toMatchObject({ outcome: 'purged' })
+        expect(await service.parties.get(ORG, trust)).toMatchObject({ displayName: 'Removed under retention', residenceCountry: null, beneficiaryClass: null })
+        /* The path closes behind the purge: the setting it used is empty again. */
+        const [setting] = await db.superuser(`select coalesce(current_setting('identlayer.purging_party', true), '') as v`)
+        expect(setting!['v']).toBe('')
+        expect((await db.superuser(`select public.verify_event_chain($1::uuid) as broken`, [ORG]))[0]!['broken']).toBeNull()
+      })
+
       it('a file issued about the record with a later retention date stops the purge', async () => {
         await enablePurge()
         await retentionEvent('party', PARTY, 'relationship_ended', yearsAgo(6))

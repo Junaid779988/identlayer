@@ -10,6 +10,7 @@
  * open question says so.
  */
 import { hashCanonical } from './hash'
+import { alphaThreeFor } from './iso3166'
 import { normaliseName } from './names'
 import { nameSimilarity, SCREENING_THRESHOLDS, type CandidateMatch, type MatchReason } from './screening'
 import type { PartyLinkRow } from './store'
@@ -274,4 +275,51 @@ export function packDocumentsForParty(
     }
   }
   return [...ids]
+}
+
+/* A company applicant's company data ----------------------------------------- */
+
+/**
+ * `fixedInfo.companyInfo` for a company applicant. The create applicant page
+ * (https://docs.sumsub.com/reference/create-applicant, "Specifics of creating
+ * company applicants", read 11 December 2026) says: "When creating a company
+ * applicant, make sure to provide a `fixedInfo.companyInfo` object within the
+ * request", and its `companyInfo` arguments table marks two fields required:
+ * `companyName` ("The name of the company. There is no length limit for this
+ * field.") and `country` ("ISO 3166-1 alpha-3 code of the country where the
+ * company is legally registered (for example, `DEU` or `GBR`)"). Only those
+ * two are built here: the record holds nothing else the table names.
+ */
+export type SumsubCompanyInfo = {
+  companyName: string
+  country: string
+}
+
+/**
+ * Why a company's data cannot be sent. `no_name`: the record has no name.
+ * `no_country`: the record has no country. `unknown_country`: the record's
+ * code is not an officially assigned ISO 3166-1 code (./iso3166.ts), so it
+ * has no alpha-3 code to send and none is guessed.
+ */
+export type SumsubCompanyInfoRefusal = 'no_name' | 'no_country' | 'unknown_country'
+
+export type SumsubCompanyInfoResult = { ok: true; companyInfo: SumsubCompanyInfo } | { ok: false; refusal: SumsubCompanyInfoRefusal }
+
+/**
+ * Build `companyInfo` from our record: the company's name as recorded, and
+ * its two-letter country turned into the alpha-3 code Sumsub asks for.
+ *
+ * Our record has no country of registration. The caller passes the
+ * company's residence country in its place until the owner says whether it
+ * may stand in (open question 377); this function does not know which field
+ * it was given.
+ */
+export function sumsubCompanyInfo(input: { companyName: string | null | undefined; countryAlpha2: string | null | undefined }): SumsubCompanyInfoResult {
+  const companyName = (input.companyName ?? '').trim()
+  if (companyName.length === 0) return { ok: false, refusal: 'no_name' }
+  const given = (input.countryAlpha2 ?? '').trim()
+  if (given.length === 0) return { ok: false, refusal: 'no_country' }
+  const country = alphaThreeFor(given)
+  if (country === null) return { ok: false, refusal: 'unknown_country' }
+  return { ok: true, companyInfo: { companyName, country } }
 }

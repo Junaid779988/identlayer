@@ -39,12 +39,23 @@ Any value other than `true` is off. With it off, the behaviour is as before.
 
 In supabase mode, webhook duplicates are dropped through `app.webhook_deliveries_seen` (`supabase/migrations/20261210241000_sumsub_webhook_seen.sql`), so a delivery repeated to a second instance is dropped too.
 
+## What a company applicant is sent
+
+Sumsub's create applicant page says: "When creating a company applicant, make sure to provide a `fixedInfo.companyInfo` object within the request", with `companyName` and `country` (an "ISO 3166-1 alpha-3 code of the country where the company is legally registered") marked required (https://docs.sumsub.com/reference/create-applicant, read 11 December 2026). The gateway sends exactly those two:
+
+- `companyName`: the company's name as recorded;
+- `country`: the company's residence country, turned from two letters into three with the ISO 3166-1 table in `packages/core/src/platform/iso3166.ts` (copied whole from Debian iso-codes 4.16.0). Our record has no country of registration; whether the residence country may stand in is open question 377.
+
+A company with no country on record, or with a code ISO 3166-1 does not assign (for example `XK`), is not sent to Sumsub: no applicant is created, the person on the link reads that the check cannot start yet, and the company's record gets `verification.not_started` with the reason, shown in its "Identity provider" section. The check can start once the company's record holds a country ISO 3166-1 assigns.
+
+In the sandbox, check that the company applicant shows the name and country sent, and whether the level asks for more company data than these two (open question 378). The fake Sumsub server used by the tests refuses a company applicant without them with 400; how the real one answers is not documented.
+
 ## The walk
 
 Each step should leave the events named; read them on the party's record in the console as the officer.
 
-1. Sign in as the officer of the demo brokerage. Add a company buyer ("Demo Holdings LLC") and two people ("Demo Owner One", "Demo Owner Two"), each recorded as an owner of the company.
-2. Send a link to each. Each opens the link, gives consent and starts the identity check. Events: `verification.started`. The link sends Sumsub the link's own address as `redirect.successUrl` (https://docs.sumsub.com/reference/generate-websdk-external-link), so the person comes back to the link when done.
+1. Sign in as the officer of the demo brokerage. Add a company buyer ("Demo Holdings LLC", residence country United Arab Emirates, sent to Sumsub as `ARE`) and two people ("Demo Owner One", "Demo Owner Two"), each recorded as an owner of the company.
+2. Send a link to each. Each opens the link, gives consent and starts the identity check. Events: `verification.started` (for a company without a usable country, `verification.not_started` instead, as above). The link sends Sumsub the link's own address as `redirect.successUrl` (https://docs.sumsub.com/reference/generate-websdk-external-link), so the person comes back to the link when done.
 3. Complete each check in the sandbox with the sandbox's own test documents and the review result chosen in its dashboard. Events: `verification.passed` or `verification.failed` (after the `applicantReviewed` webhook; the result is read back from the API).
 4. The second of the company and an owner to start its check links the owners to the company at Sumsub. Events: `verification.owner_linked` per owner; a link that fails is retried up to three times (`verification.owner_link_retried`) and then recorded as `verification.owner_link_failed`, which the officer can retry from the party's "Identity provider" section. A link Sumsub made whose event could not be written is recorded by the next daily re-screening job or "Screen again" on monitoring, which read the company's beneficiaries first.
 5. Screening: the review webhook reads each applicant's AML case. Events: `screening.provider_refreshed` with the provider's answer, and `screening.possible_match` with a candidate for the officer for every hit (`screening.provider_not_available` while Sumsub holds no case yet). Open the party's "Identity provider" section to see the provider's checks, its view of each match and the answers read.

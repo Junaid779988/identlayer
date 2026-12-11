@@ -2,7 +2,9 @@
  * The Sumsub gateway against the fake Sumsub server (./testing/sumsub-fake.ts),
  * built from the shapes on docs.sumsub.com.
  */
+import { SUMSUB_HEADERS, signSumsubRequest } from '@identlayer/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ProviderInputRefusedError } from './types'
 import { createSumsubIdentityGateway, SUMSUB_PROVIDER_LIST_ID, sumsubListsCoveredFromEnv } from './identity-sumsub'
 import { FAKE_SUMSUB_APP_TOKEN, FAKE_SUMSUB_SECRET_KEY, startFakeSumsub, type FakeApplicant, type FakeSumsub } from './testing/sumsub-fake'
 
@@ -24,7 +26,7 @@ afterEach(async () => {
 const gateway = (extra: Record<string, string> = {}) => createSumsubIdentityGateway({ env: { ...ENV, ...extra } as unknown as NodeJS.ProcessEnv, fetch: fake.fetch })
 
 async function applicant(partyId: string): Promise<FakeApplicant> {
-  await gateway().startCheck({ partyId, partyKind: 'individual', riskTier: 'standard', lang: 'en' })
+  await gateway().startCheck({ partyId, partyKind: 'individual', riskTier: 'standard', lang: 'en', displayName: 'Demo Person', residenceCountry: 'AE' })
   return fake.byExternalUserId(partyId) as FakeApplicant
 }
 
@@ -62,9 +64,67 @@ describe('sumsub gateway: screening', () => {
   })
 })
 
+describe('sumsub gateway: company applicants (create-applicant, fixedInfo.companyInfo)', () => {
+  const company = (partyId: string, displayName: string, residenceCountry: string | null) =>
+    gateway().startCheck({ partyId, partyKind: 'company', riskTier: 'standard', lang: 'en', displayName, residenceCountry })
+  const creates = () => fake.requests.filter((request) => request.method === 'POST' && request.path.startsWith('/resources/applicants?'))
+
+  it('sends the company name and the residence country as alpha-3', async () => {
+    await company('DEMO-CO-1', 'Demo Holdings LLC', 'AE')
+    const body = JSON.parse(creates()[0]?.body ?? '{}') as Record<string, unknown>
+    expect(body).toMatchObject({ externalUserId: 'DEMO-CO-1', type: 'company', fixedInfo: { companyInfo: { companyName: 'Demo Holdings LLC', country: 'ARE' } } })
+    expect(fake.byExternalUserId('DEMO-CO-1')?.companyInfo).toEqual({ companyName: 'Demo Holdings LLC', country: 'ARE' })
+  })
+
+  it('refuses before sending anything when the country is missing or not an ISO 3166-1 code', async () => {
+    for (const [id, country, reason] of [['DEMO-CO-2', null, 'no_country'], ['DEMO-CO-3', 'XK', 'unknown_country'], ['DEMO-CO-4', 'UK', 'unknown_country']] as const) {
+      const refused = await company(id, 'Demo Holdings LLC', country).catch((error: unknown) => error)
+      expect(refused).toBeInstanceOf(ProviderInputRefusedError)
+      expect((refused as ProviderInputRefusedError).reason).toBe(reason)
+    }
+    const unnamed = await company('DEMO-CO-5', ' ', 'AE').catch((error: unknown) => error)
+    expect((unnamed as ProviderInputRefusedError).reason).toBe('no_name')
+    expect(fake.requests).toHaveLength(0)
+  })
+
+  it('sends no companyInfo for a person, and needs no country for one', async () => {
+    await gateway().startCheck({ partyId: 'DEMO-P9', partyKind: 'individual', riskTier: 'standard', lang: 'en', displayName: 'Demo Person', residenceCountry: null })
+    expect(JSON.parse(creates()[0]?.body ?? '{}')).not.toHaveProperty('fixedInfo')
+  })
+
+  it('does not create the applicant again, so an existing company needs no country', async () => {
+    const started = await company('DEMO-CO-6', 'Demo Holdings LLC', 'AE')
+    await gateway().startCheck({ partyId: 'DEMO-CO-6', partyKind: 'company', riskTier: 'standard', lang: 'en', displayName: 'Demo Holdings LLC', residenceCountry: null, existingReference: started.providerReference })
+    expect(creates()).toHaveLength(1)
+  })
+
+  it('the fake Sumsub refuses a company applicant without fixedInfo.companyInfo, as the page asks', async () => {
+    const send = async (body: Record<string, unknown>) => {
+      const text = JSON.stringify(body)
+      const ts = String(Math.floor(Date.now() / 1000))
+      const pathWithQuery = '/resources/applicants?levelName=demo-kyb-level'
+      return fake.fetch(`https://api.sumsub.com${pathWithQuery}`, {
+        method: 'POST',
+        headers: {
+          [SUMSUB_HEADERS.appToken]: FAKE_SUMSUB_APP_TOKEN,
+          [SUMSUB_HEADERS.timestamp]: ts,
+          [SUMSUB_HEADERS.signature]: signSumsubRequest({ secretKey: FAKE_SUMSUB_SECRET_KEY, ts, method: 'POST', pathWithQuery, body: text }),
+          'Content-Type': 'application/json',
+        },
+        body: text,
+      })
+    }
+    expect((await send({ externalUserId: 'DEMO-RAW-1', type: 'company' })).status).toBe(400)
+    expect((await send({ externalUserId: 'DEMO-RAW-2', type: 'company', fixedInfo: { companyInfo: { companyName: 'Demo Raw LLC', country: 'AE' } } })).status).toBe(400)
+    expect((await send({ externalUserId: 'DEMO-RAW-3', type: 'company', fixedInfo: { companyInfo: { country: 'ARE' } } })).status).toBe(400)
+    expect(fake.byExternalUserId('DEMO-RAW-1')).toBeUndefined()
+    expect((await send({ externalUserId: 'DEMO-RAW-4', type: 'company', fixedInfo: { companyInfo: { companyName: 'Demo Raw LLC', country: 'ARE' } } })).status).toBe(200)
+  })
+})
+
 describe('sumsub gateway: owners and documents', () => {
   it('links an owner as an existing applicant with the documented roles', async () => {
-    await gateway().startCheck({ partyId: 'DEMO-CO', partyKind: 'company', riskTier: 'standard', lang: 'en' })
+    await gateway().startCheck({ partyId: 'DEMO-CO', partyKind: 'company', riskTier: 'standard', lang: 'en', displayName: 'Demo Holdings LLC', residenceCountry: 'AE' })
     const company = fake.byExternalUserId('DEMO-CO') as FakeApplicant
     const owner = await applicant('DEMO-OWNER')
     const linked = await gateway().linkOwner?.({ companyReference: company.id, ownerReference: owner.id, role: 'owner', ownershipPercent: null, controlBasis: 'voting_rights' })

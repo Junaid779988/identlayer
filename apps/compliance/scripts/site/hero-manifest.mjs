@@ -47,7 +47,11 @@ export const HERO_FILES = ['hero.mp4', 'hero.webm', 'hero-poster.png']
  * amounts and the fingerprint worked out from its spine (graphics/demo.ts, graphics/record.ts), the clock times
  * (film.ts `TIMES`), the cash line in the last caption (home/cite.ts) and the sheets' layout (Film.tsx). The
  * files are hashed as written, relative to apps/compliance, in this order, so any edit asks for a new export.
- * Not covered: the cash line's number itself comes from `REAR_CASH_THRESHOLD_AED` in @identlayer/core.
+ *
+ * Copy pass (11 December 2026): every file the film draws through is listed, not only the five above: the player
+ * that writes each frame (FilmPlayer.tsx), its easing (motion/ease.ts), the rich text that fills the placeholders
+ * (site/rich.tsx) and the number format of every amount (i18n/format.ts). hero-export.test.ts fails when a film
+ * source imports a file that is neither here nor in FILM_NOT_DRAWN.
  */
 export const FILM_SOURCES = [
   'src/components/marketing/film/Film.tsx',
@@ -55,7 +59,52 @@ export const FILM_SOURCES = [
   'src/components/marketing/graphics/demo.ts',
   'src/components/marketing/graphics/record.ts',
   'src/components/marketing/home/cite.ts',
+  'src/components/marketing/film/FilmPlayer.tsx',
+  'src/components/marketing/motion/ease.ts',
+  'src/components/marketing/site/rich.tsx',
+  'src/i18n/format.ts',
+  /*
+   * Review of the copy pass (11 December 2026): the colours, type, radii and spacing every sheet is drawn with,
+   * from the theme utilities Film.tsx and FilmPlayer.tsx use (packages/ui tokens and theme, the app stylesheet).
+   */
+  '../../packages/ui/tokens.css',
+  '../../packages/ui/theme.css',
+  'src/app/globals.css',
 ]
+
+/** Files a film source imports that draw nothing in the exported video, each with its reason. */
+export const FILM_NOT_DRAWN = {
+  'src/components/marketing/motion/useScrollMoment.ts': 'Reads the ?t= freeze and reduced motion: how the export seeks the film, not what a frame shows.',
+}
+
+/*
+ * Copy pass (11 December 2026): values the film draws that come from code in another package, recorded in the
+ * manifest as they were at export. The last caption prints the cash line, `REAR_CASH_THRESHOLD_AED` from the real
+ * estate pack (home/cite.ts `CITE.line`); a change there changed the film with every hash above still matching.
+ * hero-export.test.ts fails when a film source imports a value from @identlayer/core or @identlayer/ui that is
+ * neither here nor in FILM_VALUES_NOT_DRAWN.
+ */
+export const FILM_CODE_VALUES = { REAR_CASH_THRESHOLD_AED: '../../packages/core/src/sectors/ae-real-estate.ts' }
+
+/** Values a film source imports from another package that the exported video does not show, each with its reason. */
+export const FILM_VALUES_NOT_DRAWN = {
+  ICON_SIZE: 'The size of the play control icon (FilmPlayer.tsx); the export hides the control.',
+}
+
+/**
+ * The recorded values, read from the file that declares each (`export const NAME = <number>`, relative to
+ * apps/compliance), so the export script runs on plain node; hero-export.test.ts holds each read value to the one
+ * the app imports.
+ */
+export function filmValues(app) {
+  return Object.fromEntries(
+    Object.entries(FILM_CODE_VALUES).map(([name, file]) => {
+      const found = new RegExp(`export const ${name} = ([0-9_.]+)\\b`).exec(readFileSync(join(app, file), 'utf8'))
+      if (found === null) throw new Error(`${name} is not declared as a number in ${file}`)
+      return [name, Number((found[1] ?? '').replaceAll('_', ''))]
+    }),
+  )
+}
 
 /** SHA-256 over each source's name and its text; `read` lets a test change one file's text without writing it. */
 export const filmSourcesHash = (app, read = (_name, text) => text) =>

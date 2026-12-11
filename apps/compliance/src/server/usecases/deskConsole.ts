@@ -35,6 +35,7 @@ import { downloadInspectionPack, exportInspectionPack, type ExportInspectionPack
 import { holdStorageWrites } from '../gateways/storage'
 import { reconcileOwnerLinksQuietly, rescreenParties } from './monitoringForOfficer'
 import { recordEnhancedCheck, type RecordEnhancedCheckInput } from './recordEnhancedCheck'
+import { recordBeneficiaryClassAsOfficer, type RecordBeneficiaryClassInput } from './recordBeneficiaryClass'
 import { saveBusinessRiskDraft, signOffBusinessRisk, type SaveBusinessRiskDraftInput, type SignOffBusinessRiskInput } from './businessRisk'
 import { submitSourceOfFunds, type SubmitSourceOfFundsInput } from './submitSourceOfFunds'
 import { recordTrainingCompletion, saveCourse, type RecordTrainingCompletionInput, type SaveCourseInput } from './training'
@@ -92,6 +93,7 @@ export const DESK_ACTIONS = {
   risk_assessed: 'Risk assessed through the desk',
   funds_verified: 'Source of funds verified through the desk',
   enhanced_check_recorded: 'Enhanced check recorded through the desk',
+  beneficiary_class_recorded: 'Group of beneficiaries recorded through the desk',
   wealth_recorded: 'Source of wealth recorded through the desk',
   parties_rescreened: 'Parties screened again through the desk',
   buyer_file_issued: 'Buyer file issued through the desk',
@@ -439,6 +441,16 @@ export async function deskReleaseLegalHold(ctx: Ctx, input: ReleaseLegalHoldInpu
 /** "Record enhanced check" on a party in the client console. */
 export async function deskRecordEnhancedCheck(ctx: Ctx, input: RecordEnhancedCheckInput) {
   return throughDesk(ctx, 'enhanced_check_recorded', () => recordEnhancedCheck(ctx, input), () => ({ type: idOf(input.subjectType), id: idOf(input.subjectId) }))
+}
+
+/**
+ * "Save the group" on a trust in the client console (trusts on every surface
+ * pass, 11 December 2026): the client's named officer or approved deputy
+ * records the trust's beneficiaries as a group, through the same use case as
+ * the console, with its event in the client's record and the desk's line.
+ */
+export async function deskRecordBeneficiaryClass(ctx: Ctx, input: RecordBeneficiaryClassInput) {
+  return throughDesk(ctx, 'beneficiary_class_recorded', () => recordBeneficiaryClassAsOfficer(ctx, input), (done) => ({ type: 'party', id: done.partyId }))
 }
 
 /** "Record source of wealth" on a party in the client console. Only a declaration of wealth: funds come from the party's own link. */

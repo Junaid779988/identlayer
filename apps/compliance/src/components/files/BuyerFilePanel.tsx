@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import { OfficerForm, type FormErrorWords } from '@/components/console/OfficerForm'
 import { formatDate, formatDateTime, plural } from '@/i18n/format'
 import type { ConsoleScope } from '@/components/console/scope'
-import { buyerFilesForParty } from '@/server/usecases'
+import { buyerFilesForParty, SHARE_REFUSAL_REASONS } from '@/server/usecases'
 import { FileSection, Hash, IntactTag, RefusedTag } from './parts'
 
 /**
@@ -34,6 +34,8 @@ export async function BuyerFilePanel({ scope, partyId }: { scope: ConsoleScope; 
     not_configured: t('panel.errors.not_configured'),
     error: t('panel.errors.error'),
   }
+  /* Each share refusal in its own words (shares leftovers pass; SHARE_REFUSAL_REASONS in usecases/buyerFiles.ts). */
+  const shareRefusals = Object.fromEntries(SHARE_REFUSAL_REASONS.map((reason) => [reason, t(`panel.refused.${reason}`)]))
   const latest = view.versions[0]
 
   return (
@@ -77,8 +79,17 @@ export async function BuyerFilePanel({ scope, partyId }: { scope: ConsoleScope; 
         {view.versions.length > 0 ? (
           <ul className="flex flex-col gap-6" data-testid="buyer-file-versions">
             {view.versions.map((version, index) => {
-              const active = version.shares.filter((share) => share.withdrawnAt === null)
-              const sharedWith = new Set(active.map((share) => share.developerId))
+              /*
+               * A developer this version was ever shared with is not offered:
+               * one share per file and developer for good (question 352), so a
+               * developer whose sharing was withdrawn cannot have this version
+               * again, and the form says why rather than offer a refusal
+               * (shares leftovers pass, 11 December 2026).
+               */
+              const sharedWith = new Set(version.shares.map((share) => share.developerId))
+              const withdrawnOnly = new Set(version.shares.filter((share) => share.withdrawnAt !== null).map((share) => share.developerId))
+              for (const share of version.shares) if (share.withdrawnAt === null) withdrawnOnly.delete(share.developerId)
+              const notOffered = view.developers.filter((developer) => withdrawnOnly.has(developer.id)).length
               const open = view.developers.filter((developer) => !sharedWith.has(developer.id))
               return (
                 <li key={version.fileId} data-file-number={version.fileNumber}>
@@ -144,26 +155,38 @@ export async function BuyerFilePanel({ scope, partyId }: { scope: ConsoleScope; 
                     {index === 0 && version.intact && view.canAct && view.cleared && view.consentAt !== null ? (
                       view.developers.length === 0 ? (
                         <p className="text-body text-ink-2">{t('panel.noDevelopers')}</p>
-                      ) : open.length > 0 ? (
-                        <OfficerForm
-                          action={scope.actions.shareBuyerFile.bind(null, version.fileId, view.partyId)}
-                          fields={[
-                            {
-                              kind: 'select',
-                              name: 'developer',
-                              label: t('panel.developer'),
-                              placeholder: t('panel.developerPlaceholder'),
-                              required: t('panel.developerRequired'),
-                              options: open.map((developer) => ({ value: developer.id, label: developer.name })),
-                            },
-                          ]}
-                          submit={t('panel.share')}
-                          submitting={t('panel.sharing')}
-                          done={t('panel.shared')}
-                          errors={errors}
-                          testId="share-buyer-file"
-                        />
-                      ) : null
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          {open.length > 0 ? (
+                            <OfficerForm
+                              action={scope.actions.shareBuyerFile.bind(null, version.fileId, view.partyId)}
+                              fields={[
+                                {
+                                  kind: 'select',
+                                  name: 'developer',
+                                  label: t('panel.developer'),
+                                  placeholder: t('panel.developerPlaceholder'),
+                                  required: t('panel.developerRequired'),
+                                  options: open.map((developer) => ({ value: developer.id, label: developer.name })),
+                                },
+                              ]}
+                              submit={t('panel.share')}
+                              submitting={t('panel.sharing')}
+                              done={t('panel.shared')}
+                              errors={errors}
+                              reasons={shareRefusals}
+                              testId="share-buyer-file"
+                            />
+                          ) : notOffered === 0 ? (
+                            <p className="text-body text-ink-2" data-testid="share-all-shared">{t('panel.allShared')}</p>
+                          ) : null}
+                          {notOffered > 0 ? (
+                            <p className="max-w-reading text-label font-normal text-ink-2" data-testid="share-withdrawn-not-offered">
+                              {t('panel.withdrawnNotOffered', plural(notOffered))}
+                            </p>
+                          ) : null}
+                        </div>
+                      )
                     ) : null}
 
                     <div className="flex flex-col gap-3">

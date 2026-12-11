@@ -2,7 +2,12 @@
 import { sha256Hex } from '@identlayer/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { NotConfiguredError, type StorageGateway, type StoredObject } from './types'
+import { NotConfiguredError, type StorageGateway, type StoredListing, type StoredObject } from './types'
+
+/** A prefix to list under: a safe path with its trailing slash kept (`uploads/<org>/officer/`). */
+function safePrefix(prefix: string): string {
+  return prefix.endsWith('/') ? `${safeStoragePath(prefix.slice(0, -1))}/` : safeStoragePath(prefix)
+}
 
 /** Signed links expire in minutes (brief, section 10). Longer requests are cut to this. */
 export const SIGNED_URL_MAX_TTL_SECONDS = 300
@@ -45,15 +50,49 @@ export function createLocalDiskStorage(root: string): StorageGateway {
     async signedUrl() {
       return null
     },
+    /* Every file under the prefix, with the time the file was last written (a stored path is never written again with other bytes). */
+    async list(prefix) {
+      const wanted = safePrefix(prefix)
+      const found: StoredListing[] = []
+      const walk = async (relative: string): Promise<void> => {
+        let entries: import('node:fs').Dirent[]
+        try {
+          entries = await fs.readdir(path.join(root, ...relative.split('/').filter((part) => part.length > 0)), { withFileTypes: true })
+        } catch (error) {
+          if ((error as { code?: string }).code === 'ENOENT') return
+          throw error
+        }
+        for (const entry of entries) {
+          const child = relative.length === 0 ? entry.name : `${relative}/${entry.name}`
+          if (entry.isDirectory()) await walk(child)
+          else if (entry.isFile() && child.startsWith(wanted)) {
+            const stat = await fs.stat(resolve(child))
+            found.push({ path: child, size: stat.size, storedAt: stat.mtime.toISOString() })
+          }
+        }
+      }
+      const base = wanted.includes('/') ? wanted.slice(0, wanted.lastIndexOf('/')) : ''
+      await walk(base)
+      return found.sort((a, b) => (a.path < b.path ? -1 : 1))
+    },
   }
 }
 
 /** In memory, for unit tests. */
-export function createMemoryStorage(): StorageGateway & { paths(): string[] } {
+export function createMemoryStorage(options: { now?: () => Date } = {}): StorageGateway & { paths(): string[] } {
   const files = new Map<string, Uint8Array>()
+  const storedAt = new Map<string, string>()
   return {
+    async list(prefix) {
+      const wanted = safePrefix(prefix)
+      return [...files.entries()]
+        .filter(([key]) => key.startsWith(wanted))
+        .map(([key, bytes]) => ({ path: key, size: bytes.byteLength, storedAt: storedAt.get(key) ?? null }))
+        .sort((a, b) => (a.path < b.path ? -1 : 1))
+    },
     async put(input) {
       const key = safeStoragePath(input.path)
+      if (!storedAt.has(key)) storedAt.set(key, (options.now?.() ?? new Date()).toISOString())
       files.set(key, new Uint8Array(input.bytes))
       return { path: key, sha256: sha256Hex(input.bytes), size: input.bytes.byteLength }
     },
@@ -95,6 +134,8 @@ export function holdStorageWrites(real: StorageGateway): { storage: StorageGatew
       async signedUrl(relative, ttlSeconds) {
         return held.has(safeStoragePath(relative)) ? null : real.signedUrl(relative, ttlSeconds)
       },
+      /* What is stored: held files are not stored yet. */
+      ...(real.list !== undefined ? { list: (prefix: string) => (real.list as (prefix: string) => Promise<StoredListing[]>)(prefix) } : {}),
     },
     async flush() {
       for (const [path, file] of held) await real.put(file.contentType === undefined ? { path, bytes: file.bytes } : { path, bytes: file.bytes, contentType: file.contentType })
@@ -148,19 +189,23 @@ export class StorageOverwriteError extends Error {
 export interface StorageChecksums {
   find(bucket: string, path: string): Promise<{ sha256: string; size: number } | null>
   record(entry: { bucket: string; path: string; sha256: string; size: number; contentType?: string | null }): Promise<'recorded' | 'exists'>
+  /** Every recorded file of the bucket under the prefix, with when it was recorded (private_files.objects created_at). */
+  list?(bucket: string, prefix: string): Promise<Array<{ path: string; size: number; storedAt: string }>>
 }
 
 /** In memory, for tests. */
 export function createMemoryChecksums(): StorageChecksums & { entries(): Array<{ bucket: string; path: string; sha256: string }> } {
-  const rows = new Map<string, { bucket: string; path: string; sha256: string; size: number }>()
+  const rows = new Map<string, { bucket: string; path: string; sha256: string; size: number; storedAt: string }>()
   return {
     find: async (bucket, path) => rows.get(`${bucket}/${path}`) ?? null,
     async record(entry) {
       const key = `${entry.bucket}/${entry.path}`
       if (rows.has(key)) return 'exists'
-      rows.set(key, { bucket: entry.bucket, path: entry.path, sha256: entry.sha256, size: entry.size })
+      rows.set(key, { bucket: entry.bucket, path: entry.path, sha256: entry.sha256, size: entry.size, storedAt: new Date().toISOString() })
       return 'recorded'
     },
+    list: async (bucket, prefix) =>
+      [...rows.values()].filter((row) => row.bucket === bucket && row.path.startsWith(prefix)).map((row) => ({ path: row.path, size: row.size, storedAt: row.storedAt })),
     entries: () => [...rows.values()],
   }
 }
@@ -334,6 +379,13 @@ export function createSupabaseStorage(options: SupabaseStorageOptions = {}): Sto
         throw new StorageRequestError('signing', error)
       }
       return data?.signedUrl ?? null
+    },
+    /* The ledger is the list of what the app stored: every put records its row once the upload succeeded. */
+    async list(prefix) {
+      const wanted = safePrefix(prefix)
+      const checksums = await ledger()
+      if (checksums.list === undefined) return []
+      return (await checksums.list(bucketFor(wanted.replace(/\/$/, '')), wanted)).sort((a, b) => (a.path < b.path ? -1 : 1))
     },
   }
 }

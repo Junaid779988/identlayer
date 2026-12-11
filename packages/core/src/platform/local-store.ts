@@ -35,6 +35,8 @@ import {
   DecisionRefusedError,
   IssuedFileRefusedError,
   SHARE_WITHDRAWN_EVENT,
+  RenditionSubjectError,
+  RENDITION_SUBJECT_KIND,
   ShareRefusedError,
   ShareWithdrawnError,
   type ShareRefusal,
@@ -985,6 +987,20 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         const pack = PACK_FILE_KINDS.includes(row.kind)
         const decides = mayDecide(caller, orgId)
         if (!decides && !(pack && ownsBrokerage(caller, orgId))) throw new IssuedFileRefusedError()
+        /*
+         * A rendition is about a file of the kind it renders, in this
+         * organisation: a buyer file's PDF about a buyer file, a pack's ZIP
+         * about a pack, as app.files_rendition_subject (IL004, a BEFORE
+         * INSERT trigger, so the database answers it before the owner's
+         * policy below; 20261209150100_bound_store_coverage.sql). Shares
+         * leftovers pass, 11 December 2026: before, the local store wrote a
+         * ZIP about a buyer file or a PDF about a pack.
+         */
+        const renders = RENDITION_SUBJECT_KIND[row.kind]
+        if (renders !== undefined) {
+          const subject = find('files', orgId, row.subjectId)
+          if (subject === undefined || subject['kind'] !== renders) throw new RenditionSubjectError()
+        }
         /*
          * The owner's ZIP is for a pack the owner wrote, as files_insert asks
          * of a signed-in owner (app.is_own_pack,

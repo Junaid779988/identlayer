@@ -190,8 +190,17 @@ test.describe('managed desks', () => {
 
     await desk.getByTestId('desk-assign').locator('summary').click()
     const assign = desk.getByTestId('desk-assign-form')
+    /*
+     * Copy pass (11 December 2026): the plan's managed service flag is read here. Demo Realty chose the self-serve
+     * plan at setup, Demo Estates the managed service plan (seed); the form warns about the first and blocks neither.
+     */
+    await expect(assign.getByTestId('desk-self-serve-warning')).toContainText('Demo Realty is on a self-serve plan')
+    await expect(assign.getByTestId('desk-self-serve-warning')).not.toContainText('Demo Estates')
+    await expect(page.getByTestId('desk-clients').locator('li[data-client="Demo Realty"]')).toHaveAttribute('data-plan', 'self_serve')
+    await expect(page.getByTestId('desk-clients').locator('li[data-client="Demo Realty"]')).toContainText('Self-serve plan')
+    await expect(page.getByTestId('desk-clients').locator('li[data-client="Demo Estates"]')).toContainText('Managed service plan')
     await assign.getByRole('combobox', { name: 'Client' }).click()
-    await page.getByRole('option', { name: 'Demo Realty' }).click()
+    await page.getByRole('option', { name: 'Demo Realty (self-serve plan)' }).click()
     await assign.getByRole('combobox', { name: 'Desk officer' }).click()
     await page.getByRole('option', { name: /Demo Desk Officer Saeed/ }).click()
     /* A deputy cannot be named: refused in plain words. */
@@ -202,6 +211,9 @@ test.describe('managed desks', () => {
     await desk.getByTestId('desk-assign').locator('button[type="submit"]').click()
     await expect(page.getByText('Assignment recorded').first()).toBeVisible()
     await expect(desk.locator('li[data-client="Demo Realty"][data-assignment="assisting"]')).toBeVisible()
+    /* Recorded all the same, and marked on the desk's list. */
+    await expect(desk.locator('li[data-client="Demo Realty"][data-assignment="assisting"]').getByTestId('desk-assignment-self-serve')).toHaveText('On a self-serve plan')
+    await expect(desk.locator('li[data-client="Demo Estates"]').getByTestId('desk-assignment-self-serve')).toHaveCount(0)
 
     /* The desk's named officer for Demo Estates sees only her own clients. */
     await signInAs(page, 'managed-officer')

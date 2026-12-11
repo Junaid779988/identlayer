@@ -19,6 +19,13 @@ export interface StorageLedger {
   find(bucket: string, path: string): Promise<StoredChecksum | null>
   /** Records a new file. `exists` when the path already has a checksum (the caller compares it). */
   record(entry: StoredChecksum & { contentType?: string | null }): Promise<'recorded' | 'exists'>
+  /**
+   * Every recorded file of the bucket whose path starts with the prefix, with
+   * when it was recorded (created_at). Read-only; for the platform's list of
+   * officer approval documents no approval names (shares leftovers pass,
+   * 11 December 2026).
+   */
+  list(bucket: string, prefix: string): Promise<Array<{ path: string; size: number; storedAt: string }>>
 }
 
 export function createStorageLedger(client: SqlClient): StorageLedger {
@@ -32,6 +39,13 @@ export function createStorageLedger(client: SqlClient): StorageLedger {
       const rows = await asService((query) => query(`select bucket, path, sha256, size::text as size from private_files.objects where bucket = $1::text and path = $2::text`, [bucket, path]))
       const [row] = rows
       return row === undefined ? null : { bucket: String(row['bucket']), path: String(row['path']), sha256: String(row['sha256']), size: Number(row['size']) }
+    },
+    async list(bucket, prefix) {
+      /* starts_with, not like: a prefix holding % or _ is matched as written. */
+      const rows = await asService((query) =>
+        query(`select path, size::text as size, created_at as stored_at from private_files.objects where bucket = $1::text and starts_with(path, $2::text) order by path`, [bucket, prefix]),
+      )
+      return rows.map((row) => ({ path: String(row['path']), size: Number(row['size']), storedAt: new Date(row['stored_at'] as string | Date).toISOString() }))
     },
     async record(entry) {
       try {

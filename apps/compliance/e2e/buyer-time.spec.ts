@@ -42,21 +42,23 @@ import { expect as baseExpect, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
-import { MODELLED_LINK_MINUTES } from '../src/components/link/link-minutes'
+import { MODELLED_LINK_MINUTES, MODELLED_REAL_ESTATE_ONLY } from '../src/components/link/link-minutes'
 import { streamed } from './helpers'
 import type { BuyerTimeFixtures } from '../scripts/buyer-time-fixtures'
-import { LIMIT_SECONDS, printWalk as print, promiseIsTheModel as heldTo, throttle, walkLink, type LinkTime } from './link-time'
+import { heldToRecord, LIMIT_SECONDS, printWalk as print, promiseIsTheModel as heldTo, throttle, walkLink, type LinkTime } from './link-time'
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 test.setTimeout(300_000)
 /* The owner's test walks a link the company's test was shown, kept in the data directory so a failure in between keeps it. */
 test.describe.configure({ mode: 'serial' })
 const OWNER_LINKS = () => path.join(E2E_DATA_DIR, 'buyer-time-owner-links.json')
+/* The trust party's test walks a link the trust's test was shown (copy pass, 11 December 2026). */
+const TRUST_LINKS = () => path.join(E2E_DATA_DIR, 'buyer-time-trust-links.json')
 const expect = baseExpect.configure({ timeout: 60_000 })
 const fixtures = (): BuyerTimeFixtures => JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'buyer-time-fixtures.json'), 'utf8')) as BuyerTimeFixtures
 
 /* The welcome screen's promise is the model rounded up, and the figure link-minutes.ts records (sector link timing). */
-const promiseIsTheModel = (time: LinkTime, party: 'individual' | 'company' | 'trust' | 'owner' = 'individual') => heldTo(time, 'ae.real_estate', party)
+const promiseIsTheModel = (time: LinkTime, party: 'individual' | 'company' | 'trust' | 'owner' | 'trustParty' = 'individual') => heldTo(time, 'ae.real_estate', party)
 
 test('an overseas buyer finishes the link on a phone over slow 4G in under 10 minutes, and the welcome screen says how long', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
@@ -68,7 +70,7 @@ test('an overseas buyer finishes the link on a phone over slow 4G in under 10 mi
   const { clock, promisedMinutes, summary } = time
 
   expect(clock.seconds, summary).toBeLessThan(LIMIT_SECONDS)
-  expect(promisedMinutes * 60, `the welcome screen promises the whole budget: ${summary}`).toBeLessThan(LIMIT_SECONDS)
+  expect((promisedMinutes ?? Number.POSITIVE_INFINITY) * 60, `the welcome screen promises the whole budget: ${summary}`).toBeLessThan(LIMIT_SECONDS)
   promiseIsTheModel(time)
 })
 
@@ -152,8 +154,76 @@ test('an overseas trust buying lists two people behind it, passes each their own
   })
   print('trust', time)
   expect(time.ownerLinks).toHaveLength(2)
+  fs.writeFileSync(TRUST_LINKS(), JSON.stringify(time.ownerLinks, null, 2), 'utf8')
   promiseIsTheModel(time, 'trust')
 })
+
+/*
+ * Copy pass (11 December 2026). The links no walk timed until now, by the same model and walk:
+ *  - a person a trust named (its trustee), on their own link: welcome ("asked by a trust"), consent, identity,
+ *    review, send. Its welcome line is the person owner's, so it is held to that promise in every sector
+ *    (e2e/sector-time.spec.ts walks the other three);
+ *  - a seller (real estate only): the person's steps and one source of money, under the person's welcome line;
+ *  - a company and a trust recorded as owners, each given a link of its own: confirm the company or trust, name
+ *    its own owners or people (each passed their link), and send, with no money step. Their welcome line gives no
+ *    number, and the record says so (link-minutes.ts MODELLED_REAL_ESTATE_ONLY).
+ */
+test('a person a trust named finishes their own link on a phone over slow 4G, and the welcome screen says how long', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
+  const trustLinks = fs.existsSync(TRUST_LINKS()) ? (JSON.parse(fs.readFileSync(TRUST_LINKS(), 'utf8')) as LinkTime['ownerLinks']) : []
+  const first = trustLinks[0]
+  expect(first, "the trust test was shown the people's links").toBeDefined()
+  if (first === undefined) return
+  await context.setExtraHTTPHeaders({ 'x-real-ip': '198.51.100.70' })
+  await throttle(context, page)
+  const time = await walkLink(page, { name: first.name, token: first.url.split('/l/')[1] ?? '', organisation: 'Demo Realty' })
+  print('trust party', time)
+  expect(time.clock.total('file'), 'a person a trust named has no money step').toBe(0)
+  await expect(page.getByTestId('link-done')).toBeVisible()
+  promiseIsTheModel(time, 'trustParty')
+})
+
+test("an overseas seller finishes the link on a phone over slow 4G in under 10 minutes, and the welcome screen says how long", async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
+  const { seller } = fixtures()
+  await context.setExtraHTTPHeaders({ 'x-real-ip': '198.51.100.71' })
+  await throttle(context, page)
+  const time = await walkLink(page, { ...seller, organisation: 'Demo Realty', source: { kind: 'Savings', amount: '1,900,000', detail: 'Demo savings held at a demo bank in London.' } })
+  print('seller', time)
+  expect(time.clock.seconds, time.summary).toBeLessThan(LIMIT_SECONDS)
+  heldToRecord(time, MODELLED_REAL_ESTATE_ONLY.seller, 'ae.real_estate seller')
+})
+
+for (const [key, label, address] of [
+  ['ownerCompany', 'a company', 72],
+  ['ownerTrust', 'a trust', 73],
+] as const) {
+  test(`${label} named as an owner finishes its own link on a phone over slow 4G, and the welcome screen gives no number`, async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
+    const party = fixtures()[key]
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await context.setExtraHTTPHeaders({ 'x-real-ip': `198.51.100.${String(address)}` })
+    await throttle(context, page)
+    const time = await walkLink(
+      page,
+      key === 'ownerCompany'
+        ? { ...party, organisation: 'Demo Realty', owners: [{ name: 'Demo Owner Varga', share: '70' }, { name: 'Demo Owner Ishikawa', share: '30' }] }
+        : {
+            ...party,
+            organisation: 'Demo Realty',
+            trustParties: [
+              { name: 'Demo Trustee Halvorsen', role: 'Trustee' },
+              { name: 'Demo Settlor Abiodun', role: 'Settlor' },
+            ],
+            beneficiaryGroup: 'Demo children of the settlor',
+          },
+    )
+    print(key, time)
+    expect(time.ownerLinks).toHaveLength(2)
+    expect(time.clock.total('file'), 'an owner has no money step').toBe(0)
+    heldToRecord(time, MODELLED_REAL_ESTATE_ONLY[key], `ae.real_estate ${key}`)
+  })
+}
 
 /*
  * Sector link timing (11 December 2026): the owner's welcome screen at 390 and

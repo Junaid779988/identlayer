@@ -95,3 +95,24 @@ describe('source rules for the style guide', () => {
     }
   })
 })
+
+/*
+ * Copy pass (11 December 2026): /design drew the buyer flow with "Verified with identlayer" under the button
+ * (brief 7.3) while no identity check runs (Sumsub is not connected, 132; local mode runs a simulator), after the
+ * link itself had been made true ("Runs on identlayer", 366). The sample now draws the link's own footer from
+ * link.json, so the two cannot drift; whether the brief's words come back once checks run is 366.
+ */
+describe('the buyer flow sample on /design', () => {
+  it('draws the link footer in link.json\'s words, not words of its own', async () => {
+    const { claimsToday } = await import('@/test/claims-gate')
+    const link = (await import('@/messages/en/link.json')).default
+    const demo = readFileSync(join(here, 'BuyerFlowDemo.tsx'), 'utf8')
+    expect(demo).toContain('{b.footer}')
+    expect(en.buyer.footer).toBe(link.shell.footer)
+    expect(demo).toContain('<BrandMark size={16} tone="ink" />')
+    expect(en.buyer).not.toHaveProperty('verified')
+    expect(claimsToday(link.shell.footer)).toBe(false)
+    for (const [key, value] of Object.entries(en.buyer)) if (typeof value === 'string') expect(claimsToday(value), `buyer.${key}: ${value}`).toBe(false)
+    expect(readFileSync(join(here, 'en.ts'), 'utf8')).not.toContain('Verified with identlayer')
+  })
+})

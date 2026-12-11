@@ -447,7 +447,8 @@ export const en = {
     body: 'Takes about 3 minutes. You will need your passport and a camera.',
     why: 'Why we ask: your broker must confirm who you are before a sale.',
     start: 'Start identity check',
-    verified: 'Verified with identlayer',
+    /* The party link's footer as link.json `shell.footer` says it (design.test.ts holds the two together; question 366). */
+    footer: 'Runs on',
     applied: 'Accent {hex} gives {ratio}:1 with white text, so it is used.',
     fallback: 'Accent {hex} gives only {ratio}:1 with white text. We kept cobalt so buyers can read the button. Pick a darker shade to use your colour.',
     completion: 'Completion',

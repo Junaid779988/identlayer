@@ -1,7 +1,10 @@
 {
   "film": "marketing.home.film without alt, pause, play, again and chapters (scripts/site/hero-manifest.mjs)",
   "wordsSha256": "193593cfb38d7a9e5b2bb41239d0a12eb7315338b07077c083268c787260dbbf",
-  "sourcesSha256": "34ba2ad50b1753a213f9f6ff78f47d58905c6cc64633951b4538cdea39c19e5a",
+  "sourcesSha256": "2b6b1d4c0ee44d66784f9c0a0610b065395cf71a238cb5d74c7fb45ef37000ea",
+  "values": {
+    "REAR_CASH_THRESHOLD_AED": 55000
+  },
   "sourceCommit": "90d3e5fbe993a953a7e005531aee31c0ef836a5a",
   "sourceDirty": false,
   "exportedOn": "2026-12-11",

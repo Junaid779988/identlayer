@@ -50,8 +50,6 @@ export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
   const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { partyId: party.id })
   const suspicion = reports.filter((report) => report.type === 'STR' || report.type === 'SAR')
 
-  /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first (recordStaleBeforeReassessing; the daily ratings job writes the rest). */
-  await recordStaleBeforeReassessing(ctx, pack, party.id)
   const assessment = assessRisk(
     {
       subjectType: 'party',
@@ -86,8 +84,10 @@ export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
     source: reason.source,
   }))
 
-  /* The assessment, the party's rating and the event are one write. */
+  /* The assessment, the party's rating and the event are one write, with the stale event before them. */
   const { row } = await ctx.system.atomically(async () => {
+    /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first, in this same write (shares leftovers pass; recordStaleBeforeReassessing; the daily ratings job writes the rest). */
+    await recordStaleBeforeReassessing(ctx, pack, party.id)
     const row = await ctx.store.riskAssessments.append(ctx.orgId, {
       subjectType: 'party',
       subjectId: party.id,

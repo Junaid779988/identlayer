@@ -17,7 +17,8 @@
  *
  * The rules and their migrations: ShareRefusedError in core store.ts;
  * app.is_own_pack and files_insert (20261210270000_owner_inspection_pack.sql,
- * 20261211193000_buyer_file_rows_by_decider.sql); events_one_share_withdrawal
+ * 20261211193000_buyer_file_rows_by_decider.sql); app.files_rendition_subject
+ * (20261209150100_bound_store_coverage.sql); events_one_share_withdrawal
  * (20261211224000_one_share_withdrawal.sql).
  */
 import fs from 'node:fs'
@@ -29,13 +30,14 @@ import {
   createLocalStore,
   hashCanonical,
   IssuedFileRefusedError,
+  RenditionSubjectError,
   ShareRefusedError,
   ShareWithdrawnError,
   type Caller,
   type ShareRefusal,
   type Store,
 } from '@identlayer/core'
-import { DEV_ORG, id, officer, ORG, OTHER_ORG, owner, PARTY, PLATFORM_ORG, platformAdmin, seedContractFixture } from './contract'
+import { agent, DEV_ORG, id, officer, ORG, OTHER_ORG, owner, PARTY, PLATFORM_ORG, platformAdmin, seedContractFixture } from './contract'
 import { createPostgresStore } from './postgres-store'
 import { createTestDatabase, type TestDatabase } from './testing/pglite'
 import { createServerTestDatabase } from './testing/server'
@@ -76,7 +78,7 @@ async function fixture(world: World) {
 }
 
 let n = 0
-function issued(kind: 'buyer_file' | 'inspection_pack' | 'inspection_pack_zip', subjectId: string) {
+function issued(kind: 'buyer_file' | 'buyer_file_pdf' | 'inspection_pack' | 'inspection_pack_zip', subjectId: string) {
   const manifest = buildManifest([{ path: 'index.json', bytes: bytes(`{"demo":"${kind}-${n++}"}`) }])
   return { kind, subjectId, manifest, rootHash: manifest.rootHash, storagePath: `files/${ORG}/${manifest.rootHash}`, retainUntil: null }
 }
@@ -157,10 +159,49 @@ async function withdrawalCases(world: World): Promise<Array<[string, string, str
   return results
 }
 
+/*
+ * A rendition names a file of the kind it renders, in the same organisation:
+ * app.files_rendition_subject (IL004, 20261209150100_bound_store_coverage.sql)
+ * and, since the shares leftovers pass (11 December 2026), the local store
+ * (RenditionSubjectError in core store.ts). Before, the local store wrote a
+ * ZIP about a buyer file and a PDF about a pack.
+ */
+async function renditionCases(world: World): Promise<Array<[string, string, string]>> {
+  await fixture(world)
+  const write = world.as(officer)
+  const file = await write.files.append(officer, ORG, issued('buyer_file', PARTY))
+  const pack = await write.files.append(officer, ORG, issued('inspection_pack', ORG))
+  const otherPack = await write.files.append(officer, ORG, issued('inspection_pack', ORG))
+  const append = (kind: 'buyer_file_pdf' | 'inspection_pack_zip', subjectId: string) => outcome(() => write.files.append(officer, ORG, issued(kind, subjectId)))
+  const refused = RenditionSubjectError.name
+  const results: Array<[string, string, string]> = []
+  results.push(['a PDF about a buyer file', await append('buyer_file_pdf', file.id), 'ok'])
+  results.push(['a PDF about an inspection pack', await append('buyer_file_pdf', pack.id), refused])
+  results.push(['a PDF about a file that does not exist', await append('buyer_file_pdf', id('no-such-file')), refused])
+  results.push(['a PDF about a PDF', await append('buyer_file_pdf', (await write.files.list(ORG, { kind: 'buyer_file_pdf' }))[0]?.id ?? id('none')), refused])
+  results.push(['a ZIP about a buyer file', await append('inspection_pack_zip', file.id), refused])
+  results.push(['a ZIP about a file that does not exist', await append('inspection_pack_zip', id('no-such-pack')), refused])
+  results.push(['a ZIP about an inspection pack', await append('inspection_pack_zip', pack.id), 'ok'])
+  results.push(['a ZIP about another pack', await append('inspection_pack_zip', otherPack.id), 'ok'])
+  /* Another organisation's pack is not a file of this one. */
+  results.push(['a PDF naming a buyer file id of no file here', await append('buyer_file_pdf', OTHER_ORG), refused])
+  /*
+   * Review of the shares leftovers pass: someone who may not issue files is
+   * refused as such by both stores (the Postgres store's early decidersOf
+   * check, the local store's), whatever file they name; the owner, who may
+   * export packs, meets the rendition rule.
+   */
+  results.push(['the agent’s PDF about an inspection pack', await outcome(() => world.as(agent).files.append(agent, ORG, issued('buyer_file_pdf', pack.id))), IssuedFileRefusedError.name])
+  results.push(['the agent’s ZIP about a buyer file', await outcome(() => world.as(agent).files.append(agent, ORG, issued('inspection_pack_zip', file.id))), IssuedFileRefusedError.name])
+  results.push(['the owner’s ZIP about a buyer file', await outcome(() => world.as(owner).files.append(owner, ORG, issued('inspection_pack_zip', file.id))), refused])
+  return results
+}
+
 const SUITES: Array<[string, (world: World) => Promise<Array<[string, string, string]>>]> = [
   ['share rules', shareCases],
   ['the owner’s ZIP and the issuer', zipCases],
   ['one withdrawal per share', withdrawalCases],
+  ['a rendition is about a file of the kind it renders', renditionCases],
 ]
 
 async function localWorld(): Promise<World> {

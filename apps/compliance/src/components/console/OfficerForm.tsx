@@ -43,6 +43,8 @@ export type OfficerFormProps = {
   /** The toast after it worked, in the action's own words: "Record decision" gives "Decision recorded". */
   done: string
   errors: FormErrorWords
+  /** The screen's words for a refusal the action names (ActionResult `reason`), shown in place of the code's words and the server's details: each share refusal has its own (shares leftovers pass, 11 December 2026). */
+  reasons?: Readonly<Record<string, string>>
   /** When set, the form is the page's decision card. */
   card?: { title: string; description?: string }
   /** Shown above the fields inside the card. */
@@ -67,7 +69,7 @@ function initial(fields: readonly FormFieldSpec[]): FormValues {
  * screen's own words, and on success says what changed and reloads the data.
  * It holds no copy of its own: a client component gets its words as props.
  */
-export function OfficerForm({ action, fields, submit, submitting, done, errors, card, intro, buttonVariant = 'primary', testId }: OfficerFormProps) {
+export function OfficerForm({ action, fields, submit, submitting, done, errors, reasons, card, intro, buttonVariant = 'primary', testId }: OfficerFormProps) {
   const formId = useId()
   const router = useRouter()
   const { toast } = useToast()
@@ -109,6 +111,8 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
           const message = errors.name_refused
           setMissing(Object.fromEntries(refused.map((name) => [name, message])))
           setFailure({ message, details: [] })
+        } else if (result.reason !== undefined && reasons?.[result.reason] !== undefined) {
+          setFailure({ message: reasons[result.reason] ?? errors.error, details: [] })
         } else {
           const known = (errors as Record<string, string>)[result.code] ?? errors.error
           setFailure({ message: known, details: result.code === 'blocked' ? result.details : [] })

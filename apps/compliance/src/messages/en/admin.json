@@ -10,6 +10,7 @@
     "lists": "List health",
     "emergency": "Emergency",
     "operator": "Operator queue",
+    "unclaimed": "Unclaimed documents",
     "developers": "Developer checks",
     "sectionTenants": "Tenants",
     "sectionPlatform": "Platform"
@@ -456,7 +457,15 @@
     "clients": "Clients and their named officer",
     "clientNone": "No named officer",
     "clientNamed": "{name}, {desk}",
-    "noClients": "No brokerages on the platform yet."
+    "noClients": "No brokerages on the platform yet.",
+    "plan": {
+      "managed": "Managed service plan",
+      "self_serve": "Self-serve plan",
+      "unknown": "No plan on record"
+    },
+    "selfServeOption": "{name} (self-serve plan)",
+    "selfServeWarning": "{count, plural, one {{names} is on a self-serve plan, which does not include the managed service. You can still name or assign a desk officer for it. Check the client has agreed to the managed service first.} other {{n} clients are on a self-serve plan, which does not include the managed service: {names}. You can still name or assign a desk officer for them. Check each client has agreed to the managed service first.}}",
+    "selfServeAssigned": "On a self-serve plan"
   },
   "billingEvents": {
     "title": "Unmatched billing events",
@@ -480,5 +489,22 @@
       "unknown_organisation": "Organisation not here",
       "malformed_organisation_id": "Organisation id unreadable"
     }
+  },
+  "unclaimed": {
+    "title": "Unclaimed documents",
+    "subtitle": "{count, plural, =0 {None stored} one {One document no approval names} other {{n} documents no approval names}}",
+    "body": "An officer approval upload stores the supervisor's letter while its rows are being written. When the rows are then not saved, the letter stays in storage and no approval names it. These are listed here with their age so they are not forgotten. Nothing here opens, keeps or removes a document: what to do with them is waiting on a decision.",
+    "listTitle": "Stored, named by no approval",
+    "listBody": "Oldest first. The file name is the hash of the document's bytes, so the same letter sent again is stored under the same name.",
+    "tab": "Officer approval letter",
+    "state": "Not named",
+    "fileName": "File name",
+    "age": "{count, plural, =0 {Stored today} one {Stored one day ago} other {Stored {n} days ago}}",
+    "ageUnknown": "Date stored not on record",
+    "storedAt": "Stored {date}",
+    "size": "{kb} KB",
+    "empty": "No stored document is left without an approval naming it.",
+    "notListable": "This server's storage cannot list what it holds, so unclaimed documents cannot be shown here.",
+    "unread": "Could not be read, so not listed: {names}"
   }
 }

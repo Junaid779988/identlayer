@@ -242,8 +242,15 @@ export interface CreateApplicantInput {
   phone?: string
   /** Two-letter ISO 639-1 language code. */
   lang?: string
-  /** Data the applicant gave us, for cross-validation. Field names are Sumsub's. */
-  fixedInfo?: Record<string, unknown>
+  /**
+   * Data the applicant gave us, for cross-validation. Field names are Sumsub's.
+   * For a `company` applicant it must hold `companyInfo` with `companyName`
+   * and an alpha-3 `country` ("When creating a company applicant, make sure
+   * to provide a `fixedInfo.companyInfo` object within the request",
+   * https://docs.sumsub.com/reference/create-applicant, read 11 December
+   * 2026; built by sumsubCompanyInfo in ./sumsub-mapping.ts).
+   */
+  fixedInfo?: { companyInfo?: { companyName: string; country: string; [field: string]: unknown }; [field: string]: unknown }
   sourceKey?: string
   metadata?: Array<{ key: string; value: string }>
 }
@@ -468,11 +475,22 @@ export function createSumsubClient(config: SumsubConfig): SumsubClient {
      * Create applicant: POST /resources/applicants?levelName={levelName}
      * https://docs.sumsub.com/reference/create-applicant
      * `levelName` is a required query parameter. `externalUserId` is the one required body field.
+     * A `company` applicant also needs `fixedInfo.companyInfo` with its two
+     * required fields, `companyName` and `country` ("ISO 3166-1 alpha-3
+     * code", same page, "Specifics of creating company applicants" and the
+     * `companyInfo` arguments table, read 11 December 2026). The client
+     * refuses to send one without them rather than let Sumsub find out.
      */
     async createApplicant(input) {
       const { levelName, ...body } = input
       if (levelName.length === 0) throw new Error('A level name is required')
       if (body.externalUserId.length === 0) throw new Error('externalUserId is required')
+      if (body.type === 'company') {
+        const companyInfo = body.fixedInfo?.companyInfo
+        if (companyInfo === undefined) throw new Error('A company applicant needs fixedInfo.companyInfo')
+        if (typeof companyInfo.companyName !== 'string' || companyInfo.companyName.trim().length === 0) throw new Error('fixedInfo.companyInfo.companyName is required')
+        if (typeof companyInfo.country !== 'string' || !/^[A-Z]{3}$/.test(companyInfo.country)) throw new Error('fixedInfo.companyInfo.country must be an ISO 3166-1 alpha-3 code')
+      }
       return request('POST', withQuery('/resources/applicants', { levelName }), body, applicantSchema)
     },
 
@@ -528,6 +546,15 @@ export function createSumsubClient(config: SumsubConfig): SumsubClient {
      */
     async linkBeneficiary(companyApplicantId, input) {
       if (input.types.length === 0) throw new Error('At least one beneficiary type is required')
+      /*
+       * `natureOfControl`: "Maximum 255 characters. Required when `subtypes`
+       * includes `controlUbo`" (same page, request body schema, read 11
+       * December 2026).
+       */
+      if (input.subtypes?.includes('controlUbo') === true && (input.natureOfControl === undefined || input.natureOfControl.trim().length === 0)) {
+        throw new Error('natureOfControl is required when subtypes include controlUbo')
+      }
+      if (input.natureOfControl !== undefined && input.natureOfControl.length > 255) throw new Error('natureOfControl is at most 255 characters')
       const hasApplicant = input.applicantId !== undefined
       const hasInfo = input.beneficiaryInfo !== undefined
       if (hasApplicant === hasInfo) throw new Error('Give either applicantId or beneficiaryInfo, not both and not neither')

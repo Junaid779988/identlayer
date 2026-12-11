@@ -24,6 +24,7 @@ import { providerCopyManifestPath } from './providerScreening'
 /** Officer-only and provider events the screen lists, newest first. */
 export const PROVIDER_TIMELINE_KINDS = [
   'verification.held_for_officer',
+  'verification.not_started',
   'verification.provider_changed',
   'verification.owner_linked',
   'verification.owner_link_retried',

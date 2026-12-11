@@ -21,7 +21,7 @@ import { actorNamer, type AgentActor } from './agentWork'
 import { addParty } from './addParty'
 import { applyVerificationResult } from './applyVerificationResult'
 import { runScreening } from './runScreening'
-import { startVerification } from './startVerification'
+import { IdentityNotStartedError, startVerification } from './startVerification'
 
 export interface EngagementServiceView {
   id: string
@@ -305,11 +305,25 @@ export async function checkEngagementParty(ctx: Ctx, input: CheckEngagementParty
   const onFile = data.partyId === client.id || (await ownersOf(ctx, client.id)).some((owner) => owner.party.id === data.partyId)
   if (!onFile) throw new UseCaseError('not_found', 'Not found')
   const before = await partyCheckFacts(ctx, data.partyId)
+  /*
+   * A check the provider cannot be sent (a company with no country Sumsub
+   * accepts, startVerification, open question 377) is refused `blocked`
+   * with its reason on the record. Our own screening needs no country, so it
+   * still runs before the refusal is passed on; the answer is the same
+   * whatever screening finds (sumsub pass review, 11 December 2026).
+   */
+  let identityRefused: IdentityNotStartedError | null = null
   if (before.identity !== 'passed') {
-    const started = await startVerification(ctx, { partyId: data.partyId })
-    if (ctx.gateways.identity.simulated) await applyVerificationResult(ctx, { verificationId: started.verificationId })
+    try {
+      const started = await startVerification(ctx, { partyId: data.partyId })
+      if (ctx.gateways.identity.simulated) await applyVerificationResult(ctx, { verificationId: started.verificationId })
+    } catch (error) {
+      if (!(error instanceof IdentityNotStartedError)) throw error
+      identityRefused = error
+    }
   }
   await runScreening(ctx, { partyId: data.partyId })
+  if (identityRefused !== null) throw identityRefused
   const after = await partyCheckFacts(ctx, data.partyId)
   return { identity: after.identity, screened: true as const }
 }

@@ -9,8 +9,9 @@ import { getPageContext } from '@/server/context'
 import { sharedFileForDeveloper } from '@/server/usecases'
 import { recordId, recordOrNull } from '@/components/shell/record'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
+import { BUYER_FILE_STEPS, buyerFileCheckLabel } from '@/components/files/check-label'
 
-const STEPS = ['identity', 'owners', 'sourceOfFunds', 'screening'] as const
+const STEPS = BUYER_FILE_STEPS
 
 export default async function DeveloperFilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ download?: string }> }) {
   const page = await getPageContext('developer')
@@ -97,7 +98,7 @@ export default async function DeveloperFilePage({ params, searchParams }: { para
                 </FileSection>
 
                 <FileSection id="checks" title={t('file.checksTitle')} description={t('file.checksBody')}>
-                  <CheckList items={STEPS.map((step) => ({ id: step, label: f(`pdf.check.${step}`), state: f(`pdf.state.${checks[step]}`), done: checks[step] === 'done' }))} />
+                  <CheckList items={STEPS.map((step) => ({ id: step, label: buyerFileCheckLabel(step, summary.buyerKind ?? null), state: f(`pdf.state.${checks[step]}`), done: checks[step] === 'done' }))} />
                 </FileSection>
 
                 {/* The file spine (brief 6.7), kept in the file at issue: checks done and the clearing decision only (core developerSpineEntries). */}

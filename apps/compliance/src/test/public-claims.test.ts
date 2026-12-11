@@ -83,8 +83,12 @@ const ROOTS = ['app/l', 'components/link', 'components/reuse', 'app/f', 'compone
 
 const LITERALS: Literal[] = ROOTS.flatMap((root) => sources(path.join(SRC, root))).flatMap(literalsOf)
 
-/** Words in a component that would be a claim alone, keyed `file: text`, each with its reason. None today. */
-const ALLOWED_LITERALS: Record<string, string> = {}
+/** Words in a component that would be a claim alone, keyed `file: text`, each with its reason. */
+const ALLOWED_LITERALS: Record<string, string> = {
+  /* Copy pass (11 December 2026): read since the scan reads a single lower-case word that would be a claim alone. */
+  'components/files/VerifyForm.tsx: verified':
+    'The file check\'s answer state passed to `Answer` as a code (`state="verified"`, shown as data-state), not words: it says the buyer file\'s fingerprint matched what the brokerage issued, and the words shown are `files.public.verifiedTitle` and `files.public.verified`.',
+}
 
 const literalKey = (literal: Literal) => `${literal.file}: ${literal.text}`
 

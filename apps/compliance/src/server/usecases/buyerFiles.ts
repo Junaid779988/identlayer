@@ -17,6 +17,7 @@ import {
   rootHashNamedInPdf,
   SHARE_WITHDRAWN_EVENT,
   ShareRefusedError,
+  type ShareRefusal,
   ShareWithdrawnError,
   verifyManifest,
   type BuyerFileChecks,
@@ -32,6 +33,7 @@ import { LOGO_LOCKUP_HEIGHT, LOGO_LOCKUP_MARK, LOGO_LOCKUP_WIDTH, LOGO_LOCKUP_WO
 import { z } from 'zod'
 import { formatDate, formatNumber } from '../../i18n/format'
 import words from '../../messages/en/files.json'
+import { BUYER_FILE_STEPS, buyerFileCheckLabel } from '../../components/files/check-label'
 import { demoDisplayName } from '../personas'
 import type { StorageGateway } from '../gateways/types'
 import type { SystemPort } from '../system'
@@ -135,7 +137,7 @@ function pdfFor(summary: BuyerFileSummary, checks: BuyerFileChecks, entries: Iss
   const fileNumber = fileNumberFor(rootHash)
   const property = propertyText(summary)
   const issued = formatDate(summary.issuedAt)
-  const stepIds = ['identity', 'owners', 'sourceOfFunds', 'screening'] as const
+  const stepIds = BUYER_FILE_STEPS
   return renderBuyerFilePdf({
     fileNumber,
     rootHash,
@@ -156,7 +158,7 @@ function pdfFor(summary: BuyerFileSummary, checks: BuyerFileChecks, entries: Iss
       { label: words.pdf.facts.buyerStatus, value: words.pdf.status[summary.status] },
     ],
     checksTitle: words.pdf.checksTitle,
-    checks: stepIds.map((id) => ({ label: words.pdf.check[id], state: words.pdf.state[checks.steps[id]], done: checks.steps[id] === 'done' })),
+    checks: stepIds.map((id) => ({ label: buyerFileCheckLabel(id, summary.buyerKind ?? null), state: words.pdf.state[checks.steps[id]], done: checks.steps[id] === 'done' })),
     officerTitle: words.pdf.officerTitle,
     officerLine: fill(words.pdf.officerLine, {
       officer: clearedBy ?? words.pdf.nameNotOnRecord,
@@ -308,6 +310,57 @@ async function stillCleared(ctx: Ctx, partyId: string): Promise<boolean> {
   return deals.some((row) => clearingDecision(decisions, row.dealId, partyId) !== null)
 }
 
+/**
+ * Every reason a share is refused, each with its own words (shares leftovers
+ * pass, 11 December 2026): the use case's own checks, and the store's
+ * ShareRefusal reasons (core store.ts, the database's share rules), so a
+ * refusal the store answers reads as the one the checks above would have
+ * given. Before, every store refusal but one read "This developer cannot
+ * receive this file". The words name the file, the developer or the buyer's
+ * agreement and nothing else: they are shown to the officer who shares.
+ */
+export type ShareRefusalReason = ShareRefusal | 'no_consent' | 'file_changed' | 'not_cleared' | 'shared_before'
+
+export const SHARE_REFUSAL_REASONS: readonly ShareRefusalReason[] = ['not_a_buyer_file', 'not_a_developer', 'developer_not_confirmed', 'consent_not_found', 'already_shared', 'shared_before', 'no_consent', 'file_changed', 'not_cleared']
+
+/** A share's refusal, naming its reason, so the officer's screen says it in its own words (files.json `panel.refused`; ActionResult `reason`). */
+export class ShareRefusedUseCaseError extends UseCaseError {
+  readonly reason: ShareRefusalReason
+  constructor(reason: ShareRefusalReason, error: UseCaseError) {
+    super(error.code, error.message, error.details)
+    this.reason = reason
+  }
+}
+
+export function shareRefused(reason: ShareRefusalReason): ShareRefusedUseCaseError {
+  return new ShareRefusedUseCaseError(reason, shareRefusalError(reason))
+}
+
+function shareRefusalError(reason: ShareRefusalReason): UseCaseError {
+  const words = WORDS.buyerFiles
+  switch (reason) {
+    case 'not_a_buyer_file':
+      return new UseCaseError('not_found', words.notABuyerFile)
+    case 'not_a_developer':
+      return new UseCaseError('invalid_input', words.notADeveloper, ['toOrgId'])
+    case 'developer_not_confirmed':
+      /* invalid_input on the developer field, as before this pass: the code a client reads is not changed. */
+      return new UseCaseError('invalid_input', words.developerNotReady, ['toOrgId'])
+    case 'consent_not_found':
+      return new UseCaseError('conflict', words.consentNotOnRecord, [words.consentNotOnRecordDetail])
+    case 'already_shared':
+      return new UseCaseError('conflict', words.alreadyShared)
+    case 'shared_before':
+      return new UseCaseError('conflict', words.sharedBefore, [words.sharedBeforeDetail])
+    case 'no_consent':
+      return new UseCaseError('blocked', words.noConsent, [words.noConsentDetail])
+    case 'file_changed':
+      return new UseCaseError('blocked', words.fileChanged, [words.fileChangedDetail])
+    case 'not_cleared':
+      return new UseCaseError('blocked', words.notCleared, [words.notClearedDetail])
+  }
+}
+
 export const shareBuyerFileInput =z.object({ fileId: z.string().min(1), toOrgId: z.string().min(1) })
 export type ShareBuyerFileInput = z.input<typeof shareBuyerFileInput>
 
@@ -316,20 +369,20 @@ export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
   await requireNamedOfficer(ctx)
   const data = parse(shareBuyerFileInput, input)
   if ((await ctx.system.organisationType(data.toOrgId)) !== 'developer') {
-    throw new UseCaseError('invalid_input', 'A buyer file can be shared with a developer only', ['toOrgId'])
+    throw shareRefused('not_a_developer')
   }
   /* Only a developer the platform team made or confirmed, the same list the officer chooses from: a self-made one could carry any name (system.ts). */
   if (!(await ctx.system.developerOrganisations()).some((org) => org.id === data.toOrgId)) {
-    throw new UseCaseError('invalid_input', 'This developer cannot receive buyer files yet', ['toOrgId'])
+    throw shareRefused('developer_not_confirmed')
   }
   const file = await ctx.store.files.get(ctx.orgId, data.fileId)
   if (file === null || file.kind !== BUYER_FILE_KIND) throw notFound()
   const consent = await shareConsent(ctx, file.subjectId)
-  if (consent === null) throw new UseCaseError('blocked', 'The buyer has not consented to sharing this file', ['Ask the buyer to agree through their link.'])
-  if (!(await openBuyerFile(ctx.gateways.storage, file)).ok) throw new UseCaseError('blocked', 'This file no longer matches its record', ['Issue the file again.'])
+  if (consent === null) throw shareRefused('no_consent')
+  if (!(await openBuyerFile(ctx.gateways.storage, file)).ok) throw shareRefused('file_changed')
   /* The file says the buyer was cleared. If a later decision on the buyer or the deal replaced that, it must not go out. */
   if (!(await stillCleared(ctx, file.subjectId))) {
-    throw new UseCaseError('blocked', 'The buyer is no longer cleared', ['A later decision replaced the one this file records.'])
+    throw shareRefused('not_cleared')
   }
   /*
    * The share and its event are one write, and "already shared?" is asked
@@ -347,14 +400,13 @@ export async function shareBuyerFile(ctx: Ctx, input: ShareBuyerFileInput) {
     await ctx.system.lockDeciders(ctx.orgId)
     const withdrawn = await withdrawnShareIds(ctx)
     const before = await ctx.store.shares.list(ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId })
-    if (before.some((share) => !withdrawn.has(share.id))) throw new UseCaseError('conflict', WORDS.buyerFiles.alreadyShared)
-    if (before.length > 0) throw new UseCaseError('conflict', WORDS.buyerFiles.sharedBefore, [WORDS.buyerFiles.sharedBeforeDetail])
+    if (before.some((share) => !withdrawn.has(share.id))) throw shareRefused('already_shared')
+    if (before.length > 0) throw shareRefused('shared_before')
     const share = await ctx.store.shares
       .append(storeCaller(ctx), ctx.orgId, { fileId: file.id, toOrgId: data.toOrgId, consentEventId: consent.hash })
       .catch((error: unknown) => {
         /* A rule the checks above already answer, met here only by a write that raced them. */
-        if (error instanceof ShareRefusedError && error.reason === 'already_shared') throw new UseCaseError('conflict', WORDS.buyerFiles.alreadyShared)
-        if (error instanceof ShareRefusedError) throw new UseCaseError('invalid_input', WORDS.buyerFiles.developerRefused, ['toOrgId'])
+        if (error instanceof ShareRefusedError) throw shareRefused(error.reason)
         throw error
       })
     await emit(ctx, {

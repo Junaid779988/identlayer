@@ -48,6 +48,8 @@ const fixtures = (): SectorTimeFixtures => JSON.parse(fs.readFileSync(path.join(
 const PACK = { dealer: 'ae.dpms', csp: 'ae.csp', auditors: 'ae.auditors' } as const
 /* Each owner's test walks a link its company's test was shown, kept in the data directory so a failure in between keeps it. */
 const OWNER_LINKS = (sector: string) => path.join(E2E_DATA_DIR, `sector-time-owner-links-${sector}.json`)
+/* Each trust party's test walks a link its trust's test was shown (copy pass, 11 December 2026). */
+const TRUST_LINKS = (sector: string) => path.join(E2E_DATA_DIR, `sector-time-trust-links-${sector}.json`)
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 test.setTimeout(300_000)
@@ -84,7 +86,7 @@ for (const [sector, label, address] of [
     const time = await walkLink(page, { ...party, source: SOURCES[sector] })
     printWalk(`${sector} individual`, time)
     baseExpect(time.clock.seconds, time.summary).toBeLessThan(LIMIT_SECONDS)
-    baseExpect(time.promisedMinutes * 60, `the welcome screen promises the whole budget: ${time.summary}`).toBeLessThan(LIMIT_SECONDS)
+    baseExpect((time.promisedMinutes ?? Number.POSITIVE_INFINITY) * 60, `the welcome screen promises the whole budget: ${time.summary}`).toBeLessThan(LIMIT_SECONDS)
     promiseIsTheModel(time, PACK[sector], 'individual')
   })
 
@@ -140,6 +142,22 @@ for (const [sector, label, address] of [
     })
     printWalk(`${sector} trust`, time)
     baseExpect(time.ownerLinks).toHaveLength(2)
+    fs.writeFileSync(TRUST_LINKS(sector), JSON.stringify(time.ownerLinks, null, 2), 'utf8')
     promiseIsTheModel(time, PACK[sector], 'trust')
+  })
+
+  /* Copy pass (11 December 2026): the trust's trustee walks their own link, under the person owner's welcome line. */
+  test(`a person ${label} trust named finishes their own link on a phone over slow 4G, and the welcome screen says how long`, async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
+    const trustLinks = fs.existsSync(TRUST_LINKS(sector)) ? (JSON.parse(fs.readFileSync(TRUST_LINKS(sector), 'utf8')) as LinkTime['ownerLinks']) : []
+    const first = trustLinks[0]
+    baseExpect(first, "the trust test was shown the people's links").toBeDefined()
+    if (first === undefined) return
+    await context.setExtraHTTPHeaders({ 'x-real-ip': `198.51.100.${String(address + 40)}` })
+    await throttle(context, page)
+    const time = await walkLink(page, { name: first.name, token: first.url.split('/l/')[1] ?? '', organisation: fixtures().trusts[sector].organisation })
+    printWalk(`${sector} trust party`, time)
+    baseExpect(time.clock.total('file'), 'a person a trust named has no money step').toBe(0)
+    promiseIsTheModel(time, PACK[sector], 'trustParty')
   })
 }

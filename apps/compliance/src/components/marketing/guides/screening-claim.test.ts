@@ -315,11 +315,110 @@ describe('words written straight into the marketing components', () => {
       )
       const caught = literalsOf(file).filter((literal) => claimsToday(literal.text)).map((literal) => literal.text)
       expect(caught).toEqual([
-        'Every name is screened,',
+        'Every name is screened, {} included.',
         'identlayer keeps the client’s checks, owners and screening on it',
         'An engagement with screening for every client.',
         'Identity verification on every buyer.',
       ])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  /*
+   * Copy pass (11 December 2026): a claim split across concatenation or around a template's placeholders, and a
+   * single lower-case word that is a drawn result, passed the scan above. Both are read now; a single word that is
+   * plainly code (a message key, a compared value, a property name, a type) is still left out.
+   */
+  it('would catch a claim split across concatenation or placeholders, and a lower-case drawn result', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claims-probe-'))
+    const file = path.join(dir, 'Split.tsx')
+    try {
+      fs.writeFileSync(
+        file,
+        [
+          "type State = 'verified' | 'open'",
+          'export function Split({ verb, state, t }: { verb: string; state: State; t: (key: string) => string }) {',
+          "  const one = 'Every name is ' + 'screened ' + 'on the day.'",
+          "  const two = 'identlayer ' + verb + ' and the buyer is ' + `${verb} ` + 'verified'",
+          '  const three = `${verb} every buyer is ${verb}ied and screened`',
+          "  const row = { label: 'screened', verified: true }",
+          "  if (state === 'verified') return <p>{t('verified')}</p>",
+          "  switch (state) { case 'verified': return null }",
+          '  return (',
+          '    <p data-label="identified">',
+          "      {one}{two}{three}{row.label}{'verified'}",
+          '    </p>',
+          '  )',
+          '}',
+        ].join('\n'),
+      )
+      const caught = literalsOf(file).filter((literal) => claimsToday(literal.text)).map((literal) => literal.text)
+      expect(caught).toEqual([
+        'Every name is screened on the day.',
+        'identlayer {} and the buyer is {} verified',
+        '{} every buyer is {}ied and screened',
+        'screened',
+        'identified',
+        'verified',
+      ])
+      /* Each piece alone was no claim the old scan read. */
+      expect(['Every name is ', 'screened ', 'on the day.'].some((piece) => claimsToday(piece) && /\s/.test(piece.trim()))).toBe(false)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  /*
+   * Review of the copy pass (11 December 2026): a `+` chain inside parentheses, or cast after them, was read piece by
+   * piece: the top of the chain was found by unwrapping its parent, which unwrapped back to the chain itself.
+   */
+  it('would catch a claim split across concatenation inside parentheses or a cast', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claims-probe-'))
+    const file = path.join(dir, 'Wrapped.tsx')
+    try {
+      fs.writeFileSync(
+        file,
+        [
+          'export function Wrapped({ verb }: { verb: string }) {',
+          "  const one = ('Checked against ' + 'the sanctions lists')",
+          "  const two = ('identlayer keeps ' + 'the screening') as string",
+          "  const three = (('Checked against ' + 'both lists') + verb)",
+          '  return <p>{one}{two}{three}</p>',
+          '}',
+        ].join('\n'),
+      )
+      const caught = literalsOf(file).filter((literal) => claimsToday(literal.text)).map((literal) => literal.text)
+      expect(caught).toEqual(['Checked against the sanctions lists', 'identlayer keeps the screening', 'Checked against both lists{}'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  /*
+   * Review of the copy pass (11 December 2026): JSX text beside a string in braces renders as one sentence, but the
+   * scan read the text and the string apart, and neither claimed alone.
+   */
+  it('would catch a claim split between JSX text and a string in braces', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claims-probe-'))
+    const file = path.join(dir, 'Children.tsx')
+    try {
+      fs.writeFileSync(
+        file,
+        [
+          'export function Children({ n }: { n: number }) {',
+          '  return (',
+          '    <div>',
+          "      <p>Checked against {'the sanctions lists'}</p>",
+          "      <p>identlayer keeps {n} files and the {'screening'}</p>",
+          '      <p>Plain {n} words</p>',
+          '    </div>',
+          '  )',
+          '}',
+        ].join('\n'),
+      )
+      const caught = literalsOf(file).filter((literal) => claimsToday(literal.text)).map((literal) => literal.text)
+      expect(caught).toEqual(['Checked against the sanctions lists', 'identlayer keeps {} files and the screening'])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

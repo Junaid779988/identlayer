@@ -132,7 +132,7 @@ describe('owner links: officer-only, read as an officer only', () => {
 
     /* A desk officer is named: the first officer's run finds the link recorded and writes nothing. */
     const hook = ownerLinksOnFirstOfficer({ store: h.host.store, gateways: h.gateways, system: h.system, baseUrl: TEST_BASE_URL, now: h.now })
-    expect(await assignDeskOfficer({ ...h.as('platform-admin'), ownerLinksOnFirstOfficer: hook }, { managedOrgId: DESK, clientOrgId: REALTY, userId: FATIMA, assignment: 'named', reason: REASON })).toEqual({ outcome: 'recorded' })
+    expect(await assignDeskOfficer({ ...h.as('platform-admin'), ownerLinksOnFirstOfficer: hook }, { managedOrgId: DESK, clientOrgId: REALTY, userId: FATIMA, assignment: 'named', reason: REASON })).toMatchObject({ outcome: 'recorded' })
     expect(await allLinked(flow.company.id)).toHaveLength(1)
     expect(await h.system.ownerLinkHashes(REALTY, flow.company.id)).toEqual([recorded.payloadHash])
     expect(posts()).toBe(1)

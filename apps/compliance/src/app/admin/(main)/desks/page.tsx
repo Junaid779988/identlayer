@@ -1,5 +1,5 @@
 import { EmptyState, IndexCard, OrbitIllustration, PageHeader } from '@identlayer/ui'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck, TriangleAlert } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { Note, Section, StatePill } from '@/components/account/parts'
 import { OfficerForm } from '@/components/console/OfficerForm'
@@ -25,6 +25,18 @@ export default async function AdminDesks() {
   const t = await getTranslations('admin')
   const errors = adminErrors(t)
   const personName = (person: DeskPerson) => person.name ?? t('desks.nameUnknown')
+  /*
+   * Copy pass (11 December 2026): the managed service flag on a client's plan (desksForPlatform `plan`) is read
+   * here. A client on a self-serve plan can still be given a desk officer; the platform team is warned, not blocked.
+   */
+  const selfServe = clients.filter((client) => client.plan === 'self_serve')
+  const planOf = new Map(clients.map((client) => [client.orgId, client.plan]))
+  const selfServeWarning =
+    selfServe.length === 0 ? undefined : (
+      <Note icon={<TriangleAlert size={20} strokeWidth={1.75} />} tone="hold" testId="desk-self-serve-warning">
+        {t('desks.selfServeWarning', { ...plural(selfServe.length), names: new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(selfServe.map((client) => client.name)) })}
+      </Note>
+    )
   const role = (value: string) => (['owner', 'admin', 'officer', 'deputy_officer', 'agent', 'viewer'].includes(value) ? t(`desks.role.${value as 'officer'}`) : value)
 
   return (
@@ -70,6 +82,12 @@ export default async function AdminDesks() {
                             <span className="text-caption text-ink-2 tabular-nums">
                               {personName(row.person)}. {t('desks.since', { date: formatDate(row.since) })}
                             </span>
+                            {planOf.get(row.clientOrgId) === 'self_serve' ? (
+                              <span className="flex items-center gap-2 text-caption text-ink-2" data-testid="desk-assignment-self-serve">
+                                <TriangleAlert aria-hidden size={20} strokeWidth={1.75} />
+                                {t('desks.selfServeAssigned')}
+                              </span>
+                            ) : null}
                           </li>
                         ))}
                       </ul>
@@ -110,8 +128,9 @@ export default async function AdminDesks() {
                         submitting={t('desks.assignSubmitting')}
                         done={t('desks.assignDone')}
                         errors={errors}
+                        intro={selfServeWarning}
                         fields={[
-                          { kind: 'select', name: 'clientOrgId', label: t('desks.client'), placeholder: t('desks.clientPlaceholder'), required: t('desks.clientRequired'), options: clients.map((client) => ({ value: client.orgId, label: client.name })) },
+                          { kind: 'select', name: 'clientOrgId', label: t('desks.client'), placeholder: t('desks.clientPlaceholder'), required: t('desks.clientRequired'), options: clients.map((client) => ({ value: client.orgId, label: client.plan === 'self_serve' ? t('desks.selfServeOption', { name: client.name }) : client.name })) },
                           { kind: 'select', name: 'userId', label: t('desks.person'), placeholder: t('desks.personPlaceholder'), required: t('desks.personRequired'), options: desk.officers.filter((officer) => officer.role === 'officer' || officer.role === 'deputy_officer').map((officer) => ({ value: officer.userId, label: `${personName(officer)}, ${role(officer.role)}` })) },
                           {
                             kind: 'radio',
@@ -141,8 +160,13 @@ export default async function AdminDesks() {
         ) : (
           <ul className="flex flex-col divide-y divide-line border-y border-line" data-testid="desk-clients">
             {clients.map((client) => (
-              <li key={client.orgId} className="flex flex-wrap items-center justify-between gap-2 py-3" data-client={client.name}>
-                <span className="text-body text-ink">{client.name}</span>
+              <li key={client.orgId} className="flex flex-wrap items-center justify-between gap-2 py-3" data-client={client.name} data-plan={client.plan}>
+                <span className="flex flex-col gap-1">
+                  <span className="text-body text-ink">{client.name}</span>
+                  <span className="text-caption text-ink-2" data-testid="desk-client-plan">
+                    {t(`desks.plan.${client.plan}`)}
+                  </span>
+                </span>
                 <span className="text-caption text-ink-2">
                   {client.namedBy === null ? t('desks.clientNone') : t('desks.clientNamed', { name: personName(client.namedBy.person), desk: client.namedBy.deskName })}
                 </span>

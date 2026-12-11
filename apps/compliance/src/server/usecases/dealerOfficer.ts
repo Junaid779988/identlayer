@@ -17,6 +17,8 @@ import {
   type CountryListReassessment,
   type DealerFileContext,
   type EventRecord,
+  type PartyLinkRoleStored,
+  type PartyRow,
   type RiskRating,
   type StoredRiskFactor,
   latestOf,
@@ -335,7 +337,9 @@ export function dealerRiskOptions(context: DealerFileContext) {
 export interface DealerCustomerForOfficer {
   customer: { customerId: string; name: string; kind: PartyKind; residenceCountry: string | null; nationalityCountry: string | null; createdAt: string }
   identity: DealerIdentityState
-  owners: { partyId: string; name: string; kind: PartyKind; role: string; percent: number | null; identity: DealerIdentityState }[]
+  owners: { partyId: string; name: string; kind: PartyKind; role: PartyLinkRoleStored; percent: number | null; identity: DealerIdentityState; beneficiaryClass: string | null }[]
+  /** A trust customer's beneficiaries recorded as a group (ER-058; trusts on every surface pass); null for anyone else or when none is recorded. */
+  beneficiaryClass: string | null
   missing: { text: string; source: SourceView }[]
   toAssess: { text: string; source: SourceView }[]
   matches: DealerMatchRow[]
@@ -346,6 +350,11 @@ export interface DealerCustomerForOfficer {
   spine: SpineEntry[]
   mayDecide: boolean
   mayPrepare: boolean
+}
+
+/** A trust's class of beneficiaries, where one is recorded (trusts on every surface pass). */
+function classOf(party: PartyRow): string | null {
+  return party.kind === 'legal_arrangement' ? (party.beneficiaryClass ?? null) : null
 }
 
 export const dealerCustomerForOfficerInput = z.object({ customerId: z.string().min(1).max(200) })
@@ -372,7 +381,7 @@ export async function dealerCustomerForOfficer(ctx: Ctx, input: DealerCustomerFo
   for (const link of links) {
     const owner = await ctx.store.parties.get(ctx.orgId, link.childPartyId)
     if (owner === null) continue
-    owners.push({ partyId: owner.id, name: owner.displayName, kind: owner.kind, role: link.role, percent: link.ownershipPercent, identity: await identityState(ctx, owner.id) })
+    owners.push({ partyId: owner.id, name: owner.displayName, kind: owner.kind, role: link.role, percent: link.ownershipPercent, identity: await identityState(ctx, owner.id), beneficiaryClass: classOf(owner) })
   }
   const matches = await matchesFor(ctx, graph.parties.map((node) => node.id))
   const latest = await latestAssessment(ctx, party.id)
@@ -380,6 +389,7 @@ export async function dealerCustomerForOfficer(ctx: Ctx, input: DealerCustomerFo
     customer: { customerId: party.id, name: party.displayName, kind: party.kind, residenceCountry: party.residenceCountry, nationalityCountry: party.nationalityCountry, createdAt: party.createdAt },
     identity: await identityState(ctx, party.id),
     owners,
+    beneficiaryClass: classOf(party),
     missing: cdd.missing.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     toAssess: cdd.toAssess.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     matches: await dealerMatchRows(ctx, matches),
@@ -439,8 +449,6 @@ export async function assessDealerRisk(ctx: Ctx, input: AssessDealerRiskInput) {
   const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { partyId: party.id })
   const suspicion = reports.filter((report) => report.type === 'STR' || report.type === 'SAR')
 
-  /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first (recordStaleBeforeReassessing; the daily ratings job writes the rest). */
-  await recordStaleBeforeReassessing(ctx, pack, party.id)
   const assessment = assessRisk(
     {
       subjectType: 'party',
@@ -465,8 +473,10 @@ export async function assessDealerRisk(ctx: Ctx, input: AssessDealerRiskInput) {
     visibility: reason.visibility,
     source: reason.source,
   }))
-  /* The assessment and its event are one write. */
+  /* The assessment and its event are one write, with the stale event before them. */
   const { row } = await ctx.system.atomically(async () => {
+    /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first, in this same write (shares leftovers pass; recordStaleBeforeReassessing; the daily ratings job writes the rest). */
+    await recordStaleBeforeReassessing(ctx, pack, party.id)
     const row = await ctx.store.riskAssessments.append(ctx.orgId, {
       subjectType: 'party',
       subjectId: party.id,

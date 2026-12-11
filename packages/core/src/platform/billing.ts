@@ -165,6 +165,28 @@ export function hasEnded(status: string): boolean {
   return (BILLING_ENDED_STATUSES as readonly string[]).includes(status)
 }
 
+/** Whether a client is on a plan that includes the managed service, as far as the record says. */
+export type ManagedServicePlan = 'managed' | 'self_serve' | 'unknown'
+
+/**
+ * Copy pass (11 December 2026): which kind of plan a client brokerage is on,
+ * read the way the billing page reads the plan (billingAccount.ts
+ * `billingOverview`): a live subscription's own flag (`managedService`, set
+ * from the plan whose price is on it), otherwise the plan chosen at setup
+ * (`setupPlanManaged`, the configured plan's `managedService`, null when no
+ * plan or an unknown one is recorded). An ended or unfinished subscription
+ * does not say what the client is on now, so the setup plan is read instead.
+ * The platform team is warned, never blocked, when it names a desk officer
+ * for a client on a self-serve plan: the plan is a commercial fact, and who
+ * is named is a person's decision (/admin/desks).
+ */
+export function managedServicePlan(input: { subscription: BillingSubscriptionRecord | null; setupPlanManaged: boolean | null }): ManagedServicePlan {
+  const { subscription, setupPlanManaged } = input
+  if (subscription !== null && isLive(subscription.status)) return subscription.managedService ? 'managed' : 'self_serve'
+  if (setupPlanManaged === null) return 'unknown'
+  return setupPlanManaged ? 'managed' : 'self_serve'
+}
+
 /**
  * How many people the subscription allows. Null means no limit is enforced:
  * no subscription on record, or one that has not finished starting

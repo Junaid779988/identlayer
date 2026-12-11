@@ -202,17 +202,24 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
           },
         },
       }
-      const holder = async (store: Store): Promise<Ctx> => {
+      /* The class is written by the system port as the server (trusts on every surface pass), so the hold sits on the store under it. */
+      const heldSystem = createSystemPort(held, { atomically: (fn) => atomically(opened.client, fn), lockOrganisation: (orgId) => lockOrganisationRow(opened.client, orgId) })
+      const holder = async (store: Store, withSystem = system): Promise<Ctx> => {
         const opening = await openPartyLink({ system, now: new Date(), rateLimiter: limiter }, { token, clientKey: 'test' })
         if (!opening.ok) throw new Error(opening.reason)
-        return buildLinkCtx({ ...base, now: new Date(), store }, opening.actor)
+        return buildLinkCtx({ ...base, system: withSystem, now: new Date(), store }, opening.actor)
       }
       await giveLinkConsent(await holder(bare), { textVersion: LINK_CONSENT_VERSION, agreed: true })
 
       const input = { partyId: trust.id, beneficiaryClass: 'Demo grandchildren of the settlor' }
-      const [first, second] = await Promise.all([holder(held), holder(held)])
-      const results = await Promise.all([code(recordBeneficiaryClass(first!, input)), code(recordBeneficiaryClass(second!, input))])
+      const [first, second] = await Promise.all([holder(bare, heldSystem), holder(bare, heldSystem)])
+      const outcomes = await Promise.all([recordBeneficiaryClass(first!, input).then(() => null, (error: unknown) => error), recordBeneficiaryClass(second!, input).then(() => null, (error: unknown) => error)])
+      const results = outcomes.map((error) => (error === null ? 'no error' : error instanceof UseCaseError ? error.code : (error as Error).name))
       expect(results.filter((result) => result === 'no error')).toHaveLength(1)
+      /* The losing side is told the class is already recorded, not given a general error (trusts on every surface pass). */
+      expect(results.filter((result) => result === 'conflict')).toHaveLength(1)
+      const lost = outcomes.find((error) => error !== null) as UseCaseError
+      expect(lost.message).toBe('The class of beneficiaries is already recorded')
       const events = await opened.superuser(`select id from public.events where subject_id = $1::uuid and kind = 'arrangement.beneficiary_class_recorded'`, [trust.id])
       expect(events).toHaveLength(1)
       expect((await bare.events.verify(ORG)).ok).toBe(true)

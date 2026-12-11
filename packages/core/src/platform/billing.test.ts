@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   aedFromMinorUnits,
   currentSubscription,
+  managedServicePlan,
   overageToReport,
   reportedOverage,
   seatCheck,
@@ -201,5 +202,25 @@ describe('closed periods', () => {
     expect(closedPeriods(records.slice(0, 1), new Date('2026-12-06T00:00:01.000Z'))).toHaveLength(0)
     expect(lateReportTime('2026-12-01T00:00:00.000Z').toISOString()).toBe('2026-11-30T23:59:59.000Z')
     expect(METER_EVENT_MAX_AGE_MS).toBe(35 * 86_400_000)
+  })
+})
+
+describe('managedServicePlan (copy pass)', () => {
+  it('reads a live subscription by its own flag, whatever plan was chosen at setup', () => {
+    expect(managedServicePlan({ subscription: sub({ managedService: true }), setupPlanManaged: false })).toBe('managed')
+    expect(managedServicePlan({ subscription: sub({ managedService: false }), setupPlanManaged: true })).toBe('self_serve')
+    expect(managedServicePlan({ subscription: sub({ status: 'past_due', managedService: true }), setupPlanManaged: null })).toBe('managed')
+  })
+
+  it('reads the plan chosen at setup when no subscription is live', () => {
+    expect(managedServicePlan({ subscription: null, setupPlanManaged: true })).toBe('managed')
+    expect(managedServicePlan({ subscription: null, setupPlanManaged: false })).toBe('self_serve')
+    expect(managedServicePlan({ subscription: sub({ status: 'canceled', managedService: true }), setupPlanManaged: false })).toBe('self_serve')
+    expect(managedServicePlan({ subscription: sub({ status: 'incomplete', managedService: true }), setupPlanManaged: false })).toBe('self_serve')
+  })
+
+  it('says unknown when neither a live subscription nor a known setup plan is on record', () => {
+    expect(managedServicePlan({ subscription: null, setupPlanManaged: null })).toBe('unknown')
+    expect(managedServicePlan({ subscription: sub({ status: 'canceled' }), setupPlanManaged: null })).toBe('unknown')
   })
 })

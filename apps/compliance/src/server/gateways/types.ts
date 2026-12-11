@@ -25,6 +25,33 @@ export interface StartCheckInput {
    * (open question 146). Absent: no redirect is asked for.
    */
   returnUrl?: string | null
+  /**
+   * The party's name as recorded. Sent to Sumsub as a company's
+   * `fixedInfo.companyInfo.companyName` (https://docs.sumsub.com/reference/create-applicant).
+   */
+  displayName: string
+  /**
+   * The party's residence country as recorded (ISO 3166-1 alpha-2). Our
+   * record has no country of registration, so for a company this stands in
+   * for it as `fixedInfo.companyInfo.country`, turned into alpha-3, until
+   * the owner answers open question 377.
+   */
+  residenceCountry: string | null
+}
+
+/**
+ * The provider cannot be asked to start a check with what the record holds,
+ * for example a company whose country has no ISO 3166-1 alpha-3 code. Thrown
+ * before anything is sent, so no applicant is created. `reason` is a stable
+ * code; `message` says in plain words what the officer must fix.
+ */
+export class ProviderInputRefusedError extends Error {
+  readonly reason: string
+  constructor(reason: string, message: string) {
+    super(message)
+    this.name = 'ProviderInputRefusedError'
+    this.reason = reason
+  }
 }
 
 export interface StartedCheck {
@@ -222,6 +249,19 @@ export interface StorageGateway {
   get(path: string): Promise<Uint8Array | null>
   /** A link that works for a few minutes, or null where the store has no public address. */
   signedUrl(path: string, ttlSeconds: number): Promise<string | null>
+  /**
+   * What is stored under a prefix, with when it was stored: the platform's
+   * list of officer approval documents no approval names (shares leftovers
+   * pass, 11 December 2026). Read-only. Absent where the store cannot list.
+   */
+  list?(prefix: string): Promise<StoredListing[]>
+}
+
+/** One stored file as `StorageGateway.list` gives it. `storedAt` is null where the store keeps no time. */
+export interface StoredListing {
+  path: string
+  size: number
+  storedAt: string | null
 }
 
 /* Billing ----------------------------------------------------------------- */

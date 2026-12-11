@@ -18,7 +18,7 @@ describe('identity simulator', () => {
   it('is deterministic and labels everything it returns', async () => {
     const one = createSimulatorIdentityGateway()
     const two = createSimulatorIdentityGateway()
-    const input = { partyId: 'party-1', partyKind: 'individual', riskTier: 'standard', lang: 'en' } as const
+    const input = { partyId: 'party-1', partyKind: 'individual', riskTier: 'standard', lang: 'en', displayName: 'Demo Person', residenceCountry: 'AE' } as const
     const started = await one.startCheck(input)
     expect(started).toEqual(await two.startCheck(input))
     expect(started).toMatchObject({ label: SIMULATED_LABEL, providerReference: simulatedReference('party-1'), hostedUrl: null })
@@ -55,9 +55,9 @@ describe('sumsub gateway', () => {
   it('refuses to start without keys, and never reports a screening it did not run', async () => {
     const gateway = createSumsubIdentityGateway({ env: {} as NodeJS.ProcessEnv })
     expect(gateway.simulated).toBe(false)
-    await expect(gateway.startCheck({ partyId: 'p', partyKind: 'individual', riskTier: 'standard', lang: 'en' })).rejects.toThrow(/No Sumsub level is configured/)
+    await expect(gateway.startCheck({ partyId: 'p', partyKind: 'individual', riskTier: 'standard', lang: 'en', displayName: 'Demo Person', residenceCountry: null })).rejects.toThrow(/No Sumsub level is configured/)
     const withLevel = createSumsubIdentityGateway({ env: { SUMSUB_LEVEL_INDIVIDUAL_STANDARD: 'demo-level' } as unknown as NodeJS.ProcessEnv })
-    await expect(withLevel.startCheck({ partyId: 'p', partyKind: 'individual', riskTier: 'standard', lang: 'en' })).rejects.toBeInstanceOf(NotConfiguredError)
+    await expect(withLevel.startCheck({ partyId: 'p', partyKind: 'individual', riskTier: 'standard', lang: 'en', displayName: 'Demo Person', residenceCountry: null })).rejects.toBeInstanceOf(NotConfiguredError)
     expect((await gateway.screen({ partyId: 'p', partyKind: 'individual', names: ['Demo'], providerReference: null })).status).toBe('not_available')
   })
 })

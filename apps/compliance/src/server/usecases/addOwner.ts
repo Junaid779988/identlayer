@@ -42,6 +42,14 @@ export async function addOwner(ctx: Ctx, input: AddOwnerInput) {
   if (parent.kind === 'individual') throw new UseCaseError('invalid_input', 'A person has no owners to record', ['parentPartyId'])
   const trustParty = isArrangementRole(data.role)
   if (trustParty && parent.kind !== 'legal_arrangement') throw new UseCaseError('invalid_input', WORDS.owners.trustRoleOnly, ['role'])
+  /*
+   * A trust's parties are named by role with no share (ER-058, DG-204), as
+   * the link's declareOwner names them and as the provider engagement page's
+   * hint says (adversarial review of the trusts on every surface pass, 11
+   * December 2026): a share or a basis of control on a trust role is refused,
+   * not recorded as `shares`.
+   */
+  if (trustParty && (data.ownershipPercent !== null || data.controlBasis !== null)) throw new UseCaseError('invalid_input', WORDS.owners.trustRoleNoShare, ['ownershipPercent'])
   /* The owner, the link to the company and the event are one write. */
   const { owner, link } = await ctx.system.atomically(async () => {
     const added = await ctx.store.parties.insert(ctx.orgId, {

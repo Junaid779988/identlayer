@@ -39,6 +39,7 @@ import {
   type ShareRefusal,
   EmergencyAccessHeldError,
   InspectionZipExistsError,
+  RenditionSubjectError,
   OfficerApprovalWaitingError,
   ReportTriggerTakenError,
   OfficerApprovalCheckedError,
@@ -832,6 +833,8 @@ export function createPostgresStore(client: SqlClient, options: PostgresStoreOpt
           return await insertRow<IssuedFileRow>(identity, 'files', orgId, row, {}, [['created_by', { col: 'created_by', kind: 'uuid' }, person]])
         } catch (error) {
           if (error instanceof DatabaseRuleError && error.code === '23505' && /files_one_zip_per_pack/.test(error.message)) throw new InspectionZipExistsError()
+          /* app.files_rendition_subject (IL004): a PDF or ZIP about a file of another kind or of no file of the organisation; the local store repeats it. */
+          if (error instanceof DatabaseRuleError && error.code === 'IL004' && (row.kind === 'buyer_file_pdf' || row.kind === 'inspection_pack_zip')) throw new RenditionSubjectError()
           if (error instanceof DatabaseRuleError && (error.code === '42501' || error.code === 'IL002')) throw new IssuedFileRefusedError()
           throw error
         }

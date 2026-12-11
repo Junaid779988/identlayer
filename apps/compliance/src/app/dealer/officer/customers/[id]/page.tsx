@@ -50,6 +50,11 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                 </IndexCard>
 
                 <Section id="owners" title={t('officer.customer.ownersTitle')}>
+                  {view.beneficiaryClass === null ? null : (
+                    <p className="text-body break-words text-ink" data-testid="beneficiary-class">
+                      {k('ownership.beneficiaryClass', { group: view.beneficiaryClass })}
+                    </p>
+                  )}
                   {view.owners.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.customer.ownersEmpty')}</p>
                   ) : (
@@ -58,10 +63,14 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                         <li key={owner.partyId} id={`owner-${encodeURIComponent(owner.partyId)}`} className="scroll-mt-24 flex flex-col gap-2 rounded-evidence border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between">
                           <span className="flex flex-col gap-1">
                             <span className="text-body text-ink">{owner.name}</span>
-                            <span className="text-label font-normal text-ink-2">
-                              {owner.role}
+                            <span className="text-label font-normal text-ink-2" data-testid="owner-role">
+                              {/* The role in words from messages/en, as on the console's party page (trusts on every surface pass). */}
+                              {k(`ownership.role.${owner.role}`)}
                               {owner.percent !== null ? `, ${t('officer.customer.percent', { percent: formatNumber(owner.percent) })}` : ''}
                             </span>
+                            {owner.beneficiaryClass === null ? null : (
+                              <span className="text-label font-normal break-words text-ink-2">{k('ownership.beneficiaryClass', { group: owner.beneficiaryClass })}</span>
+                            )}
                           </span>
                           <IdentityPill t={t} identity={owner.identity} />
                         </li>

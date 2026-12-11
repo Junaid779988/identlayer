@@ -17,6 +17,7 @@ import {
 import { deadlineSort, tableWords, DenseSwitch } from "@/components/console/dense";
 import { deskViewFor, saveDeskView } from "@/components/desk/dense";
 import { sectorNouns, type SectorNouns } from "@/components/console/sectorNouns";
+import { recordColumnHeader } from "@/components/desk/record-header";
 import { consoleSectorFor } from "@/config/console-sector";
 import { plural } from "@/i18n/format";
 import { getPageContext } from "@/server/context";
@@ -139,7 +140,14 @@ export default async function DeskQueue() {
                 columns={[
                   { id: "client", header: t("queue.columns.client") },
                   { id: "what", header: t("queue.columns.what") },
-                  { id: "deal", header: t("queue.columns.deal") },
+                  {
+                    id: "deal",
+                    /* Copy pass (11 December 2026): the clients' own word for the record ("Deal", "Sale", "Engagement"), each sector once. */
+                    header: recordColumnHeader(
+                      [...nounsByClient.values()].map((nouns) => nouns.record),
+                      t("queue.columns.deal"),
+                    ),
+                  },
                   { id: "deadline", header: t("queue.columns.deadline") },
                   {
                     id: "open",

@@ -60,9 +60,9 @@ describe('assigning desk officers to clients', () => {
   it('keeps one named officer per client: a second one is a conflict until the first is ended', async () => {
     const two = await newDeskOfficer()
     expect(await code(() => assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: two, assignment: 'named', reason: REASON }))).toBe('conflict')
-    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: FATIMA, assignment: 'none', reason: REASON })).toEqual({ outcome: 'recorded' })
-    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: two, assignment: 'named', reason: REASON })).toEqual({ outcome: 'recorded' })
-    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: two, assignment: 'named', reason: REASON })).toEqual({ outcome: 'unchanged' })
+    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: FATIMA, assignment: 'none', reason: REASON })).toMatchObject({ outcome: 'recorded' })
+    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: two, assignment: 'named', reason: REASON })).toMatchObject({ outcome: 'recorded' })
+    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: two, assignment: 'named', reason: REASON })).toMatchObject({ outcome: 'unchanged' })
     const view = await desksForPlatform(h.as('platform-admin'))
     expect(view.clients.find((client) => client.orgId === ESTATES)?.namedBy?.person.userId).toBe(two)
   })
@@ -113,6 +113,33 @@ describe('assigning desk officers to clients', () => {
     expect(await code(() => assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: REALTY, userId: 'user-demo-agent', assignment: 'assisting', reason: REASON }))).toBe('invalid_input')
     expect(await code(() => assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: DEMO_ORGS.developments.id, userId: deputy, assignment: 'assisting', reason: REASON }))).toBe('invalid_input')
     expect(await code(() => assignDeskOfficer(h.as('managed-officer'), { managedOrgId: DESK, clientOrgId: REALTY, userId: FATIMA, assignment: 'named', reason: REASON }))).toBe('not_permitted')
-    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: REALTY, userId: deputy, assignment: 'assisting', reason: REASON })).toEqual({ outcome: 'recorded' })
+    expect(await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: REALTY, userId: deputy, assignment: 'assisting', reason: REASON })).toMatchObject({ outcome: 'recorded' })
+  })
+})
+
+/*
+ * Copy pass (11 December 2026): the managed service flag on a client's plan was stored (billing records,
+ * `managedService`; the plan chosen at setup) and never read by /admin/desks. The platform team now sees each
+ * client's plan and is warned, not blocked, before naming a desk officer for a client on a self-serve plan.
+ */
+describe('the client plan beside a desk assignment', () => {
+  it('reads each client plan: the setup plan, then a live subscription over it, and unknown when neither is on record', async () => {
+    const before = new Map((await desksForPlatform(h.as('platform-admin'))).clients.map((client) => [client.orgId, client.plan]))
+    expect(before.get(REALTY)).toBe('self_serve')
+    expect(before.get(ESTATES)).toBe('managed')
+    expect(before.get(DEMO_ORGS.dealer.id)).toBe('unknown')
+    await h.base().gateways.billingRecords.append({
+      kind: 'subscription', orgId: REALTY, sourceId: 'evt_demo_copy_pass', customerId: 'cus_demo', subscriptionId: 'sub_demo', status: 'active', planId: 'brokerage_managed', quantity: 3,
+      managedService: true, periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2027-01-01T00:00:00.000Z', observedAt: '2026-12-01T00:00:00.000Z',
+    })
+    const after = new Map((await desksForPlatform(h.as('platform-admin'))).clients.map((client) => [client.orgId, client.plan]))
+    expect(after.get(REALTY)).toBe('managed')
+  })
+
+  it('names a desk officer for a client on a self-serve plan, recorded as for any client, and says the plan', async () => {
+    const result = await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: REALTY, userId: FATIMA, assignment: 'assisting', reason: REASON })
+    expect(result).toEqual({ outcome: 'recorded', clientPlan: 'self_serve' })
+    const named = await assignDeskOfficer(h.as('platform-admin'), { managedOrgId: DESK, clientOrgId: ESTATES, userId: FATIMA, assignment: 'assisting', reason: REASON })
+    expect(named.clientPlan).toBe('managed')
   })
 })

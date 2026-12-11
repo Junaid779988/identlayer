@@ -168,6 +168,20 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                     {t('ownership.beneficiaryClass', { group: view.ownership.beneficiaryClass })}
                   </p>
                 ) : null}
+                {party.kind === 'legal_arrangement' && view.ownership.beneficiaryClass === null && view.canPrepare && scope.actions.recordBeneficiaryClass ? (
+                  <OfficerForm
+                    testId="beneficiary-class-form"
+                    action={scope.actions.recordBeneficiaryClass.bind(null, party.partyId)}
+                    card={{ title: t('ownership.group.title'), description: t('ownership.group.body') }}
+                    submit={t('ownership.group.submit')}
+                    submitting={t('ownership.group.submitting')}
+                    done={t('ownership.group.done')}
+                    errors={{ ...errors, conflict: t('ownership.group.recorded') }}
+                    fields={[
+                      { kind: 'textarea', name: 'beneficiaryClass', label: t('ownership.group.label'), hint: t('ownership.group.hint'), required: t('ownership.group.required'), rows: 3, maxLength: 500 },
+                    ]}
+                  />
+                ) : null}
               </Section>
             ) : null}
 

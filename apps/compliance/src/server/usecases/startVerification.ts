@@ -1,6 +1,33 @@
 import { z } from 'zod'
-import { emit, parse, partyFor, requireWriter, type Ctx } from './_ctx'
+import { ProviderInputRefusedError } from '../gateways/types'
+import { emit, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
 import { linkProviderOwners } from './_providerOwners'
+import { WORDS } from './_words'
+
+/**
+ * What the party's record says when the provider could not be asked to start
+ * a check (ProviderInputRefusedError), by the gateway's reason. Today only a
+ * company is refused, for the two fields Sumsub requires in
+ * `fixedInfo.companyInfo` (identity-sumsub.ts, core sumsubCompanyInfo).
+ */
+const NOT_STARTED_SUMMARY: Readonly<Record<string, string>> = {
+  no_name: 'Identity check not started: the company has no name on record to send to the identity provider',
+  no_country: 'Identity check not started: the company has no country on record to send to the identity provider',
+  unknown_country: 'Identity check not started: the company\'s country on record is not an ISO 3166-1 country code the identity provider accepts',
+}
+
+/**
+ * The refusal when the provider could not be asked to start a check. Its
+ * `reason` (a code word, action-result.ts) lets each screen word it: the
+ * link page shows the message, the provider staff's "Run checks" form its
+ * own line. It carries no details, which forms list as blockers.
+ */
+export class IdentityNotStartedError extends UseCaseError {
+  readonly reason = 'identity_not_started' as const
+  constructor(message: string) {
+    super('blocked', message)
+  }
+}
 
 export const startVerificationInput = z.object({
   partyId: z.string().min(1),
@@ -25,14 +52,36 @@ export async function startVerification(ctx: Ctx, input: StartVerificationInput)
   const party = await partyFor(ctx, data.partyId)
   /* Only an address on our own link pages is ever sent to the provider. */
   const returnUrl = data.returnUrl !== undefined && data.returnUrl.startsWith(`${ctx.baseUrl}/l/`) ? data.returnUrl : null
-  const started = await ctx.gateways.identity.startCheck({
-    partyId: party.id,
-    partyKind: party.kind,
-    riskTier: party.riskRating === 'high' ? 'enhanced' : 'standard',
-    lang: data.lang,
-    existingReference: party.sumsubApplicantId,
-    returnUrl,
-  })
+  let started
+  try {
+    started = await ctx.gateways.identity.startCheck({
+      partyId: party.id,
+      partyKind: party.kind,
+      riskTier: party.riskRating === 'high' ? 'enhanced' : 'standard',
+      lang: data.lang,
+      existingReference: party.sumsubApplicantId,
+      returnUrl,
+      displayName: party.displayName,
+      residenceCountry: party.residenceCountry,
+    })
+  } catch (error) {
+    if (!(error instanceof ProviderInputRefusedError)) throw error
+    /*
+     * Nothing was sent to the provider and no check row is written. The
+     * reason goes on the party's record, where the officer reads it (the
+     * "Identity provider" section lists it), and the caller is told the check
+     * cannot start. It names no screening or report, so it is not
+     * officer-only.
+     */
+    await emit(ctx, {
+      subjectType: 'party',
+      subjectId: party.id,
+      kind: 'verification.not_started',
+      summary: NOT_STARTED_SUMMARY[error.reason] ?? 'Identity check not started: the identity provider cannot be sent what the record holds',
+      payload: { reason: error.reason, partyKind: party.kind, residenceCountry: party.residenceCountry },
+    })
+    throw new IdentityNotStartedError(ctx.caller.kind === 'link' ? WORDS.identity.companyDetailsMissing : WORDS.identity.companyDetailsMissingStaff)
+  }
   /*
    * The check row and the provider's reference are the server's to write (SystemPort.recordVerificationStart).
    * They and their event are one write: no check row stands that the party's record does not show.

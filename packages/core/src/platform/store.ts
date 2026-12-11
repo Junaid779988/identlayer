@@ -669,6 +669,28 @@ export class InspectionZipExistsError extends Error {
   }
 }
 
+/**
+ * Thrown when a rendition names a file of another kind, or no file of the
+ * organisation: a buyer file's PDF must be about a buyer file, an inspection
+ * pack's ZIP about an inspection pack (shares leftovers pass, 11 December
+ * 2026). The database's rule is app.files_rendition_subject (IL004,
+ * 20261209150100_bound_store_coverage.sql); the local store repeats it.
+ * Otherwise a pack's ZIP could pose as a buyer file's PDF, or the reverse,
+ * and be read by the wrong people.
+ */
+export class RenditionSubjectError extends Error {
+  constructor() {
+    super('A file of this kind is about a file of another kind')
+    this.name = 'RenditionSubjectError'
+  }
+}
+
+/** The file a rendition must be about, by the rendition's kind (app.files_rendition_subject). Other kinds are not renditions. */
+export const RENDITION_SUBJECT_KIND: Readonly<Record<string, string>> = {
+  buyer_file_pdf: 'buyer_file',
+  inspection_pack_zip: 'inspection_pack',
+}
+
 /** A report for this trigger is already on record (reports_one_per_trigger). Says nothing an officer cannot read. */
 export class ReportTriggerTakenError extends Error {
   constructor() {

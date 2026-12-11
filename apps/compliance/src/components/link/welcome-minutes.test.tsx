@@ -17,27 +17,30 @@ import { sectorColourOf } from '@/config/console-sector'
 import link from '@/messages/en/link.json'
 import { addOwner, addParty, createDeal, issuePartyLink, linkFlowView, openPartyLink, type LinkFlowView } from '@/server/usecases'
 import { seededHarness } from '@/test/harness'
-import { MODELLED_LINK_MINUTES, type TimedLinkParty } from './link-minutes'
+import { MODELLED_LINK_MINUTES, MODELLED_REAL_ESTATE_ONLY, WAIT_TOLERANCE_MINUTES, type ModelledLink, type TimedLinkParty } from './link-minutes'
 import { developerShareFor, linkCopyFor } from './sector-copy'
 import { WelcomeScreen } from './WelcomeScreen'
 
 const PACKS = Object.keys(MODELLED_LINK_MINUTES) as SectorPackId[]
-const PARTIES: TimedLinkParty[] = ['individual', 'company', 'trust', 'owner']
+const PARTIES: TimedLinkParty[] = ['individual', 'company', 'trust', 'owner', 'trustParty']
 
-const HOLDER: Record<TimedLinkParty, { role: LinkFlowView['role']; kind: LinkFlowView['party']['kind']; steps: LinkFlowView['steps'] }> = {
+const HOLDER: Record<TimedLinkParty | 'seller', { role: LinkFlowView['role']; kind: LinkFlowView['party']['kind']; steps: LinkFlowView['steps']; namedInTrust?: boolean }> = {
   individual: { role: 'customer', kind: 'individual', steps: ['consent', 'identity', 'funds', 'review'] },
   company: { role: 'customer', kind: 'company', steps: ['consent', 'identity', 'owners', 'funds', 'review'] },
   trust: { role: 'customer', kind: 'legal_arrangement', steps: ['consent', 'identity', 'owners', 'funds', 'review'] },
   owner: { role: 'owner', kind: 'individual', steps: ['consent', 'identity', 'review'] },
+  /* Copy pass (11 December 2026): a person a trust named, on their own link, and a seller (real estate). */
+  trustParty: { role: 'owner', kind: 'individual', steps: ['consent', 'identity', 'review'], namedInTrust: true },
+  seller: { role: 'seller', kind: 'individual', steps: ['consent', 'identity', 'funds', 'review'] },
 }
 
-function welcomeText(pack: SectorPackId, party: TimedLinkParty): string {
+function welcomeText(pack: SectorPackId, party: TimedLinkParty | 'seller'): string {
   const holder = HOLDER[party]
   return drawn(pack, {
     organisation: { name: 'Demo Organisation', accentColour: null },
     party: { id: 'DEMO-PARTY-1', kind: holder.kind, displayName: 'Demo Holder' },
     role: holder.role,
-    namedInTrust: false,
+    namedInTrust: holder.namedInTrust ?? false,
     steps: holder.steps,
     stepsDone: [],
     next: 'consent',
@@ -102,6 +105,47 @@ describe('welcome screen minutes', () => {
       })
     }
   }
+
+  /*
+   * Copy pass (11 December 2026): the walks themselves now assert the tenth (heldToRecord in e2e/link-time.ts): the
+   * person's part exactly, the total within WAIT_TOLERANCE_MINUTES. Each record's `person` is a tenth no larger
+   * than its total, and the links walked in real estate only are recorded the same way.
+   */
+  const ALL_RECORDS: Array<[string, ModelledLink<number | null>]> = [
+    ...PACKS.flatMap((pack) => PARTIES.map((party) => [`${pack} ${party}`, MODELLED_LINK_MINUTES[pack][party]] as [string, ModelledLink<number | null>])),
+    ...Object.entries(MODELLED_REAL_ESTATE_ONLY).map(([key, value]) => [`ae.real_estate ${key}`, value] as [string, ModelledLink<number | null>]),
+  ]
+  for (const [who, recorded] of ALL_RECORDS) {
+    it(`${who}: the person's part is recorded to the tenth, inside the total`, () => {
+      expect(Number(recorded.person.toFixed(1)), who).toBe(recorded.person)
+      expect(recorded.person, who).toBeGreaterThan(0)
+      expect(recorded.person, who).toBeLessThanOrEqual(recorded.modelled)
+      expect(Number(recorded.modelled.toFixed(1)), who).toBe(recorded.modelled)
+    })
+  }
+
+  it('the tolerance on the total never lets a walk run past the minute its welcome screen promises', () => {
+    expect(WAIT_TOLERANCE_MINUTES).toBeGreaterThan(0)
+    expect(WAIT_TOLERANCE_MINUTES).toBeLessThanOrEqual(0.2)
+    for (const [who, recorded] of ALL_RECORDS) {
+      if (recorded.promise === null) continue
+      /* A walk printing up to the tolerance above the record still rounds up to the promise; one that runs shorter fails the walk's own rounding check instead. */
+      expect(Math.ceil(Number((recorded.modelled + WAIT_TOLERANCE_MINUTES).toFixed(1))), who).toBe(recorded.promise)
+    }
+  })
+
+  it('a seller in real estate is told the minutes recorded for a seller, which round up from the model', () => {
+    const recorded = MODELLED_REAL_ESTATE_ONLY.seller
+    expect(recorded.promise).toBe(Math.ceil(recorded.modelled))
+    const said = [...welcomeText('ae.real_estate', 'seller').matchAll(/about (\d+) minutes?/g)].map((match) => Number(match[1]))
+    expect(said).toEqual([recorded.promise])
+  })
+
+  it('a company or trust named as an owner is recorded with no promise, as its welcome line gives none', () => {
+    expect(MODELLED_REAL_ESTATE_ONLY.ownerCompany.promise).toBeNull()
+    expect(MODELLED_REAL_ESTATE_ONLY.ownerTrust.promise).toBeNull()
+    for (const key of ['timeOwnerCompany', 'timeOwnerTrust'] as const) expect(link.welcome[key]).not.toMatch(/\d/)
+  })
 
   it('a tenth on the whole minute, or a figure finer than a tenth, fails the check above', () => {
     const holds = (modelled: number, promise: number) => {

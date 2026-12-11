@@ -33,7 +33,15 @@ begin
     format('update public.party_links set role = ''beneficiary'' where id = %L', tests.id('a.link1')),
     'a company''s shareholder link cannot be turned into a beneficiary', 'IL001');
 
-  -- The class of beneficiaries: on a trust only, once.
+  -- The class of beneficiaries: written by the server only, with its event
+  -- (trusts on every surface pass, 20261211233100_trust_class_writes.sql):
+  -- a signed-in person may not write the column at all.
+  perform tests.throws(
+    format('update public.parties set beneficiary_class = ''Demo grandchildren of the settlor'' where id = %L', tests.id('a.trust1')),
+    'a signed-in admin may not write the class straight to the database', '42501');
+
+  -- On a trust only, once.
+  perform tests.become('service_role');
   perform tests.throws(
     format('update public.parties set beneficiary_class = ''Demo heirs'' where id = %L', tests.id('a.company1')),
     'a company has no class of beneficiaries', '23514');
@@ -42,7 +50,7 @@ begin
     'a blank class is refused', '23514');
   perform tests.lives(
     format('update public.parties set beneficiary_class = ''Demo grandchildren of the settlor'' where id = %L', tests.id('a.trust1')),
-    'the admin records the class of beneficiaries');
+    'the server records the class of beneficiaries');
   perform tests.throws(
     format('update public.parties set beneficiary_class = ''Demo anyone else'' where id = %L', tests.id('a.trust1')),
     'the class is not changed once recorded', 'IL001');
@@ -55,18 +63,9 @@ begin
   perform tests.throws(
     format('update public.parties set beneficiary_class = ''Demo grandchildren of the settlor'' where id = %L', tests.id('a.trust1')),
     'the class is not written again, even in the same words', 'IL001');
-
-  -- Not even the server changes it.
-  perform tests.become('service_role');
   perform tests.lives(
     format('update public.parties set status = ''in_progress'' where id = %L', tests.id('a.trust1')),
     'the server still changes other columns of the trust');
-  perform tests.throws(
-    format('update public.parties set beneficiary_class = ''Demo grandchildren of the settlor'' where id = %L', tests.id('a.trust1')),
-    'the server does not write the class again either, even in the same words', 'IL001');
-  perform tests.throws(
-    format('update public.parties set beneficiary_class = ''Demo anyone else'' where id = %L', tests.id('a.trust1')),
-    'the service role does not change the class either', 'IL001');
   perform tests.throws(
     format('insert into public.party_links (org_id, parent_party_id, child_party_id, role) values (%L, %L, %L, ''trustee'')', a, tests.id('a.company1'), tests.id('a.trustee1')),
     'the service role does not link a trustee beneath a company', 'IL001');

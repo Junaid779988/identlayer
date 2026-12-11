@@ -12,7 +12,12 @@
  *
  * Two checks hold copy and model together:
  *  - each timed walk asserts its own total, rounded up to the minute, is the
- *    `promise` recorded here, and that its welcome screen says it;
+ *    `promise` recorded here, and that its welcome screen says it; and, since
+ *    the copy pass (11 December 2026), that the person's part prints the
+ *    recorded `person` tenth exactly and the total prints within
+ *    WAIT_TOLERANCE_MINUTES of the recorded `modelled` tenth
+ *    (heldToRecord in e2e/link-time.ts; LINK_TIME_RECORD=1 walks without
+ *    holding, to re-record);
  *  - welcome-minutes.test.tsx (in the default `pnpm check`) draws every
  *    welcome screen for every sector and party and asserts the minutes it
  *    says are the `promise` recorded here, and that each `promise` is its
@@ -25,44 +30,83 @@
  */
 import type { SectorPackId } from '@identlayer/core'
 
-/** Who opens a link: a person as customer, a company, a trust (a legal arrangement), or an owner a company or trust named. */
-export type TimedLinkParty = 'individual' | 'company' | 'trust' | 'owner'
+/**
+ * Who opens a link: a person as customer, a company, a trust (a legal arrangement), a person a company named as
+ * an owner, or a person a trust named (a trustee, settlor, beneficiary or protector; copy pass, 11 December 2026).
+ */
+export type TimedLinkParty = 'individual' | 'company' | 'trust' | 'owner' | 'trustParty'
 
-export interface ModelledLink {
+export interface ModelledLink<Promise extends number | null = number> {
   /** Our model's total in minutes, to one decimal, from the timed walk on `measured`. */
   modelled: number
-  /** What the welcome screen says, in whole minutes: `modelled` rounded up. */
-  promise: number
+  /**
+   * Copy pass (11 December 2026): the part of `modelled` that is the person (reading, typing, tapping, choosing a
+   * file, the identity step, passing links on), to one decimal, without the real waits on the throttled
+   * connection. The same on every walk of an unchanged flow and copy, so each timed walk asserts it to the tenth;
+   * the waits vary by run, so the walk's total is held to `modelled` within WAIT_TOLERANCE_MINUTES.
+   */
+  person: number
+  /** What the welcome screen says, in whole minutes: `modelled` rounded up. Null where the welcome line gives no number. */
+  promise: Promise
   /** The day the timed walk gave `modelled`. */
   measured: string
 }
 
+/**
+ * Copy pass (11 December 2026): how far a walk's total may print from the recorded `modelled` tenth, in minutes.
+ * The waits on the throttled connection are real time and moved by up to this much between runs of the same walk
+ * on the same build; the person's part (`person`) is held exactly.
+ */
+export const WAIT_TOLERANCE_MINUTES = 0.2
+
 /** Every link, every sector. Update from the timed walks' printed models when a link's flow or copy changes. */
 export const MODELLED_LINK_MINUTES: Record<SectorPackId, Record<TimedLinkParty, ModelledLink>> = {
   'ae.real_estate': {
-    individual: { modelled: 8.8, promise: 9, measured: '2026-12-11' },
-    company: { modelled: 13.5, promise: 14, measured: '2026-12-11' },
-    trust: { modelled: 14.4, promise: 15, measured: '2026-12-11' },
-    owner: { modelled: 5.2, promise: 6, measured: '2026-12-11' },
+    individual: { modelled: 8.8, person: 8.7, promise: 9, measured: '2026-12-11' },
+    company: { modelled: 13.5, person: 13.3, promise: 14, measured: '2026-12-11' },
+    trust: { modelled: 14.4, person: 14.2, promise: 15, measured: '2026-12-11' },
+    owner: { modelled: 5.2, person: 5.1, promise: 6, measured: '2026-12-11' },
+    trustParty: { modelled: 5.2, person: 5.1, promise: 6, measured: '2026-12-11' },
   },
   'ae.dpms': {
-    individual: { modelled: 8.7, promise: 9, measured: '2026-12-11' },
-    company: { modelled: 13.5, promise: 14, measured: '2026-12-11' },
-    trust: { modelled: 14.4, promise: 15, measured: '2026-12-11' },
-    owner: { modelled: 5.3, promise: 6, measured: '2026-12-11' },
+    individual: { modelled: 8.7, person: 8.6, promise: 9, measured: '2026-12-11' },
+    company: { modelled: 13.4, person: 13.3, promise: 14, measured: '2026-12-11' },
+    trust: { modelled: 14.4, person: 14.2, promise: 15, measured: '2026-12-11' },
+    owner: { modelled: 5.3, person: 5.2, promise: 6, measured: '2026-12-11' },
+    trustParty: { modelled: 5.3, person: 5.2, promise: 6, measured: '2026-12-11' },
   },
   'ae.csp': {
-    individual: { modelled: 8.6, promise: 9, measured: '2026-12-11' },
-    company: { modelled: 13.3, promise: 14, measured: '2026-12-11' },
-    trust: { modelled: 14.2, promise: 15, measured: '2026-12-11' },
-    owner: { modelled: 5.2, promise: 6, measured: '2026-12-11' },
+    individual: { modelled: 8.6, person: 8.5, promise: 9, measured: '2026-12-11' },
+    company: { modelled: 13.3, person: 13.1, promise: 14, measured: '2026-12-11' },
+    trust: { modelled: 14.3, person: 14.1, promise: 15, measured: '2026-12-11' },
+    owner: { modelled: 5.2, person: 5.1, promise: 6, measured: '2026-12-11' },
+    trustParty: { modelled: 5.2, person: 5.1, promise: 6, measured: '2026-12-11' },
   },
   'ae.auditors': {
-    individual: { modelled: 8.6, promise: 9, measured: '2026-12-11' },
-    company: { modelled: 13.4, promise: 14, measured: '2026-12-11' },
-    trust: { modelled: 14.3, promise: 15, measured: '2026-12-11' },
-    owner: { modelled: 5.2, promise: 6, measured: '2026-12-11' },
+    individual: { modelled: 8.6, person: 8.5, promise: 9, measured: '2026-12-11' },
+    company: { modelled: 13.3, person: 13.2, promise: 14, measured: '2026-12-11' },
+    trust: { modelled: 14.3, person: 14.1, promise: 15, measured: '2026-12-11' },
+    owner: { modelled: 5.2, person: 5.1, promise: 6, measured: '2026-12-11' },
+    trustParty: { modelled: 5.2, person: 5.1, promise: 6, measured: '2026-12-11' },
   },
+}
+
+/** Links walked in real estate only (copy pass, 11 December 2026). */
+export type RealEstateTimedLink = 'seller' | 'ownerCompany' | 'ownerTrust'
+
+/**
+ * Copy pass (11 December 2026): the links walked in real estate only, in e2e/buyer-time.spec.ts.
+ *  - `seller`: a seller is the other side of a real estate deal, so no other sector has one. Its welcome line is
+ *    the person's ("about 9 minutes"), held to this record by the walk.
+ *  - `ownerCompany`, `ownerTrust`: a company or trust recorded as an owner and given a link of its own
+ *    (issuePartyLink takes any party). Its welcome line gives no number (welcomeTimeKey), so `promise` is null:
+ *    it is walked in real estate only, and a number on the shared line would tell the other sectors a figure no
+ *    walk measured for them.
+ */
+export const MODELLED_REAL_ESTATE_ONLY: { seller: ModelledLink; ownerCompany: ModelledLink<null>; ownerTrust: ModelledLink<null> } = {
+  seller: { modelled: 8.6, person: 8.5, promise: 9, measured: '2026-12-11' },
+  ownerCompany: { modelled: 9.5, person: 9.4, promise: null, measured: '2026-12-11' },
+  ownerTrust: { modelled: 10.6, person: 10.4, promise: null, measured: '2026-12-11' },
 }
 
 /**

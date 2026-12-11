@@ -14,8 +14,16 @@
  *   node_modules/.bin/playwright test --project=operator
  *
  * The same server runs e2e/targets.spec.ts (--project=targets).
+ *
+ * The same seed stores one officer approval letter no approval names, for
+ * /admin/unclaimed-documents (shares leftovers pass); `UNCLAIMED_SHOTS=<dir>`
+ * writes that page at 390 and 1440, scale 2, kept in `docs/screens/account`
+ * (`screens/account`).
  */
 import { expect, test } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { E2E_DATA_DIR } from '../playwright.config'
 import { holdsDesktopLayout, signInAs, streamed, type PersonaId } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
@@ -92,5 +100,73 @@ for (const width of [390, 1440] as const) {
     if (process.env['OPERATOR_SHOTS'] !== undefined) {
       await page.screenshot({ path: `${process.env['OPERATOR_SHOTS']}/admin-operator-${width}.png`, fullPage: true })
     }
+  })
+}
+
+/*
+ * Stored officer approval documents no approval names (/admin/unclaimed-documents;
+ * shares leftovers pass, 11 December 2026; question 369). The operator demo
+ * seed stores one letter at Demo Estates that no approval names. Its file is
+ * dated four days back here, so the page shows an age.
+ */
+function ageTheSeededLetter(): void {
+  const officerDir = path.join(E2E_DATA_DIR, 'uploads', 'uploads')
+  const days = 4
+  const when = new Date(Date.now() - days * 24 * 60 * 60 * 1000 - 60 * 60 * 1000)
+  for (const org of fs.existsSync(officerDir) ? fs.readdirSync(officerDir) : []) {
+    const dir = path.join(officerDir, org, 'officer')
+    if (!fs.existsSync(dir)) continue
+    for (const file of fs.readdirSync(dir)) fs.utimesSync(path.join(dir, file), when, when)
+  }
+}
+
+test('the platform admin sees the stored officer approval letter no approval names, with its age, and nothing to act on', async ({ page }) => {
+  ageTheSeededLetter()
+  await signInAs(page, 'platform-admin')
+  await page.getByRole('link', { name: 'Unclaimed documents' }).first().click()
+  await page.waitForURL('**/admin/unclaimed-documents')
+  await streamed(page)
+  await expect(page.locator('#main-content h1')).toHaveText('Unclaimed documents')
+  await expect(page.locator('#main-content')).toContainText('One document no approval names')
+  const items = page.getByTestId('unclaimed-documents').locator(':scope > li')
+  await expect(items).toHaveCount(1)
+  await expect(items.getByTestId('unclaimed-organisation')).toHaveText('Demo Estates')
+  await expect(items.getByTestId('unclaimed-file')).toHaveText(/^[0-9a-f]{64}\.pdf$/)
+  await expect(items.getByTestId('unclaimed-age')).toHaveText('Stored 4 days ago')
+  /* Read-only: no button, no link to the document. */
+  await expect(page.locator('#main-content').getByRole('button')).toHaveCount(0)
+  await expect(items.getByRole('link')).toHaveCount(0)
+})
+
+test('nobody outside the platform team reaches the unclaimed documents', async ({ page }) => {
+  for (const persona of ['owner', 'officer', 'agent', 'viewer', 'managed-officer', 'developer-owner'] as PersonaId[]) {
+    await page.context().clearCookies()
+    await signInAs(page, persona)
+    const response = await page.goto('/admin/unclaimed-documents')
+    await streamed(page)
+    expect(response?.status(), persona).toBeLessThan(500)
+    const html = await page.content()
+    expect(html, persona).not.toContain('One document no approval names')
+    expect(html, persona).not.toMatch(/officer\/[0-9a-f]{64}\.pdf/)
+  }
+})
+
+for (const width of [390, 1440] as const) {
+  test.describe(`the unclaimed documents at ${width}`, () => {
+    test.use({ deviceScaleFactor: 2 })
+    test('hold their layout', async ({ page }) => {
+      ageTheSeededLetter()
+      await page.setViewportSize({ width, height: 900 })
+      await signInAs(page, 'platform-admin')
+      await page.goto('/admin/unclaimed-documents')
+      await streamed(page)
+      await expect(page.getByTestId('unclaimed-documents').locator(':scope > li')).toHaveCount(1)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
+      if (width === 1440) await holdsDesktopLayout(page)
+      if (process.env['UNCLAIMED_SHOTS'] !== undefined) {
+        await page.screenshot({ path: path.join(process.env['UNCLAIMED_SHOTS'], `admin-unclaimed-documents-${width}.png`), fullPage: true })
+      }
+    })
   })
 }

@@ -82,12 +82,47 @@ export function cddCompleteness(party: PartyGraph, pack: SectorPack): CddComplet
   // Only the roles that check verifies are left out here: a party in a role
   // it does not name stays a beneficial owner through control, so someone
   // still verifies them (adversarial review, 11 December 2026).
-  const arrangementVerified = new Set<string>(
-    checks.flatMap((check) => (check.spec.kind === 'arrangement_parties' ? [...check.spec.requiredRoles, ...check.spec.verifiedIfRecorded] : [])),
+  //
+  // Every arrangement behind the customer is asked, not only the customer
+  // itself (trusts on every surface pass, 11 December 2026): a trust that
+  // holds a company is still a trust, and ER-058 (Executive Regulations,
+  // Article 10(2)(a)) asks for its trustee, settlor and beneficiaries or
+  // class of beneficiaries, read in the regulatory map as "including through
+  // a chain of ownership or control" (open question 380). A company's own
+  // checks carry no arrangement_parties check, so a trust beneath a company
+  // is asked under the pack's legal_arrangement check, with its source.
+  const arrangementCheck = (root.kind === 'legal_arrangement' ? checks : pack.requiredChecks.legal_arrangement).find(
+    (check) => check.spec.kind === 'arrangement_parties',
   )
+  const arrangementSpec = arrangementCheck?.spec.kind === 'arrangement_parties' ? arrangementCheck.spec : null
+  const arrangements = arrangementsBehind(party, nodes)
+  const arrangementIds = new Set(arrangements.map((node) => node.id))
+  const arrangementVerified = new Set<string>(arrangementSpec ? [...arrangementSpec.requiredRoles, ...arrangementSpec.verifiedIfRecorded] : [])
   const arrangementHolders = new Set(
-    party.links.filter((link) => link.entityId === root.id && isArrangementRole(link.role) && arrangementVerified.has(link.role)).map((link) => link.holderId),
+    party.links
+      .filter((link) => arrangementIds.has(link.entityId) && isArrangementRole(link.role) && arrangementVerified.has(link.role))
+      .map((link) => link.holderId),
   )
+  const checkArrangement = (check: RequiredCheck, trust: PartyNode): void => {
+    if (check.spec.kind !== 'arrangement_parties') return
+    const spec = check.spec
+    const own = party.links.filter((link) => link.entityId === trust.id)
+    for (const role of spec.requiredRoles) {
+      const holders = own.filter((link) => link.role === role)
+      if (holders.length === 0) {
+        if (role === 'beneficiary' && trust.beneficiaryClassRecorded) continue
+        const what = role === 'beneficiary' ? 'beneficiaries, or the class of beneficiaries,' : role
+        add(check, trust.id, `Record the ${what} of ${name(trust.id)}.`)
+      }
+    }
+    for (const link of own) {
+      const role = link.role
+      if ((spec.requiredRoles as string[]).includes(role) || (spec.verifiedIfRecorded as string[]).includes(role)) {
+        requireVerified(check, link.holderId, `${role} of ${name(trust.id)}`)
+        toScreen.set(link.holderId, `${role} of ${name(trust.id)}`)
+      }
+    }
+  }
 
   for (const check of checks) {
     const spec = check.spec
@@ -155,25 +190,7 @@ export function cddCompleteness(party: PartyGraph, pack: SectorPack): CddComplet
         break
       }
       case 'arrangement_parties': {
-        const own = party.links.filter((link) => link.entityId === root.id)
-        for (const role of spec.requiredRoles) {
-          const holders = own.filter((link) => link.role === role)
-          if (holders.length === 0) {
-            if (role === 'beneficiary' && root.beneficiaryClassRecorded) continue
-            const what = role === 'beneficiary' ? 'beneficiaries, or the class of beneficiaries,' : role
-            add(check, root.id, `Record the ${what} of ${name(root.id)}.`)
-          }
-        }
-        for (const link of own) {
-          const role = link.role
-          if (
-            (spec.requiredRoles as string[]).includes(role) ||
-            (spec.verifiedIfRecorded as string[]).includes(role)
-          ) {
-            requireVerified(check, link.holderId, `${role} of ${name(root.id)}`)
-            toScreen.set(link.holderId, `${role} of ${name(root.id)}`)
-          }
-        }
+        for (const trust of arrangements) checkArrangement(check, trust)
         break
       }
       case 'sanctions_screening':
@@ -182,6 +199,12 @@ export function cddCompleteness(party: PartyGraph, pack: SectorPack): CddComplet
         // Handled below, once everyone behind the customer is known.
         break
     }
+  }
+
+  // A customer that is not itself an arrangement has no arrangement_parties
+  // check of its own; the arrangements behind it are asked here.
+  if (root.kind !== 'legal_arrangement' && arrangementCheck) {
+    for (const trust of arrangements) checkArrangement(arrangementCheck, trust)
   }
 
   for (const check of checks) {
@@ -226,6 +249,28 @@ export function cddCompleteness(party: PartyGraph, pack: SectorPack): CddComplet
   }
 
   return { partyId: root.id, complete: missing.length === 0, missing, toAssess, ownership }
+}
+
+/**
+ * Every legal arrangement reachable from the customer through recorded
+ * links, the customer first when it is one. Loops are walked once.
+ */
+function arrangementsBehind(graph: PartyGraph, nodes: Map<string, PartyNode>): PartyNode[] {
+  const found: PartyNode[] = []
+  const visited = new Set<string>()
+  const queue = [graph.rootId]
+  while (queue.length > 0) {
+    const id = queue.shift() as string
+    if (visited.has(id)) continue
+    visited.add(id)
+    const node = nodes.get(id)
+    if (node?.kind === 'legal_arrangement') found.push(node)
+    for (const link of graph.links) {
+      if (link.entityId === id && !visited.has(link.holderId)) queue.push(link.holderId)
+      if (link.entityId === id && link.nomineeForId !== undefined && !visited.has(link.nomineeForId)) queue.push(link.nomineeForId)
+    }
+  }
+  return found
 }
 
 function problemParty(problem: TraceProblem): string {

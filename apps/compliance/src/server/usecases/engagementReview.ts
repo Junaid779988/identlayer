@@ -29,6 +29,7 @@ import {
   recordedRedFlags,
   type EventRecord,
   type PartyKind,
+  type PartyRow,
   type RiskRating,
   type RouteDeadline,
   type SectorPack,
@@ -136,6 +137,8 @@ export interface OfficerPartyCheck {
   screened: boolean
   possibleMatches: number
   undecidedMatches: number
+  /** A trust's beneficiaries recorded as a group (ER-058; trusts on every surface pass); null for anyone else or when none is recorded. */
+  beneficiaryClass: string | null
 }
 
 export interface RouteView {
@@ -179,13 +182,14 @@ export async function engagementForOfficer(ctx: Ctx, input: EngagementForOfficer
   const owners = client === null ? [] : await ownersOf(ctx, client.id)
 
   const parties: OfficerPartyCheck[] = []
-  const describe = async (partyId: string, name: string, kind: PartyKind, extra: Pick<OfficerPartyCheck, 'role' | 'ownershipPercent' | 'isNominee'>) => {
-    const checks = await partyCheckFacts(ctx, partyId)
-    const matches = await openMatchCount(ctx, [partyId])
-    parties.push({ partyId, name, kind, ...extra, ...checks, possibleMatches: matches.possible, undecidedMatches: matches.undecided })
+  const describe = async (party: PartyRow, extra: Pick<OfficerPartyCheck, 'role' | 'ownershipPercent' | 'isNominee'>) => {
+    const checks = await partyCheckFacts(ctx, party.id)
+    const matches = await openMatchCount(ctx, [party.id])
+    const beneficiaryClass = party.kind === 'legal_arrangement' ? (party.beneficiaryClass ?? null) : null
+    parties.push({ partyId: party.id, name: party.displayName, kind: party.kind, ...extra, ...checks, possibleMatches: matches.possible, undecidedMatches: matches.undecided, beneficiaryClass })
   }
-  if (client !== null) await describe(client.id, client.displayName, client.kind, { role: null, ownershipPercent: null, isNominee: false })
-  for (const owner of owners) await describe(owner.party.id, owner.party.displayName, owner.party.kind, { role: owner.role, ownershipPercent: owner.ownershipPercent, isNominee: owner.isNominee })
+  if (client !== null) await describe(client, { role: null, ownershipPercent: null, isNominee: false })
+  for (const owner of owners) await describe(owner.party, { role: owner.role, ownershipPercent: owner.ownershipPercent, isNominee: owner.isNominee })
 
   const records = await engagementRecords(ctx, deal.id)
   const recorded = recordedRedFlags(records)
@@ -416,8 +420,6 @@ export async function assessEngagementRisk(ctx: Ctx, input: AssessEngagementRisk
   const suspicion = reports.filter((report) => report.type === 'STR' || report.type === 'SAR')
   const recorded = recordedRedFlags(await engagementRecords(ctx, deal.id))
 
-  /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first (recordStaleBeforeReassessing; the daily ratings job writes the rest). */
-  await recordStaleBeforeReassessing(ctx, pack, client.id)
   const assessment = assessRisk(
     {
       subjectType: 'party',
@@ -442,8 +444,10 @@ export async function assessEngagementRisk(ctx: Ctx, input: AssessEngagementRisk
     visibility: reason.visibility,
     source: reason.source,
   }))
-  /* The assessment, the client's rating and the event are one write. */
+  /* The assessment, the client's rating and the event are one write, with the stale event before them. */
   await ctx.system.atomically(async () => {
+    /* Stale pass: the rating this replaces, if it went stale, goes on the officer-only record first, in this same write (shares leftovers pass; recordStaleBeforeReassessing; the daily ratings job writes the rest). */
+    await recordStaleBeforeReassessing(ctx, pack, client.id)
     const row = await ctx.store.riskAssessments.append(ctx.orgId, {
       subjectType: 'party',
       subjectId: client.id,

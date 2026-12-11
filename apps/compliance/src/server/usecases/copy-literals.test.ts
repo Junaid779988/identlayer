@@ -48,7 +48,7 @@ const THROWN_BASELINE: Readonly<Record<string, number>> = {
   'addOwner.ts': 1,
   'apiDeals.ts': 4,
   'apiWebhooks.ts': 7,
-  'buyerFiles.ts': 13,
+  'buyerFiles.ts': 5,
   'completePartyLink.ts': 1,
   'createDeal.ts': 1,
   'dealerOfficer.ts': 1,

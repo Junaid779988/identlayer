@@ -30,6 +30,7 @@ import {
 } from '@identlayer/core'
 import { createAccountSystem, developerStanding, refuseUnlessActive, type AccountSystemPort } from './system-account'
 import { decidersFor } from './deciders'
+import { BeneficiaryClassRecordedError, isClassRecordedRefusal } from './beneficiary-class'
 
 /** What recordOwnerLink writes: who caused it, the summary and the hash of ownerLinkedPayload. */
 export interface OwnerLinkEvent {
@@ -52,10 +53,22 @@ export interface StaleRatingEvent {
   actor: string
   summary: string
   payloadHash: string
+  /** Other payload hashes that mean the same stale rating is already on record (the ratings pass's key, staleRatingKeysOnRecord in usecases/_countries.ts). Never written. */
+  alsoRecordedAs?: readonly string[]
   at: string
 }
 
 export const STALE_RATING_EVENT = 'risk.reassessment_needed'
+
+/** What recordBeneficiaryClass writes with the class: who recorded it, the summary and the hash of its payload. */
+export interface BeneficiaryClassEvent {
+  actor: string
+  summary: string
+  payloadHash: string
+  at: string
+}
+
+export const BENEFICIARY_CLASS_EVENT = 'arrangement.beneficiary_class_recorded'
 
 export interface ReportDraftSpec {
   type: ReportRowType
@@ -174,6 +187,19 @@ export interface SystemPort extends AccountSystemPort {
    * holds the organisation.
    */
   recordStaleRating(orgId: string, event: StaleRatingEvent): Promise<'recorded' | 'already_recorded' | 'deferred_no_officer'>
+  /**
+   * The one write of a trust's class of beneficiaries (ER-058; trusts on
+   * every surface pass, 11 December 2026): the column and its
+   * `arrangement.beneficiary_class_recorded` event in one transaction, as the
+   * server. Signed-in people may not write the column themselves
+   * (20261211233100_trust_class_writes.sql revokes their grant), so the class
+   * never reaches the record without its event. The use case
+   * (recordBeneficiaryClass) decides who may write it first. Throws
+   * BeneficiaryClassRecordedError when a class is already recorded, including
+   * for the losing side of two sends at once. Refused, like every write,
+   * while the platform holds the organisation.
+   */
+  recordBeneficiaryClass(orgId: string, partyId: string, beneficiaryClass: string, event: BeneficiaryClassEvent): Promise<void>
   consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
   /**
    * Whether the organisation has someone the system reads consents and
@@ -558,17 +584,44 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
         const events = await store.events.list(reader, orgId, { subjectType: event.subjectType, subjectId: event.subjectId, kind: STALE_RATING_EVENT })
         return events.flatMap((row) => ('payloadHash' in row && typeof row.payloadHash === 'string' ? [row.payloadHash] : []))
       }
+      const onRecord = (hashes: readonly string[]): boolean => [event.payloadHash, ...(event.alsoRecordedAs ?? [])].some((hash) => hashes.includes(hash))
       /* Read once without the lock: a rating already on record costs no lock on every read of a queue. */
       const before = await held()
       if (before === null) return 'deferred_no_officer'
-      if (before.includes(event.payloadHash)) return 'already_recorded'
+      if (onRecord(before)) return 'already_recorded'
       return account.atomically(async () => {
         await account.lockOrganisation(orgId)
         const now = await held()
         if (now === null) return 'deferred_no_officer'
-        if (now.includes(event.payloadHash)) return 'already_recorded'
+        if (onRecord(now)) return 'already_recorded'
         await store.events.append(orgId, { subjectType: event.subjectType, subjectId: event.subjectId, kind: STALE_RATING_EVENT, actor: event.actor, summary: event.summary, payloadHash: event.payloadHash, at: event.at, officerOnly: true })
         return 'recorded'
+      })
+    },
+
+    async recordBeneficiaryClass(orgId, partyId, beneficiaryClass, event) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      await account.atomically(async () => {
+        const current = await store.parties.get(orgId, partyId)
+        if (current === null || current.kind !== 'legal_arrangement') throw new Error('No such trust in this organisation')
+        if ((current.beneficiaryClass ?? null) !== null) throw new BeneficiaryClassRecordedError()
+        try {
+          await store.parties.update(orgId, partyId, { beneficiaryClass })
+        } catch (error) {
+          /* The losing side of two sends at once: refused where it writes. */
+          if (isClassRecordedRefusal(error)) throw new BeneficiaryClassRecordedError()
+          throw error
+        }
+        await store.events.append(orgId, {
+          subjectType: 'party',
+          subjectId: partyId,
+          kind: BENEFICIARY_CLASS_EVENT,
+          actor: event.actor,
+          summary: event.summary,
+          payloadHash: event.payloadHash,
+          at: event.at,
+          officerOnly: false,
+        })
       })
     },
 

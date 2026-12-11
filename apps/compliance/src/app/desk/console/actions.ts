@@ -15,6 +15,7 @@ import {
   deskMarkReportReady,
   deskPlaceLegalHold,
   deskRecordDecision,
+  deskRecordBeneficiaryClass,
   deskRecordEnhancedCheck,
   deskRecordMatchDecision,
   deskRecordSourceOfWealth,
@@ -173,6 +174,14 @@ export async function deskVerifySourceOfFundsAction(sourceOfFundsId: string, val
 export async function deskRecordEnhancedCheckAction(partyId: string, values: FormValues) {
   return inClient(PARTY_PATHS, async (ctx) => {
     await deskRecordEnhancedCheck(ctx, { subjectType: 'party', subjectId: partyId, measure: text(values['measure']), finding: text(values['finding']) })
+    return { recorded: true as const }
+  })
+}
+
+/** "Save the group" on a trust in the client console (trusts on every surface pass). */
+export async function deskRecordBeneficiaryClassAction(partyId: string, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    await deskRecordBeneficiaryClass(ctx, { partyId, beneficiaryClass: text(values['beneficiaryClass']) })
     return { recorded: true as const }
   })
 }

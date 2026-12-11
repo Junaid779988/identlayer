@@ -77,7 +77,8 @@
     "trustRole": "Choose who this person or company is in the trust",
     "notATrust": "A class of beneficiaries is recorded only for a trust",
     "classRecorded": "The class of beneficiaries is already recorded",
-    "classNotAsked": "This link does not ask for the people behind a trust"
+    "classNotAsked": "This link does not ask for the people behind a trust",
+    "trustRoleNoShare": "A trustee, settlor, beneficiary or protector is named with no share. Leave the share empty"
   },
   "dealerSales": {
     "customer": "Choose a customer or add a new one"
@@ -142,7 +143,21 @@
     "alreadyShared": "This file is already shared with this developer",
     "sharedBefore": "This file was shared with this developer before and the sharing was withdrawn. It cannot be shared with them again",
     "sharedBeforeDetail": "Issue the file again to share a new version.",
-    "developerRefused": "This developer cannot receive this file",
-    "alreadyWithdrawn": "This sharing is already withdrawn"
+    "alreadyWithdrawn": "This sharing is already withdrawn",
+    "notADeveloper": "A buyer file can be shared with a developer only",
+    "developerNotReady": "This developer cannot receive buyer files yet",
+    "noConsent": "The buyer has not agreed to share this file",
+    "noConsentDetail": "Ask the buyer to agree through their link.",
+    "fileChanged": "This file is no longer as it was issued",
+    "fileChangedDetail": "Issue the file again.",
+    "notCleared": "The buyer is no longer cleared",
+    "notClearedDetail": "A later decision replaced the one this file records.",
+    "notABuyerFile": "Only a buyer file of this business can be shared",
+    "consentNotOnRecord": "The buyer's agreement this share names is not on the record",
+    "consentNotOnRecordDetail": "Reload the page and share again."
+  },
+  "identity": {
+    "companyDetailsMissing": "The identity check cannot start yet. The business that sent this link needs to complete the company's details first",
+    "companyDetailsMissingStaff": "The identity check cannot start: the identity provider needs the company's name and a country it recognises. The reason is on the party's record"
   }
 }

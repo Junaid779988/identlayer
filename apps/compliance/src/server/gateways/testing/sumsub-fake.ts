@@ -5,7 +5,8 @@
  * endpoints the gateway calls with bodies shaped as the docs' response
  * examples (read 10 December 2026):
  *
- *   POST /resources/applicants?levelName=                  create-applicant (applicant profile as in get-applicant-data)
+ *   POST /resources/applicants?levelName=                  create-applicant (applicant profile as in get-applicant-data;
+ *                                                           a company without fixedInfo.companyInfo is refused)
  *   POST /resources/sdkIntegrations/levels/-/websdkLink     generate-websdk-external-link: { url }
  *   GET  /resources/applicants/{id}/one                     get-applicant-data (a company's info.companyInfo.beneficiaries)
  *   POST /resources/accessTokens/sdk                        generate-access-token: { token, userId }
@@ -45,6 +46,8 @@ export interface FakeApplicant {
   externalUserId: string
   levelName: string
   type: string | null
+  /** The `fixedInfo.companyInfo` the applicant was created with, for a company. */
+  companyInfo?: Record<string, unknown> | null
   reviewStatus: string
   reviewResult: { reviewAnswer: string; rejectLabels?: string[]; reviewRejectType?: string } | null
   beneficiaries: Array<Record<string, unknown>>
@@ -149,11 +152,30 @@ export async function startFakeSumsub(options: { now?: () => number } = {}): Pro
         const externalUserId = String(parsed['externalUserId'] ?? '')
         const id = hexId(`applicant:${externalUserId}`)
         if (applicants.has(id)) return json(409, { description: `Applicant with external user id '${externalUserId}' already exists: ${id}`, code: 409, correlationId: 'req-demo' })
+        /*
+         * "When creating a company applicant, make sure to provide a
+         * `fixedInfo.companyInfo` object within the request", with
+         * `companyName` and `country` (ISO 3166-1 alpha-3) marked required
+         * (https://docs.sumsub.com/reference/create-applicant, read 11
+         * December 2026). The page does not say how Sumsub answers a request
+         * without them (open question 378): the fake answers 400 with a body
+         * shaped as the docs' error example, so a test fails loudly.
+         */
+        const fixedInfo = typeof parsed['fixedInfo'] === 'object' && parsed['fixedInfo'] !== null ? (parsed['fixedInfo'] as Record<string, unknown>) : null
+        const companyInfo = fixedInfo !== null && typeof fixedInfo['companyInfo'] === 'object' && fixedInfo['companyInfo'] !== null ? (fixedInfo['companyInfo'] as Record<string, unknown>) : null
+        if (parsed['type'] === 'company') {
+          const name = companyInfo?.['companyName']
+          const country = companyInfo?.['country']
+          if (companyInfo === null || typeof name !== 'string' || name.trim().length === 0 || typeof country !== 'string' || !/^[A-Z]{3}$/.test(country)) {
+            return json(400, { description: 'Demo refusal: a company applicant needs fixedInfo.companyInfo with companyName and an alpha-3 country', code: 400, correlationId: 'req-demo-company-info', errorCode: 0 })
+          }
+        }
         const applicant: FakeApplicant = {
           id,
           externalUserId,
           levelName: query.get('levelName') ?? '',
           type: typeof parsed['type'] === 'string' ? parsed['type'] : null,
+          companyInfo,
           reviewStatus: 'init',
           reviewResult: null,
           beneficiaries: [],

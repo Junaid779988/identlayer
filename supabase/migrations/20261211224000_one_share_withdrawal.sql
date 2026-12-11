@@ -25,5 +25,58 @@
 -- withdrawal while withdrawing nothing, and the share could never be
 -- withdrawn after it (review of the shares pass, 11 December 2026).
 
+-- Pre-check (shares leftovers pass, 11 December 2026), before any hosted
+-- database. On a database where two withdrawals of one share were already
+-- written (the race this migration closes), create unique index would fail
+-- with Postgres's own "could not create unique index" and a key, saying
+-- nothing of what the rows are or what to do. Events are append-only
+-- (CLAUDE.md rule 2), so the migration must not remove either withdrawal to
+-- make room. app.assert_one_share_withdrawal_each refuses first, with how many
+-- shares carry more than one withdrawal and the first of them, and the
+-- migration stops there (23505, the state create unique index would have
+-- raised). What to do with such rows is question 383 in docs/OPEN_QUESTIONS.md.
+-- The function stays so the check can be run by hand before applying. It
+-- locks events in share mode first (writers wait, readers do not), so the
+-- check and the index see the same rows.
+create function app.assert_one_share_withdrawal_each() returns void
+language plpgsql set search_path = ''
+as $$
+declare
+  twice bigint;
+  first_org uuid;
+  first_share uuid;
+begin
+  -- Review of the shares leftovers pass: hold events against writers until
+  -- the migration's transaction ends (create unique index takes the same
+  -- lock), so a withdrawal written between this check and the index cannot
+  -- turn the clear refusal into Postgres's own words. Readers are not held.
+  lock table public.events in share mode;
+  select count(*) into twice from (
+    select 1 from public.events
+    where kind = 'file.share_withdrawn' and subject_type = 'share'
+    group by org_id, subject_id
+    having count(*) > 1
+  ) duplicated;
+  if twice = 0 then
+    return;
+  end if;
+  select org_id, subject_id into first_org, first_share
+  from public.events
+  where kind = 'file.share_withdrawn' and subject_type = 'share'
+  group by org_id, subject_id
+  having count(*) > 1
+  order by min(seq), org_id, subject_id
+  limit 1;
+  raise exception 'events_one_share_withdrawal was not created: % share(s) already have more than one file.share_withdrawn event', twice
+    using errcode = '23505',
+      detail = format('The first is share %s of organisation %s. Events are append-only, so this migration removes neither withdrawal.', first_share, first_org),
+      hint = 'Decide what the record should say about these shares (docs/OPEN_QUESTIONS.md, question 383), then apply this migration again.';
+end
+$$;
+
+revoke execute on function app.assert_one_share_withdrawal_each() from public, anon, authenticated, service_role;
+
+select app.assert_one_share_withdrawal_each();
+
 create unique index events_one_share_withdrawal on public.events (org_id, subject_id)
   where kind = 'file.share_withdrawn' and subject_type = 'share';
