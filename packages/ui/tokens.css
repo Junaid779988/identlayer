@@ -106,7 +106,7 @@
   --site-max: 1440px; /* 1344 of content plus two 48 px margins */
   --site-margin: 48px;
   --site-gutter: 24px;
-  --site-section-gap: 176px;
+  --site-section-gap: 96px; /* brief 6.5 "64 between page sections (96 on marketing pages)", at every width (surfaces pass, question 272) */
   --site-ink-pad: 144px;
   --site-nav-h: 80px;
   --site-target: 44px; /* the smallest thing a finger or pointer is asked to hit on the site */
@@ -209,7 +209,6 @@
   :root {
     --site-margin: 20px;
     --site-gutter: 16px;
-    --site-section-gap: 120px;
     --site-ink-pad: 96px;
     --site-nav-h: 64px;
     --site-drawing-gap: 56px;

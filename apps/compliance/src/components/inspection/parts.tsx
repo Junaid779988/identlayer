@@ -464,7 +464,7 @@ function ProgrammePreview({ t, p, programme }: { t: InspectionT; p: ProgrammeT; 
 
 export function ContentsList({ t, entries }: { t: InspectionT; entries: ReadonlyArray<{ path: string; size: number; sha256: string }> }) {
   return (
-    <ul className="flex flex-col gap-2" data-testid="inspection-contents">
+    <ul className="flex flex-col gap-6" data-testid="inspection-contents">
       {entries.map((entry) => (
         <li key={entry.path} className="flex flex-col gap-1 rounded-evidence border border-line bg-canvas p-4 md:flex-row md:items-center md:justify-between md:gap-6">
           <div className="flex min-w-0 items-center gap-2">

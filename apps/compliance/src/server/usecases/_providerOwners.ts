@@ -1,4 +1,4 @@
-import { hashCanonical, SumsubApiError, type Caller, type PartyLinkRow, type PartyRow, type Store } from '@identlayer/core'
+import { hashCanonical, SumsubApiError, type PartyLinkRow, type PartyRow } from '@identlayer/core'
 import { actorId, emit, type Ctx } from './_ctx'
 
 /**
@@ -47,12 +47,6 @@ export interface OwnerLinkAbout {
  */
 export function ownerLinkedPayload(about: OwnerLinkAbout): Record<string, unknown> {
   return { ownerPartyId: about.ownerPartyId, partyLinkId: about.partyLinkId, provider: about.provider, linked: true }
-}
-
-/** Who reads the record's events for a system run: the organisation's officer, through the store that person reads with. */
-export interface OwnerLinkReader {
-  caller: Caller
-  store: Store
 }
 
 /**

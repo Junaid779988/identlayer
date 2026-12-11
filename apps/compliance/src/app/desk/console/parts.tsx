@@ -2,6 +2,8 @@ import { Button, EmptyState, OverlapIllustration } from '@identlayer/ui'
 import NextLink from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
+import { redirect } from 'next/navigation'
+import { deskConsoleListsFor, deskSectorRouteFor, type DeskConsoleRoute } from '@/config/desk-console-sector'
 import type { ConsoleScope } from '@/components/console/scope'
 import { sectorOf } from '@/components/console/sectorNouns'
 import { ClientBanner, type DeskT } from '@/components/desk/parts'
@@ -73,6 +75,18 @@ export function ConsoleUnavailable({ t, state }: { t: DeskT; state: 'none' | 'cl
   )
 }
 
+/**
+ * The open client's sector, and its route decision acted on: call only after
+ * consoleGate has opened (the client's organisation is read here). Redirects
+ * when DESK_CONSOLE_ROUTES sends a dealer or provider client's page home.
+ */
+export async function deskConsoleSector(ctx: Ctx, route: DeskConsoleRoute) {
+  const sector = await sectorOf(ctx)
+  const target = deskSectorRouteFor(route, sector.kind)
+  if (target !== null) redirect(target)
+  return sector
+}
+
 export function Banner({ t, client }: { t: DeskT; client: DeskConsoleClient }) {
   return <ClientBanner t={t} client={client} backAction={closeDeskClientAction} />
 }
@@ -84,21 +98,23 @@ export function Banner({ t, client }: { t: DeskT; client: DeskConsoleClient }) {
  * through the desk's use-cases. When no client is open, or the open one is
  * closed to this officer, the page shows `unavailable` and reads nothing.
  */
-export async function openDeskConsole(ctx: Ctx): Promise<{ scope: ConsoleScope; client: DeskConsoleClient } | { scope: null; unavailable: ReactNode }> {
+export async function openDeskConsole(ctx: Ctx, route: DeskConsoleRoute): Promise<{ scope: ConsoleScope; client: DeskConsoleClient } | { scope: null; unavailable: ReactNode }> {
   const t = await getTranslations('desk')
   const gate = await consoleGate(ctx)
   if (gate.state !== 'open') return { scope: null, unavailable: <ConsoleUnavailable t={t} state={gate.state} /> }
+  /* The client's sector (sector pass), read only once the gate is open. A page the desk does not keep for a dealer or provider client sends the officer to the client console's home (config/desk-console-sector.ts, desk pass). */
+  const sector = await deskConsoleSector(ctx, route)
   const w = await getTranslations('workspace')
   return {
     client: gate.client,
     scope: {
       ctx,
       surface: 'desk',
-      /* The client's sector (sector pass): its nouns, and its colour on the match review. */
-      sector: await sectorOf(ctx),
+      /* The client's nouns, and its colour on the match review and the record pages. */
+      sector,
       base: '/desk/console',
       banner: <Banner t={t} client={gate.client} />,
-      lists: ['matches', 'parties', 'decisions', 'reports', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'],
+      lists: deskConsoleListsFor(sector.kind, ['matches', 'parties', 'decisions', 'reports', 'monitoring', 'inspection', 'risk', 'policies', 'training', 'audit', 'reused'] as const),
       home: { href: '/desk/console', label: t('console.home') },
       /* The workspace's link words, sent in the client's name. */
       linkWords: {

@@ -175,4 +175,36 @@ describe('the /design catalogue', () => {
     expect(agent.slice(0, agent.indexOf('</dl>'))).toContain('With compliance')
     expect(agent.slice(0, agent.indexOf('</dl>'))).not.toMatch(/REAR|report/i)
   })
+
+  it('shows a card held in its hover state beside the same card at rest and selected (cleanup pass)', () => {
+    const html = renderToStaticMarkup(<DesignGuide />)
+    const states = html.slice(html.indexOf('data-testid="card-states"'))
+    const part = (id: string) => states.slice(states.indexOf(`data-testid="${id}"`), states.indexOf('</h4>', states.indexOf(`data-testid="${id}"`)))
+    const rest = part('card-state-rest')
+    const hover = part('card-state-hover')
+    const selected = part('card-state-selected')
+    /* Frozen: the hover card draws the border hover gives (cards.tsx, hover:border-ink-3) without a pointer, and is not itself interactive. */
+    expect(hover).toContain('data-hover-specimen=""')
+    expect(hover).toMatch(/class="[^"]*\bborder-ink-3!/)
+    expect(hover).not.toContain('hover:border-ink-3')
+    expect(rest).not.toContain('border-ink-3')
+    expect(selected).toContain('outline-cobalt-500')
+    expect(selected).not.toContain('border-ink-3')
+  })
+
+  it('draws the spine of every entry kind and the officer and agent cards as one deal in one state (cleanup pass)', () => {
+    const html = renderToStaticMarkup(<DesignGuide />)
+    const spine = html.slice(html.indexOf('data-testid="spine-kinds"'), html.indexOf('data-testid="view-officer"'))
+    const officer = html.slice(html.indexOf('data-testid="view-officer"'), html.indexOf('data-testid="view-agent"'))
+    const agent = html.slice(html.indexOf('data-testid="view-agent"'), html.indexOf('</dl>', html.indexOf('data-testid="view-agent"')))
+    /* The spine's decision is on the buyer, not the deal, so the deal has no decision yet: in progress for the officer, With compliance for the agent. */
+    expect(spine).toContain('Decision on the buyer, Demo Holdings Ltd: cleared')
+    expect(spine).not.toMatch(/Decision: (cleared|on hold|declined)/)
+    expect(spine).toContain('REAR draft prepared for the cash payment of AED 60,000')
+    expect(officer).toContain('In progress')
+    expect(officer).not.toMatch(/On hold|Cleared|Declined/)
+    expect(officer).toContain('AED 60,000')
+    expect(agent).toContain('With compliance')
+    expect(agent).not.toMatch(/On hold|Cleared|Declined/)
+  })
 })

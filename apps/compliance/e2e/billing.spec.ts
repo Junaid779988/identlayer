@@ -151,7 +151,7 @@ async function shoot(page: Page, name: string, width: number) {
   fs.mkdirSync(SHOTS, { recursive: true })
   const file = path.join(SHOTS, `${name}-${String(width)}.png`)
   await page.screenshot({ path: file, fullPage: true })
-  expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+  expect(fs.statSync(file).size, file).toBeLessThan(1_500_000)
 }
 
 test.describe('hardening', () => {

@@ -8,7 +8,7 @@ import { COMING_NEXT, type ComingNextKey } from '@/config/availability'
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MAX = 254
 
-export type NotifyState = { status: 'idle' } | { status: 'sent'; email: string } | { status: 'invalid' | 'closed' | 'failed'; email: string }
+export type NotifyState = { status: 'idle' } | { status: 'sent'; email: string } | { status: 'invalid' | 'closed' | 'failed' | 'limited'; email: string }
 
 export function checkNotify(input: { email: unknown; sector: unknown }): { ok: true; email: string; sector: ComingNextKey } | { ok: false } {
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''

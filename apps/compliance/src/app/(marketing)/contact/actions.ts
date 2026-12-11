@@ -14,7 +14,7 @@
 import { getTranslations } from 'next-intl/server'
 import { checkWalkthrough, type WalkthroughState } from '@/components/marketing/contact/walkthrough'
 import { getWalkthroughDeps } from '@/server/context'
-import { requestWalkthrough as sendWalkthrough } from '@/server/usecases'
+import { requestWalkthrough as sendWalkthrough, walkthroughDoor } from '@/server/usecases'
 
 const KEPT = ['name', 'email', 'organisation', 'licence', 'deals', 'topics'] as const
 
@@ -27,6 +27,15 @@ export async function requestWalkthrough(_previous: WalkthroughState, form: Form
     if (typeof value === 'string') values[key] = value.slice(0, 2000)
   }
 
+  /*
+   * One try at the walkthrough door first (brief 16; the numbers in context.ts, question 155). Over the
+   * limit the answer is the same whatever was typed: not whether the hidden field was filled, the fields
+   * were right or an inbox is configured, and nothing is sent.
+   */
+  const deps = await getWalkthroughDeps()
+  const pass = await walkthroughDoor(deps)
+  if (pass === null) return { status: 'limited', values }
+
   /* A field people never see. Anything typed into it came from a script: say it was sent, send nothing. */
   const trap = form.get('website')
   if (typeof trap === 'string' && trap !== '') return { status: 'sent' }
@@ -34,7 +43,6 @@ export async function requestWalkthrough(_previous: WalkthroughState, form: Form
   const check = checkWalkthrough(input)
   if (!check.ok) return { status: 'invalid', problems: check.problems, values }
 
-  const deps = getWalkthroughDeps()
   if (deps.to === null) return { status: 'closed', values }
 
   const t = await getTranslations('marketing.contact')
@@ -52,7 +60,7 @@ export async function requestWalkthrough(_previous: WalkthroughState, form: Form
   ].join('\n')
 
   try {
-    await sendWalkthrough(deps, { subject: t('email.subject', { organisation: request.organisation }), text })
+    await sendWalkthrough(deps, pass, { subject: t('email.subject', { organisation: request.organisation }), text })
     return { status: 'sent' }
   } catch (error) {
     /* The error name only: a provider's message can quote the address. */

@@ -218,7 +218,8 @@
       "false_positive": "Not the same person",
       "partial": "Partial match, more information needed",
       "confirmed": "Confirmed match"
-    }
+    },
+    "needsNewCall": "The list entry changed after the last call, so it needs a new call"
   },
   "review": {
     "title": "Match for {party}",
@@ -278,8 +279,17 @@
       "queue": "Back to the queue",
       "party": "Back to the party",
       "decision": "Back to the deal",
-      "monitoring": "Back to monitoring"
-    }
+      "monitoring": "Back to monitoring",
+      "deskQueue": "Back to the desk queue"
+    },
+    "needsNewCall": "Needs a new call",
+    "standing": {
+      "needsNewCall": "The list entry has changed since the last call, so this match needs a new call. The earlier call stays on file below.",
+      "earlierVersion": "The last call was made against an earlier version of the list. This entry has not changed since, so the call still stands."
+    },
+    "madeAgainst": "Made against list version",
+    "madeAgainstEarlier": "Made against an earlier list version",
+    "entryChangedSince": "Entry changed since this call"
   },
   "parties": {
     "title": "Party review",

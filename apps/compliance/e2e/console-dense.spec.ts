@@ -21,7 +21,7 @@ import { E2E_DATA_DIR } from '../playwright.config'
 import { holdsDesktopLayout, seedInfo, signInAs, streamed } from './helpers'
 
 const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'console')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 const LISTS = [
   { path: '/console/queue', table: 'queue-table' },
   { path: '/console/matches', table: 'matches-waiting-table' },

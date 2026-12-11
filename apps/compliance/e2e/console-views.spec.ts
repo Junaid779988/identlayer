@@ -21,7 +21,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 import { seedInfo, signInAs, streamed } from './helpers'
 
 const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'console')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 async function open(page: Page, address: string): Promise<void> {
   await page.goto(address)

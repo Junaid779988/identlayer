@@ -292,7 +292,7 @@ async function shot(page: Page, name: string, width: number): Promise<void> {
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `${name}-${width}.png`)
   await page.screenshot({ path: file, fullPage: width >= 1000 })
-  expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+  expect(fs.statSync(file).size, file).toBeLessThan(1_500_000)
 }
 
 test('an agent and a developer are kept out of each other\'s file pages', async ({ browser }) => {

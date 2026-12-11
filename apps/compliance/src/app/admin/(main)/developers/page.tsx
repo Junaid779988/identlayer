@@ -68,7 +68,7 @@ export default async function AdminDevelopers() {
   )
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('developers.title')} subtitle={t('developers.subtitle', plural(waiting.length))} />
       <Note icon={<ShieldCheck size={20} strokeWidth={1.75} />}>{t('developers.body')}</Note>
       {items.length === 0 ? (

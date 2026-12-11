@@ -28,6 +28,17 @@
  *    `gap-6` at every breakpoint.
  * 4. No element in scope stacks with `gap-12` (48), which is neither step.
  *
+ * Surfaces pass (11 December 2026): the scope now also holds admin, sign-in and
+ * sign-up (and the invitation page), onboarding and the buyer link, which round
+ * 17 left at 48 and 32; a list drawn with the evidence radius (12) outside the
+ * file spine (the deal page's documents, the desk's hand-off notes and
+ * activity, the dealer's customer, sale and supplier lists, the inspection
+ * pack's contents) counts as a list of cards, since nothing joins it by a spine
+ * line; a frame component of the same file (the link's `Sheet`) and a wrapper
+ * that only paints are read through to the page root. The buyer link keeps 32
+ * inside a screen (`DEPARTURES`, question 271). The marketing site, plain CSS,
+ * is read as text at the end: 96 between sections at every width.
+ *
  * Dense mode tables are not cards, so their rows keep their own density:
  * brief 6.7 "Tables: dense mode only, for officers who prefer it (toggle in the
  * page header), built with TanStack Table", and brief 6.2 "Calm for buyers,
@@ -65,13 +76,31 @@ const SCOPE = [
   'components/shell/RecordSuspense.tsx',
   // The page every catch-all on these surfaces draws for a planned address.
   'components/shell/PlannedPage.tsx',
+  // Surfaces pass (11 December 2026): admin, sign-in and sign-up (with the invitation page and its forms), onboarding and the buyer link.
+  'app/admin',
+  'app/(auth)',
+  'app/onboarding',
+  'app/l',
+  'components/account',
+  'components/link',
 ]
 
-/** Places that keep another step on purpose: `path:line-fragment` to the reason. Each is also in docs/STATUS.md. */
-const DEPARTURES: Readonly<Record<string, string>> = {}
+/**
+ * Places that keep another step on purpose: a path (or the start of one) and the rule it departs from, to the
+ * reason. Each is also in docs/STATUS.md and docs/OPEN_QUESTIONS.md.
+ */
+const DEPARTURES: ReadonlyArray<{ path: string; rule: string; reason: string }> = [
+  {
+    path: 'app/l/[token]/',
+    rule: 'page root',
+    reason:
+      'Buyer link (question 271): brief 7.3 draws one task per phone screen, the logo, "Step 2 of 4", the card, "Start identity check" and "Verified with identlayer" together, so the sheet and each screen keep their parts 32 apart. Lists of cards on the link are 24 apart.',
+  },
+  { path: 'components/link/', rule: 'page root', reason: 'The buyer link screens, as above (question 271).' },
+]
 
-const CARDS = new Set(['RowCard', 'IndexCard', 'SummaryCard', 'DecisionCard'])
-const HAND_CARD = /(^|\s)rounded-(row|index|summary)(\s|$)/
+const CARDS = new Set(['RowCard', 'OpenedRowCard', 'IndexCard', 'SummaryCard', 'DecisionCard', 'EvidenceCard'])
+const HAND_CARD = /(^|\s)rounded-(row|index|summary|evidence)(\s|$)/
 // Whole pages drawn by a shared component: the desk console with no client open, a closed engagement workspace, and
 // the page for an address that is planned but not built (every surface's catch-all).
 const ROOT_COMPONENTS = /(Screen|^DealsBoard|^ReusedIdentities|^RecordSkeleton|^ConsoleUnavailable|^WorkspaceClosed|^PlannedPage)$/
@@ -165,11 +194,21 @@ function returnedJsx(fn: ts.FunctionLikeDeclaration): El[] {
 }
 
 /** The first plain elements reached from an element, through wrapping components (providers, suspense, frames). */
-function firstPlain(el: El, depth = 0): El[] {
-  if (intrinsic(el)) return [el]
+function firstPlain(el: El, local: ReadonlyMap<string, El[]> = new Map(), depth = 0): El[] {
   if (depth > 4) return []
+  if (intrinsic(el)) {
+    // A plain wrapper that only paints (the buyer link's canvas around its column): its one child is the page root.
+    const kids = childrenOf(el)
+    const only = kids.length === 1 ? kids[0] : undefined
+    if (!stacks(classOf(el)) && only !== undefined && intrinsic(only)) return firstPlain(only, local, depth + 1)
+    return [el]
+  }
+  // A frame drawn by a component of the same file (the buyer link's `Sheet`): its own root is the page root, and the
+  // children passed to it are one of its sections (surfaces pass, 11 December 2026).
+  const frame = local.get(tagName(el))
+  if (frame !== undefined && frame.length > 0) return frame.flatMap((root) => firstPlain(root, local, depth + 1))
   // Every child: a render function's early returns (a "not available" card) sit beside the page itself.
-  return childrenOf(el).flatMap((kid) => firstPlain(kid, depth + 1))
+  return childrenOf(el).flatMap((kid) => firstPlain(kid, local, depth + 1))
 }
 
 /** True when the element is, or opens onto, a card: through `li`, links and same-file components. */
@@ -178,7 +217,9 @@ function isCard(el: El, local: Map<string, El[]>, depth = 0): boolean {
   const name = tagName(el)
   if (CARDS.has(name)) return true
   // A card drawn by hand: an element with a card radius from brief 6.6 (row 14, index 20, summary 24) and a card face
-  // (a border or a fill). Evidence cards (12) belong to the file spine, which is joined by its line, and are not counted.
+  // (a border or a fill), the evidence radius (12) included since the surfaces pass: the file spine draws its own cards
+  // inside `FileSpine`, joined by its line, so a list of evidence cards in a page is a list of cards. `EvidenceCard`
+  // itself is in `CARDS` (surfaces review: the buyer link's review summary was a list of them 12 apart).
   if (intrinsic(el) && HAND_CARD.test(classOf(el)) && /(^|\s)(border|bg-[a-z0-9-]+)(\s|$)/.test(classOf(el))) return true
   if (local.has(name)) return (local.get(name) ?? []).some((root) => isCard(root, local, depth + 1))
   if (name === 'li' || name === 'NextLink' || name === 'Link' || name === 'Fragment') {
@@ -191,6 +232,7 @@ function isCard(el: El, local: Map<string, El[]>, depth = 0): boolean {
 type Finding = { where: string; rule: string; cls: string }
 
 function inspect(file: string): {
+  all: Finding[]
   findings: Finding[]
   roots: number
   lists: number
@@ -233,7 +275,7 @@ function inspect(file: string): {
   const roots = new Set<El>()
   for (const entry of functions) {
     if (!((isRouteFile && entry.exportedDefault) || ROOT_COMPONENTS.test(entry.name))) continue
-    for (const returned of returnedJsx(entry.fn)) for (const root of firstPlain(returned)) roots.add(root)
+    for (const returned of returnedJsx(entry.fn)) for (const root of firstPlain(returned, local)) roots.add(root)
   }
   for (const root of roots) {
     const cls = classOf(root)
@@ -299,11 +341,14 @@ function inspect(file: string): {
       })
   }
   return {
-    findings: findings.filter((f) => !Object.keys(DEPARTURES).some((key) => f.where.startsWith(key))),
+    all: findings,
+    findings: findings.filter((f) => !DEPARTURES.some((d) => f.where.startsWith(d.path) && f.rule.startsWith(d.rule))),
     roots: roots.size,
     lists,
   }
 }
+
+const inspectAll = (file: string): Finding[] => inspect(file).all
 
 const scoped = SCOPE.flatMap((dir) => files(path.join(src, dir)))
 
@@ -356,3 +401,131 @@ describe('brief 6.5 spacing on the console, desk, workspace, dealer, provider an
     }
   })
 })
+
+describe('the surfaces pass: admin, sign-in and sign-up, onboarding, the buyer link and the evidence-radius lists', () => {
+  it('reads the new surfaces, and finds their page roots and card lists', () => {
+    for (const file of ['app/admin/(main)/page.tsx', 'app/(auth)/sign-in/page.tsx', 'app/(auth)/sign-up/page.tsx', 'app/onboarding/[step]/page.tsx', 'app/l/[token]/page.tsx', 'components/link/WelcomeScreen.tsx'])
+      expect(scoped.some((found) => rel(found) === file), file).toBe(true)
+    const adminRoots = scoped.filter((file) => rel(file).startsWith('app/admin/')).reduce((sum, file) => sum + inspect(file).roots, 0)
+    expect(adminRoots).toBeGreaterThan(10)
+  })
+
+  it('keeps each departure in use, so a stale one cannot hide a new place', () => {
+    for (const departure of DEPARTURES) {
+      const hits = scoped
+        .filter((file) => rel(file).startsWith(departure.path))
+        .flatMap((file) => inspectAll(file))
+        .filter((f) => f.rule.startsWith(departure.rule))
+      expect(hits.length, `${departure.path} ${departure.rule}`).toBeGreaterThan(0)
+    }
+  })
+
+  it('counts a list drawn with the evidence radius outside the file spine as cards (the deal documents, desk notes, dealer lists)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spacing-fixture-'))
+    try {
+      const page = path.join(dir, 'Notes.tsx')
+      fs.writeFileSync(page, `export function Notes() { return (<ol className="flex flex-col gap-3">{xs.map((x) => (<li key={x} className="flex flex-col gap-1 rounded-evidence bg-mist p-4">{x}</li>))}</ol>) }`)
+      expect(inspect(page).findings.map((f) => f.rule.split(':')[0])).toEqual(['card list'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('counts a list of EvidenceCard components as a card list (the buyer link review summary)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spacing-fixture-'))
+    try {
+      const page = path.join(dir, 'Review.tsx')
+      fs.writeFileSync(page, `export function Review() { return (<div className="flex flex-col gap-3"><EvidenceCard>a</EvidenceCard>{x ? <EvidenceCard>b</EvidenceCard> : null}</div>) }`)
+      expect(inspect(page).findings.map((f) => f.rule.split(':')[0])).toEqual(['card list'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reads the root of a frame component of the same file as the page root, not the section passed into it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spacing-fixture-'))
+    try {
+      const page = path.join(dir, 'page.tsx')
+      fs.writeFileSync(page, `function Sheet({ children }) { return (<main className="flex flex-col gap-12">{children}</main>) }\nexport default function P() { return (<Sheet><div className="flex flex-col gap-3">x</div></Sheet>) }`)
+      const found = inspect(page).findings
+      expect(found.map((f) => f.rule.split(':')[0])).toEqual(['page root'])
+      expect(found[0]?.cls).toContain('gap-12')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+/*
+ * The marketing site (surfaces pass, 11 December 2026). Brief 6.5: "Spacing rules: 64 between page sections (96 on
+ * marketing pages)". The site draws every section through `Section` (`components/marketing/site/type.tsx`, class
+ * `ed-sec`) and spaces it with `--site-section-gap` in `packages/ui/tokens.css`; `docs/site/v2/DIRECTION.md` had 176
+ * (120 on a phone), which its own opening puts under the brief (question 272). Its stylesheets are plain CSS, so they
+ * are read as text.
+ */
+describe('brief 6.5 spacing on the marketing site', () => {
+  const tokens = fs.readFileSync(path.resolve(src, '..', '..', '..', 'packages', 'ui', 'tokens.css'), 'utf8')
+  const marketing = path.join(src, 'components', 'marketing')
+  const sheets = (function walk(dir: string): string[] {
+    return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : entry.name.endsWith('.css') ? [path.join(dir, entry.name)] : []))
+  })(marketing)
+
+  it('puts 96 between sections at every width', () => {
+    const set = [...tokens.matchAll(/--site-section-gap:\s*([^;]+);/g)].map((m) => m[1]?.trim())
+    expect(set).toEqual(['96px'])
+  })
+
+  it('spaces every section with the token, and no stylesheet brings back 176 or 120', () => {
+    const site = fs.readFileSync(path.join(marketing, 'site', 'site.css'), 'utf8')
+    expect(site).toMatch(/\.ed-sec\s*\{\s*padding-block-start:\s*var\(--site-section-gap\);/)
+    expect(fs.readFileSync(path.join(marketing, 'site', 'type.tsx'), 'utf8')).toMatch(/className=\{cx\('ed-sec', className\)\}/)
+    expect(sheets.length).toBeGreaterThan(5)
+    const stray = sheets.flatMap((file) =>
+      fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .map((line, i) => ({ line, at: `${rel(file)}:${String(i + 1)}` }))
+        .filter(({ line }) => /(margin|padding)-block(-start)?:[^;]*\b(176|120)px/.test(line))
+        .map(({ at, line }) => `${at} ${line.trim()}`),
+    )
+    expect(stray).toEqual([])
+  })
+
+  /*
+   * Surfaces review (11 December 2026): the closing section (`.ed-talk`, home and sector pages) kept 200 above it (136
+   * on a phone) and the footer after it 168 (104), so the last gap of every page with a closing was not 96. Every
+   * section class a page draws (`<Section className>` and the home's ink `section.ed-record`) and the footer may only
+   * be spaced from the section before it by the token. A page's first section, under the navigation, is not between
+   * two sections and keeps its own top (`TOP`); the ink section's padding is inside its band.
+   */
+  it('spaces every section and the footer from the one before with the token, the closing included', () => {
+    const TOP = new Set(['ed-co-top', 'ed-lg-top', 'ed-g-open', 'ed-nf'])
+    const tsx = (function walk(dir: string): string[] {
+      return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : entry.name.endsWith('.tsx') ? [path.join(dir, entry.name)] : []))
+    })(marketing)
+    const classes = new Set(['ed-sec', 'ed-footer', 'ed-record'])
+    for (const file of tsx)
+      for (const m of fs.readFileSync(file, 'utf8').matchAll(/<Section[^>]*className="([^"]+)"/g)) for (const c of (m[1] ?? '').split(/\s+/)) if (c !== '' && !TOP.has(c)) classes.add(c)
+    expect(classes.has('ed-talk')).toBe(true)
+    const off: string[] = []
+    for (const file of sheets) {
+      const css = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+      for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const selectors = (rule[1] ?? '').split(',').map((sel) => sel.trim())
+        const body = rule[2] ?? ''
+        for (const sel of selectors) {
+          const last = sel.split(/[\s>+~]+/).filter(Boolean).pop() ?? ''
+          const own = last.match(/^\.([a-z0-9-]+)$/)?.[1]
+          if (own === undefined || !classes.has(own)) continue
+          for (const decl of body.matchAll(/(padding|margin)-block(-start)?:\s*([^;]+);/g)) {
+            if (decl[1] === 'padding' && own === 'ed-record') continue
+            const first = (decl[3] ?? '').trim().startsWith('var(') ? (decl[3] ?? '').trim().replace(/\)\s.*$/, ')') : ((decl[3] ?? '').trim().split(/\s+/)[0] ?? '')
+            if (first !== 'var(--site-section-gap)' && first !== '0') off.push(`${rel(file)} ${sel} ${decl[0]}`)
+          }
+        }
+      }
+    }
+    expect(off).toEqual([])
+  })
+})
+

@@ -312,8 +312,8 @@ test.describe('screens', () => {
         const file = `${dir}/${name}-${width}.png`
         await page.screenshot({ path: file, fullPage: true })
         /* Each file stays under 1.5 MB (brief 6.12 screens, docs/screens/README.md): a page too tall for that is saved as the window, a key screen (layout polish pass; the risk assessment builder at scale 2 was 1.8 and 2.0 MB). */
-        if (fs.statSync(file).size >= 1.5 * 1024 * 1024) await page.screenshot({ path: file })
-        expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+        if (fs.statSync(file).size >= 1_500_000) await page.screenshot({ path: file })
+        expect(fs.statSync(file).size, file).toBeLessThan(1_500_000)
       }
       await context.close()
     }

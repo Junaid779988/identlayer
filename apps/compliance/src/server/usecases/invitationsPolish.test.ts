@@ -43,7 +43,10 @@ async function tokenFor(address: string): Promise<string> {
   return token
 }
 
-const deps = () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now })
+const open = { hit: async () => ({ allowed: true, remaining: 1, resetAt: 0 }), size: () => 0 }
+/** The page's state for a view: the door is always open in these tests. */
+const viewState = (view: Awaited<ReturnType<typeof invitationView>>) => (view === null || view === 'rate_limited' ? view : view.state)
+const deps = () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now, door: { rateLimiter: open, clientKey: 'demo-address' } })
 
 async function events(kind: string) {
   return (await h.host.store.events.list(callerOf('user-demo-owner'), ORG)).filter((event) => event.kind === kind)
@@ -68,8 +71,8 @@ describe('resending an invitation', () => {
     expect(newToken).not.toBe(oldToken)
     expect(resent.invitationId).not.toBe(invitationId)
     expect(await seatsUsed(h.as('owner'))).toBe(seats)
-    expect((await invitationView(deps(), oldToken))?.state).toBe('withdrawn')
-    expect((await invitationView(deps(), newToken))?.state).toBe('pending')
+    expect(viewState(await invitationView(deps(), oldToken))).toBe('withdrawn')
+    expect(viewState(await invitationView(deps(), newToken))).toBe('pending')
     const team = await teamForOrg(h.as('owner'))
     expect(team.invitations.map((row) => [row.id, row.state])).toEqual(expect.arrayContaining([[invitationId, 'withdrawn'], [resent.invitationId, 'pending']]))
 
@@ -116,7 +119,7 @@ describe('an invitation whose sender leaves or loses the right to invite', () =>
     const list = await h.system.invitationsOf(ORG, h.now)
     expect(list.find((row) => row.id === theirs)?.state).toBe('withdrawn')
     expect(list.find((row) => row.id === owners)?.state).toBe('pending')
-    expect((await invitationView(deps(), token))?.state).toBe('withdrawn')
+    expect(viewState(await invitationView(deps(), token))).toBe('withdrawn')
     const withdrawn = await events(INVITATION_EVENT.withdrawn)
     expect(withdrawn.map((event) => [event.subjectId, event.actor])).toEqual([[theirs, 'system:database']])
     expect(await h.host.store.events.verify(ORG)).toMatchObject({ ok: true })

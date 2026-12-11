@@ -6,7 +6,8 @@
  * the console home's three summary cards in the shell (7.1), the new deal
  * wizard's stepper, an upload tile with an image preview, the spine with one
  * entry of each kind (6.7) and one deal as the officer and the agent read it
- * (7.2). Which components /design must draw is held by
+ * (7.2), the spine and both readers at the same moment of that deal, and a
+ * card held in its hover state beside it at rest and selected (cleanup pass). Which components /design must draw is held by
  * `src/design-demo/catalogue.test.tsx`. It runs on its own server:
  *
  *   NEXT_DIST_DIR=.next-catalogue node_modules/.bin/next build
@@ -33,7 +34,7 @@ import { streamed } from './helpers'
 
 const expect = baseExpect.configure({ timeout: 20_000 })
 const SCREENS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'm1')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 const SHOTS = process.env['CATALOGUE_SHOTS'] === '1'
 const WIDTHS = [390, 1440] as const
 
@@ -100,11 +101,31 @@ test('/design catalogues the logo and the states the brief names', async ({ brow
     await expect(upload).toContainText('Demo-passport-page.svg')
     await shot(page, 'upload-image', width, upload)
 
+    /* A card held in its hover state (cleanup pass): its border is the colour a real interactive card takes under the pointer, and the resting card's is not. */
+    const states = page.getByTestId('card-states')
+    const border = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).borderTopColor)
+    const live = page.locator('#cards [data-testid="card-states"]').locator('xpath=preceding::div[contains(@class,"rounded-index") and contains(@class,"hover:border-ink-3")][1]')
+    const frozen = states.locator('[data-hover-specimen]')
+    await expect(frozen).toHaveCount(1)
+    const resting = await border(states.getByTestId('card-state-rest').locator('.rounded-index'))
+    expect(await border(live)).toBe(resting)
+    /* The border eases over 150 ms, so wait for the hover colour to settle. */
+    await live.hover()
+    await expect.poll(() => border(live)).toBe(await border(frozen))
+    expect(await border(frozen)).not.toBe(resting)
+    await page.mouse.move(0, 0)
+    await expect.poll(() => border(live)).toBe(resting)
+    for (const words of ['At rest', 'Hover, held still', 'Selected']) await expect(states).toContainText(words)
+    await shot(page, 'card-states', width, states.locator('..'))
+
     const spine = page.getByTestId('spine-kinds')
-    for (const words of ['Identity checked', 'Match decision', 'Source of funds uploaded', 'Decision: cleared', 'REAR draft prepared', 'Buyer file shared with Demo Developments']) await expect(spine).toContainText(words)
+    for (const words of ['Identity checked', 'Match decision', 'Source of funds uploaded', 'Decision on the buyer, Demo Holdings Ltd: cleared', 'REAR draft prepared', 'Buyer file shared with Demo Developments']) await expect(spine).toContainText(words)
     const officer = page.getByTestId('view-officer')
     const agent = page.getByTestId('view-agent')
     await expect(officer.getByTestId('design-report-marker')).toHaveCount(1)
+    /* One deal in one state (cleanup pass): the buyer is cleared, the deal is not decided yet. */
+    await expect(officer).toContainText('In progress')
+    await expect(officer).not.toContainText('On hold')
     await expect(agent).toContainText('With compliance')
     await expect(agent.getByTestId('design-report-marker')).toHaveCount(0)
     await expect(agent).not.toContainText('REAR')

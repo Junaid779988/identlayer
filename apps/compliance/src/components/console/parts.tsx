@@ -1,7 +1,8 @@
-import { ICON_SIZE, DeadlineChip, FileSpine, Link, RowCard, StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
+import { ICON_SIZE, DeadlineChip, FileSpine, Link, StatusPill, cx, focusRing, type Status } from '@identlayer/ui'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
+import { OpenedRowCard } from '@/components/shell/OpenedCard'
 import type { ReactNode } from 'react'
 import { formatDate, formatDateTime, plural } from '@/i18n/format'
 import type { ActorView, DeadlineView, DealRef, ListLabel, QueueItem, SourceView } from '@/server/usecases'
@@ -279,7 +280,8 @@ export function QueueList({ t, c, items, returnPath }: { t: ConsoleT; c: CommonT
         const held = item.kind === 'decision_needed' && item.onHold
         return (
           <li key={item.id}>
-            <RowCard
+            <OpenedRowCard
+              openKey={item.id}
               interactive
               className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6"
               data-kind={item.kind}
@@ -299,7 +301,7 @@ export function QueueList({ t, c, items, returnPath }: { t: ConsoleT; c: CommonT
                   </NextLink>
                 </Link>
               </div>
-            </RowCard>
+            </OpenedRowCard>
           </li>
         )
       })}

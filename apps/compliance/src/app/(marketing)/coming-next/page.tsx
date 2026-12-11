@@ -36,6 +36,7 @@ export default async function ComingNextPage() {
     invalid: t('form.invalid'),
     closed: t('form.closed'),
     failed: t('form.failed'),
+    limited: t('form.limited'),
   }
   const sectors = COMING_NEXT.map((entry) => ({ key: entry.key, anchor: entry.anchor, name: t(`sectors.${entry.key}.name`) }))
   return (

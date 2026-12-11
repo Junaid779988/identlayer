@@ -83,10 +83,7 @@ const webhookDeps = (): SumsubWebhookDeps => ({
   system: h.system,
   contextFor: async (orgId) => h.asSystem(orgId, 'webhook:sumsub'),
   refuseTestEvents: false,
-  ownerLinkReader: async (orgId) => {
-    const officer = (await officersOf({ store: h.host.store }, orgId))[0]
-    return officer === undefined ? undefined : { caller: officer, store: h.host.store }
-  },
+  officerExists: async (orgId) => (await officersOf({ store: h.host.store }, orgId)).length > 0,
 })
 
 const jobDeps = (now: Date): JobDeps => {

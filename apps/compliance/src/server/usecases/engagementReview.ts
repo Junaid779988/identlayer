@@ -38,7 +38,7 @@ import { z } from 'zod'
 import { emit, parse, requireNamedOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, requireOfficerHere, requireOfficerView, sourceView, storedSourceView, type ActorView, type SourceView } from './_console'
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
-import { matchesFor, partyGraph, proceedFacts, sanctionsDecision } from './_facts'
+import { matchesFor, needsCall, partyGraph, proceedFacts, sanctionsDecision } from './_facts'
 import { riskEvidenceFinder } from './_riskEvidence'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
@@ -56,7 +56,7 @@ async function latestRating(ctx: Ctx, partyId: string): Promise<{ rating: RiskRa
 
 async function openMatchCount(ctx: Ctx, partyIds: readonly string[]): Promise<{ possible: number; undecided: number }> {
   const matches = await matchesFor(ctx, partyIds)
-  return { possible: matches.length, undecided: matches.filter((match) => match.decision === null).length }
+  return { possible: matches.length, undecided: matches.filter(needsCall).length }
 }
 
 /* List -------------------------------------------------------------------------- */

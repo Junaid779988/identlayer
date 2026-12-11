@@ -159,7 +159,7 @@ export function FundsForm({
             onReject={(files) => upload.add(files)}
           />
           {upload.items.length > 0 ? (
-            <ul className="flex flex-col gap-2" data-testid="upload-list">
+            <ul className="flex flex-col gap-6" data-testid="upload-list">
               {upload.items.map((item) => (
                 <UploadRow key={item.id} item={item} t={t} onRetry={() => upload.retry(item.id)} onRemove={() => upload.remove(item.id)} />
               ))}

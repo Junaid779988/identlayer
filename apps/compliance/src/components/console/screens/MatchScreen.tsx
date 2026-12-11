@@ -1,4 +1,6 @@
 import { Hash, IndexCard, matchStatus, PageHeader, StatusPill } from '@identlayer/ui'
+import { History, RefreshCw } from 'lucide-react'
+import { Note } from '@/components/account/parts'
 import { getTranslations } from 'next-intl/server'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { actorName, countryName, DeadlineBadge, Facts, formErrors, listName, Section, SourceCite } from '@/components/console/parts'
@@ -47,16 +49,30 @@ export async function MatchScreen({ scope, params, from }: { scope: ConsoleScope
     return (
       <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
-          <ScreenTop scope={scope} list="matches" label={t('matches.back')} back={returnTo === null ? null : { href: returnTo.href, label: t(`review.backTo.${returnTo.kind}`) }} />
+          <ScreenTop scope={scope} list="matches" label={t('matches.back')} back={returnTo === null ? null : { href: returnTo.href, label: returnTo.kind === 'decision' ? nouns.backToRecord : t(`review.backTo.${returnTo.kind}`) }} />
           <PageHeader title={t('review.title', { party: match.partyName })} subtitle={match.customer ? t('review.subtitleOwner', { customer: match.customer.name, deal: nouns.title(match.deal) }) : nouns.title(match.deal)} />
           <div className="flex flex-wrap items-center gap-3">
-            {match.decision ? (
+            {match.standing.state === 'needs_new_call' ? (
+              <StatusPill status={matchStatus.waiting} label={t('review.needsNewCall')} />
+            ) : match.decision ? (
               <StatusPill status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />
             ) : (
               <StatusPill status={matchStatus.waiting} label={t('review.waiting')} />
             )}
             <DeadlineBadge t={t} deadline={match.deadline} align="start" />
           </div>
+          {/* Desk pass: the call against an earlier list version, and a changed entry, said in words. Officers only (matchForReview); the earlier call is never changed. */}
+          {match.standing.state === 'needs_new_call' ? (
+            <div className="max-w-reading" data-testid="call-standing" data-state="needs_new_call">
+              <Note tone="hold" icon={<RefreshCw aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />}>
+                {t('review.standing.needsNewCall')}
+              </Note>
+            </div>
+          ) : match.standing.state === 'in_force' && match.standing.earlierListVersion ? (
+            <div className="max-w-reading" data-testid="call-standing" data-state="earlier_version">
+              <Note icon={<History aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />}>{t('review.standing.earlierVersion')}</Note>
+            </div>
+          ) : null}
         </div>
 
         <Section id="records" title={t('review.sideBySide')} description={t('review.sideBySideBody')}>
@@ -159,12 +175,19 @@ export async function MatchScreen({ scope, params, from }: { scope: ConsoleScope
           <Section id="history" title={t('review.history')} description={t('review.historyBody')}>
             <ol className="flex flex-col gap-6" data-testid="match-history">
               {match.history.map((row) => (
-                <li key={row.decidedAt} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4">
+                <li key={row.decidedAt} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4" data-testid="match-history-row" data-earlier-version={row.earlierListVersion ? 'true' : 'false'} data-entry-changed={row.entryChanged ? 'true' : 'false'}>
                   <div className="flex flex-wrap items-center gap-3">
                     <StatusPill size="sm" status={matchStatus[row.decision]} label={t(`matches.call.${row.decision}`)} />
                     <span className="text-caption font-normal text-ink-2">{t('matches.decidedBy', { name: actorName(t, row.decidedBy), date: formatDateTime(row.decidedAt) })}</span>
                   </div>
                   <p className="text-body break-words text-ink">{row.reason}</p>
+                  {row.listVersionHash === null ? null : (
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="text-caption font-normal text-ink-2">{row.earlierListVersion ? t('review.madeAgainstEarlier') : t('review.madeAgainst')}</span>
+                      <Hash hash={row.listVersionHash} expandLabel={t('spine.expandHash')} collapseLabel={t('spine.collapseHash')} />
+                    </div>
+                  )}
+                  {row.entryChanged ? <p className="text-caption font-normal text-ink-2">{t('review.entryChangedSince')}</p> : null}
                 </li>
               ))}
             </ol>

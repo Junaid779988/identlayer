@@ -38,7 +38,7 @@ export function FundsScreen({ view, copy, onAdd, onContinue }: { view: LinkFlowV
       ) : (
         <>
           <div className="flex flex-col gap-3">
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-6">
               {sources.map((source) => (
                 <li key={source.id} data-testid="funds-row">
                   <RowCard status="cleared">

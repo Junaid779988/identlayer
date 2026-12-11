@@ -221,7 +221,7 @@ test.describe('managed desks', () => {
 
 const SHOTS = process.env['SHOTS'] === '1'
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'workspace-settings')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 /**
  * The window shot (a full page over 1.5 MB) is framed from the top of the page, or with `anchor` set

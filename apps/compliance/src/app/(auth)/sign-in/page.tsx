@@ -33,7 +33,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   })
   if (service) {
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <header className="flex flex-col gap-3">
           <h1 className="text-section text-ink md:text-page">{t('signIn.service.title')}</h1>
           <p className="max-w-reading text-body text-ink-2">{t('signIn.service.body')}</p>
@@ -84,7 +84,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     )
   }
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <header className="flex flex-col gap-3">
         <h1 className="text-section text-ink md:text-page">{local ? t('signIn.title') : t('signIn.notConfiguredTitle')}</h1>
         <p className="max-w-reading text-body text-ink-2">{local ? t('signIn.body') : t('signIn.notConfigured')}</p>
@@ -104,7 +104,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
                 {t('signIn.accountsEmpty')}
               </p>
             ) : (
-              <ul className="flex flex-col gap-3" data-testid="accounts">
+              <ul className="flex flex-col gap-6" data-testid="accounts">
                 {accounts.map((account) => (
                   <li key={account.userId}>
                     <RowCard className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -132,7 +132,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
               </h2>
               <p className="text-body text-ink-2">{t('signIn.personasBody')}</p>
             </div>
-            <ul className="grid gap-3 sm:grid-cols-2" data-testid="personas">
+            <ul className="grid gap-6 sm:grid-cols-2" data-testid="personas">
               {PERSONAS.map((persona) => (
                 <li key={persona.id}>
                   <RowCard className="flex h-full flex-col justify-between gap-3">

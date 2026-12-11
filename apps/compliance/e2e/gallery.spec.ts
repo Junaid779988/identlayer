@@ -66,7 +66,7 @@ type Shot = {
   only?: { width: (typeof WIDTHS)[number]; file: string }
 }
 
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 /* The marketing film frozen at its end, and the scroll moment's runway flattened, as scripts/site/shoot.mjs does for a full page. */
 const SITE_QUERY = '?t=16&p=1'
 const FLATTEN = '.ed-pin{block-size:auto!important}.ed-stage{position:static!important;block-size:auto!important;padding-block:48px}'

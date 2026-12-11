@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
-import { actorName, dealTitle, formErrors, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type CommonT, type ConsoleT } from '@/components/console/parts'
+import { actorName, formErrors, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatAmount, formatDate, formatDateTime, plural } from '@/i18n/format'
 import { dealForDecision, UseCaseError, type DealForDecision } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
@@ -15,6 +15,7 @@ import { recordId } from '@/components/shell/record'
 import { SendLinkPanel } from '@/components/workspace/SendLinkPanel'
 import type { ReactNode } from 'react'
 import { withMatchReturn } from '@/config/return-paths'
+import { sectorNouns, type SectorNouns } from '@/components/console/sectorNouns'
 
 const DECISION_STATUS = { proceed: 'cleared', proceed_after_enhanced_checks: 'cleared', decline: 'declined', exit_relationship: 'declined', hold: 'hold' } as const
 const RECOMMENDATION_TONE = { may_proceed: 'cleared', may_proceed_after_enhanced_checks: 'cleared', blocked: 'hold', blocked_for_good: 'declined' } as const
@@ -31,12 +32,17 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
   return async () => {
     const t = await getTranslations('console')
     const c = await getTranslations('common')
-    const title = dealTitle(t, c, view.deal)
+    /* Desk pass: a dealer's sale or a provider's engagement, opened on the desk's client console (the console sends their own officers to their sector's page), reads in the sector's nouns. */
+    const nouns = await sectorNouns(scope)
+    const title = nouns.title(view.deal)
     const price = formatAmount(view.deal.priceAed)
+    const amount = price === null ? c('money.notSet') : c('money.aed', { amount: price })
+    /* Providers keep no amount on an engagement, and no payments: the card is drawn only when one is on record. */
+    const showPayments = nouns.kind !== 'provider' || view.paymentRows.length > 0
     const decided = view.deal.status === 'cleared' || view.deal.status === 'declined'
     const proceedKind = view.rating === 'high' ? 'proceed_after_enhanced_checks' : 'proceed'
     const proceedOpen = view.mayChoose.includes(proceedKind)
-    const raise = await RaiseReportSection({ scope, subjectType: 'deal', subjectId: view.deal.dealId })
+    const raise = await RaiseReportSection({ scope, subjectType: 'deal', subjectId: view.deal.dealId, description: nouns.raiseAbout })
     const enhancedChecks = view.partyDetail.reduce((least, party) => (party.rating === 'high' ? Math.min(least, party.enhancedChecks) : least), Number.POSITIVE_INFINITY)
 
     return (
@@ -47,7 +53,12 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
             title={title}
             /* Brief 7.2: "Sale, AED 3,450,000, agent Demo Agent". The agent is the deal's own (dealForDecision `agent`). */
             subtitle={
-              view.agent === null
+              /* Outside real estate: the record and, for a dealer, its amount. Who is the "agent" on a sale or an engagement is not settled (256). */
+              nouns.kind === 'dealer'
+                ? `${nouns.record}, ${amount}`
+                : nouns.kind === 'provider'
+                  ? nouns.record
+                  : view.agent === null
                 ? t('decision.subtitleNoAgent', { type: t(`decision.dealType.${view.deal.type}`), price: price === null ? c('money.notSet') : c('money.aed', { amount: price }) })
                 : t('decision.subtitle', { type: t(`decision.dealType.${view.deal.type}`), price: price === null ? c('money.notSet') : c('money.aed', { amount: price }), agent: actorName(t, view.agent) })
             }
@@ -101,7 +112,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 <ul className="flex flex-col gap-6" data-testid="decision-parties">
                   {view.partyDetail.map((party) => (
                     <li key={party.partyId} data-party={party.partyId}>
-                      <PartyCard t={t} c={c} base={scope.base} dealId={view.deal.dealId} party={party} link={linkPanels(t, scope, view.deal.dealId, party)} />
+                      <PartyCard t={t} nouns={nouns} colour={scope.sector.colour} base={scope.base} dealId={view.deal.dealId} party={party} link={linkPanels(t, scope, view.deal.dealId, party)} />
                     </li>
                   ))}
                 </ul>
@@ -109,12 +120,13 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
             </Section>
 
             {/* Brief 7.2: the Payments card, one row per payment, the engine's own marker on a payment that calls for a threshold report. */}
+ {showPayments ? (
             <Section id="payments" title={t('decision.paymentsCard.title')}>
-              <IndexCard sector="lagoon" className="flex flex-col gap-4" data-testid="decision-payments">
+              <IndexCard sector={scope.sector.colour} className="flex flex-col gap-4" data-testid="decision-payments">
                 {view.paymentRows.length === 0 ? (
                   <p className="text-body text-ink-2">{t('decision.paymentsCard.empty')}</p>
                 ) : (
-                  <ul className="flex flex-col gap-6" aria-label={t('decision.paymentsCard.caption')}>
+                  <ul className="flex flex-col gap-6" aria-label={nouns.paymentsCaption}>
                     {view.paymentRows.map((payment) => (
                       <li key={payment.id} id={`payment-${encodeURIComponent(payment.id)}`} className="scroll-mt-24 rounded-row target:outline-2 target:outline-offset-4 target:outline-cobalt-500" data-testid="decision-payment" data-payment={payment.id} data-reports={payment.reports.join(' ')}>
                         <RowCard className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
@@ -187,6 +199,7 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                 </div>
               ) : null}
             </Section>
+            ) : null}
 
             <Section id="blockers" title={t('decision.blockers')} description={view.blockerList.length === 0 ? undefined : t('decision.blockersBody')}>
               {view.blockerList.length === 0 ? (
@@ -228,8 +241,8 @@ export async function DecisionScreen({ scope, params }: { scope: ConsoleScope; p
                     label: t('decision.form.decision'),
                     required: t('decision.form.decisionRequired'),
                     options: [
-                      { value: proceedKind, label: t(`decisions.kind.${proceedKind}`), hint: proceedOpen ? t('decision.form.hint.proceed') : t('decision.form.hint.proceedBlocked'), disabled: !proceedOpen },
-                      { value: 'decline', label: t('decisions.kind.decline'), hint: t('decision.form.hint.decline') },
+                      { value: proceedKind, label: t(`decisions.kind.${proceedKind}`), hint: proceedOpen ? nouns.proceedHint : t('decision.form.hint.proceedBlocked'), disabled: !proceedOpen },
+                      { value: 'decline', label: t('decisions.kind.decline'), hint: nouns.declineHint },
                       { value: 'hold', label: t('decisions.kind.hold'), hint: t('decision.form.hint.hold') },
                     ],
                   },
@@ -338,7 +351,7 @@ function linkPanels(t: ConsoleT, scope: ConsoleScope, dealId: string, party: Par
 }
 
 /** One party on the deal (brief 7.2): its side as the index tab, its checklist as a progress ring, its latest rating as a risk meter. */
-function PartyCard({ t, c, base, dealId, party, link }: { t: ConsoleT; c: CommonT; base: string; dealId: string; party: PartyDetail; link: ReactNode }) {
+function PartyCard({ t, nouns, colour, base, dealId, party, link }: { t: ConsoleT; nouns: SectorNouns; colour: ConsoleScope['sector']['colour']; base: string; dealId: string; party: PartyDetail; link: ReactNode }) {
   const href = `${base}/parties/${encodeURIComponent(party.partyId)}`
   const needed = CHECKLIST_ORDER.filter((key) => party.checklist[key] !== 'not_needed')
   const done = needed.filter((key) => party.checklist[key] === 'done').length
@@ -346,7 +359,7 @@ function PartyCard({ t, c, base, dealId, party, link }: { t: ConsoleT; c: Common
     CHECKLIST_ORDER.map((key) => [key, { label: `${t(`decision.checklist.${key}`)}: ${t(`decision.checklist.state.${party.checklist[key]}`)}`, done: party.checklist[key] === 'done', notNeeded: party.checklist[key] === 'not_needed' }]),
   ) as Parameters<typeof ProgressRing>[0]['parts']
   return (
-    <IndexCard tab={c(`side.${party.side}`)} sector="lagoon" className="flex flex-col gap-6" data-testid="decision-party-card">
+     <IndexCard tab={nouns.partyTab(party.side)} sector={colour} className="flex flex-col gap-6" data-testid="decision-party-card">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="flex min-w-0 flex-col gap-1">
           <h3 className="text-card break-words text-ink">

@@ -23,6 +23,8 @@ vi.mock('@/server/context', () => ({ getInvitationDeps: async () => ({ system: {
 const joined = { userId: 'user-local-demo-admin', orgId: 'DEMO-ORG-INVITE', role: 'admin' as 'admin' | 'agent' }
 vi.mock('@/server/usecases', () => ({
   UseCaseError: class extends Error {},
+  /* The door is tested in invitationDoor.test.ts and actions-door.test.ts. */
+  refuseUnlessThroughInvitationDoor: async () => undefined,
   acceptInvitation: async () => ({ orgId: joined.orgId, role: joined.role }),
   acceptInvitationBySignUp: async () => joined,
 }))

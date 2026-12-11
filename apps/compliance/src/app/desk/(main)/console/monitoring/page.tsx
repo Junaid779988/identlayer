@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export default async function DeskMonitoringPage() {
   const page = await getPageContext('desk', await deskClientInSession())
   if (page === null) return null
-  const open = await openDeskConsole(page.ctx)
+  const open = await openDeskConsole(page.ctx, '/desk/console/monitoring')
   if (open.scope === null) return open.unavailable
   const scope = open.scope
   return MonitoringScreen({ scope })

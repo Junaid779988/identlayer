@@ -66,7 +66,7 @@ export default async function AdminOrganisation({ params }: { params: Promise<{ 
           return plan === undefined ? planId : b(`plans.${plan.nameKey}`)
         }
         return (
-          <div className="flex flex-col gap-12" data-testid="admin-organisation">
+          <div className="flex flex-col gap-16" data-testid="admin-organisation">
             <div className="flex flex-col gap-4">
               <Link asChild quiet>
                 <NextLink href="/admin" className="inline-flex items-center gap-2">
@@ -82,7 +82,7 @@ export default async function AdminOrganisation({ params }: { params: Promise<{ 
             </div>
             <Note icon={<ShieldCheck size={20} strokeWidth={1.75} />}>{t('common.privacy')}</Note>
 
-            <div className="grid gap-12 lg:grid-cols-12">
+            <div className="grid gap-16 lg:grid-cols-12 lg:gap-6">
               <Section id="setup" title={t('organisation.setup')} className="lg:col-span-7">
                 <Facts
                   items={[
@@ -97,7 +97,7 @@ export default async function AdminOrganisation({ params }: { params: Promise<{ 
                   ]}
                 />
               </Section>
-              <div className="flex flex-col gap-12 lg:col-span-5">
+              <div className="flex flex-col gap-16 lg:col-span-5">
                 <Section id="people" title={t('organisation.people')}>
                   <Facts items={ROLE_ORDER.filter((role) => (org.roles[role] ?? 0) > 0).map((role) => [t(`organisation.roles.${role}`), plural(org.roles[role] ?? 0).n] as const)} />
                 </Section>

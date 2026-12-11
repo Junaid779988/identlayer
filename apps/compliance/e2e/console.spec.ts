@@ -252,7 +252,7 @@ test.describe('the console for a named officer', () => {
         await other.getByTestId('filing-record').scrollIntoViewIfNeeded()
         const file = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'console', `report-filed-goaml-day-${width}.png`)
         await other.screenshot({ path: file })
-        expect(fs.statSync(file).size).toBeLessThan(1.5 * 1024 * 1024)
+        expect(fs.statSync(file).size).toBeLessThan(1_500_000)
         await context.close()
       }
     }

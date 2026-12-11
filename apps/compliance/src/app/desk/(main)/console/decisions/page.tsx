@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export default async function DeskDecisionsPage() {
   const page = await getPageContext('desk', await deskClientInSession())
   if (page === null) return null
-  const open = await openDeskConsole(page.ctx)
+  const open = await openDeskConsole(page.ctx, '/desk/console/decisions')
   if (open.scope === null) return open.unavailable
   return DecisionsScreen({ scope: open.scope })
 }

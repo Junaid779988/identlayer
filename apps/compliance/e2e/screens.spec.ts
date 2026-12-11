@@ -17,7 +17,7 @@ const MILESTONE = process.env['MILESTONE'] ?? 'm2'
 if (!/^[a-z0-9][a-z0-9-]*$/.test(MILESTONE)) throw new Error('MILESTONE must be a short name such as m2')
 const OUT = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', MILESTONE)
 const WIDTHS = [1440, 390] as const
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 test.use({ deviceScaleFactor: 2 })
 

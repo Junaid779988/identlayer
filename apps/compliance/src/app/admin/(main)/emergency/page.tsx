@@ -26,7 +26,7 @@ export default async function AdminEmergency() {
   const reason = { kind: 'reason' as const, label: t('emergency.reason'), hint: t('emergency.reasonHint'), required: t('emergency.reasonRequired'), minLength: 10 }
   const common = { working: t('emergency.working'), done: t('emergency.done'), cancel: t('common.cancel'), closeLabel: t('common.close'), errors, input: reason }
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('emergency.title')} subtitle={t('emergency.subtitle')} />
       <Note icon={<TriangleAlert size={20} strokeWidth={1.75} />} tone="hold">
         {t('emergency.body')}

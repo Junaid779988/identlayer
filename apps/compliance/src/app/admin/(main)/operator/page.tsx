@@ -89,7 +89,7 @@ export default async function AdminOperatorQueue() {
   )
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('operator.title')} subtitle={t('operator.subtitle', plural(waiting.length))} />
       <Note icon={<Wrench size={20} strokeWidth={1.75} />}>{t('operator.body')}</Note>
       {items.length === 0 ? (

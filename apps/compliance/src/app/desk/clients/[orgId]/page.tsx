@@ -106,7 +106,7 @@ export default async function DeskClient({ params }: { params: Promise<{ orgId: 
                 {view.notes.length === 0 ? (
                   <p className="text-body text-ink-2">{t('client.notesEmpty')}</p>
                 ) : (
-                  <ol className="flex flex-col gap-3" data-testid="handoff-notes">
+                  <ol className="flex flex-col gap-6" data-testid="handoff-notes">
                     {view.notes.map((note) => (
                       <li key={note.id} className="flex flex-col gap-1 rounded-evidence bg-mist p-4">
                         <p className="text-body whitespace-pre-line text-ink">{note.note}</p>

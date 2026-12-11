@@ -4,7 +4,8 @@
     "realDate": "Use a real date",
     "keepUnder": "Keep it under {max} characters",
     "seniorManagement": "Give the name, the role and the date, or leave all three empty",
-    "bytes": "Send the file as bytes"
+    "bytes": "Send the file as bytes",
+    "observationUnknown": "Choose only observations your sector reads"
   },
   "apiKeys": {
     "name": "Give the key a name",

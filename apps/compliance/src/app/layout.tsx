@@ -6,6 +6,7 @@ import '@fontsource-variable/readex-pro'
 import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import { clientMessages } from '@/i18n/messages'
+import { failIfArmed } from '@/server/test-failure'
 import './globals.css'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,6 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** English only. The language comes from src/i18n/request.ts, so there is one place that names it. */
 export default async function RootLayout({ children }: { children: ReactNode }) {
+  /* Test only (IDENTLAYER_TEST_ERROR_PAGES, src/server/test-failure.ts): reaches global-error.tsx through a real failed request. Off, nothing is read. */
+  failIfArmed('root')
   const locale = await getLocale()
   return (
     <html lang={locale} dir="ltr">

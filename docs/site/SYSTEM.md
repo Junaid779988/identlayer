@@ -45,7 +45,7 @@ Tokens added for the site, in `packages/ui/tokens.css`:
 | `--weight-lede`, `--weight-site-body`, `--weight-site-strong` | 320, 340, 450 | Text weights |
 | `--tracking-display-tight`, `--tracking-display-section`, `--leading-display-tight`, `--leading-lede` | | Display and lede setting |
 | `--site-max`, `--site-margin`, `--site-gutter` | 1440, 48, 24 (phone: 20, 16) | The grid |
-| `--site-section-gap` | 176 (phone 120) | Space above each section |
+| `--site-section-gap` | 96 at every width (was 176, phone 120, until the surfaces pass of 11 December 2026: brief 6.5 "64 between page sections (96 on marketing pages)"; question 272) | Space above each section |
 | `--site-ink-pad` | 144 (phone 96) | Padding inside the ink section |
 | `--site-nav-h` | 80 (phone 64) | Nav height; sticky stages sit under it |
 | `--site-drawing-gap` | 104 (phone 56) | A drawing under its copy |
@@ -61,7 +61,7 @@ The on-ink colours are also Tailwind utilities (`text-on-ink-2`, `bg-on-ink-rule
 All server components.
 
 ```tsx
-<Section id="files" className="ed-files" labelledBy="files-head">   {/* 176 px above, ink rule, 12-column grid */}
+<Section id="files" className="ed-files" labelledBy="files-head">   {/* 96 px above, ink rule, 12-column grid */}
   <Head id="files-head" size="3xl">{t('title')}</Head>             {/* 4xl hero only; 3xl one statement per page; 2xl section heads (default); xl page heads and closing */}
   <Notes scope="files" notes={[{ n: '1', text: say(t, 'notes.n1', 'files') }]} />
   <Lede><p>{say(t, 'p1', 'files')}</p></Lede>                       {/* 25 px */}

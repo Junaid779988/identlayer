@@ -32,6 +32,14 @@ function entries(t: Messages): FileSpineEntry[] {
  * carries no report marker and no hint of one, as on the agent's deal page
  * (`app/app/deals/[id]/page.tsx`); the officer's marker looks like the
  * console's (`DecisionScreen`, payment report marker).
+ *
+ * The spine and the two readers show one deal at one moment (cleanup pass):
+ * the buyer is cleared (the spine's decision is on the buyer, which is what a
+ * buyer file needs, `issueBuyerFile` in `server/usecases/buyerFiles.ts`), the
+ * REAR draft is prepared, and the deal itself has no decision yet. So the
+ * officer reads it in progress and the agent reads "With compliance", as
+ * `dealStatusForAgent` gives for any deal not cleared or declined. Before,
+ * the spine said "Decision: cleared" while the officer's card was on hold.
  */
 export function RecordKinds({ t }: { t: Messages }) {
   const r = t.record
@@ -71,7 +79,7 @@ export function RecordKinds({ t }: { t: Messages }) {
           <Specimen label={v.officer} className="items-stretch" data-testid="view-officer">
             <IndexCard tab={t.cards.tab.payments} sector="lagoon">
               <div className="flex flex-col items-start gap-4">
-                <StatusPill status="hold" label={t.statusName.hold} />
+                <StatusPill status="progress" label={t.statusName.progress} />
                 {payments(true)}
               </div>
             </IndexCard>

@@ -41,7 +41,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
         </div>
         <p className="text-caption text-ink-2">{dataMode() === 'local' ? t('aside.local') : c('brand')}</p>
       </aside>
-      <main id="main-content" className="flex min-h-dvh flex-col gap-12 px-5 py-8 sm:px-8 md:col-span-7 md:px-16 md:py-16">
+      <main id="main-content" className="flex min-h-dvh flex-col gap-16 px-5 py-8 sm:px-8 md:col-span-7 md:px-16 md:py-16">
         <NextLink href="/" className="self-start rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 md:hidden">
           <BrandMark />
         </NextLink>

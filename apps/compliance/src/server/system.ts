@@ -229,36 +229,22 @@ export interface SystemPortOptions {
 
 export function createSystemPort(store: Store, options: SystemPortOptions = {}): SystemPort {
   /**
-   * The local store only lets someone who may see reports write one. The
-   * system acts in the name of the organisation's officer, then its deputy,
-   * then its owner, then a managed officer named for it. With none of them,
-   * nobody could act on a draft anyway, and an officer-only event records why
-   * none was created.
-   */
-  async function reportWriter(orgId: string): Promise<Caller | null> {
-    const org = await store.organisations.get(orgId)
-    if (org === null) return null
-    const members = await store.memberships.list(orgId)
-    for (const role of ['officer', 'deputy_officer', 'owner'] as const) {
-      const member = members.find((row) => row.role === role)
-      if (member) return { userId: member.userId, orgId, role, orgType: org.type }
-    }
-    for (const other of await store.organisations.list({ type: 'managed_service' })) {
-      const assigned = (await store.managedAssignments.list(other.id, { clientOrgId: orgId })).find((row) => row.namedAsOfficer)
-      if (!assigned) continue
-      const membership = (await store.memberships.list(other.id, { userId: assigned.userId })).find(
-        (row) => row.role === 'officer' || row.role === 'deputy_officer',
-      )
-      if (membership) return { userId: assigned.userId, orgId: other.id, role: membership.role, orgType: 'managed_service' }
-    }
-    return null
-  }
-
-  /**
-   * Who reads officer-only data for a system operation: the organisation's
-   * officer, then its deputy, then a managed officer named for it. Never the
-   * owner or anyone else (owner links pass, 10 December 2026): with none of
-   * them, null, and the caller defers.
+   * Who reads officer-only data, and writes reports, for a system operation:
+   * the organisation's officer, then its deputy, then a managed officer named
+   * for it. Never the owner or anyone else (owner links pass, 10 December
+   * 2026): with none of them, null, and the caller defers.
+   *
+   * Report drafts (syncReportDrafts), a link holder's consent
+   * (consentRecorded) and withdrawn shares (sharesTo) use it too (writer
+   * pass, 11 December 2026). Before, they used a reportWriter that fell back
+   * from the deputy to the owner before a named desk officer and read only
+   * the first named desk assignment: report.draft_not_created could never
+   * fire in an organisation with an owner, and a payment recorded by the
+   * owner's agents put a ready report back to draft as the owner. Every
+   * other report write goes through requireNamedOfficer, which refuses the
+   * owner; brief 5 lets the owner draft reports and question 97 holds that
+   * open, so until the owner answers it the system writes none as the owner
+   * either (CLAUDE.md rule 1: a named officer decides).
    */
   async function officerReader(orgId: string): Promise<Caller | null> {
     const org = await store.organisations.get(orgId)
@@ -412,7 +398,7 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
 
     async syncReportDrafts(orgId, specs, at) {
       if (specs.length === 0) return
-      const writer = await reportWriter(orgId)
+      const writer = await officerReader(orgId)
       const event = (subjectType: string, subjectId: string, kind: string, summary: string, payload: unknown) =>
         store.events.append(orgId, {
           subjectType,
@@ -490,7 +476,8 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
     },
 
     async consentRecorded(orgId, partyId, kind) {
-      const reader = await reportWriter(orgId)
+      /* Read as an officer only, never the owner: with none, no consent is read (question 265). */
+      const reader = await officerReader(orgId)
       if (reader === null) return false
       const events = await store.events.list(reader, orgId, { subjectType: 'party', subjectId: partyId, kind: `consent.${kind}` })
       return events.length > 0
@@ -531,8 +518,8 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
         if (org.id === orgId) continue
         const shares = await store.shares.list(org.id, { toOrgId: orgId })
         if (shares.length === 0) continue
-        /* A withdrawal is an event about the share. Read as the organisation's officer; with nobody to read as, nothing is shown. */
-        const reader = await reportWriter(org.id)
+        /* A withdrawal is an event about the share. Read as the organisation's officer (never the owner); with nobody to read as, nothing is shown (question 265). */
+        const reader = await officerReader(org.id)
         if (reader === null) continue
         const withdrawn = new Set((await store.events.list(reader, org.id, { subjectType: 'share', kind: 'file.share_withdrawn' })).map((event) => event.subjectId))
         for (const share of shares) {

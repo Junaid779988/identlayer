@@ -20,7 +20,7 @@ export default async function SignUpPage() {
   const developerWords = { field: 'kind', by: { developer: { label: t('signUp.organisationDeveloper'), hint: t('signUp.organisationDeveloperHint'), required: t('signUp.required.organisationDeveloper') } } }
   if (service) {
     return (
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-16">
         <header className="flex flex-col gap-3">
           <h1 className="text-section text-ink md:text-page">{t('signUp.title')}</h1>
           <p className="max-w-reading text-body text-ink-2">{t('signUp.service.body')}</p>
@@ -58,7 +58,7 @@ export default async function SignUpPage() {
     )
   }
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <header className="flex flex-col gap-3">
         <h1 className="text-section text-ink md:text-page">{local ? t('signUp.title') : t('signUp.notConfiguredTitle')}</h1>
         <p className="max-w-reading text-body text-ink-2">{local ? t('signUp.body') : t('signUp.notConfigured')}</p>

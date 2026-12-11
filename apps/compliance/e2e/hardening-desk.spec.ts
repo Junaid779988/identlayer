@@ -18,7 +18,7 @@ import { signInAs, streamed } from './helpers'
 
 const ESTATES = 'org-demo-estates'
 const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'hardening')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 function estatesParty(): string {
   const file = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'hardening-desk-e2e', 'local.json')

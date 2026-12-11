@@ -51,7 +51,7 @@ export default async function PartyPage({ params }: { params: Promise<{ id: stri
                       {t('party.outstandingEmpty')}
                     </p>
                   ) : (
-                    <ul className="flex flex-col gap-2" data-testid="outstanding">
+                    <ul className="flex flex-col gap-6" data-testid="outstanding">
                       {view.outstanding.map((step) => (
                         <li key={step} className="flex items-center justify-between gap-4 rounded-evidence border border-line bg-canvas p-4">
                           <span className="text-body text-ink">{t(`step.${step}`)}</span>

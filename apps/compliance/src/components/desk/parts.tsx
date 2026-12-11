@@ -1,4 +1,5 @@
 import { ICON_SIZE, DeadlineChip, Link, StatusPill } from '@identlayer/ui'
+import { withMatchReturn } from '@/config/return-paths'
 import { ArrowLeft, Building2, CircleCheck, CircleHelp, CircleMinus, Clock } from 'lucide-react'
 import type { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
@@ -11,12 +12,13 @@ export type DeskT = Awaited<ReturnType<typeof getTranslations<'desk'>>>
 
 /** Where a queue item opens in the client console. The client itself is in the session, never in the address. */
 /** `returnPath`: on the client console home, '/desk/console', carried to a match review for its back link (config/return-paths.ts, sector pass). */
-export function deskConsoleHref(item: QueueItem, returnPath?: '/desk/console'): string {
+export function deskConsoleHref(item: QueueItem, returnPath?: '/desk/console' | '/desk/queue'): string {
   switch (item.kind) {
     case 'match_review': {
       if (item.partyId === null) return '/desk/console'
       const review = `/desk/console/matches/${encodeURIComponent(item.partyId)}/${encodeURIComponent(item.listEntryReference)}`
-      return returnPath === undefined ? review : `${review}?from=${encodeURIComponent(returnPath)}`
+      /* The page it was opened from, checked against the allowlist (config/return-paths.ts): the client console home or, desk pass, the cross-client queue. */
+      return returnPath === undefined ? review : withMatchReturn(review, returnPath)
     }
     case 'report':
       return `/desk/console/reports/${encodeURIComponent(item.reportId)}`
@@ -156,7 +158,7 @@ export function RolePill({ t, named }: { t: DeskT; named: boolean }) {
 export function ActivityList({ t, activity, empty }: { t: DeskT; activity: readonly DeskActivity[]; empty: string }) {
   if (activity.length === 0) return <p className="text-body text-ink-2">{empty}</p>
   return (
-    <ol className="flex flex-col gap-3" data-testid="desk-activity">
+    <ol className="flex flex-col gap-6" data-testid="desk-activity">
       {activity.map((row) => (
         <li key={row.id} className="flex items-start gap-3 rounded-evidence bg-mist p-4">
           {row.action === 'console_opened' ? <Clock aria-hidden size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink-2" /> : <CircleCheck aria-hidden size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cleared-700" />}

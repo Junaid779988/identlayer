@@ -98,7 +98,7 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
                   {file.documents.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.supplier.documentsEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="supplier-documents">
+                    <ul className="flex flex-col gap-6" data-testid="supplier-documents">
                       {file.documents.map((document) => (
                         <li key={`${document.at}:${document.reference}`} className="flex flex-col gap-1 rounded-evidence border border-line bg-canvas p-4" data-testid="supplier-document">
                           <span className="text-body font-medium text-ink">{t(`officer.documentKind.${document.kind}`)}</span>
@@ -140,7 +140,7 @@ export default async function DealerSupplierPage({ params }: { params: Promise<{
                       return (
                         <div key={group} className="flex flex-col gap-4">
                           <h3 className="text-label text-ink">{t(`officer.supplier.group.${group}`)}</h3>
-                          <ul className="flex flex-col gap-3" data-testid="supplier-requirements">
+                          <ul className="flex flex-col gap-6" data-testid="supplier-requirements">
                             {items.map((item) => (
                               <li key={item.id} className="flex flex-col gap-3 rounded-evidence border border-line bg-canvas p-4" data-testid="supplier-requirement" data-requirement={item.id} data-source={item.source.kind === 'confirmed' ? item.source.requirementId : 'not-confirmed'}>
                                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-6">

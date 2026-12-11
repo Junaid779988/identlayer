@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic'
 export default async function DeskNewDealPage() {
   const page = await getPageContext('desk', await deskClientInSession())
   if (page === null) return null
-  const open = await openDeskConsole(page.ctx)
+  const open = await openDeskConsole(page.ctx, '/desk/console/deals/new')
   if (open.scope === null) return open.unavailable
   const t = await getTranslations('desk')
   const w = await getTranslations('workspace')

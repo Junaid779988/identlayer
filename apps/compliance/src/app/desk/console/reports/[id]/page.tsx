@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export default async function DeskReportPage({ params }: { params: Promise<{ id: string }> }) {
   const page = await getPageContext('desk', await deskClientInSession())
   if (page === null) return null
-  const open = await openDeskConsole(page.ctx)
+  const open = await openDeskConsole(page.ctx, '/desk/console/reports/[id]')
   if (open.scope === null) return open.unavailable
   const scope = open.scope
   const render = await ReportScreen({ scope, params: await params })

@@ -37,7 +37,10 @@ async function tokenFor(address: string): Promise<string> {
   return token
 }
 
-const deps = () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now })
+const open = { hit: async () => ({ allowed: true, remaining: 1, resetAt: 0 }), size: () => 0 }
+/** The page's state for a view: the door is always open in these tests. */
+const viewState = (view: Awaited<ReturnType<typeof invitationView>>) => (view === null || view === 'rate_limited' ? view : view.state)
+const deps = () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now, door: { rateLimiter: open, clientKey: 'demo-address' } })
 
 async function subscribeWithSeats(quantity: number) {
   await h.gateways.billingRecords.append({
@@ -116,7 +119,7 @@ describe('invitations', () => {
     h.now = new Date(h.now.getTime() + 14 * 86_400_000)
     expect(await seatsUsed(h.as('owner'))).toBe(before - 1)
     expect(await failure(acceptInvitationBySignUp(deps(), { token, name: 'Demo Late', email: 'demo.late@demo.identlayer.test' }))).toEqual({ code: 'blocked', details: ['expired'] })
-    expect((await invitationView(deps(), token))?.state).toBe('expired')
+    expect(viewState(await invitationView(deps(), token))).toBe('expired')
     /* The same address can be invited again. */
     expect(await inviteMember(h.as('owner'), { email: 'demo.late@demo.identlayer.test', role: 'agent' })).toMatchObject({ sent: true })
   })

@@ -410,6 +410,39 @@ export function applyPriorDecisions(
   })
 }
 
+/**
+ * Whether the call in force on a match still stands (desk pass, 11 December
+ * 2026). A call is kept against the party and the list entry, with the hash
+ * of the entry as it was (`listEntryHash`) and the screening it was made on,
+ * whose list version hash says which version of the list the officer read.
+ *
+ *  - `none`: nobody has made a call.
+ *  - `in_force`: the entry is the one the call was made on, or the call kept
+ *    no hash (made before it was recorded), so nothing shows it changed.
+ *  - `needs_new_call`: the entry has changed since the call. The earlier call
+ *    stays on record (calls are append-only); an officer makes a new one.
+ *
+ * `earlierListVersion` is true when the call was made on a screening of a
+ * different list version from the one now on file, whether or not this entry
+ * changed: the call is shown as made against that earlier version.
+ */
+export interface MatchCallStanding {
+  state: 'none' | 'in_force' | 'needs_new_call'
+  earlierListVersion: boolean
+  /** The list version hash of the screening the call was made on, or null when not known. */
+  callListVersionHash: string | null
+}
+
+export function matchCallStanding(
+  call: { listEntryHash: string | null; listVersionHash: string | null } | null,
+  current: { listEntryHash: string; listVersionHash: string | null },
+): MatchCallStanding {
+  if (call === null) return { state: 'none', earlierListVersion: false, callListVersionHash: null }
+  const entryChanged = call.listEntryHash !== null && call.listEntryHash !== current.listEntryHash
+  const earlierListVersion = call.listVersionHash !== null && current.listVersionHash !== null && call.listVersionHash !== current.listVersionHash
+  return { state: entryChanged ? 'needs_new_call' : 'in_force', earlierListVersion, callListVersionHash: call.listVersionHash }
+}
+
 export interface RescreenResult {
   /** True when an officer has something new to look at. */
   anythingNew: boolean

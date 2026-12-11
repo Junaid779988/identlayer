@@ -395,6 +395,11 @@
     "enhancedRequired": "The rating is high, so the sale cannot proceed until the checks below are on record.",
     "backToRecord": "Back to the sale",
     "profileMismatch": "The sale does not fit what the party earns or owns",
-    "backHome": "Back to the dealer queue"
+    "backHome": "Back to the dealer queue",
+    "partyTab": "Customer",
+    "proceedHint": "The sale may go ahead.",
+    "declineHint": "The sale does not go ahead.",
+    "paymentsCaption": "Payments on this sale, one per row",
+    "raiseAbout": "Use this when you suspect something about this sale. The draft names this sale, and only compliance can see that a report exists."
   }
 }

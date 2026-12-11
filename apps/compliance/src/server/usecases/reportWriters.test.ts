@@ -4,10 +4,13 @@
  * markReportFiled) starts with requireNamedOfficer, so the owner reads reports
  * and writes none, in local mode as in supabase mode (where
  * `app.can_write_reports` refuses the owner as well). The local store
- * underneath is looser (an owner passes `callerSeesOfficerOnly`), and the
- * system's own drafts fall back to the owner as writer when no officer or
- * deputy exists (`reportWriter`, ../system.ts); neither is a path a person
- * reaches. This holds both facts so the question's text stays true.
+ * underneath is looser (an owner passes `callerSeesOfficerOnly`), which no
+ * path a person reaches uses. The system's own drafts are written as the
+ * officer, the deputy or a named desk officer, never the owner (officerReader,
+ * ../system.ts, since the writer pass of 11 December 2026; tested in
+ * ../report-writer-officer-only.integration.test.ts and
+ * ../report-writer.postgres.test.ts). This holds the use-case side so the
+ * question's text stays true.
  */
 import fs from 'node:fs'
 import path from 'node:path'

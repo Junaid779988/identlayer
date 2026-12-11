@@ -40,6 +40,17 @@ export interface SectorNouns {
    * (core engagementStaffSpine, `detail.spine` in csp.json and auditors.json).
    */
   spineSummary: (event: { kind?: string; summary: string }) => string
+  /** The index tab of a party card on the decision page: the side for a brokerage ("Buyer", "Seller"), the customer or the client otherwise (desk pass). */
+  partyTab: (side: string) => string
+  /** The decision form's hints for "proceed" and "decline", naming the record. */
+  proceedHint: string
+  declineHint: string
+  /** The decision page's payments list caption. */
+  paymentsCaption: string
+  /** A match review's back link to the record's decision page (review.backTo.decision for a brokerage). */
+  backToRecord: string
+  /** "Raise a report" on the decision page: what the draft names. */
+  raiseAbout: string
   /** The record's title in the sector's words. */
   title: (deal: DealRef | null) => string
   /** Where the record opens: the console's deal page for a brokerage (and on the desk), the sector's own officer page otherwise. */
@@ -71,6 +82,12 @@ export async function sectorNouns(scope: { sector: ConsoleSector; base: string }
       enhancedRequired: t('enhanced.bodyRequired'),
       profileMismatch: t('risk.form.observation.financial_profile_mismatch'),
       spineSummary: (event) => event.summary,
+      partyTab: (side) => c(side === 'seller' ? 'side.seller' : 'side.buyer'),
+      proceedHint: t('decision.form.hint.proceed'),
+      declineHint: t('decision.form.hint.decline'),
+      paymentsCaption: t('decision.paymentsCard.caption'),
+      raiseAbout: t('raise.bodyDeal'),
+      backToRecord: t('review.backTo.decision'),
       title: (deal) => dealTitle(t, c, deal),
       href: consoleDeal,
     }
@@ -90,6 +107,12 @@ export async function sectorNouns(scope: { sector: ConsoleSector; base: string }
       profileMismatch: d('consoleWords.profileMismatch'),
       /* A dealer officer reads a party's events on the dealer files (dealerSpine), not the console party page (config/console-sector.ts). */
       spineSummary: (event) => event.summary,
+      partyTab: () => d('consoleWords.partyTab'),
+      proceedHint: d('consoleWords.proceedHint'),
+      declineHint: d('consoleWords.declineHint'),
+      paymentsCaption: d('consoleWords.paymentsCaption'),
+      raiseAbout: d('consoleWords.raiseAbout'),
+      backToRecord: d('consoleWords.backToRecord'),
       /* `community` holds the goods (usecases/_dealer.ts); `unit` holds the invoice reference, never a title. */
       title: (deal) => (deal === null ? d('consoleWords.noRecord') : (deal.community ?? d('consoleWords.untitled'))),
       href: (base, dealId) => (onConsole ? `/dealer/officer/sales/${encodeURIComponent(dealId)}` : consoleDeal(base, dealId)),
@@ -108,6 +131,12 @@ export async function sectorNouns(scope: { sector: ConsoleSector; base: string }
     enhancedRequired: p('consoleWords.enhancedRequired'),
     profileMismatch: p('consoleWords.profileMismatch'),
     spineSummary: (event) => (event.kind === 'party.added' ? p('detail.spine.party_added') : event.summary),
+    partyTab: () => p('consoleWords.partyTab'),
+    proceedHint: p('consoleWords.proceedHint'),
+    declineHint: p('consoleWords.declineHint'),
+    paymentsCaption: p('consoleWords.paymentsCaption'),
+    raiseAbout: p('consoleWords.raiseAbout'),
+    backToRecord: p('consoleWords.backToRecord'),
     /* `community` holds the engagement's title (usecases/_engagement.ts); `unit` holds the covered service's id. */
     title: (deal) => (deal === null ? p('consoleWords.noRecord') : (deal.community ?? p('consoleWords.untitled'))),
     href: (base, dealId) => (onConsole ? `/provider/officer/${encodeURIComponent(dealId)}` : consoleDeal(base, dealId)),

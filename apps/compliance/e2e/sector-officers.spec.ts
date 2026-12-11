@@ -38,7 +38,7 @@ import { SCREENS } from './key-screen'
 const expect = baseExpect.configure({ timeout: 20_000 })
 const SHOTS = process.env['SECTOR_SHOTS'] === '1'
 const WIDTHS = [390, 1440] as const
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 const BROKERAGE_NOUNS = /\b(deals?|brokers?|brokerage|buyers?|sellers?|property|properties)\b/i
 
 interface Fixtures {

@@ -34,7 +34,7 @@ test.describe.configure({ mode: 'serial' })
 const SHOTS = process.env['ACCOUNT_SHOTS'] === '1'
 if (SHOTS) test.use({ deviceScaleFactor: 2 })
 const SHOTS_DIR = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'account')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 /** The page as it stands, at 390 and 1440, only with ACCOUNT_SHOTS=1; the viewport is put back after. */
 async function shot(page: Page, name: string): Promise<void> {

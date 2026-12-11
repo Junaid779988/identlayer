@@ -21,13 +21,13 @@ import { seededHarness, type Harness } from '../test/harness'
 import { createSumsubIdentityGateway } from './gateways/identity-sumsub'
 import { FAKE_SUMSUB_APP_TOKEN, FAKE_SUMSUB_SECRET_KEY, FAKE_SUMSUB_WEBHOOK_SECRET, signedWebhook, startFakeSumsub, webhookFor, type FakeApplicant, type FakeSumsub } from './gateways/testing/sumsub-fake'
 import type { IdentityGateway } from './gateways/types'
+import { officersOf } from './jobs/run'
 import { DEMO_ORGS } from './personas'
 import { addParty, createDeal, declareOwner, giveLinkConsent, issuePartyLink, LINK_CONSENT_VERSION, openPartyLink, runIdentityCheck, type Ctx } from './usecases'
 import { reconcileOwnerLinks } from './usecases/_providerOwners'
 import { COMPANY_STRUCTURE_LINK_SUMMARY, handleSumsubWebhook, SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookDeps } from './webhooks/sumsub'
 
 const REALTY = DEMO_ORGS.realty.id
-const officer = { userId: 'user-demo-officer', orgId: REALTY, role: 'officer' as const, orgType: 'brokerage' as const }
 const consent = { textVersion: LINK_CONSENT_VERSION, agreed: true } as const
 const ENV = {
   SUMSUB_APP_TOKEN: FAKE_SUMSUB_APP_TOKEN,
@@ -52,8 +52,8 @@ beforeEach(async () => {
     system: h.system,
     contextFor: async (orgId) => h.asSystem(orgId, SUMSUB_WEBHOOK_ACTOR),
     refuseTestEvents: false,
-    /* As context.ts: the officer reads through the server's store. */
-    ownerLinkReader: async () => ({ caller: officer, store: h.host.store }),
+    /* As context.ts: whether there is an officer to read and write the record as. */
+    officerExists: async (orgId) => (await officersOf({ store: h.host.store }, orgId)).length > 0,
   }
 })
 
@@ -182,7 +182,7 @@ describe('the Sumsub companyStructureChanged webhook', () => {
   it('defers when the organisation has no officer to read the record, and the officer\'s run records it once; refuses a bad signature', async () => {
     const flow = await companyWithOwner({ link: true })
     const delivery = signedWebhook(webhookFor(flow.atSumsub, 'companyStructureChanged'))
-    expect(await handleSumsubWebhook(delivery, { ...deps, ownerLinkReader: async () => undefined })).toEqual({ status: 200, body: { received: true, outcome: 'deferred_no_officer' } })
+    expect(await handleSumsubWebhook(delivery, { ...deps, officerExists: async () => false })).toEqual({ status: 200, body: { received: true, outcome: 'deferred_no_officer' } })
     expect(await handleSumsubWebhook(signedWebhook(webhookFor(flow.atSumsub, 'companyStructureChanged'), 'demo-other-secret'), deps)).toMatchObject({ status: 401 })
     expect(await linkedEvents('officer', flow.company.id)).toHaveLength(0)
     /* Webhook pass: the record is the pending reconcile. The officer's run (as "Screen again" and the daily job) records the link, once. */

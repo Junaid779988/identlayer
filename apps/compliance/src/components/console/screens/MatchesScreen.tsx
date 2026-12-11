@@ -1,4 +1,5 @@
-import { EmptyState, Link, matchStatus, OverlapIllustration, RowCard, StatusPill } from '@identlayer/ui'
+import { EmptyState, Link, matchStatus, OverlapIllustration, StatusPill } from '@identlayer/ui'
+import { OpenedRowCard } from '@/components/shell/OpenedCard'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { actorName, DeadlineBadge, listName, matchHref, Section, type ConsoleT } from '@/components/console/parts'
@@ -29,7 +30,10 @@ function matchRow(t: ConsoleT, nouns: SectorNouns, base: string, match: MatchSum
       strength: { node: strength, sort: match.band === 'strong' ? 0 : 1 },
       deal: { node: deal, sort: deal },
       deadline: { node: <DeadlineBadge t={t} deadline={match.deadline} align="start" />, sort: deadlineSort(match.deadline) },
-      call: match.decision
+      /* Desk pass: a match whose entry changed since its call waits again, with the earlier call named "needs a new call". */
+      call: match.standing.state === 'needs_new_call'
+        ? { node: <StatusPill size="sm" status={matchStatus.waiting} label={t('review.needsNewCall')} />, sort: 'needs_new_call' }
+        : match.decision
         ? { node: <StatusPill size="sm" status={matchStatus[match.decision.decision]} label={t(`matches.call.${match.decision.decision}`)} />, sort: match.decision.decision }
         : { node: <span className="text-ink-2">{t('dense.none')}</span>, sort: '' },
       decided: match.decision
@@ -57,7 +61,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
   const nouns = await sectorNouns(scope)
 
   const column = (id: string, sortable = true): ConsoleColumn => ({ id, header: id === 'deal' ? nouns.record : t(`dense.matches.${id}` as 'dense.matches.who'), sortable })
-  const waitingColumns = [column('who'), column('list'), column('entry'), column('strength'), column('deal'), column('deadline'), column('open', false)]
+  const waitingColumns = [column('who'), column('list'), column('entry'), column('strength'), column('deal'), column('deadline'), ...(waiting.some((match) => match.standing.state === 'needs_new_call') ? [column('call')] : []), column('open', false)]
   const decidedColumns = [column('who'), column('list'), column('entry'), column('call'), column('decided'), column('open', false)]
 
   const listView = await consoleViewFor(scope)
@@ -83,11 +87,16 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
               <ul className="flex flex-col gap-6" data-testid="matches-waiting">
                 {waiting.map((match) => (
                   <li key={`${match.partyId}:${match.listEntryReference}`}>
-                    <RowCard interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+                    <OpenedRowCard openKey={`${match.partyId}:${match.listEntryReference}`} interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
                       <div className="flex min-w-0 flex-col gap-1">
                         <p className="text-label text-ink">{who(t, match)}</p>
                         <p className="text-body text-ink-2">{t(match.band === 'strong' ? 'matches.rowStrong' : 'matches.rowPossible', { list: listName(t, match.list), entry: match.entryName })}</p>
                         <p className="text-caption font-normal text-ink-2">{nouns.title(match.deal)}</p>
+                        {match.standing.state === 'needs_new_call' ? (
+                          <p className="text-caption font-normal text-ink-2" data-testid="needs-new-call">
+                            {t('matches.needsNewCall')}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="flex shrink-0 flex-wrap items-start gap-4 md:justify-end">
                         <DeadlineBadge t={t} deadline={match.deadline} />
@@ -98,7 +107,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                           </NextLink>
                         </Link>
                       </div>
-                    </RowCard>
+                    </OpenedRowCard>
                   </li>
                 ))}
               </ul>
@@ -115,7 +124,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
               <ul className="flex flex-col gap-6" data-testid="matches-decided">
                 {decided.map((match) => (
                   <li key={`${match.partyId}:${match.listEntryReference}`}>
-                    <RowCard interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
+                    <OpenedRowCard openKey={`${match.partyId}:${match.listEntryReference}`} interactive className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
                       <div className="flex min-w-0 flex-col gap-1">
                         <p className="text-label text-ink">{who(t, match)}</p>
                         <p className="text-body text-ink-2">{t('matches.rowDecided', { list: listName(t, match.list), entry: match.entryName })}</p>
@@ -132,7 +141,7 @@ export async function MatchesScreen({ scope }: { scope: ConsoleScope }) {
                           </NextLink>
                         </Link>
                       </div>
-                    </RowCard>
+                    </OpenedRowCard>
                   </li>
                 ))}
               </ul>

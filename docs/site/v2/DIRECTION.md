@@ -107,12 +107,12 @@ The product's existing display tokens (61 and below, weight 600) are not used fo
 - **Under 760 px:** 4 columns, 16 px gutters, 20 px margins.
 - **Section opening:**
   - Each section opens on a 1 px ink rule across all 12 columns, then the head, ranged left and hung 0.04em into the margin.
-  - The space between sections is 176 px on desktop and 120 px on a phone. The ink section has 144 px of padding inside.
+  - The space between sections is 96 px at every width: brief 6.5, "64 between page sections (96 on marketing pages)", which this document's own opening says holds everywhere (surfaces pass, 11 December 2026; it was 176 on desktop and 120 on a phone, question 272). The ink section has 144 px of padding inside.
 - **Asymmetry is the default.** Copy never sits centred. Standard placements:
   - head in columns 1 to 8, body in 9 to 12, bottom-aligned with the head;
   - lede in 5 to 11, footnotes in 1 to 3 (sticky);
   - drawings across all 12, or 1 to 6 against 8 to 12.
-- **Spacing steps:** 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, plus 176 between sections. Drawings sit 96 to 104 px below their copy.
+- **Spacing steps:** 4, 8, 12, 16, 24, 32, 48, 64, 96, 128; 96 between sections. Drawings sit 96 to 104 px below their copy.
 - **On a phone:** footnotes follow their paragraph; drawings get their own tall version (the ownership chain has one), never a scaled-down desktop drawing.
 
 ## 5. Colour

@@ -1,18 +1,9 @@
-import { assessmentVisibleToAll, assessRisk, type EventRecord, type StoredRiskFactor } from '@identlayer/core'
+import { assessmentVisibleToAll, assessRisk, type EventRecord, type ObservationCode, type StoredRiskFactor } from '@identlayer/core'
 import { z } from 'zod'
-import { emit, notFound, packFor, parse, requireOfficer, storeCaller, type Ctx } from './_ctx'
+import { emit, notFound, packFor, parse, requireOfficer, storeCaller, UseCaseError, type Ctx } from './_ctx'
+import { WORDS } from './_words'
+import { partyObservations } from './packPartyOffer'
 import { matchesFor, partyGraph, paymentInput, sanctionsDecision } from './_facts'
-
-const OBSERVATION_CODES = [
-  'financial_profile_mismatch',
-  'offshore_or_opaque_structure',
-  'acts_through_third_party',
-  'unusual_urgency_or_funding_pattern',
-  'unusually_high_value',
-  'funds_from_unconnected_jurisdiction',
-  'funds_not_traceable',
-  'introduced_by_intermediary',
-] as const
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -21,7 +12,8 @@ export const assessPartyRiskInput = z.object({
   /** The deal whose payments count towards the rating. */
   dealId: z.string().min(1).nullable().default(null),
   /** Facts a person records because data alone cannot show them. Each may point at evidence events. */
-  observations: z.array(z.object({ code: z.enum(OBSERVATION_CODES), evidenceEventIds: z.array(z.string()).default([]) })).default([]),
+  /* Desk pass: any code the organisation's sector pack reads (core engagementObservations); checked against the pack below, as assessEngagementRisk does. For real estate that is the same eight codes as before. */
+  observations: z.array(z.object({ code: z.string().min(1).max(80), evidenceEventIds: z.array(z.string()).default([]) })).max(40).default([]),
   redFlags: z.array(z.object({ flagId: z.string().min(1), evidenceEventIds: z.array(z.string()).default([]) })).default([]),
   pep: z.enum(PEP_CATEGORIES).nullable().default(null),
   onboardingChannel: z.enum(['face_to_face', 'non_face_to_face']).nullable().default(null),
@@ -44,6 +36,8 @@ export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
   const party = await ctx.store.parties.get(ctx.orgId, data.partyId)
   if (party === null) throw notFound()
   const pack = await packFor(ctx)
+  const known = new Set<string>((await partyObservations(ctx, pack, party.id)).map((item) => item.code))
+  if (data.observations.some((item) => !known.has(item.code))) throw new UseCaseError('invalid_input', WORDS.shared.observationUnknown, ['observations'])
 
   const graph = await partyGraph(ctx, party.id)
   const root = graph.parties.find((node) => node.id === party.id)
@@ -61,7 +55,7 @@ export async function assessPartyRisk(ctx: Ctx, input: AssessPartyRiskInput) {
       subjectId: party.id,
       parties: [graph],
       payments,
-      observations: data.observations.map((item) => ({ code: item.code, evidenceRefs: item.evidenceEventIds })),
+      observations: data.observations.map((item) => ({ code: item.code as ObservationCode, evidenceRefs: item.evidenceEventIds })),
       redFlags: data.redFlags.map((item) => ({ flagId: item.flagId, evidenceRefs: item.evidenceEventIds })),
       sanctionsDecisions,
       ...(suspicion.length > 0 ? { suspicionReported: { evidenceRefs: suspicion.map((report) => `report:${report.id}`) } } : {}),

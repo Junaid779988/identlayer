@@ -103,7 +103,7 @@ export function OwnersScreen({
           {entity.owners.length === 0 ? (
             <p className="text-body text-ink-2">{entity.isCustomer ? t.empty : fill(t.needs.owners_missing, { company: entity.displayName })}</p>
           ) : (
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-6">
               {entity.owners.map((owner) => {
                 const link = issued[owner.partyId]
                 return (

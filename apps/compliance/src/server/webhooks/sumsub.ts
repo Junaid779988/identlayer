@@ -41,7 +41,7 @@
 import { receiveSumsubWebhook, sumsubWebhookPurpose, type WebhookHeaders, type WebhookSeenStore } from '@identlayer/core'
 import type { SystemPort } from '../system'
 import { applyVerificationResult, refreshProviderScreening, type Ctx } from '../usecases'
-import { reconcileOwnerLinks, type OwnerLinkReader } from '../usecases/_providerOwners'
+import { reconcileOwnerLinks } from '../usecases/_providerOwners'
 
 export const SUMSUB_WEBHOOK_ACTOR = 'webhook:sumsub'
 
@@ -72,16 +72,18 @@ export interface SumsubWebhookDeps {
    */
   allowLegacySha1?: boolean
   /**
-   * Who reads the record's owner link events for `companyStructureChanged`:
-   * the organisation's officer, through the server's store, as the daily job
-   * reads them (jobs/run.ts, rescreenJob). A system actor reads no event, so
-   * without a reader every delivery would record the same link again.
-   * Undefined, or no officer: the webhook records nothing now and answers
-   * `deferred_no_officer`; the run when the first officer is named, the
-   * daily job's owner link reconcile, or an officer's "Screen again",
-   * records the link once there is an officer (see handleSumsubWebhook).
+   * Whether the organisation has an officer for `companyStructureChanged`:
+   * its officer, its deputy or a named desk officer who holds an officer role
+   * at the desk (jobs/run.ts, officersOf, the set SystemPort.ownerLinkHashes
+   * reads as). The record is read and written through the system port as that
+   * officer (recordOwnerLinkOnce), never as the owner. Undefined, or false:
+   * the webhook records nothing now and answers `deferred_no_officer`; the
+   * run when the first officer is named, the daily job's owner link
+   * reconcile, or an officer's "Screen again", records the link once there is
+   * an officer (see handleSumsubWebhook). Writer pass, 11 December 2026:
+   * replaces `ownerLinkReader`, whose caller and store nothing read any more.
    */
-  ownerLinkReader?: (orgId: string) => Promise<OwnerLinkReader | undefined>
+  officerExists?: (orgId: string) => Promise<boolean>
 }
 
 /** The webhook type, as written in the overview table and payload example of https://docs.sumsub.com/docs/user-verification-webhooks. */
@@ -118,7 +120,7 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
     }
     const ctx = await deps.contextFor(found.orgId)
     if (payload.type === SUMSUB_COMPANY_STRUCTURE_CHANGED) {
-      const reader = deps.ownerLinkReader === undefined ? undefined : await deps.ownerLinkReader(found.orgId)
+      const officer = deps.officerExists === undefined ? false : await deps.officerExists(found.orgId)
       /*
        * No officer to read the record as (webhook pass, critic finding 1). The change is not
        * dropped: what this webhook would record is a function of the record and of Sumsub, both
@@ -144,7 +146,7 @@ export async function handleSumsubWebhook(input: { rawBody: string; headers: Web
        * organisation without an officer for a day would lose the change the same way, after a day
        * of failures on Sumsub's dashboard, and the retries could do nothing the daily job does not.
        */
-      if (reader === undefined) return { status: 200, body: { received: true, outcome: 'deferred_no_officer' } }
+      if (!officer) return { status: 200, body: { received: true, outcome: 'deferred_no_officer' } }
       const links = await reconcileOwnerLinks(ctx, { companyId: found.verification.partyId, summary: COMPANY_STRUCTURE_LINK_SUMMARY })
       /* Sumsub could not be read: give the key back and ask for a retry. */
       if (links.unreadable > 0) {

@@ -47,6 +47,7 @@ export default async function ContactPage() {
       summary: t('form.errors.summary'),
       closed: t('form.errors.closed'),
       failed: t('form.errors.failed'),
+      limited: t('form.errors.limited'),
     },
     sent: { title: t('form.sent.title'), body: t('form.sent.body'), again: t('form.sent.again') },
   }

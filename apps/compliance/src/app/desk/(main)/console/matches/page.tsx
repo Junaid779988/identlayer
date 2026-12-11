@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export default async function DeskMatchesPage() {
   const page = await getPageContext('desk', await deskClientInSession())
   if (page === null) return null
-  const open = await openDeskConsole(page.ctx)
+  const open = await openDeskConsole(page.ctx, '/desk/console/matches')
   if (open.scope === null) return open.unavailable
   return MatchesScreen({ scope: open.scope })
 }

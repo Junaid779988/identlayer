@@ -30,7 +30,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }))
 let h: Harness
-vi.mock('@/server/context', () => ({ getInvitationDeps: async () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now }) }))
+vi.mock('@/server/context', () => ({ getInvitationDeps: async () => ({ system: h.system, accounts: h.gateways.accounts, now: h.now, door: { rateLimiter: { hit: async () => ({ allowed: true }) }, clientKey: 'demo-address' } }) }))
 vi.mock('@/server/data', async (original) => ({ ...(await original<object>()), getStore: async () => h.host.store }))
 vi.mock('@/server/gateways', async (original) => ({ ...(await original<object>()), getGateways: () => h.gateways }))
 

@@ -102,7 +102,7 @@ export async function RiskVersionScreen({ scope, params }: { scope: ConsoleScope
                   <p className="text-label text-ink">
                     {change.dimension === null ? t('risk.version.whole') : factorTitle(change.dimension)}: {t(`risk.version.field.${change.field}`)}
                   </p>
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid gap-6 md:grid-cols-2">
                     <div className="flex min-w-0 flex-col gap-1 rounded-evidence bg-mist p-4" data-side="before">
                       <p className="text-caption text-ink-2">{t('risk.version.before')}</p>
                       <p className="text-body break-words whitespace-pre-line text-ink-2">{valueText(t, change, change.before)}</p>

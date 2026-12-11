@@ -1,7 +1,7 @@
 import { type DealRow, type ReportRowType } from '@identlayer/core'
 import { MATCH_CALL_QUESTION, listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
 import { packFor, storeCaller, today, type Ctx } from './_ctx'
-import { identityFailed, matchesFor, proceedFacts } from './_facts'
+import { identityFailed, matchesFor, needsCall, proceedFacts } from './_facts'
 
 /** How soon an item must be dealt with, as the sector pack states it. See DeadlineView. */
 export type QueueDeadline = DeadlineView
@@ -96,7 +96,8 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
 
   /* Possible matches no officer has ruled on. The procedure and its timing sit in guidance not yet read (open question 5). */
   for (const open of await matchesFor(ctx, parties.map((party) => party.id))) {
-    if (open.decision !== null) continue
+    /* Desk pass: a match whose entry changed since its call is back in the queue (needsCall); the earlier call stays on record. */
+    if (!needsCall(open)) continue
     const deal = dealOfParty(open.partyId)
     const screening = await ctx.store.screenings.get(ctx.orgId, open.screeningId)
     items.push({

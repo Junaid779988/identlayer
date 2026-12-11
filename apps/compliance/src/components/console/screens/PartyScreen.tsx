@@ -11,7 +11,7 @@ import { RetentionPanel } from '@/components/console/RetentionPanel'
 import { ProviderPanel } from '@/components/console/ProviderPanel'
 import { actorName, countryName, Facts, formErrors, listName, matchHref, RatingTag, RecordSpine, Section, SourceCite, SubjectStatus, Tag, type ConsoleT } from '@/components/console/parts'
 import { formatDate, formatDateTime, formatNumber, plural } from '@/i18n/format'
-import { partyForOfficer, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
+import { packPartyOffer, partyForOfficer, UseCaseError, type OfficerPartyView, type OwnerNode } from '@/server/usecases'
 import type { ConsoleScope } from '@/components/console/scope'
 import { ScreenTop } from './frame'
 import { RaiseReportSection } from '@/components/console/RaiseReport'
@@ -86,6 +86,12 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
     const { party, risk, enhanced } = view
     /* Sector pass: the record the party is on reads as a deal, a sale or an engagement, and the cards take the sector's colour. */
     const nouns = await sectorNouns(scope)
+    /* Desk pass: outside real estate, the risk form's observations and the source of funds section are the client's pack's own (server/usecases/packPartyOffer.ts); null for a brokerage. */
+    const packView = nouns.kind === 'brokerage' ? null : await packPartyOffer(scope.ctx, party.kind, party.partyId)
+    const observationOptions =
+      packView === null
+        ? OBSERVATIONS.map((value) => ({ value, label: value === 'financial_profile_mismatch' ? nouns.profileMismatch : t(`risk.form.observation.${value}`) }))
+        : packView.observations.map((item) => ({ value: item.code, label: item.label }))
     /* Every link to a match review carries this page as its return path (config/return-paths.ts). */
     const here = `${scope.base}/parties/${encodeURIComponent(party.partyId)}`
     const review = (partyId: string, reference: string): string => withMatchReturn(matchHref(partyId, reference, scope.base), here)
@@ -157,7 +163,18 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
               </Section>
             ) : null}
 
+            {packView !== null && packView.fundsChecks.length === 0 ? null : (
             <Section id="funds" title={t('funds.title')} description={t('funds.body')}>
+              {packView === null ? null : (
+                <ul className="flex flex-col gap-4" data-testid="funds-pack-checks">
+                  {packView.fundsChecks.map((check) => (
+                    <li key={check.id} className="flex flex-col gap-1" data-check={check.id}>
+                      <p className="max-w-reading text-label font-normal text-ink">{check.text}</p>
+                      <SourceCite t={t} source={check.source} />
+                    </li>
+                  ))}
+                </ul>
+              )}
               {view.funds.length === 0 ? (
                 <p className="text-body text-ink-2">{t('funds.none')}</p>
               ) : (
@@ -210,6 +227,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                 </ul>
               )}
             </Section>
+            )}
 
             <Section id="screening" title={t('screening.title')} description={t('screening.body')}>
               {view.screenings.length === 0 ? (
@@ -236,9 +254,14 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                     <li key={`${match.partyId}:${match.listEntryReference}`} className="flex flex-col gap-2 rounded-row border border-line bg-canvas p-4 md:flex-row md:items-center md:justify-between md:gap-6">
                       <p className="min-w-0 text-label font-normal text-ink">{t('screening.match', { party: match.partyName, list: listName(t, match.list), entry: match.entryName })}</p>
                       <div className="flex shrink-0 flex-wrap items-center gap-3">
-                        <MatchState state={match.decision?.decision ?? 'waiting'} label={match.decision ? t(`matches.call.${match.decision.decision}`) : t('review.waiting')} />
+                        {/* Desk pass: a call whose entry changed since reads "Needs a new call" (core matchCallStanding); the call itself stays on the review. */}
+                        {match.standing.state === 'needs_new_call' ? (
+                          <MatchState state="waiting" label={t('review.needsNewCall')} />
+                        ) : (
+                          <MatchState state={match.decision?.decision ?? 'waiting'} label={match.decision ? t(`matches.call.${match.decision.decision}`) : t('review.waiting')} />
+                        )}
                         <Link asChild className="text-label">
-                          <NextLink href={review(match.partyId, match.listEntryReference)}>{match.decision ? t('action.open') : t('action.review')}</NextLink>
+                          <NextLink href={review(match.partyId, match.listEntryReference)}>{match.standing.state === 'in_force' ? t('action.open') : t('action.review')}</NextLink>
                         </Link>
                       </div>
                     </li>
@@ -306,7 +329,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                 </IndexCard>
               )}
               {view.canPrepare ? (
-                <details className="group rounded-row border border-line bg-canvas p-4" data-testid="assess-risk">
+                <details className="group rounded-row border border-line bg-canvas p-4" data-testid="assess-risk" data-observations={packView === null ? "console" : "pack"}>
                   <summary className="cursor-pointer text-label text-cobalt-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500">{t(risk === null ? 'risk.form.open' : 'risk.form.openAgain')}</summary>
                   <div className="pt-6">
                     <OfficerForm
@@ -321,7 +344,7 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                       fields={[
                         { kind: 'radio', name: 'onboardingChannel', label: t('risk.form.channel'), options: [{ value: 'face_to_face', label: t('risk.form.channelOption.face_to_face') }, { value: 'non_face_to_face', label: t('risk.form.channelOption.non_face_to_face') }] },
                         { kind: 'radio', name: 'pep', label: t('risk.form.pep'), hint: t('risk.form.pepHint'), defaultValue: 'none', options: PEP.map((value) => ({ value, label: t(`risk.form.pepOption.${value}`) })) },
-                        { kind: 'checkboxes', name: 'observations', label: t('risk.form.observations'), hint: t('risk.form.observationsHint'), options: OBSERVATIONS.map((value) => ({ value, label: value === 'financial_profile_mismatch' ? nouns.profileMismatch : t(`risk.form.observation.${value}`) })) },
+                        { kind: 'checkboxes', name: 'observations', label: t('risk.form.observations'), hint: t('risk.form.observationsHint'), options: observationOptions },
                       ]}
                     />
                   </div>

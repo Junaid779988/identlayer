@@ -35,7 +35,7 @@ import { E2E_DATA_DIR } from '../playwright.config'
 import { signInAs, streamed } from './helpers'
 
 const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'team')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 const BILLING = path.join(E2E_DATA_DIR, 'billing.json')
 
 /** The invitation link in the newest email to `to`, from the run's outbox. */

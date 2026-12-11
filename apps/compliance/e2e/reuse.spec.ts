@@ -72,7 +72,7 @@ test('screenshots of the reuse step', async ({ browser }) => {
       await fits(page, width)
       const file = path.join(out, `${name}-${String(width)}.png`)
       await page.screenshot({ path: file, fullPage: true, animations: 'disabled', caret: 'hide' })
-      expect(fs.statSync(file).size, file).toBeLessThan(1.5 * 1024 * 1024)
+      expect(fs.statSync(file).size, file).toBeLessThan(1_500_000)
     }
   }
   await page.goto(`/l/${seed().reuse.token}`, { waitUntil: 'networkidle' })

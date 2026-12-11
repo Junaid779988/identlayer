@@ -16,13 +16,13 @@ import { getAuthProvider, ORG_COOKIE } from '@/server/auth/supabase-session'
 import { getInvitationDeps } from '@/server/context'
 import { baseUrl, dataMode } from '@/server/env'
 import { ACCOUNT_COOKIE, getCaller, PERSONA_COOKIE } from '@/server/session'
-import { acceptInvitation, acceptInvitationBySignUp, UseCaseError } from '@/server/usecases'
+import { acceptInvitation, acceptInvitationBySignUp, refuseUnlessThroughInvitationDoor, UseCaseError } from '@/server/usecases'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 const log = (what: string) => (error: unknown) => console.error(`[invite] ${what}:`, error instanceof Error ? error.name : 'unknown')
 const secure = () => process.env.NODE_ENV === 'production' && process.env.IDENTLAYER_INSECURE_COOKIES !== '1'
 
-const REASONS = ['wrong_email', 'expired', 'used', 'withdrawn', 'unavailable'] as const
+const REASONS = ['wrong_email', 'expired', 'used', 'withdrawn', 'unavailable', 'rate_limited'] as const
 
 /** A refusal reason shown in the page's own words, never as a code. */
 async function worded<T>(run: () => Promise<T>): Promise<T> {
@@ -48,6 +48,8 @@ async function nextFor(orgId: string, role: 'admin' | 'agent' | 'viewer'): Promi
 export async function acceptInvitationAction(token: string): Promise<ActionResult<{ next: string }>> {
   return toActionResult(async () => {
     const deps = await getInvitationDeps()
+    /* One try at the invitation door, before the session or the token is read (brief 16). */
+    await worded(() => refuseUnlessThroughInvitationDoor(deps))
     let person: { userId: string; email: string | null }
     /* The session's assurance level in supabase mode (the token's `aal` claim). */
     let supabaseAal: 'aal1' | 'aal2' | null = null
@@ -91,6 +93,7 @@ export async function acceptInvitationAction(token: string): Promise<ActionResul
 export async function signUpFromInvitationAction(token: string, values: Record<string, string>): Promise<ActionResult<{ next: string; needsConfirmation: boolean }>> {
   return toActionResult(async () => {
     const deps = await getInvitationDeps()
+    await worded(() => refuseUnlessThroughInvitationDoor(deps))
     if (dataMode() === 'supabase') {
       const auth = await getAuthProvider()
       const result = await worded(() => signUpWithInvitation(

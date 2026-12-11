@@ -268,6 +268,11 @@
     "enhancedRequired": "The rating is high, so the engagement cannot proceed until the checks below are on record.",
     "backToRecord": "Back to the engagement",
     "profileMismatch": "The engagement does not fit what the party earns or owns",
-    "backHome": "Back to the officer's files"
+    "backHome": "Back to the officer's files",
+    "partyTab": "Client",
+    "proceedHint": "The engagement may go ahead.",
+    "declineHint": "The engagement does not go ahead.",
+    "paymentsCaption": "Payments on this engagement, one per row",
+    "raiseAbout": "Use this when you suspect something about this engagement. The draft names this engagement, and only compliance can see that a report exists."
   }
 }

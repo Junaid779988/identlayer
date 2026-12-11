@@ -9,6 +9,9 @@
     "title": "We cannot read that address",
     "body": "Part of the address is not written in a form we can read. Check that it was copied in full, or start again from the link below."
   },
+  "testFailure": {
+    "title": "Nothing failed"
+  },
   "error": {
     "title": "Something went wrong on our side",
     "body": "If you had just sent something, it may not have been saved. Try again, then check that it is there. If this keeps happening, tell your administrator.",

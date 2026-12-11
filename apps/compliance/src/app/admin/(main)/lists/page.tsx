@@ -16,7 +16,7 @@ export default async function AdminLists() {
   const view = await listsForPlatform(page.ctx)
   const t = await getTranslations('admin')
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('lists.title')} subtitle={t('lists.subtitle')} />
       <p className="max-w-reading text-body text-ink-2">{t('lists.body', { ratio: String(Math.round(view.minEntryRatio * 100)) })}</p>
       {view.lists.length === 0 ? (

@@ -27,7 +27,7 @@ export default async function AdminHome() {
     return plan === undefined ? id : b(`plans.${plan.nameKey}`)
   }
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('home.title')} subtitle={t('home.subtitle', plural(organisations.length))} />
       <div className="grid gap-6 md:grid-cols-12" data-testid="admin-summary">
         <SummaryCard className="md:col-span-6" tone="cobalt" label={t('home.summaryTotal')} figure={plural(organisations.length).n} />
@@ -63,7 +63,7 @@ export default async function AdminHome() {
       {organisations.length === 0 ? (
         <EmptyState illustration={<OrbitIllustration />} message={t('home.empty')} />
       ) : (
-        <ul className="flex flex-col gap-3" data-testid="organisations">
+        <ul className="flex flex-col gap-6" data-testid="organisations">
           {organisations.map((org) => (
             <li key={org.id}>
               <RowCard asChild interactive className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">

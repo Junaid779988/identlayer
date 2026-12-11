@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export default async function DeskMatchReviewPage({ params, searchParams }: { params: Promise<{ partyId: string; reference: string }>; searchParams: Promise<{ from?: string | string[] }> }) {
   const page = await getPageContext('desk', await deskClientInSession())
   if (page === null) return null
-  const open = await openDeskConsole(page.ctx)
+  const open = await openDeskConsole(page.ctx, '/desk/console/matches/[partyId]/[reference]')
   if (open.scope === null) return open.unavailable
   const scope = open.scope
   const render = await MatchScreen({ scope, params: await params, from: (await searchParams).from })

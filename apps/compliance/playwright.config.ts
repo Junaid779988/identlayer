@@ -113,6 +113,8 @@ export default defineConfig({
     { name: 'dealer-parity', testMatch: /\/dealer-parity\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the console for a provider officer and a dealer officer: the sector's rail, its own pages for the brokerage ones, no brokerage word on a shared page, the sector colour on the match review and the party page's return path (sector pass), on its own server with scripts/dealer-match-fixtures.ts and scripts/sector-console-fixtures.ts. See the top of e2e/sector-officers.spec.ts. */
     { name: 'sector-officers', testMatch: /\/sector-officers\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the desk's client console for a dealer and a provider client: every desk console page kept in the sector's words or sent to the client console home, the decision and party pages in the sector's nouns, the desk queue's return path, and a call made against an earlier list version (desk pass), on its own server with scripts/dealer-match-fixtures.ts, scripts/sector-console-fixtures.ts and scripts/desk-sector-fixtures.ts. See the top of e2e/desk-sector.spec.ts. */
+    { name: 'desk-sector', testMatch: /\/desk-sector\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: dense mode on the programme lists, the console home's subtitle and three empty states in a browser (lists pass), on its own server with scripts/lists-empty-fixtures.ts. See the top of e2e/dense-lists.spec.ts. */
     { name: 'dense-lists', testMatch: /\/dense-lists\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: console, desk and site parity (parity pass): the greeting and "Reports ready" on both console homes, the provider staff spine, setup without the Stepper, the wizard drawing and the report chapter's guides, on its own server. See the top of e2e/surface-parity.spec.ts. */
@@ -127,6 +129,8 @@ export default defineConfig({
     { name: 'buyer-time', testMatch: /\/buyer-time\.spec\.ts$/, use: { ...devices['iPhone 13'], browserName: 'chromium' } },
     /* Not part of `e2e`: brief 6.5 spacing on the console home and /status, and no browser clear button on any search field at 390 (spacing pass), on its own server. See the top of e2e/spacing.spec.ts. */
     { name: 'spacing', testMatch: /\/spacing\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: brief 6.5 spacing on admin, sign-in and the marketing home, brief 6.6 selected cards on the console queue, the match list and the desk queue, and the error pages reached by a failed request (surfaces pass), on its own server with IDENTLAYER_TEST_ERROR_PAGES=1. See the top of e2e/surfaces.spec.ts. */
+    { name: 'surfaces', testMatch: /\/surfaces\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the /design catalogue (logo and the states brief 6 and 7 name), on its own server. See the top of e2e/catalogue.spec.ts. */
     { name: 'catalogue', testMatch: /\/catalogue\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */

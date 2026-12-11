@@ -52,7 +52,7 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
   } catch (error) {
     if (error instanceof UseCaseError && error.code === 'not_permitted') {
       return (
-        <div className="flex flex-col gap-6" data-testid="onboarding-not-owner">
+        <div className="flex flex-col gap-16" data-testid="onboarding-not-owner">
           <h1 className="text-section text-ink md:text-page">{t('notOwner.title')}</h1>
           <p className="max-w-reading text-body text-ink-2">{t('notOwner.body')}</p>
           <div>
@@ -81,7 +81,7 @@ export default async function OnboardingStepPage({ params }: { params: Promise<{
           )
 
         return (
-          <div className="flex flex-col gap-12" data-step={step}>
+          <div className="flex flex-col gap-16" data-step={step}>
             <div className="flex flex-col gap-6">
               <p className="text-label text-ink-2">{t('frame.title', { org: view.organisation.name })}</p>
               <SetupProgress view={view} step={step} t={t} />

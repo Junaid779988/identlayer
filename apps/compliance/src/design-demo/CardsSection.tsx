@@ -100,6 +100,30 @@ export function CardsSection({ t }: { t: Messages }) {
         </Grid>
       </Sub>
 
+      <Sub title={c.states.heading} note={c.states.note}>
+        {/* The hover specimen is frozen: a card that is not interactive, drawn with the border hover gives (`hoverEdge` in packages/ui cards.tsx, hover:border-ink-3). Important, so it wins over the card's own border-line whatever order the CSS is in. */}
+        <Grid data-testid="card-states">
+          <Specimen label={c.states.rest} className="items-stretch lg:col-span-4" data-testid="card-state-rest">
+            <IndexCard tab={c.tab.seller} sector="lagoon">
+              <h4 className="text-card">{c.seller.name}</h4>
+              <p className="mt-1 text-label font-normal text-ink-2">{c.seller.note}</p>
+            </IndexCard>
+          </Specimen>
+          <Specimen label={c.states.hover} className="items-stretch lg:col-span-4" data-testid="card-state-hover">
+            <IndexCard tab={c.tab.seller} sector="lagoon" className="border-ink-3!" data-hover-specimen="">
+              <h4 className="text-card">{c.seller.name}</h4>
+              <p className="mt-1 text-label font-normal text-ink-2">{c.seller.note}</p>
+            </IndexCard>
+          </Specimen>
+          <Specimen label={c.states.selected} className="items-stretch lg:col-span-4" data-testid="card-state-selected">
+            <IndexCard tab={c.tab.seller} sector="lagoon" selected>
+              <h4 className="text-card">{c.seller.name}</h4>
+              <p className="mt-1 text-label font-normal text-ink-2">{c.seller.note}</p>
+            </IndexCard>
+          </Specimen>
+        </Grid>
+      </Sub>
+
       <Sub title={c.tabs.heading} note={c.tabs.note}>
         <div className="flex flex-wrap items-end gap-3" data-testid="index-tabs">
           {TAB_SECTORS.map((sector) => (

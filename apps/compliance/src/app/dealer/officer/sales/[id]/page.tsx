@@ -180,7 +180,7 @@ export default async function DealerOfficerSalePage({ params }: { params: Promis
                   {view.blockers.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.sale.blockersEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="blockers">
+                    <ul className="flex flex-col gap-6" data-testid="blockers">
                       {view.blockers.map((blocker) => (
                         <li key={blocker.text} className="flex flex-col gap-1 rounded-evidence border border-line bg-canvas p-4">
                           <span className="text-body text-ink">{blocker.text}</span>

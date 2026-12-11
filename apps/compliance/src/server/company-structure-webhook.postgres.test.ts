@@ -39,7 +39,7 @@ import { buildLinkCtx, buildSystemCtx, buildUserCtx } from './ctx-factory'
 import { createMemoryGateways } from './gateways'
 import type { IdentityGateway } from './gateways/types'
 import { createMemoryJobLedger } from './jobs/ledger'
-import { createMemoryListSnapshots, FIRST_OFFICER_ACTOR, FIRST_OFFICER_LINK_SUMMARY, PURGE_OFF, reconcileOwnerLinksForFirstOfficer, runJob, type JobDeps } from './jobs/run'
+import { createMemoryListSnapshots, FIRST_OFFICER_ACTOR, FIRST_OFFICER_LINK_SUMMARY, officersOf, PURGE_OFF, reconcileOwnerLinksForFirstOfficer, runJob, type JobDeps } from './jobs/run'
 import { createSystemPort, type SystemPort } from './system'
 import { addOwner, addParty, createDeal, type Ctx } from './usecases'
 import { linkProviderOwners } from './usecases/_providerOwners'
@@ -156,7 +156,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
         system,
         contextFor: async () => asSystem(new Date(), SUMSUB_WEBHOOK_ACTOR),
         refuseTestEvents: true,
-        ownerLinkReader: async (orgId) => ((await bare.memberships.list(orgId)).some((row) => row.userId === OFFICER.userId) ? { caller: OFFICER, store: bare } : undefined),
+        officerExists: async (orgId) => (await officersOf({ store: bare }, orgId)).length > 0,
       })
       const ledger = createMemoryJobLedger()
       const jobDeps = (at: Date): JobDeps => ({

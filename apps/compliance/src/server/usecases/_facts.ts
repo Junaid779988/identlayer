@@ -4,6 +4,7 @@
  * @identlayer/core.
  */
 import {
+  matchCallStanding,
   dubaiDateOfInstant,
   canProceed,
   cddCompleteness,
@@ -116,6 +117,16 @@ export interface OpenMatch {
   match: CandidateMatch
   /** The latest call an officer made on this party and list entry, or null while it waits. */
   decision: MatchDecisionRow | null
+}
+
+/**
+ * True while an officer has a call to make on this match: none yet, or the
+ * list entry changed since the latest one (desk pass; core matchCallStanding,
+ * which agrees with applyPriorDecisions). The earlier call stays on record.
+ */
+export function needsCall(open: OpenMatch): boolean {
+  const call = open.decision === null ? null : { listEntryHash: open.decision.listEntryHash, listVersionHash: null }
+  return matchCallStanding(call, { listEntryHash: open.match.listEntryHash, listVersionHash: null }).state !== 'in_force'
 }
 
 /**

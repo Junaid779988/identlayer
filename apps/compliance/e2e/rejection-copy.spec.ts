@@ -29,7 +29,7 @@ import { signInAs, streamed } from './helpers'
 const expect = baseExpect.configure({ timeout: 20_000 })
 const SHOTS = process.env['REJECTION_SHOTS'] === '1'
 const SCREENS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'workspace')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 const WIDTHS = [390, 1440] as const
 
 const WORDS = {

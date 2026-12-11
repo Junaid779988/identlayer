@@ -17,7 +17,9 @@ export const dynamic = 'force-dynamic'
 /**
  * A team invitation (docs/OPEN_QUESTIONS.md 54). The page names the
  * organisation and the role only; it never shows the invited address, so a
- * forwarded link tells its reader nothing more than who sent it.
+ * forwarded link tells its reader nothing more than who sent it. Every
+ * visit counts one try at the invitation door before the token is looked up
+ * (getInvitationDeps, invitationView).
  */
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
@@ -32,11 +34,12 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     not_configured: t('invite.errors.not_configured'),
     error: t('invite.errors.error'),
   }
-  const state = view === null ? 'not_found' : view.state
-  if (view === null || state !== 'pending') {
+  /* A limited try reads the same page whatever the token: nothing was looked up (brief 16). */
+  const state = view === 'rate_limited' ? 'rate_limited' : view === null ? 'not_found' : view.state
+  if (view === null || view === 'rate_limited' || state !== 'pending') {
     const closed = state === 'pending' ? 'not_found' : state
     return (
-      <div className="flex flex-col gap-8" data-testid="invite-closed" data-state={closed}>
+      <div className="flex flex-col gap-16" data-testid="invite-closed" data-state={closed}>
         <header className="flex flex-col gap-3">
           <h1 className="text-section text-ink md:text-page">{t(`invite.closed.${closed}.title`)}</h1>
         </header>
@@ -56,7 +59,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const join = signUpFromInvitationAction.bind(null, token)
   const role = t(`invite.role.${view.role}`)
   return (
-    <div className="flex flex-col gap-12" data-testid="invite-page">
+    <div className="flex flex-col gap-16" data-testid="invite-page">
       <header className="flex flex-col gap-3">
         <p className="text-label text-ink-3">{t(`invite.kind.${view.organisationKind}`)}</p>
         <h1 className="text-section text-ink md:text-page">{t('invite.title', { organisation: view.organisation })}</h1>

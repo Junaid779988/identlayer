@@ -71,5 +71,6 @@ export const FIELD_ORDER: readonly WalkthroughField[] = ['name', 'email', 'organ
 export type WalkthroughState =
   | { status: 'idle' }
   | { status: 'invalid'; problems: Partial<Record<WalkthroughField, WalkthroughProblem>>; values: Record<string, string> }
-  | { status: 'closed' | 'failed'; values: Record<string, string> }
+  /** `limited`: over the walkthrough door's rate limit; nothing was checked or sent. */
+  | { status: 'closed' | 'failed' | 'limited'; values: Record<string, string> }
   | { status: 'sent' }

@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
 
-/** A section of the page: 176 px above (120 on a phone), a 12-column grid inside. Pass `rule` to open on the ink rule. */
+/** A section of the page: 96 px above at every width (`--site-section-gap`, brief 6.5 "96 on marketing pages"; question 272), a 12-column grid inside. Pass `rule` to open on the ink rule. */
 export function Section({ id, className, labelledBy, rule = true, children }: { id?: string; className?: string; labelledBy?: string; rule?: boolean; children: ReactNode }) {
   return (
     <section id={id} className={cx('ed-sec', className)} aria-labelledby={labelledBy}>

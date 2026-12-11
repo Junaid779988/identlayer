@@ -26,7 +26,7 @@ export default async function AdminUsage() {
   const anyUsage = history.some((month) => month.verifications + month.screenings > 0)
   const costsMissing = view.unitCosts.verification === null || view.unitCosts.screening === null
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('usage.title')} subtitle={t('usage.subtitle', { from: formatDate(view.period.from), to: formatDate(new Date(Date.parse(view.period.to) - 86_400_000).toISOString()) })} />
       <p className="max-w-reading text-body text-ink-2">{t('usage.body')}</p>
       {costsMissing ? (

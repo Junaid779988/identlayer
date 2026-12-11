@@ -17,6 +17,12 @@
  *
  * With SPACING_SHOTS=1 it also saves docs/screens/spacing at 390 and 1440.
  *
+ * Browsers (surfaces pass, 11 December 2026): the search check runs in Chromium
+ * only. The Playwright installed with this repository's environment has
+ * Chromium and its headless shell (`/opt/pw-browsers`) and no WebKit or
+ * Firefox, and installing them was out of bounds. `docs/STATUS.md` says how to
+ * add them.
+ *
  * It runs on its own server, port and data directory:
  *
  *   NEXT_DIST_DIR=.next-spacing node_modules/.bin/next build
@@ -34,7 +40,7 @@ test.setTimeout(120_000)
 
 const SHOTS = process.env['SPACING_SHOTS'] === '1'
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'spacing')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 async function open(page: Page, url: string): Promise<void> {
   await page.goto(url, { waitUntil: 'networkidle' })

@@ -31,7 +31,7 @@ const DECISIONS = ['proceed', 'proceed_after_enhanced_checks', 'hold', 'decline'
 export function DealerMatchList({ t, k, matches, empty, testId, returnTo }: { t: DealerT; k: ConsoleT; matches: readonly DealerMatchRow[]; empty: string; testId: string; returnTo: string }) {
   if (matches.length === 0) return <p className="text-body text-ink-2">{empty}</p>
   return (
-    <ul className="flex flex-col gap-2" data-testid={testId}>
+    <ul className="flex flex-col gap-6" data-testid={testId}>
       {matches.map((match, index) => {
         const first = matches.findIndex((other) => other.listEntryReference === match.listEntryReference) === index
         const action = match.decision === null ? t('officer.customer.matchReview') : t('officer.customer.matchSeeCall')
@@ -67,7 +67,7 @@ export function DealerMatchList({ t, k, matches, empty, testId, returnTo }: { t:
 export function DecisionList({ t, k, decisions, empty }: { t: DealerT; k: ConsoleT; decisions: readonly DecisionView[]; empty: string }) {
   if (decisions.length === 0) return <p className="text-body text-ink-2">{empty}</p>
   return (
-    <ul className="flex flex-col gap-3" data-testid="decisions">
+    <ul className="flex flex-col gap-6" data-testid="decisions">
       {decisions.map((decision) => (
         <li key={`${decision.at}:${decision.decision}`} className="flex flex-col gap-1 rounded-evidence border border-line bg-canvas p-4">
           <span className="text-body font-medium text-ink">{t(`officer.decision.${decision.decision as (typeof DECISIONS)[number]}`)}</span>

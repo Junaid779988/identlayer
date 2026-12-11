@@ -47,7 +47,7 @@ export function ReviewScreen({
         <ScreenTitle>{t.title}</ScreenTitle>
         <p className="text-body text-ink-2">{t.intro}</p>
       </div>
-      <div className="flex flex-col gap-3" data-testid="review-summary">
+      <div className="flex flex-col gap-6" data-testid="review-summary">
         <EvidenceCard>
           <Line icon={done}>{t.consent}</Line>
         </EvidenceCard>

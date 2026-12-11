@@ -20,7 +20,7 @@ export default async function AdminApprovals() {
   const errors = adminErrors(t)
   const waiting = items.filter((item) => item.waiting).length
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('approvals.title')} subtitle={t('approvals.subtitle', plural(waiting))} />
       <Note icon={<ShieldCheck size={20} strokeWidth={1.75} />}>{t('approvals.body')}</Note>
       {items.length === 0 ? (

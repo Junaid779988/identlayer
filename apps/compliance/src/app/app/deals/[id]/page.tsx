@@ -216,7 +216,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                       {t('deal.documentsEmpty')}
                     </p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="documents">
+                    <ul className="flex flex-col gap-6" data-testid="documents">
                       {file.documents.map((document) => (
                         <li key={document.id} className="flex items-start gap-3 rounded-evidence border border-line bg-canvas p-4">
                           <FileText aria-hidden size={20} strokeWidth={1.75} className="mt-1 shrink-0 text-ink-2" />

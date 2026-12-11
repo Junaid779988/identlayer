@@ -11,8 +11,9 @@
  * can never send a person to another site or another surface.
  */
 import { CONSOLE_ROUTES, type ConsoleRoute, type ConsoleSectorKind } from './console-sector'
+import { DESK_CONSOLE_ROUTES, type DeskConsoleRoute } from './desk-console-sector'
 
-export type MatchReturnKind = 'dealerCustomer' | 'dealerSupplier' | 'home' | 'queue' | 'party' | 'decision' | 'monitoring'
+export type MatchReturnKind = 'dealerCustomer' | 'dealerSupplier' | 'home' | 'queue' | 'party' | 'decision' | 'monitoring' | 'deskQueue'
 
 /** The two console bases (ConsoleScope `base`): the console and the desk's client console. */
 export type MatchReturnBase = '/console' | '/desk/console'
@@ -38,6 +39,16 @@ const CONSOLE_RETURN_PATHS: readonly { kind: MatchReturnKind; path: string; rout
 /* On the console, a page is followed only when the officer's sector stays on it (CONSOLE_ROUTES `shared`): a dealer or provider officer is sent from the others to their own pages, so a back link there would name a brokerage thing ("Back to the deal") and lead through a redirect (review of the sector pass). The desk's client console is the desk's own surface and follows every page on the list. */
 const staysOn = (route: ConsoleRoute, sector: ConsoleSectorKind): boolean => sector === 'brokerage' || CONSOLE_ROUTES[route][sector] === 'shared'
 
+/* On the desk's client console (desk pass, 11 December 2026), a page is followed only when the desk has it (the console's queue has no desk page) and, for a dealer or provider client, when DESK_CONSOLE_ROUTES keeps it (monitoring sends the desk officer home). */
+const deskStaysOn = (route: ConsoleRoute, sector: ConsoleSectorKind): boolean => {
+  const desk = route.replace(/^\/console/, '/desk/console')
+  if (!(desk in DESK_CONSOLE_ROUTES)) return false
+  return sector === 'brokerage' || DESK_CONSOLE_ROUTES[desk as DeskConsoleRoute][sector] === 'shared'
+}
+
+/* The desk's cross-client queue (desk pass): it opens a match review through openDeskClientAction, whose path core safeDeskConsolePath also checks. Followed on the desk's client console only. */
+const DESK_QUEUE = '/desk/queue'
+
 const DEALER_RETURN_PATHS: readonly { kind: MatchReturnKind; path: RegExp }[] = [
   /* The dealer officer's customer file (components/dealer/parts.tsx officerCustomerHref). */
   { kind: 'dealerCustomer', path: new RegExp(`^/dealer/officer/customers/${ID}$`) },
@@ -59,9 +70,10 @@ export function matchReturnOf(from: string | readonly string[] | undefined | nul
   if (typeof from !== 'string' || from.length > 200) return null
   const bases: readonly MatchReturnBase[] = where === undefined ? ['/console', '/desk/console'] : [where.base]
   for (const base of bases) {
-    const hit = CONSOLE_RETURN_PATHS.find((entry) => consolePath(base, entry.path).test(from) && (where === undefined || base !== '/console' || staysOn(entry.route, where.sector)))
+    const hit = CONSOLE_RETURN_PATHS.find((entry) => consolePath(base, entry.path).test(from) && (where === undefined || (base === '/console' ? staysOn(entry.route, where.sector) : deskStaysOn(entry.route, where.sector))))
     if (hit !== undefined) return { kind: hit.kind, href: from }
   }
+  if (from === DESK_QUEUE) return where === undefined || where.base === '/desk/console' ? { kind: 'deskQueue', href: from } : null
   if (where !== undefined && (where.base !== '/console' || where.sector !== 'dealer')) return null
   const dealer = DEALER_RETURN_PATHS.find((entry) => entry.path.test(from))
   return dealer === undefined ? null : { kind: dealer.kind, href: from }

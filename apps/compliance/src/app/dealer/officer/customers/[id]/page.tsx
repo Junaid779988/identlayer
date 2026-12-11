@@ -53,7 +53,7 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                   {view.owners.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.customer.ownersEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3">
+                    <ul className="flex flex-col gap-6">
                       {view.owners.map((owner) => (
                         <li key={owner.partyId} id={`owner-${encodeURIComponent(owner.partyId)}`} className="scroll-mt-24 flex flex-col gap-2 rounded-evidence border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between">
                           <span className="flex flex-col gap-1">
@@ -74,7 +74,7 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                   {view.missing.length === 0 ? (
                     <p className="text-body text-ink-2">{t('officer.customer.missingEmpty')}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3" data-testid="missing">
+                    <ul className="flex flex-col gap-6" data-testid="missing">
                       {view.missing.map((item) => (
                         <li key={item.text} className="flex flex-col gap-1 rounded-evidence border border-line bg-canvas p-4">
                           <span className="text-body text-ink">{item.text}</span>

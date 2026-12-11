@@ -17,7 +17,7 @@ export default async function AdminBillingEvents() {
   const events = await unmatchedBillingEventsForPlatform(page.ctx)
   const t = await getTranslations('admin')
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('billingEvents.title')} subtitle={t('billingEvents.subtitle', plural(events.length))} />
       <p className="max-w-reading text-body text-ink-2">{t('billingEvents.body')}</p>
       {events.length === 0 ? (

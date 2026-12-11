@@ -23,7 +23,7 @@ import { z } from 'zod'
 import { emit, notFound, parse, requireOfficer, storeCaller, today, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireOfficerView, sourceView, storedSourceView, type ActorView, type DeadlineView, type SourceView } from './_console'
 import { dealerMatchRows, dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type DealerMatchRow, type SaleFacts, type SpineEntry } from './_dealer'
-import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision } from './_facts'
+import { identityFailed, identityPassed, matchesFor, needsCall, partyGraph, paymentInput, proceedFacts, sanctionsDecision } from './_facts'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
 
 export type DealerIdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
@@ -139,7 +139,7 @@ export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
   }
 
   const customerIds = new Set(dealParties.filter((row) => byId.has(row.dealId)).map((row) => row.partyId))
-  const waitingMatches = (await matchesFor(ctx, [...customerIds])).filter((item) => item.decision === null)
+  const waitingMatches = (await matchesFor(ctx, [...customerIds])).filter(needsCall)
   const customersWaiting: DealerQueue['customersWaiting'] = []
   for (const party of newestFirst(parties.filter((row) => customerIds.has(row.id)))) {
     const latest = await latestDecision(ctx, 'party', party.id)

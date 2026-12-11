@@ -14,7 +14,7 @@ export default async function AdminPacks() {
   const packs = await packsForPlatform(page.ctx)
   const t = await getTranslations('admin')
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('packs.title')} subtitle={t('packs.subtitle', plural(packs.length))} />
       <p className="max-w-reading text-body text-ink-2">{t('packs.body')}</p>
       <ul className="grid gap-6 lg:grid-cols-2" data-testid="admin-packs">

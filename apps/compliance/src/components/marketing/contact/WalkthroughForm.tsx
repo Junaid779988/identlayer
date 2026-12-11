@@ -41,6 +41,7 @@ export type WalkthroughWords = {
     summary: string
     closed: string
     failed: string
+    limited: string
   }
   sent: { title: string; body: string; again: string }
 }
@@ -72,7 +73,7 @@ export function WalkthroughForm({ words, action }: { words: WalkthroughWords; ac
 
   const serverProblems: Problems = state.status === 'invalid' ? state.problems : {}
   const problems: Problems = local ?? serverProblems
-  const values = state.status === 'invalid' || state.status === 'closed' || state.status === 'failed' ? state.values : {}
+  const values = state.status === 'invalid' || state.status === 'closed' || state.status === 'failed' || state.status === 'limited' ? state.values : {}
   const hasProblems = Object.keys(problems).length > 0
 
   /* After the server answers: focus the first problem, or the confirmation. */
@@ -124,7 +125,7 @@ export function WalkthroughForm({ words, action }: { words: WalkthroughWords; ac
     )
   }
 
-  const notice = hasProblems ? words.errors.summary : state.status === 'closed' ? words.errors.closed : state.status === 'failed' ? words.errors.failed : null
+  const notice = hasProblems ? words.errors.summary : state.status === 'closed' ? words.errors.closed : state.status === 'failed' ? words.errors.failed : state.status === 'limited' ? words.errors.limited : null
   const id = (field: string) => `${uid}-${field}`
 
   /** One ruled text field with its label, its optional mark and its problem. */

@@ -15,7 +15,7 @@ import { reportTypesForOfficer } from '@/server/usecases'
  * officer, the officer approval). Shown only to someone who may decide;
  * the pages around it are for compliance only.
  */
-export async function RaiseReportSection({ scope, subjectType, subjectId }: { scope: ConsoleScope; subjectType: 'deal' | 'party'; subjectId: string }) {
+export async function RaiseReportSection({ scope, subjectType, subjectId, description }: { scope: ConsoleScope; subjectType: 'deal' | 'party'; subjectId: string; description?: string }) {
   const { types, canDecide } = await reportTypesForOfficer(scope.ctx)
   if (!canDecide || types.length === 0) return null
   const t = await getTranslations('console')
@@ -24,7 +24,8 @@ export async function RaiseReportSection({ scope, subjectType, subjectId }: { sc
     <Section
       id="raise"
       title={t('raise.title')}
-      description={subjectType === 'deal' ? t('raise.bodyDeal') : t('raise.bodyParty')}
+      /* A deal page passes its record's own words (sectorNouns raiseAbout: a sale or an engagement on the desk). */
+      description={description ?? (subjectType === 'deal' ? t('raise.bodyDeal') : t('raise.bodyParty'))}
       action={
         <Link asChild className="text-label">
           <NextLink href={reports.href}>{reports.label}</NextLink>

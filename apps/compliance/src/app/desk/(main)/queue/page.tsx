@@ -1,4 +1,5 @@
-import { EmptyState, OverlapIllustration, RowCard } from "@identlayer/ui";
+import { EmptyState, OverlapIllustration } from "@identlayer/ui";
+import { OpenedRowCard } from "@/components/shell/OpenedCard";
 import { ArrowRight, Users } from "lucide-react";
 import { Note } from "@/components/account/parts";
 import { getTranslations } from "next-intl/server";
@@ -47,7 +48,8 @@ export default async function DeskQueue() {
         action={openDeskClientAction.bind(
           null,
           clientOrgId,
-          deskConsoleHref(item),
+          /* Desk pass: a match review returns to this queue (config/return-paths.ts, checked again by core safeDeskConsolePath on the way in). */
+          deskConsoleHref(item, "/desk/queue"),
         )}
         label={t("queue.open")}
         pendingLabel={t("home.openingConsole")}
@@ -135,7 +137,10 @@ export default async function DeskQueue() {
                       data-kind={item.kind}
                       data-deadline-kind={item.deadline.kind}
                     >
-                      <RowCard className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-6">
+                      <OpenedRowCard
+                        openKey={`${clientOrgId}:${item.id}`}
+                        className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-6"
+                      >
                         <div className="flex min-w-0 flex-col gap-1">
                           <p className="text-caption text-ink-2">
                             {clientName}
@@ -149,7 +154,7 @@ export default async function DeskQueue() {
                           <DeskDeadline t={t} deadline={item.deadline} />
                           {open({ clientOrgId, clientName, item }, "secondary")}
                         </div>
-                      </RowCard>
+                      </OpenedRowCard>
                     </li>
                   );
                 })}

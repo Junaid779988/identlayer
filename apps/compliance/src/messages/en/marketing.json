@@ -482,6 +482,7 @@
       "invalid": "Enter an email address, such as name@yourfirm.com.",
       "closed": "This form is not taking requests yet. Book a walkthrough instead, and say which kind of business you are.",
       "failed": "That did not go through. Try again in a moment.",
+      "limited": "There have been too many requests from your connection. Wait a minute and try again.",
       "subject": "Tell me when it is ready: {sector}",
       "text": "Tell me when it is ready.\n\nKind of business: {sector}\nEmail: {email}\n\nThey asked for one email, when this is ready, and nothing else."
     },
@@ -938,7 +939,8 @@
         "long": "Keep this to {max} characters or fewer.",
         "summary": "Check the fields marked below, then send again.",
         "closed": "Requests cannot be sent from this site yet. Nothing was sent.",
-        "failed": "Your request was not sent. Try again."
+        "failed": "Your request was not sent. Try again.",
+        "limited": "There have been too many requests from your connection. Wait a minute and send again. Nothing was sent."
       },
       "sent": {
         "title": "Request sent.",

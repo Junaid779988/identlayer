@@ -500,9 +500,9 @@ html.ed-locked {
 
 /* ================================================================ closing */
 
-.ed-talk {
-  padding-block-start: 200px;
-}
+/* The closing sits 96 below the section before it, and the footer 96 below it, like every other section: brief 6.5
+   "64 between page sections (96 on marketing pages)" (surfaces review, 11 December 2026; it was 200 and 168, 136 and
+   104 on a phone). */
 .ed-talk .ed-head {
   grid-column: 1 / 8;
 }
@@ -512,10 +512,6 @@ html.ed-locked {
 }
 .ed-talk .ed-btn {
   margin-block-start: 28px;
-}
-.ed-talk + .ed-footer,
-.ed-main:has(.ed-talk:last-child) + .ed-footer {
-  margin-block-start: 168px;
 }
 
 /* ================================================================ home: hero */
@@ -2138,17 +2134,11 @@ html.ed-locked {
     font-size: 15px;
   }
 
-  .ed-talk {
-    padding-block-start: 136px;
-  }
   .ed-talk .ed-head {
     font-size: var(--text-figure);
   }
   .ed-talk .ed-body {
     margin-block-start: var(--space-5);
-  }
-  .ed-main:has(.ed-talk:last-child) + .ed-footer {
-    margin-block-start: 104px;
   }
 
   .ed-footer .ed-grid {

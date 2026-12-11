@@ -28,13 +28,13 @@ export default async function AdminDesks() {
   const role = (value: string) => (['owner', 'admin', 'officer', 'deputy_officer', 'agent', 'viewer'].includes(value) ? t(`desks.role.${value as 'officer'}`) : value)
 
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('desks.title')} subtitle={t('desks.subtitle', plural(desks.length))} />
       <Note icon={<ShieldCheck size={20} strokeWidth={1.75} />}>{t('desks.privacy')}</Note>
       {desks.length === 0 ? (
         <EmptyState illustration={<OrbitIllustration />} message={t('desks.empty')} />
       ) : (
-        <ul className="flex flex-col gap-8" data-testid="desks">
+        <ul className="flex flex-col gap-6" data-testid="desks">
           {desks.map((desk) => (
             <li key={desk.orgId} data-desk={desk.name}>
               <IndexCard tab={t('home.type.managed_service')} sector="cobalt" className="flex flex-col gap-8">

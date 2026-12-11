@@ -8,7 +8,7 @@
 import { useActionState, useEffect, useId, useState } from 'react'
 import type { NotifyState } from './notify'
 
-export type NotifyWords = { which: string; email: string; button: string; sending: string; consent: string; sent: string; invalid: string; closed: string; failed: string }
+export type NotifyWords = { which: string; email: string; button: string; sending: string; consent: string; sent: string; invalid: string; closed: string; failed: string; limited: string }
 
 export type NotifySector = { key: string; anchor: string; name: string }
 
@@ -30,7 +30,7 @@ export function NotifyForm({ sectors, action, words }: { sectors: readonly Notif
       </p>
     )
   }
-  const problem = state.status === 'invalid' ? words.invalid : state.status === 'closed' ? words.closed : state.status === 'failed' ? words.failed : null
+  const problem = state.status === 'invalid' ? words.invalid : state.status === 'closed' ? words.closed : state.status === 'failed' ? words.failed : state.status === 'limited' ? words.limited : null
   return (
     <form action={submit} className="ed-notify" noValidate>
       <div className="ed-trap" aria-hidden>

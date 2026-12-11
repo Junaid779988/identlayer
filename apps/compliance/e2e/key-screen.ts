@@ -18,7 +18,7 @@ import path from 'node:path'
 import { expect, type Locator } from '@playwright/test'
 
 export const SCREENS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 /**
  * What a key screen must show (polish review): the surface's shell in the

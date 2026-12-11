@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export default async function DeskAuditPage({ searchParams }: { searchParams: Promise<AuditSearch> }) {
   const page = await getPageContext('desk', await deskClientInSession())
   if (page === null) return null
-  const open = await openDeskConsole(page.ctx)
+  const open = await openDeskConsole(page.ctx, '/desk/console/audit')
   if (open.scope === null) return open.unavailable
   const scope = open.scope
   return AuditScreen({ scope, searchParams: await searchParams })

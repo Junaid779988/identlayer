@@ -19,6 +19,8 @@
  * so every other screen here reads the same with it on.
  */
 import { expect, test, type Page } from '@playwright/test'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { signInAs, streamed, type PersonaId } from './helpers'
 
 const TARGET = 44
@@ -145,6 +147,70 @@ test('the revoke button of an API key, at 390 and 1440', async ({ page }) => {
     const { count, problems } = await smallTargets(page)
     expect(count, `API settings at ${width}`).toBeGreaterThanOrEqual(1)
     expect(problems, `API settings at ${width}`).toEqual([])
+  }
+})
+
+/*
+ * "Send again" on a webhook delivery (cleanup pass): a small button that shows
+ * only once an endpoint has a delivery, so the screen list above never meets
+ * it. The owner adds an endpoint pointing at a receiver in this test, makes a
+ * key that can start deals, and starts one through the public API, as
+ * e2e/api.spec.ts does; the deal's webhook is the delivery.
+ */
+test('the send again button of a webhook delivery, at 390 and 1440', async ({ page, request }) => {
+  const receiver = http.createServer((incoming, response) => {
+    incoming.resume()
+    incoming.on('end', () => response.writeHead(204).end())
+  })
+  await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve))
+  try {
+    await signInAs(page, 'owner')
+    await page.goto('/app/settings/api')
+    await streamed(page)
+    const keys = page.getByTestId('create-key-disclosure')
+    if (!(await keys.evaluate((node) => (node as HTMLDetailsElement).open))) await keys.locator('summary').click()
+    const keyForm = page.getByTestId('create-key')
+    await keyForm.getByLabel('Name').fill('Demo targets deals key')
+    await keyForm.getByRole('checkbox', { name: /deals.write/ }).check()
+    await keyForm.getByRole('button', { name: 'Make key' }).click()
+    const value = page.getByTestId('new-key-value')
+    await expect(value).toHaveValue(/^il_test_/)
+    const key = await value.inputValue()
+    await page.getByTestId('new-key').getByRole('button', { name: 'I have copied it' }).click()
+    await expect(page.getByTestId('new-key')).toHaveCount(0)
+
+    const endpoints = page.getByTestId('create-endpoint-disclosure')
+    if (!(await endpoints.evaluate((node) => (node as HTMLDetailsElement).open))) await endpoints.locator('summary').click()
+    const endpointForm = page.getByTestId('create-endpoint')
+    await endpointForm.getByLabel('Address').fill(`http://127.0.0.1:${String((receiver.address() as AddressInfo).port)}/hooks`)
+    await endpointForm.getByRole('button', { name: 'Add endpoint' }).click()
+    await expect(page.getByTestId('new-secret-value')).toHaveValue(/^whsec_/)
+    await page.getByTestId('new-secret').getByRole('button', { name: 'I have copied it' }).click()
+
+    const started = await request.post('/api/v1/deals', {
+      headers: { authorization: `Bearer ${key}`, 'idempotency-key': `targets-redeliver-${Date.now()}` },
+      data: { type: 'purchase', emirate: 'Dubai', community: 'Demo Targets', unit: '1', tenure: 'freehold' },
+    })
+    expect(started.status()).toBe(201)
+
+    for (const width of [390, 1440] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect
+        .poll(async () => {
+          await page.reload()
+          await streamed(page)
+          return page.getByTestId('redeliver').count()
+        })
+        .toBeGreaterThanOrEqual(1)
+      await expect(page.getByTestId('redeliver').first()).toBeVisible()
+      await expect(page.getByTestId('redeliver').first()).toHaveAttribute('data-size', 'sm')
+      const { count, problems } = await smallTargets(page)
+      const redeliver = await page.getByTestId('redeliver').count()
+      expect(count, `API settings with a delivery at ${width}`).toBeGreaterThanOrEqual(redeliver)
+      expect(problems, `API settings with a delivery at ${width}`).toEqual([])
+    }
+  } finally {
+    await new Promise<void>((resolve) => receiver.close(() => resolve()))
   }
 })
 

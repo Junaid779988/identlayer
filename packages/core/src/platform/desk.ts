@@ -131,7 +131,8 @@ export function deskServiceSummary(input: {
  * screen. Anything else is refused and the officer lands on the client's
  * console home.
  */
-const DESK_CONSOLE_PATH = /^\/desk\/console(?:\/(?:decisions|reports)\/[A-Za-z0-9_-]{1,120}|\/matches\/[A-Za-z0-9_-]{1,120}\/[A-Za-z0-9_.:%-]{1,200})?$/
+/* A match review may carry where it was opened from, as `?from=` with one of the desk's own two lists (desk pass, 11 December 2026): the cross-client queue or the client console's home, percent-encoded as encodeURIComponent writes them. The review checks it again (the app's config/return-paths.ts). */
+const DESK_CONSOLE_PATH = /^\/desk\/console(?:\/(?:decisions|reports)\/[A-Za-z0-9_-]{1,120}|\/matches\/[A-Za-z0-9_-]{1,120}\/[A-Za-z0-9_.:%-]{1,200}(?:\?from=%2Fdesk%2F(?:queue|console))?)?$/
 
 export function safeDeskConsolePath(path: unknown): string {
   return typeof path === 'string' && DESK_CONSOLE_PATH.test(path) && !path.includes('..') ? path : '/desk/console'

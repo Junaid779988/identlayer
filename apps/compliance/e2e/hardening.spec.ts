@@ -19,7 +19,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 import { holdsDesktopLayout, signInAs, streamed } from './helpers'
 
 const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'hardening')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 const NAME = 'Demo Harbour Developments'
 
 async function noSidewaysScroll(page: Page, label: string): Promise<void> {

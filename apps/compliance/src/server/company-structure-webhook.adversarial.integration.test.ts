@@ -17,12 +17,12 @@ import { seededHarness, type Harness } from '../test/harness'
 import { createSumsubIdentityGateway } from './gateways/identity-sumsub'
 import { FAKE_SUMSUB_APP_TOKEN, FAKE_SUMSUB_SECRET_KEY, FAKE_SUMSUB_WEBHOOK_SECRET, signedWebhook, startFakeSumsub, webhookFor, type FakeApplicant, type FakeSumsub } from './gateways/testing/sumsub-fake'
 import type { IdentityGateway } from './gateways/types'
+import { officersOf } from './jobs/run'
 import { DEMO_ORGS } from './personas'
 import { addParty, createDeal, declareOwner, giveLinkConsent, issuePartyLink, LINK_CONSENT_VERSION, openPartyLink, runIdentityCheck, type Ctx } from './usecases'
 import { handleSumsubWebhook, SUMSUB_WEBHOOK_ACTOR, type SumsubWebhookAnswer, type SumsubWebhookDeps } from './webhooks/sumsub'
 
 const REALTY = DEMO_ORGS.realty.id
-const officer = { userId: 'user-demo-officer', orgId: REALTY, role: 'officer' as const, orgType: 'brokerage' as const }
 const consent = { textVersion: LINK_CONSENT_VERSION, agreed: true } as const
 const ENV = {
   SUMSUB_APP_TOKEN: FAKE_SUMSUB_APP_TOKEN,
@@ -45,7 +45,7 @@ beforeEach(async () => {
     system: h.system,
     contextFor: async (orgId) => h.asSystem(orgId, SUMSUB_WEBHOOK_ACTOR),
     refuseTestEvents: false,
-    ownerLinkReader: async () => ({ caller: officer, store: h.host.store }),
+    officerExists: async (orgId) => (await officersOf({ store: h.host.store }, orgId)).length > 0,
   }
 })
 

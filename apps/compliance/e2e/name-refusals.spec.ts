@@ -26,7 +26,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { REPORT_WORDS, signInAs, streamed } from './helpers'
 
 const SCREENS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 /** Only one pass's screens are saved per run: HARDENING_SHOTS for the first two tests, WORDS_SHOTS for the four forms. */
 const WORDS_ONLY = process.env['WORDS_SHOTS'] === '1' && process.env['HARDENING_SHOTS'] !== '1'

@@ -1,7 +1,7 @@
 import { isReusedVerification, reusedIdentityOutstanding, type ReuseOutstanding } from '@identlayer/core'
 import { mayPrepare, requireOfficerView } from './_console'
 import { storeCaller, type Ctx } from './_ctx'
-import { matchesFor } from './_facts'
+import { matchesFor, needsCall } from './_facts'
 import { readReceipt, REUSE_WITHDRAWN_EVENT, reuseFlagOn } from './_reuse'
 
 export interface ReusedIdentityItem {
@@ -82,7 +82,7 @@ export async function reusedIdentitiesForOfficer(ctx: Ctx): Promise<ReusedIdenti
     const withdrawnAt = withdrawals.map((event) => event.at).sort()[0] ?? null
     const own = {
       screenedAt: latestAt(screenings)?.createdAt ?? null,
-      openMatches: matches.filter((match) => match.decision === null).length,
+      openMatches: matches.filter(needsCall).length,
       rating: latestAt(assessments)?.rating ?? null,
       decision: decided?.decision ?? null,
     }

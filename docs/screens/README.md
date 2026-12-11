@@ -1,6 +1,6 @@
 # Screenshots
 
-Filed by surface, not by milestone: one folder per surface of the app, each screen saved as `<name>-390.png` and `<name>-1440.png` (device scale factor 2, under 1.5 MB, English only). Brief 6.12 asks for `docs/screens/<milestone>/`; only M1 and M2 were filed that way. Why the build departed from it is in `docs/ARCHITECTURE.md` ("Screenshots") and `docs/STATUS.md` ("Screenshots"); the owner has not signed off yet (open question 217 in `docs/OPEN_QUESTIONS.md`).
+Filed by surface, not by milestone: one folder per surface of the app, each screen saved as `<name>-390.png` and `<name>-1440.png` (device scale factor 2, under 1.5 MB, English only). Under 1.5 MB means under 1,500,000 bytes: `src/test/screens-index.test.ts` fails on any PNG in this folder at or over that, and the specs' `MAX_BYTES` is the same number (cleanup pass; it was 1.5 MiB, 1,572,864 bytes, which let `console/party-company-390.png` through at 1,526,890). Brief 6.12 asks for `docs/screens/<milestone>/`; only M1 and M2 were filed that way. Why the build departed from it is in `docs/ARCHITECTURE.md` ("Screenshots") and `docs/STATUS.md` ("Screenshots"); the owner has not signed off yet (open question 217 in `docs/OPEN_QUESTIONS.md`).
 
 A retake replaces a file in place, so each folder holds the latest of each screen once. Which pass took or retook a file is in `docs/CHANGELOG.md`, which names the files each pass saved.
 
@@ -34,6 +34,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 | `api` | M14. Public API and webhooks | API settings (keys, webhooks, recent calls, read only, empty states) and the API reference (an operation, the webhooks section). |
 | `not-found` | No single milestone: every surface (record-level gaps pass) | The framed 404 inside each surface (console, desk, workspace, admin record), the site's 404 signed out and in, and an address that cannot be read. |
 | `spacing` | No single milestone: the console, desk, workspace, dealer, provider and developer surfaces (spacing pass) | Brief 6.5 spacing on the console home, `/status` as a reading column, and the four search fields (red flag picker, developer file search, deal search, parties search) with text in them and no browser clear button. Taken by `SPACING_SHOTS=1` in `e2e/spacing.spec.ts`. |
+| `surfaces` | No single milestone: admin, sign-in, the queues and the error pages (surfaces pass) | Brief 6.5 spacing on the admin home and sign-in; brief 6.6's selected card (2px cobalt-500 outline) on the console queue, the match list and the desk queue after coming back from a record; `app/error.tsx` and `app/global-error.tsx` reached by a real failed request. Taken by `SURFACES_SHOTS=1` in `e2e/surfaces.spec.ts`. |
 
 ## How they are taken
 
@@ -45,8 +46,12 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 - `e2e/gallery.spec.ts` with `GALLERY=retake` (screens pass) retakes the console, account, files, api, marketing site (`site-v2`, its `og/` cards and `seo/` first screens, `site-sectors`) and `m1` screens that no other switch writes: the full page, or the window when the full page would pass 1.5 MB, under the names they had. `GALLERY_NAMES` takes only some of them.
 - `e2e/account.spec.ts` (`ACCOUNT_SHOTS=1`, screens pass) writes the onboarding steps, `billing-new`, `console-not-approved`, `organisation-paused` and the platform admin's pages to `account`; `e2e/second-factor.spec.ts` (`SECOND_FACTOR_SHOTS`, Postgres) the supabase-mode sign-up and second factor screens, the gate asking to set an app up (`second-factor-gate-set-up`) and `team-reset`; `e2e/reuse.spec.ts` (`REUSE_SCREENS`) the reuse step; `e2e/name-refusals.spec.ts` (`HARDENING_SHOTS=1`) `workspace/new-deal-name-refused` and `account/sign-up-name-refused`.
 - `e2e/screens.spec.ts` (`MILESTONE=m2`) takes its pages at device scale factor 2 since the screens pass (they were at 1).
-- `e2e/catalogue.spec.ts` (`CATALOGUE_SHOTS=1`, catalogue pass) writes the new `/design` sections to `m1` (`design-logo`, `design-index-tabs`, `design-developer-portal`, `design-shell-summary`, `design-wizard-stepper`, `design-upload-image`, `design-record-kinds`) and the root error page to `site-sectors/global-error`.
+- `e2e/catalogue.spec.ts` (`CATALOGUE_SHOTS=1`, catalogue pass) writes the new `/design` sections to `m1` (`design-logo`, `design-index-tabs`, `design-developer-portal`, `design-shell-summary`, `design-wizard-stepper`, `design-upload-image`, `design-record-kinds`, and since the cleanup pass `design-card-states`, the index card at rest, held in its hover state and selected) and the root error page to `site-sectors/global-error`.
 - `e2e/polish.spec.ts` (`POLISH_SHOTS=1`) writes the inspection history as a dense table on the console and the desk (`console/inspection-history-table` and `desk/desk-inspection-history-table`, each a key screen with its `-detail`).
+
+## Spacing retake (cleanup pass, 11 December 2026)
+
+Round 17 moved the signed-in surfaces to brief 6.5 spacing (spacing pass). Every PNG in `console`, `csp-auditors` (the provider surface), `desk`, `dpms` (the dealer surface) and `developer` was retaken at 390 and 1440, scale 2, by the spec that writes it, except the four `desk/desk-sector-*` pairs, taken in this round by the desk pass on the new spacing: `gallery.spec.ts` (`GALLERY=empty`, `filled` with the programme and inspection specs first, `recent` and `retake`, each with `GALLERY_NAMES` and `GALLERY_DIR` so only these folders were copied in), `console-dense` (`CONSOLE_SHOTS`), `console-views` (`CONSOLE_VIEWS_SHOTS`), `console` (`PARITY_SHOTS`), `officer-deal` (`OFFICER_SHOTS`), `desk-parity` (`DESK_PARITY_SHOTS`), `flows` (`FLOWS_SHOTS`), `files` (`DEVELOPER_PROJECT_SHOTS`), `polish` (`POLISH_SHOTS`), `risk-meter` (`RISK_SHOTS`), `surface-parity` (`PARITY_SHOTS`), `sector-officers` (`SECTOR_SHOTS`), `dealer-matches` (`MATCH_SHOTS`), `dealer-parity` (`MATCH_REVIEW_SHOTS`), `supplier-matches` (`SUPPLIER_SHOTS`), `empty-states` (`EMPTY_SHOTS`), `dense-lists` (`LISTS_SHOTS`), `name-refusals` (`ROUND14_SHOTS`, then `WORDS_SHOTS`) and `team` (`TEAM_SHOTS`). Files those specs also write in other folders were put back as they were. `console/party-company-390` is now the window: the full page passed 1,500,000 bytes. Some retakes came out byte for byte the same as before (the sector pass's `csp-auditors/console-*` among them).
 
 ## Icon strokes
 
@@ -220,6 +225,10 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `desk-inspection-history-table-390.png`, `desk-inspection-history-table-1440.png`
 - `desk-inspection-history-table-detail-390.png`, `desk-inspection-history-table-detail-1440.png`
 - `desk-queue-390.png`, `desk-queue-1440.png`
+- `desk-sector-dealer-decision-390.png`, `desk-sector-dealer-decision-1440.png`
+- `desk-sector-dealer-match-new-call-390.png`, `desk-sector-dealer-match-new-call-1440.png`
+- `desk-sector-provider-match-earlier-version-390.png`, `desk-sector-provider-match-earlier-version-1440.png`
+- `desk-sector-provider-party-390.png`, `desk-sector-provider-party-1440.png`
 - `new-deal-390.png`, `new-deal-1440.png`
 - `queue-dense-390.png`, `queue-dense-1440.png`
 
@@ -330,6 +339,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `design-wizard-stepper-390.png`, `design-wizard-stepper-1440.png`
 - `design-upload-image-390.png`, `design-upload-image-1440.png`
 - `design-record-kinds-390.png`, `design-record-kinds-1440.png`
+- `design-card-states-390.png`, `design-card-states-1440.png`
 - `design-risk-meter-states-390.png`, `design-risk-meter-states-1440.png`
 
 ### `m2`
@@ -420,6 +430,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `about-390.png`, `about-1440.png`
 - `coming-next-390.png`, `coming-next-1440.png`
 - `contact-390.png`, `contact-1440.png`
+- `contact-limited-390.png`, `contact-limited-1440.png` (writer pass: the sixth request in a minute from one address)
 - `guides-390.png`, `guides-1440.png`
 - `guides-beneficial-owners-25-percent-390.png`, `guides-beneficial-owners-25-percent-1440.png`
 - `guides-enhanced-checks-high-risk-countries-390.png`, `guides-enhanced-checks-high-risk-countries-1440.png`
@@ -486,6 +497,16 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `red-flag-picker-search-390.png`, `red-flag-picker-search-1440.png`
 - `status-390.png`, `status-1440.png`
 
+### `surfaces`
+
+- `admin-home-390.png`, `admin-home-1440.png`
+- `desk-queue-selected-390.png`, `desk-queue-selected-1440.png`
+- `error-page-390.png`, `error-page-1440.png`
+- `global-error-page-390.png`, `global-error-page-1440.png`
+- `matches-selected-390.png`, `matches-selected-1440.png`
+- `queue-selected-390.png`, `queue-selected-1440.png`
+- `sign-in-390.png`, `sign-in-1440.png`
+
 ### `sumsub`
 
 - `monitoring-alerts-390.png`, `monitoring-alerts-1440.png`
@@ -496,6 +517,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `admin-billing-events-390.png`, `admin-billing-events-1440.png`
 - `billing-open-checkout-390.png`, `billing-open-checkout-1440.png`
 - `invite-join-390.png`, `invite-join-1440.png`
+- `invite-rate-limited-390.png`, `invite-rate-limited-1440.png` (writer pass: past 20 tries a minute from one address, any token)
 - `invite-withdrawn-390.png`, `invite-withdrawn-1440.png`
 - `team-invitations-390.png`, `team-invitations-1440.png`
 - `team-resend-390.png`, `team-resend-1440.png`

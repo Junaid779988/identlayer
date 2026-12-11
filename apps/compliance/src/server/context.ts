@@ -26,7 +26,7 @@ import { requireRole } from './session'
 import { createSystemPort, type SystemPort } from './system'
 import { createPostgresSeenStore } from './webhooks/seen-store'
 import { SUMSUB_WEBHOOK_ACTOR, sumsubSandboxOnly, type SumsubWebhookDeps } from './webhooks/sumsub'
-import { linkStatusForHolder, localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type InvitationDeps, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput, type LinkStatusView } from './usecases'
+import { linkStatusForHolder, localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type InvitationDeps, type InvitationDoor, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput, type LinkStatusView } from './usecases'
 
 async function base(): Promise<CtxBase> {
   const store = await getStore()
@@ -122,7 +122,7 @@ export async function getPageContext(surface: SurfaceId, options: { orgId?: stri
  * mode per process only (one process, demo data).
  */
 const limiterSlot = globalThis as unknown as { __identlayerLimiters?: Map<string, { local: RateLimiter; shared?: AnyRateLimiter }> }
-function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check', limit: number): AnyRateLimiter {
+function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check' | 'walkthrough_address' | 'walkthrough_everyone' | 'invite_address' | 'invite_everyone', limit: number): AnyRateLimiter {
   const all = (limiterSlot.__identlayerLimiters ??= new Map())
   let entry = all.get(scope)
   if (entry === undefined) {
@@ -137,6 +137,25 @@ function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check', lim
 const linkLimiter = (): AnyRateLimiter => doorLimiter('link_address', 20)
 /** And 600 a minute for everyone together, which holds even when the address header is made up. Our numbers, not a rule. */
 const globalLinkLimiter = (): AnyRateLimiter => doorLimiter('link_everyone', 600)
+
+/**
+ * The walkthrough forms (/contact and /coming-next, one count for both: they
+ * send to the same inbox): 5 a minute per address, 60 for everyone. Each try
+ * may send an email, so lower than the link's. Our numbers, not a rule
+ * (question 155; brief 16).
+ */
+const walkthroughLimiter = (): AnyRateLimiter => doorLimiter('walkthrough_address', 5)
+const globalWalkthroughLimiter = (): AnyRateLimiter => doorLimiter('walkthrough_everyone', 60)
+/** Invitation tokens (/invite/[token] and its two actions): the link's numbers, 20 a minute per address and 600 for everyone. Ours, not a rule (question 155). */
+const inviteLimiter = (): AnyRateLimiter => doorLimiter('invite_address', 20)
+const globalInviteLimiter = (): AnyRateLimiter => doorLimiter('invite_everyone', 600)
+
+/** The client address a door counts by: `x-real-ip` set by the host's proxy, else the first `x-forwarded-for`, else `unknown`. */
+async function clientAddress(): Promise<string> {
+  const requestHeaders = await headers()
+  const forwarded = requestHeaders.get('x-real-ip')?.trim() || requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
+  return forwarded && forwarded.length > 0 ? forwarded : 'unknown'
+}
 
 export type LinkContext = { ok: true; ctx: Ctx; expiresAt: string } | { ok: false; reason: 'unavailable' | 'rate_limited' }
 
@@ -242,11 +261,8 @@ export async function getSumsubWebhookDeps(env: NodeJS.ProcessEnv = process.env)
     refuseTestEvents: env['NODE_ENV'] === 'production' && dataMode() !== 'local',
     sandboxOnly: sumsubSandboxOnly(env),
     allowLegacySha1: env['SUMSUB_WEBHOOK_ALLOW_LEGACY_SHA1'] === 'true',
-    /* companyStructureChanged: the record's events are read as the officer, through the server's store, as the daily job reads them. */
-    ownerLinkReader: async (orgId) => {
-      const officer = (await officersOf({ store: shared.store }, orgId))[0]
-      return officer === undefined ? undefined : { caller: officer, store: shared.store }
-    },
+    /* companyStructureChanged: whether there is an officer to read and write the record as (officersOf, the set the system port reads as). */
+    officerExists: async (orgId) => (await officersOf({ store: shared.store }, orgId)).length > 0,
   }
 }
 
@@ -261,10 +277,10 @@ export async function getSignUpDeps(): Promise<SignUpDeps> {
  * decided (open question 66): `IDENTLAYER_WALKTHROUGH_TO` names an inbox; in
  * local mode they go to a reserved `.invalid` address; elsewhere nowhere.
  */
-export function getWalkthroughDeps(): RequestWalkthroughDeps {
+export async function getWalkthroughDeps(): Promise<RequestWalkthroughDeps> {
   const configured = process.env['IDENTLAYER_WALKTHROUGH_TO']
   const to = configured !== undefined && configured.trim() !== '' ? configured.trim() : dataMode() === 'local' ? 'walkthrough-requests@identlayer.invalid' : null
-  return { email: getGateways().email, to, now: new Date() }
+  return { email: getGateways().email, to, now: new Date(), door: { rateLimiter: walkthroughLimiter(), globalRateLimiter: globalWalkthroughLimiter(), clientKey: await clientAddress() } }
 }
 
 /** For the local sign-in page: accounts made on this computer, by name and organisation. Empty outside local mode. */
@@ -287,7 +303,12 @@ export async function getSecondFactorResetDeps(): Promise<{ system: Pick<SystemP
 }
 
 /** For the invitation page: nobody may be signed in yet, so there is no Ctx (like sign-up). */
-export async function getInvitationDeps(): Promise<InvitationDeps> {
+export async function getInvitationDeps(): Promise<InvitationDeps & InvitationDoor> {
   const shared = await base()
-  return { system: shared.system ?? createSystemPort(shared.store), accounts: shared.gateways.accounts, now: shared.now }
+  return {
+    system: shared.system ?? createSystemPort(shared.store),
+    accounts: shared.gateways.accounts,
+    now: shared.now,
+    door: { rateLimiter: inviteLimiter(), globalRateLimiter: globalInviteLimiter(), clientKey: await clientAddress() },
+  }
 }

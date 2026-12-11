@@ -21,7 +21,7 @@ export default async function AdminPlans() {
   }
   const count = (value: number | null) => (value === null ? t('common.notSet') : plural(value).n)
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-16">
       <PageHeader title={t('plans.title')} subtitle={t('plans.subtitle')} />
       <Note icon={<Info size={20} strokeWidth={1.75} />}>{t('plans.body')}</Note>
       <SimpleTable

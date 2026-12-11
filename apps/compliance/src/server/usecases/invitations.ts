@@ -25,6 +25,7 @@ import type { InvitableRole, TeamInvitation } from '../system-account'
 import type { SystemPort } from '../system'
 import { WORDS } from './_words'
 import { notPermitted, organisation, parse, requireUser, UseCaseError, type Ctx, type UserActor } from './_ctx'
+import { throughDoor, type PublicDoor } from './_door'
 import { takeBackAccount } from './_undo'
 
 /** A new single-use token: 32 random bytes as base64url (43 characters). */
@@ -157,8 +158,33 @@ export interface InvitationDeps {
   now: Date
 }
 
-/** What the invitation page shows for a token: nothing for a token that is malformed or names no invitation. */
-export async function invitationView(deps: Pick<InvitationDeps, 'system' | 'now'>, token: string): Promise<InvitationView | null> {
+/**
+ * The invitation door's rate limits (brief 16: "rate limits on public
+ * links"; the numbers are ours, question 155): the page and its two actions
+ * count one try each before the token is looked up, so a limited try learns
+ * nothing about the token, not even whether it is well formed.
+ */
+export interface InvitationDoor {
+  door: PublicDoor
+}
+
+/** The words a limited try is refused with in the actions. The page maps `rate_limited` to its own copy. */
+export function invitationRateLimited(): UseCaseError {
+  return new UseCaseError('blocked', WORDS.invitations.cannotAccept, ['rate_limited'])
+}
+
+/** Count one try at the invitation door from an action; refused with `rate_limited` and nothing looked up when over the limit. */
+export async function refuseUnlessThroughInvitationDoor(deps: InvitationDoor): Promise<void> {
+  if (!(await throughDoor(deps.door))) throw invitationRateLimited()
+}
+
+/**
+ * What the invitation page shows for a token: nothing for a token that is
+ * malformed or names no invitation, and `rate_limited`, the same for every
+ * token, when the door's limit is reached.
+ */
+export async function invitationView(deps: Pick<InvitationDeps, 'system' | 'now'> & InvitationDoor, token: string): Promise<InvitationView | 'rate_limited' | null> {
+  if (!(await throughDoor(deps.door))) return 'rate_limited'
   if (!INVITATION_TOKEN_PATTERN.test(token)) return null
   const found = await deps.system.invitationForToken(invitationTokenHash(token), deps.now)
   if (found === null || (found.orgType !== 'brokerage' && found.orgType !== 'developer')) return null

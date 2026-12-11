@@ -74,4 +74,17 @@ describe('desk console paths', () => {
     expect(safeDeskConsolePath('/desk/console/matches/demo-00040/UN%3AQDi.123')).toBe('/desk/console/matches/demo-00040/UN%3AQDi.123')
     for (const bad of ['https://example.test/desk/console', '//example.test', '/console/queue', '/desk/console/../admin', '/desk/console/decisions/a/b', null, 42]) expect(safeDeskConsolePath(bad)).toBe('/desk/console')
   })
+
+  it("keeps a match review's return to the desk queue or the client console home, and nothing else after it (desk pass)", () => {
+    expect(safeDeskConsolePath('/desk/console/matches/demo-00040/UN%3AQDi.123?from=%2Fdesk%2Fqueue')).toBe('/desk/console/matches/demo-00040/UN%3AQDi.123?from=%2Fdesk%2Fqueue')
+    expect(safeDeskConsolePath('/desk/console/matches/demo-00040/R1?from=%2Fdesk%2Fconsole')).toBe('/desk/console/matches/demo-00040/R1?from=%2Fdesk%2Fconsole')
+    for (const bad of [
+      '/desk/console/matches/demo-00040/R1?from=%2Fconsole',
+      '/desk/console/matches/demo-00040/R1?from=%2F%2Fexample.test',
+      '/desk/console/matches/demo-00040/R1?from=%2Fdesk%2Fqueue&from=%2Fadmin',
+      '/desk/console/matches/demo-00040/R1?from=/desk/queue',
+      '/desk/console/decisions/demo-00012?from=%2Fdesk%2Fqueue',
+      '/desk/console?from=%2Fdesk%2Fqueue',
+    ]) expect(safeDeskConsolePath(bad), bad).toBe('/desk/console')
+  })
 })

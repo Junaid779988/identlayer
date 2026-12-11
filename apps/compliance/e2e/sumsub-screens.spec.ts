@@ -20,7 +20,7 @@ import { E2E_DATA_DIR } from '../playwright.config'
 import { holdsDesktopLayout, REPORT_WORDS, signInAs, streamed } from './helpers'
 
 const SHOTS = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'sumsub')
-const MAX_BYTES = 1.5 * 1024 * 1024
+const MAX_BYTES = 1_500_000
 
 function palmCourtBuyer(): string {
   const seed = JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'seed.json'), 'utf8')) as { parties: Record<string, string> }

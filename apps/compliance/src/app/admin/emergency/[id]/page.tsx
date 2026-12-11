@@ -31,7 +31,7 @@ export default async function EmergencyRecord({ params }: { params: Promise<{ id
       {async () => {
         const t = await getTranslations('admin')
         return (
-          <div className="flex flex-col gap-12" data-testid="emergency-record">
+          <div className="flex flex-col gap-16" data-testid="emergency-record">
             <div className="flex flex-col gap-4">
               <Link asChild quiet>
                 <NextLink href="/admin/emergency" className="inline-flex items-center gap-2">

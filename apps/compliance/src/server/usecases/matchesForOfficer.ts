@@ -1,4 +1,4 @@
-import type { MatchReasonCode, SanctionsRule } from '@identlayer/core'
+import { matchCallStanding, type MatchCallStanding, type MatchReasonCode, type SanctionsRule } from '@identlayer/core'
 import { z } from 'zod'
 import { notFound, packFor, parse, type Ctx } from './_ctx'
 import { MATCH_CALL_QUESTION, actorView, dealRef, listLabel, mayDecide, partyPlaces, requireOfficerView, sourceView, type ActorView, type DeadlineView, type DealRef, type ListLabel, type SourceView } from './_console'
@@ -20,10 +20,30 @@ export interface MatchSummary {
   score: number
   deal: DealRef | null
   screenedAt: string
-  /** The call in force, or null while the match waits. */
+  /** The latest call, or null while no call was made. It stays on record when the entry changes; `standing` says whether it still stands. */
   decision: { decision: MatchCall; decidedAt: string; decidedBy: ActorView } | null
-  /** For a waiting match. No source read gives a period for the call itself (open question 64). */
+  /**
+   * Whether the latest call still stands (desk pass, core matchCallStanding):
+   * `needs_new_call` when the list entry changed since it, so the match waits
+   * again; `earlierListVersion` when it was made on a screening of an earlier
+   * list version, named by `callListVersionHash`. Officers only, like every
+   * field here.
+   */
+  standing: MatchCallStanding
+  /** For a waiting match, or one that needs a new call. No source read gives a period for the call itself (open question 64). */
   deadline: DeadlineView
+}
+
+/** The list version a screening was run on, by id; null when the call names no screening or the row is gone. */
+async function listVersionOf(ctx: Ctx, screeningId: string | null): Promise<string | null> {
+  if (screeningId === null) return null
+  return (await ctx.store.screenings.get(ctx.orgId, screeningId))?.listVersionHash ?? null
+}
+
+/** Whether a match's latest call still stands, read from the hashes kept with the call and with its screening (core matchCallStanding). */
+export async function standingOf(ctx: Ctx, open: OpenMatch, currentListVersionHash: string | null): Promise<MatchCallStanding> {
+  const call = open.decision === null ? null : { listEntryHash: open.decision.listEntryHash, listVersionHash: await listVersionOf(ctx, open.decision.screeningId) }
+  return matchCallStanding(call, { listEntryHash: open.match.listEntryHash, listVersionHash: currentListVersionHash })
 }
 
 async function summarise(ctx: Ctx, found: readonly OpenMatch[]): Promise<MatchSummary[]> {
@@ -36,6 +56,7 @@ async function summarise(ctx: Ctx, found: readonly OpenMatch[]): Promise<MatchSu
     const root = places.rootOf(open.partyId)
     const deal = places.dealOf(open.partyId)
     const screening = await ctx.store.screenings.get(ctx.orgId, open.screeningId)
+    const standing = await standingOf(ctx, open, screening?.listVersionHash ?? open.match.listVersionHash)
     summaries.push({
       partyId: open.partyId,
       partyName: nameOf(open.partyId),
@@ -48,7 +69,8 @@ async function summarise(ctx: Ctx, found: readonly OpenMatch[]): Promise<MatchSu
       deal: deal ? dealRef(deal) : null,
       screenedAt: screening?.createdAt ?? ctx.now.toISOString(),
       decision: open.decision ? { decision: open.decision.decision, decidedAt: open.decision.decidedAt, decidedBy: actorView(open.decision.decidedBy) } : null,
-      deadline: open.decision ? { kind: 'none' } : { kind: 'not_confirmed', openQuestion: MATCH_CALL_QUESTION },
+      standing,
+      deadline: standing.state === 'in_force' ? { kind: 'none' } : { kind: 'not_confirmed', openQuestion: MATCH_CALL_QUESTION },
     })
   }
   return summaries
@@ -63,8 +85,9 @@ export async function matchesForOfficer(ctx: Ctx): Promise<{ waiting: MatchSumma
   const parties = await ctx.store.parties.list(ctx.orgId)
   const all = await summarise(ctx, await matchesFor(ctx, parties.map((party) => party.id)))
   return {
-    waiting: all.filter((item) => item.decision === null).sort((a, b) => (a.screenedAt < b.screenedAt ? -1 : 1)),
-    decided: all.filter((item) => item.decision !== null).sort((a, b) => ((a.decision?.decidedAt ?? '') < (b.decision?.decidedAt ?? '') ? 1 : -1)),
+    /* A match whose entry changed since its call waits again (desk pass); the earlier call stays on record and on the review. */
+    waiting: all.filter((item) => item.standing.state !== 'in_force').sort((a, b) => (a.screenedAt < b.screenedAt ? -1 : 1)),
+    decided: all.filter((item) => item.standing.state === 'in_force').sort((a, b) => ((a.decision?.decidedAt ?? '') < (b.decision?.decidedAt ?? '') ? 1 : -1)),
   }
 }
 
@@ -98,7 +121,7 @@ export interface MatchReview extends MatchSummary {
   listEntryHash: string
   comparisons: MatchComparison[]
   /** Every call ever made on this party and list entry, newest first. Calls are never edited: a changed call is a new one. */
-  history: { decision: MatchCall; reason: string; decidedAt: string; decidedBy: ActorView }[]
+  history: { decision: MatchCall; reason: string; decidedAt: string; decidedBy: ActorView; listVersionHash: string | null; earlierListVersion: boolean; entryChanged: boolean }[]
   /** What the sector pack says must follow a partial or a confirmed call, each step with its source. */
   consequences: { onDecision: 'partial' | 'confirmed'; action: SanctionsRule['action']; text: string; source: SourceView }[]
   canDecide: boolean
@@ -131,6 +154,7 @@ export async function matchForReview(ctx: Ctx, input: MatchForReviewInput): Prom
   if (open === undefined) throw notFound()
   const [summary] = await summarise(ctx, [open])
   if (summary === undefined) throw notFound()
+  const currentVersion = (await ctx.store.screenings.get(ctx.orgId, open.screeningId))?.listVersionHash ?? open.match.listVersionHash
   const pack = await packFor(ctx)
 
   /* The list entry itself, when the list in use still holds it. A provider's entry comes with a name only. */
@@ -166,7 +190,13 @@ export async function matchForReview(ctx: Ctx, input: MatchForReviewInput): Prom
     listVersionHash: open.match.listVersionHash,
     listEntryHash: open.match.listEntryHash,
     comparisons,
-    history: decisions.map((row) => ({ decision: row.decision, reason: row.reason, decidedAt: row.decidedAt, decidedBy: actorView(row.decidedBy) })),
+    /* Each call with the list version it was made against and whether the entry changed since (desk pass). Nothing here changes a call. */
+    history: await Promise.all(
+      decisions.map(async (row) => {
+        const standing = matchCallStanding({ listEntryHash: row.listEntryHash, listVersionHash: await listVersionOf(ctx, row.screeningId) }, { listEntryHash: open.match.listEntryHash, listVersionHash: currentVersion })
+        return { decision: row.decision, reason: row.reason, decidedAt: row.decidedAt, decidedBy: actorView(row.decidedBy), listVersionHash: standing.callListVersionHash, earlierListVersion: standing.earlierListVersion, entryChanged: standing.state === 'needs_new_call' }
+      }),
+    ),
     consequences: pack.sanctionsRules.map((rule) => ({ onDecision: rule.onDecision, action: rule.action, text: rule.text, source: sourceView(rule.source) })),
     canDecide: await mayDecide(ctx),
   }
