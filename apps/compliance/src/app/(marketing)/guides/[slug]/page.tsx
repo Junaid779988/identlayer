@@ -1,6 +1,6 @@
 /**
- * /guides/[slug] (docs/site/v2/DIRECTION.md, section 10.8): one guide. Ten
- * slugs, all prerendered; anything else is a 404. Static, no motion. Every
+ * /guides/[slug] (docs/site/v2/DIRECTION.md, section 10.8): one guide. Thirteen
+ * slugs (ten for real estate, one per other sector page), all prerendered; anything else is a 404. Static, no motion. Every
  * footnote is traced to its rows in components/marketing/guides/cite.ts.
  */
 import type { Metadata } from 'next'
@@ -35,6 +35,9 @@ const DRAWINGS: Record<GuideKey, () => ReactNode> = {
   edd: () => <RuleTable guide="edd" />,
   tipping: () => <RuleTable guide="tipping" />,
   suspicion: () => <RuleTable guide="suspicion" />,
+  dealer: () => <RuleTable guide="dealer" />,
+  provider: () => <RuleTable guide="provider" />,
+  accountant: () => <RuleTable guide="accountant" />,
 }
 
 type Props = { params: Promise<{ slug: string }> }

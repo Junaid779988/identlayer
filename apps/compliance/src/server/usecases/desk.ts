@@ -6,6 +6,8 @@ export interface DeskClient {
   orgId: string
   name: string
   namedAsOfficer: boolean
+  /** The client's first sector pack, for its colour on the desk (sector pass). Null when it has none. */
+  packId: string | null
   /** Items waiting in this client's queue. Null for someone who may not see the queue: the desk's owner or admin, or an officer who only assists. */
   waiting: number | null
   /** Of those, the ones that must be filed without delay or are due today or overdue. Null as above. */
@@ -31,6 +33,7 @@ export async function clientsForDesk(ctx: Ctx): Promise<DeskClient[]> {
       orgId: org.id,
       name: org.name,
       namedAsOfficer: assignment.namedAsOfficer,
+      packId: org.sectorPackIds[0] ?? null,
       waiting: queue === null ? null : queue.length,
       urgent:
         queue === null

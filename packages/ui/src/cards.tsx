@@ -6,6 +6,9 @@ import { sectorTab, sectorTint, statusDot, statusTint, type Sector, type Status 
 /**
  * The card family (brief 6.6). Each card has its own radius and treatment so a
  * screen reads as a hierarchy. Cards are never nested more than one level deep.
+ * Each card's face carries `data-card` (its kind), so that rule can be checked
+ * on the page (apps/compliance src/test/card-nesting.ts and
+ * e2e/card-nesting.spec.ts).
  */
 
 type CardBaseProps = {
@@ -72,6 +75,7 @@ export function IndexCard({
   return (
     <div className={cx('relative pt-[var(--tab-rise)]', wrapperClassName)}>
       <Comp
+        data-card="index"
         data-selected={selected ? '' : undefined}
         className={cx(
           'block rounded-index border border-line bg-canvas p-7 text-start text-ink',
@@ -113,7 +117,7 @@ export type SummaryCardProps = Omit<ComponentPropsWithRef<'div'>, 'title'> & {
 
 export function SummaryCard({ tone = 'cobalt', label, figure, note, className, children, ...rest }: SummaryCardProps) {
   return (
-    <div className={cx('flex flex-col gap-2 rounded-summary p-8', summaryTint[tone], className)} {...rest}>
+    <div data-card="summary" className={cx('flex flex-col gap-2 rounded-summary p-8', summaryTint[tone], className)} {...rest}>
       <div className="text-label">{label}</div>
       {figure !== undefined ? <div className="text-figure tabular-nums">{figure}</div> : null}
       {note !== undefined ? <div className="text-label font-normal">{note}</div> : null}
@@ -144,7 +148,7 @@ export function DecisionCard({
   ...rest
 }: DecisionCardProps) {
   return (
-    <section className={cx('rounded-index bg-cobalt-50 p-7 text-ink', className)} {...rest}>
+    <section data-card="decision" className={cx('rounded-index bg-cobalt-50 p-7 text-ink', className)} {...rest}>
       <h3 className="text-card">{title}</h3>
       {description !== undefined ? <p className="mt-2 text-body text-ink-2">{description}</p> : null}
       {children !== undefined ? <div className="mt-4">{children}</div> : null}
@@ -180,6 +184,7 @@ export function RowCard({
   return (
     <div className="relative">
       <Comp
+        data-card="row"
         data-selected={selected ? '' : undefined}
         className={cx(
           'block rounded-row border border-line bg-canvas p-4 ps-6 text-start text-ink',
@@ -211,7 +216,7 @@ export type EvidenceCardProps = ComponentPropsWithRef<'div'>
 
 export function EvidenceCard({ className, ...rest }: EvidenceCardProps) {
   return (
-    <div className={cx('rounded-evidence border border-line bg-canvas p-4 text-start text-ink', className)} {...rest} />
+    <div data-card="evidence" className={cx('rounded-evidence border border-line bg-canvas p-4 text-start text-ink', className)} {...rest} />
   )
 }
 

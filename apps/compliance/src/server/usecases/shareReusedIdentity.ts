@@ -16,7 +16,7 @@ import {
   REUSE_CONSENT_EVENT,
   REUSE_CONSENT_VERSION,
   reuseDocumentPath,
-  reuseFlagOn,
+  reuseOpenOnLink,
   reuseReceiptPath,
 } from './_reuse'
 
@@ -43,7 +43,7 @@ export type ShareReusedIdentityInput = z.input<typeof shareReusedIdentityInput>
 export async function shareReusedIdentity(ctx: Ctx, input: ShareReusedIdentityInput) {
   if (ctx.caller.kind !== 'link') throw notPermitted()
   const data = parse(shareReusedIdentityInput, input)
-  if (!reuseFlagOn(ctx)) throw notPermitted()
+  if (!(await reuseOpenOnLink(ctx))) throw notPermitted()
   if (reuseConsentProblem({ agreed: data.agreed, textVersion: data.textVersion, currentVersion: REUSE_CONSENT_VERSION }) !== null) {
     throw new UseCaseError('conflict', 'The wording has changed. Open the link again and read it once more.', ['textVersion'])
   }

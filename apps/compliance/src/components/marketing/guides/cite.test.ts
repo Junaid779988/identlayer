@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 import marketing from '@/messages/en/marketing.json'
 import { cited } from './Article'
 import { TRACE } from './cite'
-import { aeRealEstate, type RuleSource } from '@identlayer/core'
+import { aeRealEstate, getSectorPack, listSourcedRules, type RuleSource } from '@identlayer/core'
 import { GUIDE_WORDS } from './guides'
-import { GUIDES, holding, OWNER_LINE, OWNERS_BUYER, PACK_RULES, RELATED, SALES, TABLES } from './guides'
+import { GUIDES, guideForSector, holding, OWNER_LINE, OWNERS_BUYER, PACK_RULES, RELATED, SALES, SECTOR_PACK_RULES, TABLES } from './guides'
 import { SOURCES } from './sources'
 
 type Row = { id: string; source: string; section: string; page?: number; requirement: string; quote: string }
@@ -61,7 +61,13 @@ describe('guides', () => {
           const article = /^Article \((\d+)\)/.exec(row.section)
           const section = /^([\d.]*\d)/.exec(row.section)
           if (article) expect(text, `${guide.key}.${note} for ${id}`).toMatch(new RegExp(`Articles? ([\\d(), a-z]+ and )?${article[1]}\\b`))
-          else if (section && /^(DG|RE)-/.test(id)) {
+          else if (/\bitem (\d+)/.test(row.section)) {
+            /* A circular's numbered item (Circular 08/AML/2021, checks pass): the note names the item and the page. */
+            const item = /\bitem (\d+)/.exec(row.section)![1]!
+            const items = /\bitems? ([\d, and]+)/.exec(text)?.[1]?.match(/\d+/g) ?? []
+            expect(items, `${guide.key}.${note} for ${id}: item ${item}`).toContain(item)
+            expect(text, `${guide.key}.${note} for ${id}`).toMatch(new RegExp(`pages? (\\d+ (and|to) )?${row.page}\\b|and ${row.page}\\b`))
+          } else if (section && /^(DG|RE|DP|TC|AA)-/.test(id)) {
             expect(text, `${guide.key}.${note} for ${id}`).toContain(`section ${section[1]}`)
             expect(text, `${guide.key}.${note} for ${id}`).toMatch(new RegExp(`pages? (\\d+ (and|to) )?${row.page}\\b|and ${row.page}\\b`))
           }
@@ -156,10 +162,10 @@ describe('guides', () => {
     }
   })
 
-  it('quotes the rule of each guide added in the buyer pass word for word from a row it cites', () => {
+  it('quotes the rule of each guide added in the buyer and checks passes word for word from a row it cites', () => {
     const fill = (text: string) => text.replace(/\{(\w+)\}/g, (_, name: string) => (GUIDE_WORDS as Record<string, string>)[name] ?? `{${name}}`)
     const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
-    for (const key of Object.keys(PACK_RULES)) {
+    for (const key of [...Object.keys(PACK_RULES), ...Object.keys(SECTOR_PACK_RULES)]) {
       const item = items[key]!
       const quoted = /\u201c(.+?)\u201d/.exec(item.rule)?.[1]
       expect(quoted, key).toBeTruthy()
@@ -167,5 +173,51 @@ describe('guides', () => {
       const ids = (TRACE as Record<string, Record<string, readonly string[]>>)[key]![`n${note}`]!
       expect(ids.some((id) => flat(rows.get(id)!.quote).includes(flat(fill(quoted!).replace(/[.]$/, '')))), `${key} quotes ${ids.join(', ')}`).toBe(true)
     }
+  })
+
+  /*
+   * Checks pass (11 December 2026, brief 7.5): one guide each for the dealer,
+   * corporate services and auditors sector pages, built only from rules their
+   * sector packs already cite. Each rule id named in SECTOR_PACK_RULES is a
+   * rule of that pack, and every row any note of the guide rests on is the
+   * source or a supporting source of one of those rules: a guide may add no
+   * fact its pack does not hold.
+   */
+  it('builds each sector guide only from rows its sector pack cites for the rules it names', () => {
+    for (const [key, spec] of Object.entries(SECTOR_PACK_RULES)) {
+      const pack = getSectorPack(spec.pack)
+      const sourced = listSourcedRules(pack)
+      const behind = new Set<string>()
+      for (const rule of spec.rules) {
+        const id = rule === 'compliance_officer' || rule === 'retention' ? `${pack.id}.${rule}` : rule
+        const own = sourced.filter((entry) => entry.id === id || entry.id.endsWith(`:${id}`))
+        expect(own.length, `${key} names ${rule}, a rule of ${pack.id}`).toBeGreaterThan(0)
+        for (const entry of sourced) {
+          const of = entry.supports ?? entry.id
+          if (of === id || of.endsWith(`:${id}`)) if (entry.source.kind === 'guidance') behind.add(entry.source.requirementId)
+        }
+      }
+      expect(GUIDES.some((guide) => guide.key === key), key).toBe(true)
+      for (const [note, ids] of Object.entries(TRACE[key as keyof typeof TRACE])) {
+        for (const id of ids as readonly string[]) expect(behind.has(id), `${key}.${note} rests on ${id}, which none of ${spec.rules.join(', ')} in ${pack.id} cites`).toBe(true)
+      }
+    }
+  })
+
+  it('links each sector guide from its sector page', () => {
+    expect(guideForSector('dpms')?.key).toBe('dealer')
+    expect(guideForSector('csp')?.key).toBe('provider')
+    expect(guideForSector('auditors')?.key).toBe('accountant')
+    const page = readFileSync(path.join(root, 'apps/compliance/src/components/marketing/sectors/SectorPage.tsx'), 'utf8')
+    expect(page).toContain('guideForSector(sector)')
+    expect(page).toContain('data-testid="sector-guide"')
+  })
+
+  it('names in the index lede how many guides there are, and says none is legal advice', () => {
+    const lede = marketing.guides.index.lede
+    expect(lede).toMatch(/^Thirteen questions/)
+    expect(GUIDES).toHaveLength(13)
+    expect(lede).toContain('None of it is legal advice')
+    expect(marketing.guides.article.advice).toContain('Not legal advice')
   })
 })

@@ -72,9 +72,16 @@ export function startupEnvProblems(env: NodeJS.ProcessEnv = process.env): string
   return problems
 }
 
-/** Throws with every problem startupEnvProblems finds. Production only: a development server reports the same problem on first use, through baseUrl(). */
+/**
+ * Throws with every problem startupEnvProblems finds in production. In every
+ * other mode (development, test) it still throws on an unusable
+ * IDENTLAYER_CLIENT_IP_HEADER or IDENTLAYER_CLIENT_IP_HOP (doors pass, 11
+ * December 2026): until then a development server started and then failed
+ * every request to a public door, from clientAddressSource(), with the same
+ * message each time. A development server still reports a bad
+ * IDENTLAYER_BASE_URL on first use, through baseUrl().
+ */
 export function checkStartupEnv(env: NodeJS.ProcessEnv = process.env): void {
-  if (env['NODE_ENV'] !== 'production') return
-  const problems = startupEnvProblems(env)
+  const problems = env['NODE_ENV'] === 'production' ? startupEnvProblems(env) : clientAddressSettingProblems(env)
   if (problems.length > 0) throw new Error(`The server cannot start. ${problems.join(' ')}`)
 }

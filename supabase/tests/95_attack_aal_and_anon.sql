@@ -100,6 +100,11 @@ begin
       ('p_admin', format('insert into public.emergency_access (org_id, platform_user_id, reason, expires_at) values (%L, %L, ''Demo support request'', now() + interval ''1 hour'')', a, tests.id('p_admin')))
     ) as x(person, statement)
   loop
+    -- The desk officer decides only while an accepted approval names them
+    -- (20261211110000_deciders_follow_approval.sql); a_officer gets it back after.
+    if attempt.person = 'm_officer1' then
+      perform tests.approve_officer('a', 'm_officer1');
+    end if;
     perform tests.login(attempt.person, 'aal2');
     perform tests.ok(tests.outcome(attempt.statement) = 'ok', format('%s at aal2 may run: %s', attempt.person, left(attempt.statement, 60)));
     perform tests.logout();
@@ -109,6 +114,9 @@ begin
     perform tests.login_claims(jsonb_build_object('sub', tests.id(attempt.person), 'role', 'authenticated'));
     perform tests.throws(attempt.statement, format('%s with no aal claim may not run: %s', attempt.person, left(attempt.statement, 60)), '42501');
     perform tests.logout();
+    if attempt.person = 'm_officer1' then
+      perform tests.approve_officer('a', 'a_officer');
+    end if;
   end loop;
 
   -- Updates: nothing is in reach to change.

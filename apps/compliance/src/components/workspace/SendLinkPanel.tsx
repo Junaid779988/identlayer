@@ -4,6 +4,7 @@ import { Button, Field, Input, useToast } from '@identlayer/ui'
 import { ChevronDown, CircleAlert, Copy, Mail } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type FormEvent } from 'react'
+import { formatDate } from '@/i18n/format'
 import type { ActionResult } from '@/server/action-result'
 
 export type SendLinkWords = {
@@ -22,10 +23,22 @@ export type SendLinkWords = {
   copyFailed: string
   ready: string
   readyHint: string
+  /** "This link works until {date}." with `{date}` left in, filled here with the created link's own expiry. */
+  readyUntil: string
   errors: Record<string, string>
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/**
+ * The line under a link just created (doors pass, 11 December 2026): when
+ * that link stops working, from the instant createPartyLink gave it
+ * (`expiresAt`), as a Dubai date (formatDate). The panel's description names
+ * when a link sent now would expire; this repeats the created link's own.
+ */
+export function linkReadyUntil(template: string, expiresAt: string): string {
+  return template.replace('{date}', formatDate(expiresAt))
+}
 
 /**
  * Send a party their link by email, or create it to copy into a message. The
@@ -61,6 +74,7 @@ export function SendLinkPanel({
   const [failure, setFailure] = useState<string | null>(null)
   const [pending, setPending] = useState<'send' | 'create' | null>(null)
   const [url, setUrl] = useState<string | null>(null)
+  const [expiresAt, setExpiresAt] = useState<string | null>(null)
   const [opened, setOpened] = useState(false)
   const panelId = useId()
   const open = !folded || opened || url !== null
@@ -78,6 +92,7 @@ export function SendLinkPanel({
       const result = await action(mode === 'send' ? email.trim() : null)
       if (result.ok) {
         setUrl(result.data.url)
+        setExpiresAt(result.data.expiresAt)
         toast({ title: mode === 'send' ? words.sent : words.created })
         if (mode === 'send') setEmail('')
         router.refresh()
@@ -150,6 +165,11 @@ export function SendLinkPanel({
           <label htmlFor={urlId} className="text-label text-ink">
             {words.ready}
           </label>
+          {expiresAt !== null ? (
+            <p className="text-label font-normal text-ink" data-testid="link-ready-until">
+              {linkReadyUntil(words.readyUntil, expiresAt)}
+            </p>
+          ) : null}
           <p className="text-label font-normal text-ink-2">{words.readyHint}</p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Input id={urlId} value={url} readOnly mono className="min-w-0 flex-1" onFocus={(event) => event.currentTarget.select()} />

@@ -90,7 +90,7 @@ export function OwnersScreen({
         <ScreenTitle>{fill(t.title, { company: view.party.displayName })}</ScreenTitle>
         <p className="text-body text-ink">{fill(t.intro, { company: view.party.displayName, percent })}</p>
       </div>
-      {nothingYet ? <Reason>{t.why}</Reason> : null}
+      {nothingYet ? <Reason>{fill(t.why, { organisation: view.organisation.name })}</Reason> : null}
 
       {owners.entities.map((entity) => (
         <section key={entity.partyId} className="flex flex-col gap-3" data-testid="owner-entity" data-entity={entity.displayName}>

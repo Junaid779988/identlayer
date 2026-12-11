@@ -70,7 +70,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       /* Another organisation, and a deputy's upload, are not held by it. */
       await service.officerApprovals.append(OTHER_ORG, upload(officer.userId))
       await service.officerApprovals.append(ORG, { ...upload(), kind: 'deputy' })
-      expect((await service.officerApprovals.list(ORG)).filter((row) => row.kind === 'officer')).toHaveLength(1)
+      /* The fixture's accepted approval (seedContractFixture) is the other officer row. */
+      expect((await service.officerApprovals.list(ORG)).filter((row) => row.kind === 'officer' && row.approvedAt === null)).toHaveLength(1)
       /* Not even the table owner writes a second one past the key. */
       const code = await db
         .superuser(`insert into public.officer_approvals (org_id, user_id, kind) values ($1::uuid, $2::uuid, 'officer')`, [ORG, officer.userId])
@@ -86,7 +87,8 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       await expect(asOwner().officerApprovals.append(ORG, upload())).rejects.toThrow(OfficerApprovalWaitingError)
       await service.events.append(ORG, { subjectType: 'officer_approval', subjectId: second.id, kind: returnEventKind('not_signed'), actor: 'system:test', summary: 'Officer approval document returned', payloadHash: hashCanonical({ reason: 'not_signed' }), officerOnly: false })
       await asOwner().officerApprovals.append(ORG, upload())
-      expect((await service.officerApprovals.list(ORG)).filter((row) => row.kind === 'officer')).toHaveLength(4)
+      /* Four here, and the fixture's accepted approval (seedContractFixture). */
+      expect((await service.officerApprovals.list(ORG)).filter((row) => row.kind === 'officer')).toHaveLength(5)
     })
 
     it('closes a waiting upload once: a checked upload is not checked again', async () => {
@@ -104,7 +106,7 @@ function suite(name: string, open: () => Promise<TestDatabase>) {
       const outcomes = await Promise.allSettled(Array.from({ length: 8 }, () => asOwner().officerApprovals.append(ORG, upload())))
       expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1)
       for (const outcome of outcomes) if (outcome.status === 'rejected') expect(outcome.reason).toBeInstanceOf(OfficerApprovalWaitingError)
-      expect((await service.officerApprovals.list(ORG)).filter((row) => row.kind === 'officer')).toHaveLength(1)
+      expect((await service.officerApprovals.list(ORG)).filter((row) => row.kind === 'officer' && row.approvedAt === null)).toHaveLength(1)
     })
 
     it('nobody signed in, and not the service role, reads or writes the waiting table', async () => {

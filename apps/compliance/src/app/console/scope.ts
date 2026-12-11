@@ -52,6 +52,7 @@ export async function consoleScope(ctx: Ctx): Promise<ConsoleScope> {
         copyFailed: w('link.copyFailed'),
         ready: w('link.ready'),
         readyHint: w('link.readyHint'),
+        readyUntil: w.raw('link.readyUntil') as string,
         errors: formErrors(w),
       },
       title: w('link.title'),

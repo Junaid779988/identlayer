@@ -147,20 +147,37 @@
    * the window, under the bar, ring and all. Brief 6.11 asks for visible focus
    * rings; WCAG 2.2 SC 2.4.11 (Focus Not Obscured, Minimum, AA) says a focused
    * component may not be entirely hidden by content the author put over it.
-   * scroll-padding-top keeps the bar's height and 8px clear (CSS Scroll Snap
+   * scroll-padding-top keeps the bar's height and 24px clear (CSS Scroll Snap
    * 1, "scroll-padding": it applies to scroll-into-view, which a focus change
    * is in Blink). The bar is hidden from md, so is this.
    */
   /* While a toast shows (Toast.tsx, useKeepFocusClearOf): a focused control is kept above it, and the last ones on the page can scroll that far. */
+  /*
+   * Checks pass (11 December 2026): a control Tab scrolls into view lands
+   * flush with the window's edge, and its ring (2px offset plus 2px outline)
+   * was cut by 4px at the bottom or the top (the whole ring box is checked
+   * in e2e/focus-walk.ts). 8px of scroll padding on both edges keeps the
+   * whole ring in the window.
+   *
+   * Review of the checks pass: going back up with Shift+Tab, Chromium
+   * scrolls a textarea's caret line to the padding edge, not the box, so the
+   * box's top (14px of field padding above the caret) and its ring went
+   * 10px out of the window (desk decision "Reason", e2e/keyboard-sectors).
+   * Going down with Tab it scrolls the caret line to the bottom edge, and
+   * with 8px there the field's top and first line sat at the window's last
+   * pixel. 24px on both edges keeps the field's top edge, its first line and
+   * its ring in view either way.
+   */
   html {
-    scroll-padding-bottom: var(--toast-clearance, 0px);
+    scroll-padding-top: calc(var(--spacing) * 6);
+    scroll-padding-bottom: calc(var(--toast-clearance, 0px) + var(--spacing) * 6);
   }
   body {
     padding-block-end: var(--toast-clearance, 0px);
   }
   @media (width < 48rem) {
     html:has([data-app-bar]) {
-      scroll-padding-top: calc(var(--spacing) * 18);
+      scroll-padding-top: calc(var(--spacing) * 22);
     }
   }
   p {

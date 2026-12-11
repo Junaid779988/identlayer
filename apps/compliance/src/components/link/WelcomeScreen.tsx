@@ -3,7 +3,7 @@
 import { ICON_SIZE, Button, IndexCard, StatusPill, type Status } from '@identlayer/ui'
 import { Circle, Clock } from 'lucide-react'
 import type { LinkFlowView } from '@/server/usecases'
-import { fill, type LinkCopy } from './copy'
+import { fill, type LinkCopy, type LinkSector } from './copy'
 import { ScreenTitle } from './parts'
 
 type StepId = LinkFlowView['steps'][number]
@@ -22,7 +22,7 @@ function stepState(view: LinkFlowView, step: StepId, t: LinkCopy['welcome']['sta
  * The first screen, and the one a person comes back to: who is asking, why,
  * how long it takes, and where they stand. One button, to the first open step.
  */
-export function WelcomeScreen({ view, copy, expires, onContinue }: { view: LinkFlowView; copy: LinkCopy; expires: string; onContinue: () => void }) {
+export function WelcomeScreen({ view, copy, sector, expires, onContinue }: { view: LinkFlowView; copy: LinkCopy; sector: LinkSector; expires: string; onContinue: () => void }) {
   const t = copy.welcome
   const organisation = view.organisation.name
   const started = view.stepsDone.length > 0
@@ -34,13 +34,13 @@ export function WelcomeScreen({ view, copy, expires, onContinue }: { view: LinkF
       <div className="flex flex-col gap-3">
         <ScreenTitle>{fill(t.title, { name: view.party.displayName })}</ScreenTitle>
         <p className="text-body text-ink">{fill(view.role === 'owner' ? t.askedByOwner : t.askedBy, { organisation })}</p>
-        <p className="text-body text-ink-2">{t.why}</p>
+        <p className="text-body text-ink-2">{fill(t.why, { organisation })}</p>
         <p className="flex items-start gap-2 text-label font-normal text-ink-2">
           <Clock aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
           <span>{time}</span>
         </p>
       </div>
-      <IndexCard tab={t.stepsTitle} sector="lagoon" className="flex flex-col gap-4">
+      <IndexCard tab={t.stepsTitle} sector={sector.colour} className="flex flex-col gap-4">
         <p className="text-label text-ink" data-testid="steps-left">
           {leftLabel}
         </p>

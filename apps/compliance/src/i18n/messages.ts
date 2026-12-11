@@ -53,9 +53,11 @@ export const clientMessages = { common, system: browserSystem() }
 /**
  * The system words without the status page's: /status renders on the server,
  * and sending its rows' words to every browser put "Local demo store" in the
- * page of an app running on the Supabase database.
+ * page of an app running on the Supabase database. Nor the party link email's.
  */
 function browserSystem() {
-  const { status: _status, ...rest } = system
+  /* The party link email's words (`email`) are written on the server only (server/usecases/_links.ts); real estate's "your broker" reached a dealer's customer's browser with them (sector pass). */
+  /* Nor the root layout's description (`meta`, read in generateMetadata on the server) or the local outbox page's words (`outbox`, a server page): both name real estate brokers and buyers, and reached every party's browser (sector pass review). */
+  const { status: _status, email: _email, meta: _meta, outbox: _outbox, ...rest } = system
   return rest
 }

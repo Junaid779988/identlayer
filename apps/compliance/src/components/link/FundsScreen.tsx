@@ -29,7 +29,7 @@ export function FundsScreen({ view, copy, onAdd, onContinue }: { view: LinkFlowV
       </div>
       {sources.length === 0 ? (
         <>
-          <Reason>{t.why}</Reason>
+          <Reason>{fill(t.why, { organisation: view.organisation.name })}</Reason>
           <p className="text-body text-ink-2">{t.empty}</p>
           <Button variant="brand" size="lg" fullWidth icon={<Plus aria-hidden size={20} strokeWidth={1.75} />} onClick={onAdd}>
             {t.add}

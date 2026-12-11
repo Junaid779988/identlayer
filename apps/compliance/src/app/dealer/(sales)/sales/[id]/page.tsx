@@ -32,6 +32,7 @@ function linkWords(t: DealerT, w: WorkspaceT): SendLinkWords {
     copyFailed: w('link.copyFailed'),
     ready: w('link.ready'),
     readyHint: w('link.readyHint'),
+    readyUntil: w.raw('link.readyUntil') as string,
     errors: formErrors(w),
   }
 }

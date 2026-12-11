@@ -27,9 +27,16 @@ begin
   perform tests.lives(
     format('insert into public.reports (id, org_id, type, party_id, created_by) values (%L, %L, ''STR'', %L, %L)', tests.id('a.report.managed'), a, tests.id('a.buyer1'), tests.id('m_officer1')),
     'the managed officer drafts a report for the assigned client');
+  -- Named by the desk is not enough: the accepted approval names a_officer.
+  perform tests.throws(
+    format('insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (%L, ''party'', %L, ''proceed'', ''Reviewed for the client'', %L)', a, tests.id('a.company1'), tests.id('m_officer1')),
+    'the managed officer named for a, whom no accepted approval names, cannot decide', '42501');
+  -- Once the platform accepts an approval naming them, they decide.
+  perform tests.approve_officer('a', 'm_officer1');
   perform tests.lives(
     format('insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (%L, ''party'', %L, ''proceed'', ''Reviewed for the client'', %L)', a, tests.id('a.company1'), tests.id('m_officer1')),
-    'the managed officer named for a records a decision');
+    'the managed officer named for a, whom the accepted approval names, records a decision');
+  perform tests.approve_officer('a', 'a_officer');
   perform tests.throws(
     format('insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (%L, ''party'', %L, ''proceed'', ''Fine'', %L)', b, tests.id('b.buyer2'), tests.id('m_officer1')),
     'the managed officer cannot decide for a client they are not assigned to', '42501,IL002');

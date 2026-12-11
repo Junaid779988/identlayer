@@ -2,7 +2,7 @@
 import { hashCanonical, isReusedVerification, type ReuseReceipt, type VerificationRow } from '@identlayer/core'
 import { flagOn } from '../../config/flags'
 import { NotConfiguredError } from '../gateways/types'
-import type { Ctx } from './_ctx'
+import { packFor, type Ctx } from './_ctx'
 
 /**
  * The version of the reuse consent wording in src/messages/en/reuse.json
@@ -19,6 +19,18 @@ export const IDENTITY_REUSED_EVENT = 'identity.reused'
 
 export function reuseFlagOn(ctx: Ctx): boolean {
   return flagOn('reusableIdentity', ctx.orgId)
+}
+
+/**
+ * Reuse on a party link: the flag, and a real estate organisation (sector
+ * pass). Identities are shared between brokerages only (console-sector.ts
+ * `/console/reused`), and the reuse words name a brokerage and a sale, so a
+ * dealer's or a provider's client is never offered it, even while the flag is
+ * on for every demo organisation.
+ */
+export async function reuseOpenOnLink(ctx: Ctx): Promise<boolean> {
+  if (!reuseFlagOn(ctx)) return false
+  return (await packFor(ctx)).id === 'ae.real_estate'
 }
 
 /** Where the receiving organisation keeps what it received. Its own copy, under its own organisation. */

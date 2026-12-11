@@ -11,7 +11,7 @@
  * layout, and it must not run.
  */
 import 'server-only'
-import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows, type AnyRateLimiter, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
+import { createMemorySeenStore, createSlidingWindowRateLimiter, emergencyAllows, type AnyRateLimiter, type SectorPackId, type RateLimiter, type WebhookSeenStore } from '@identlayer/core'
 import { createPostgresRateLimiter, withLocalFallback } from '@identlayer/db'
 import { headers } from 'next/headers'
 import type { SessionUser, SurfaceId } from './access'
@@ -29,7 +29,7 @@ import { doorLimitFor } from './test-door-limit'
 import { createPostgresSeenStore } from './webhooks/seen-store'
 import { SUMSUB_WEBHOOK_ACTOR, sumsubSandboxOnly, type SumsubWebhookDeps } from './webhooks/sumsub'
 import { throughDoor } from './usecases/_door'
-import { linkStatusForHolder, localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type InvitationDeps, type InvitationDoor, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput, type LinkStatusView } from './usecases'
+import { linkSectorOf, linkStatusForHolder, localAccountsForSignIn, openPartyLink, publicFileCheck, UseCaseError, type Ctx, type InvitationDeps, type InvitationDoor, type SignUpDeps, type RequestWalkthroughDeps, type PublicFileCheck, type PublicFileCheckInput, type LinkStatusView } from './usecases'
 
 async function base(): Promise<CtxBase> {
   const store = await getStore()
@@ -125,7 +125,7 @@ export async function getPageContext(surface: SurfaceId, options: { orgId?: stri
  * mode per process only (one process, demo data).
  */
 const limiterSlot = globalThis as unknown as { __identlayerLimiters?: Map<string, { local: RateLimiter; shared?: AnyRateLimiter }> }
-function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check' | 'walkthrough_address' | 'walkthrough_everyone' | 'invite_address' | 'invite_everyone' | 'file_check_everyone', limit: number): AnyRateLimiter {
+function doorLimiter(scope: 'link_address' | 'link_unknown' | 'link_row' | 'link_organisation' | 'file_check' | 'walkthrough_address' | 'walkthrough_everyone' | 'invite_address' | 'invite_everyone' | 'file_check_everyone', limit: number): AnyRateLimiter {
   const all = (limiterSlot.__identlayerLimiters ??= new Map())
   let entry = all.get(scope)
   if (entry === undefined) {
@@ -136,29 +136,59 @@ function doorLimiter(scope: 'link_address' | 'link_everyone' | 'file_check' | 'w
   entry.shared ??= withLocalFallback(createPostgresRateLimiter(async () => (await import('./auth/database')).getSupabaseSqlClient(), { scope, limit, windowMs: 60_000 }), entry.local, scope)
   return entry.shared
 }
-/** Public links: 20 tries a minute per address. */
+/**
+ * Public party links (openPartyLink; doors pass, 11 December 2026). Our
+ * numbers, not a rule (question 155):
+ *  - `link_address`: 20 tries a minute per client address, only when an
+ *    address is trusted (IDENTLAYER_CLIENT_IP_HEADER; question 296).
+ *  - `link_unknown`: 600 a minute for everyone together, for tokens that
+ *    open nothing (made up, expired, used, other purpose), which then also
+ *    count per token under `link_row`, never per organisation. Until the
+ *    doors pass this one counted every try as `link_everyone`, so with no
+ *    address trusted one caller could close every buyer's link with made-up
+ *    tokens.
+ *  - `link_row`: 60 a minute per token (keyed by its hash, for a real link
+ *    its row's unique key), which needs no address. A buyer's
+ *    page, each step's action and each upload is one try (the flow does not
+ *    poll); we expect a busy minute to stay under the per-address 20, and
+ *    60 leaves room for two people working on one company's link at once.
+ *  - `link_organisation`: 600 a minute per organisation, for tries on its
+ *    real links, so one organisation's traffic never closes another's.
+ *    Filling it needs at least ten of its own links at their own limit.
+ */
 const linkLimiter = (): AnyRateLimiter => doorLimiter('link_address', 20)
-/** And 600 a minute for everyone together, which holds whatever address a caller writes, and is the only limit when no address is trusted (./client-address.ts). Our numbers, not a rule. */
-const globalLinkLimiter = (): AnyRateLimiter => doorLimiter('link_everyone', 600)
+const unknownLinkLimiter = (): AnyRateLimiter => doorLimiter('link_unknown', 600)
+const linkRowLimiter = (): AnyRateLimiter => doorLimiter('link_row', 60)
+const linkOrganisationLimiter = (): AnyRateLimiter => doorLimiter('link_organisation', 600)
+/** What a party link page or action counts with: every limit above. */
+const partyLinkLimits = () => ({ rateLimiter: linkLimiter(), globalRateLimiter: unknownLinkLimiter(), linkRateLimiter: linkRowLimiter(), organisationRateLimiter: linkOrganisationLimiter() })
 
 /**
  * The walkthrough forms (/contact and /coming-next, one count for both: they
- * send to the same inbox): 5 a minute per address, 60 for everyone. Each try
- * may send an email, so lower than the link's. Our numbers, not a rule
- * (question 155; brief 16).
+ * send to the same inbox): 60 a minute for everyone together, always, and 5
+ * a minute per address only when an address is trusted
+ * (IDENTLAYER_CLIENT_IP_HEADER, ./client-address.ts, question 296; unset by
+ * default, so only the 60 counts). Each try may send an email, so lower than
+ * the link's. Our numbers, not a rule (question 155; brief 16).
  */
 const walkthroughLimiter = (): AnyRateLimiter => doorLimiter('walkthrough_address', 5)
 const globalWalkthroughLimiter = (): AnyRateLimiter => doorLimiter('walkthrough_everyone', 60)
-/** Invitation tokens (/invite/[token] and its two actions): the link's numbers, 20 a minute per address and 600 for everyone. Ours, not a rule (question 155). */
+/**
+ * Invitation tokens (/invite/[token] and its two actions): 600 a minute for
+ * everyone together, always, and 20 a minute per address only when an
+ * address is trusted (as above; unset by default, so only the 600 counts).
+ * Ours, not a rule (question 155).
+ */
 const inviteLimiter = (): AnyRateLimiter => doorLimiter('invite_address', 20)
 const globalInviteLimiter = (): AnyRateLimiter => doorLimiter('invite_everyone', 600)
 
 /**
  * The client address every public door counts by (address pass): only from
  * the header the owner names for their host (IDENTLAYER_CLIENT_IP_HEADER,
- * ./client-address.ts, question 296), else null. With null a door counts
- * only its limit for everyone together, which no header a caller writes can
- * get around. The one place a door reads an address.
+ * ./client-address.ts, question 296), else null. With null a door counts no
+ * per-address limit, only its limits that need no address, which no header a
+ * caller writes can get around: for everyone together, and for the party
+ * link per link and per organisation. The one place a door reads an address.
  */
 async function clientAddress(): Promise<string | null> {
   return clientAddressFrom(await headers(), clientAddressSource())
@@ -170,7 +200,7 @@ export type LinkContext = { ok: true; ctx: Ctx; expiresAt: string } | { ok: fals
 export async function getLinkContext(token: string): Promise<LinkContext> {
   const shared = await base()
   const opened = await openPartyLink(
-    { system: shared.system ?? createSystemPort(shared.store), now: shared.now, rateLimiter: linkLimiter(), globalRateLimiter: globalLinkLimiter() },
+    { system: shared.system ?? createSystemPort(shared.store), now: shared.now, ...partyLinkLimits() },
     { token, clientKey: await clientAddress() },
   )
   if (!opened.ok) return opened
@@ -182,7 +212,7 @@ export async function getLinkContext(token: string): Promise<LinkContext> {
 export type LinkPage =
   | { kind: 'flow'; ctx: Ctx; expiresAt: string }
   /** A used link before it expires: the status page's view only. No context leaves this file for a used link, so nothing else can be done with it. */
-  | { kind: 'status'; status: LinkStatusView; expiresAt: string }
+  | { kind: 'status'; status: LinkStatusView; expiresAt: string; /** The organisation's sector pack, for the page's words (sector pass). */ packId: SectorPackId }
   | { kind: 'closed'; reason: 'unavailable' | 'rate_limited' }
 
 /**
@@ -193,7 +223,7 @@ export type LinkPage =
 export async function openLinkPage(token: string): Promise<LinkPage> {
   const shared = await base()
   const opened = await openPartyLink(
-    { system: shared.system ?? createSystemPort(shared.store), now: shared.now, rateLimiter: linkLimiter(), globalRateLimiter: globalLinkLimiter() },
+    { system: shared.system ?? createSystemPort(shared.store), now: shared.now, ...partyLinkLimits() },
     { token, clientKey: await clientAddress() },
     { allowUsed: true },
   )
@@ -202,7 +232,9 @@ export async function openLinkPage(token: string): Promise<LinkPage> {
   const ctx = buildLinkCtx(shared, opened.actor)
   if (!opened.used) return { kind: 'flow', ctx, expiresAt: opened.expiresAt }
   const status = await linkStatusForHolder(ctx).catch(() => null)
-  return status === null ? { kind: 'closed', reason: 'unavailable' } : { kind: 'status', status, expiresAt: opened.expiresAt }
+  if (status === null) return { kind: 'closed', reason: 'unavailable' }
+  const packId = await linkSectorOf(ctx).catch(() => null)
+  return packId === null ? { kind: 'closed', reason: 'unavailable' } : { kind: 'status', status, expiresAt: opened.expiresAt, packId }
 }
 
 /** The context for a webhook or a job acting inside one organisation. */
@@ -210,7 +242,7 @@ export async function getSystemContext(orgId: string, name: string): Promise<Ctx
   return buildSystemCtx(await base(), orgId, name)
 }
 
-/** Public file checks: 30 a minute per address, and (address pass) 300 for everyone together, so the page keeps a limit when no address is trusted. Our numbers, not a rule (question 155). */
+/** Public file checks: 300 a minute for everyone together (address pass), always, and 30 a minute per address only when an address is trusted (unset by default, so only the 300 counts). Our numbers, not a rule (question 155). */
 const fileCheckLimiter = (): AnyRateLimiter => doorLimiter('file_check', 30)
 const globalFileCheckLimiter = (): AnyRateLimiter => doorLimiter('file_check_everyone', 300)
 

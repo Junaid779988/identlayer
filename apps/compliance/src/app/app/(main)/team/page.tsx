@@ -1,4 +1,4 @@
-import { IndexCard, PageHeader, RowCard } from "@identlayer/ui";
+import { IndexCard, PageHeader, RowCard, StatusPill } from "@identlayer/ui";
 import { ShieldCheck } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { formatDate, plural } from "@/i18n/format";
@@ -12,6 +12,10 @@ import {
 } from "@/server/usecases";
 import { OfficerForm } from "@/components/console/OfficerForm";
 import { OfficerApprovalForm } from "@/components/account/OfficerApprovalForm";
+import {
+  DESK_OFFICER_PILL,
+  deskOfficerStanding,
+} from "@/components/account/desk-officer-standing";
 import {
   FormDisclosure,
   formErrors,
@@ -122,13 +126,23 @@ export default async function TeamPage() {
           <div
             className="flex flex-col gap-6"
             data-testid="desk-officer"
-            data-approval={desk.returned ? "returned" : desk.approval}
+            data-approval={deskOfficerStanding(desk)}
           >
-            <p className="max-w-reading text-body text-ink-2">
-              {t(`team.desk.standing.${desk.returned ? "returned" : desk.approval}`, {
-                name: desk.named.name ?? t("team.unnamed"),
-              })}
-            </p>
+            {/* Checks pass: the standing is a status pill, icon plus label (brief 6.7), with the sentence saying who decides meanwhile under it. */}
+            <div className="flex flex-col items-start gap-3">
+              <StatusPill
+                status={DESK_OFFICER_PILL[deskOfficerStanding(desk)]}
+                label={t(`team.desk.pill.${deskOfficerStanding(desk)}`)}
+              />
+              <p
+                className="max-w-reading text-body text-ink-2"
+                data-testid="desk-officer-standing"
+              >
+                {t(`team.desk.standing.${deskOfficerStanding(desk)}`, {
+                  name: desk.named.name ?? t("team.unnamed"),
+                })}
+              </p>
+            </div>
             {/* Leftovers pass: an upload closes decisions until the platform's check, even while another officer is approved (question 283). */}
             {desk.mayRecord && desk.approval === "not_recorded" ? (
               <p className="max-w-reading text-body text-ink-2" data-testid="desk-officer-closes">

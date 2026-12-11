@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { ActionButton, RolePill, ServiceFacts } from '@/components/desk/parts'
+import { deskClientCard } from '@/components/desk/client-card'
 import { plural } from '@/i18n/format'
 import { getPageContext } from '@/server/context'
 import { clientsForDesk, deskServiceView, type DeskClientService } from '@/server/usecases'
@@ -18,7 +19,7 @@ export default async function DeskHome() {
   const officer = page.user.role === 'officer' || page.user.role === 'deputy_officer'
   const rows: DeskClientService[] = officer
     ? await deskServiceView(page.ctx)
-    : (await clientsForDesk(page.ctx)).map((client) => ({ orgId: client.orgId, name: client.name, namedAsOfficer: client.namedAsOfficer, open: null, overdue: null, urgent: null, notConfirmed: null, lastActivityAt: null, target: { state: 'not_set' } }))
+    : (await clientsForDesk(page.ctx)).map((client) => ({ orgId: client.orgId, name: client.name, namedAsOfficer: client.namedAsOfficer, packId: client.packId, open: null, overdue: null, urgent: null, notConfirmed: null, lastActivityAt: null, target: { state: 'not_set' } }))
   const named = rows.filter((row) => row.namedAsOfficer)
   const open = named.reduce((sum, row) => sum + (row.open ?? 0), 0)
   const overdue = named.reduce((sum, row) => sum + (row.overdue ?? 0), 0)
@@ -39,9 +40,12 @@ export default async function DeskHome() {
             </div>
           ) : null}
           <ul className="grid gap-6 lg:grid-cols-2" data-testid="clients">
-            {rows.map((client) => (
-              <li key={client.orgId} className="min-w-0" data-client={client.name} data-named={client.namedAsOfficer ? 'yes' : 'no'}>
-                <IndexCard tab={t('home.tab')} sector="lagoon" className="flex h-full flex-col gap-6">
+            {rows.map((client) => {
+              /* The client's own sector colour and name on its tab (sector pass, brief 6.3 and 6.6), from its pack; "Client" when it has none. */
+              const { colour, tab } = deskClientCard(client.packId)
+              return (
+              <li key={client.orgId} className="min-w-0" data-client={client.name} data-named={client.namedAsOfficer ? 'yes' : 'no'} data-sector={colour}>
+                <IndexCard tab={t(tab)} sector={colour} className="flex h-full flex-col gap-6">
                   <div className="flex flex-col gap-2">
                     <h2 className="text-card break-words text-ink">{client.name}</h2>
                     <RolePill t={t} named={client.namedAsOfficer} />
@@ -66,7 +70,8 @@ export default async function DeskHome() {
                   </div>
                 </IndexCard>
               </li>
-            ))}
+              )
+            })}
           </ul>
         </>
       )}

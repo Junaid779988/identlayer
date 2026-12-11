@@ -1,6 +1,6 @@
 import { linkIdentityState, reuseOffer } from '@identlayer/core'
 import { notPermitted, type Ctx } from './_ctx'
-import { latestReused, quietly, readReceipt, REUSE_CONSENT_VERSION, reuseFlagOn } from './_reuse'
+import { latestReused, quietly, readReceipt, REUSE_CONSENT_VERSION, reuseOpenOnLink } from './_reuse'
 
 /**
  * What the reuse step shows the person on a link.
@@ -24,7 +24,7 @@ export type ReuseLinkView =
  */
 export async function reuseOfferForLink(ctx: Ctx): Promise<ReuseLinkView> {
   if (ctx.caller.kind !== 'link') throw notPermitted()
-  if (!reuseFlagOn(ctx)) return { state: 'none' }
+  if (!(await reuseOpenOnLink(ctx))) return { state: 'none' }
   const party = await ctx.store.parties.get(ctx.orgId, ctx.caller.partyId)
   if (party === null) throw notPermitted()
   const org = await ctx.system.publicOrganisation(ctx.orgId)

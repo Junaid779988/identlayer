@@ -82,6 +82,17 @@
     "partyLink": {
       "subject": "{organisation}: complete your checks",
       "text": "{organisation} asks you to complete a few steps before the sale. UAE law requires your broker to confirm who you are.\n\n{url}\n\nThis link stops working on {date} (Dubai time)."
+    },
+    "partyLinkSectors": {
+      "dpms": {
+        "text": "{organisation} asks you to complete a few steps before they do business with you. UAE law requires a dealer in precious metals and stones to confirm who it deals with in a cash deal, or linked deals, of {scopeAmount} or more.\n\n{url}\n\nThis link stops working on {date} (Dubai time)."
+      },
+      "csp": {
+        "text": "{organisation} asks you to complete a few steps before they work for you. UAE law requires a company or trust service provider to confirm who its customers are for the services the law names.\n\n{url}\n\nThis link stops working on {date} (Dubai time)."
+      },
+      "auditors": {
+        "text": "{organisation} asks you to complete a few steps before they work for you. UAE law requires an accountant who handles money or transactions for a customer to confirm who that customer is.\n\n{url}\n\nThis link stops working on {date} (Dubai time)."
+      }
     }
   }
 }

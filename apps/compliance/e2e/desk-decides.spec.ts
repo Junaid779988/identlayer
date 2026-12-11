@@ -91,6 +91,9 @@ test('the dealer owner reads who decides on the team page and uploads the approv
     const desk = page.getByTestId('desk-officer')
     await expect(desk).toHaveAttribute('data-approval', 'not_recorded')
     await expect(desk).toContainText('Decisions stay with the officer your accepted approval names.')
+    /* Checks pass: the standing is a status pill, icon plus label, not the sentence alone. */
+    await expect(desk.locator('[data-status="hold"]')).toHaveText('Not approved yet')
+    await expect(desk.locator('[data-status="hold"] svg')).toHaveCount(1)
     /* Question 283: an upload closes decisions until the check, the approved officer's included. */
     await expect(page.getByTestId('desk-officer-closes')).toContainText('nobody records a decision for you until the platform team checks it')
     if (SHOTS) await keyScreenWithDetail(desk, 'team', 'desk-officer-not-recorded', width)
@@ -113,6 +116,8 @@ test('the dealer owner reads who decides on the team page and uploads the approv
     const desk = page.getByTestId('desk-officer')
     await expect(desk).toHaveAttribute('data-approval', 'waiting')
     await expect(desk).toContainText('Waiting for the platform check')
+    await expect(desk.locator('[data-status="progress"]')).toHaveText('Waiting for the check')
+    await expect(desk.locator('[data-status="progress"] svg')).toHaveCount(1)
     await expect(page.getByTestId('desk-officer-form')).toHaveCount(0)
     if (SHOTS) await keyScreenWithDetail(desk, 'team', 'desk-officer-waiting', width)
     await context.close()

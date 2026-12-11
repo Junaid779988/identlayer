@@ -232,3 +232,14 @@ export async function linkFlowView(ctx: Ctx): Promise<LinkFlowView> {
 export function requireLinkConsent(view: LinkFlowView): void {
   if (!view.consent.given) throw new UseCaseError('blocked', 'Agree to the checks first', ['consent'])
 }
+
+/**
+ * The link holder's organisation's sector pack, for the words and colour the
+ * link page shows (sector pass): a dealer's customer must not read "your
+ * broker" or "a property sale". The pack id only, nothing else of the
+ * organisation.
+ */
+export async function linkSectorOf(ctx: Ctx): Promise<SectorPack['id']> {
+  if (ctx.caller.kind !== 'link') throw notPermitted()
+  return (await packFor(ctx)).id
+}

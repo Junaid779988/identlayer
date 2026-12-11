@@ -6,6 +6,7 @@ do $$
 declare
   a uuid := tests.id('a');
   who text;
+  upload uuid;
 begin
   foreach who in array array['a_owner', 'a_admin', 'a_officer'] loop
     perform tests.login(who, 'aal2');
@@ -39,5 +40,15 @@ begin
       a, tests.id('a.deal1'), tests.id('a_agent1'), tests.hash('review')),
     'an agent still writes an ordinary event on their own deal');
   perform tests.logout();
+
+  -- While that upload waits nobody at a decides (question 283,
+  -- 20261211110000_deciders_follow_approval.sql), so the platform accepts it
+  -- for the files after this one.
+  select app.officer_acceptance_id(w.submission_id) into upload from app.officer_approval_waiting w where w.org_id = a;
+  perform tests.become('service_role');
+  insert into public.officer_approvals (id, org_id, user_id, kind, moet_approval_reference, approved_at)
+  values (upload, a, tests.id('a_officer'), 'officer', 'DEMO-MOET-REVIEW', now());
+  perform tests.logout();
+  perform tests.ok(app.approved_officer(a) = tests.id('a_officer'), 'once accepted, the approval names a_officer again');
 end
 $$;

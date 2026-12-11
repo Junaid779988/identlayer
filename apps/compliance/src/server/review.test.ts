@@ -388,17 +388,18 @@ describe('party links', () => {
     expect(await system.store.riskAssessments.list(REALTY)).toEqual([])
   })
 
-  it('counts every try against the client and against everyone together, whatever the token looks like', async () => {
+  it('counts every try against the client, and a token that matches no link against everyone together, whatever the token looks like', async () => {
     const perClient = createSlidingWindowRateLimiter({ limit: 3, windowMs: 60_000, now: () => h.now.getTime() })
     const everyone = createSlidingWindowRateLimiter({ limit: 6, windowMs: 60_000, now: () => h.now.getTime() })
     const ctx = { system: h.system, now: h.now, rateLimiter: perClient, globalRateLimiter: everyone }
     const tooLong = 'x'.repeat(500)
     for (let i = 0; i < 3; i += 1) expect(await openPartyLink(ctx, { token: tooLong, clientKey: 'one' })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await openPartyLink(ctx, { token: tooLong, clientKey: 'one' })).toEqual({ ok: false, reason: 'rate_limited' })
-    /* A caller who changes the address they claim still runs into the limit for everyone. */
+    /* A caller who changes the address they claim still runs into the limit for everyone. A try refused per client is counted nowhere else (doors pass, 11 December 2026), so three tries of six are spent. */
     expect(await openPartyLink(ctx, { token: 'guess', clientKey: 'two' })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await openPartyLink(ctx, { token: 'guess', clientKey: 'three' })).toEqual({ ok: false, reason: 'unavailable' })
-    expect(await openPartyLink(ctx, { token: 'guess', clientKey: 'four' })).toEqual({ ok: false, reason: 'rate_limited' })
+    expect(await openPartyLink(ctx, { token: 'guess', clientKey: 'four' })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await openPartyLink(ctx, { token: 'guess', clientKey: 'five' })).toEqual({ ok: false, reason: 'rate_limited' })
   })
 
   it('keeps tokens out of the store, the events and the seed summary of every other link', async () => {

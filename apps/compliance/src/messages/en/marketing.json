@@ -1066,12 +1066,12 @@
   "guides": {
     "meta": {
       "title": "Guides to the UAE rules for real estate brokers | identlayer",
-      "description": "Ten guides for UAE real estate brokers and agents. Each quotes the rule and names the document, section and page it comes from.",
+      "description": "Thirteen guides: ten for UAE real estate brokers and agents, and one each for dealers, company service providers and accountants. Each quotes the rule and its page.",
       "crumb": "Guides"
     },
     "index": {
       "title": "Each guide quotes the rule and names the page it is on.",
-      "lede": "Ten questions a real estate brokerage in the UAE has to answer, each read from the published documents of the Ministry of Economy and Tourism and from the federal law. Last checked against the sources on {checked}. None of it is legal advice.",
+      "lede": "Thirteen questions, each read from the published documents of the Ministry of Economy and Tourism and from the federal law: ten a real estate brokerage in the UAE has to answer, and one each for dealers in precious metals and stones, company and trust service providers, and independent accountants. Last checked against the sources on {checked}. None of it is legal advice.",
       "label": "The guides",
       "cols": {
         "title": "Question",
@@ -1104,7 +1104,11 @@
       "c3": "{circ3}, on sanctions screening",
       "cr": "{circular}, on the real estate activity report",
       "sr": "Ministry of Economy and Tourism, guidance on STRs, SARs and red flag indicators, March 2026 (cited as STR and SAR guidance)",
-      "hc": "{circAml2}, on high-risk jurisdictions, September 2026"
+      "hc": "{circAml2}, on high-risk jurisdictions, September 2026",
+      "dp": "Ministry of Economy and Tourism, supplemental guidance for dealers in precious metals and stones, 2026 (cited as dealer guidance)",
+      "c8": "{circ08}, on the dealers in precious metals and stones report",
+      "tc": "Ministry of Economy and Tourism, supplemental guidance for trust and company service providers, 2026 (cited as provider guidance)",
+      "aa": "Ministry of Economy and Tourism, supplemental guidance for independent accountants and auditors, 2026 (cited as accountants’ guidance)"
     },
     "items": {
       "supervisor": {
@@ -1980,6 +1984,298 @@
           },
           "head": "Question"
         }
+      },
+      "dealer": {
+        "meta": {
+          "title": "When a UAE precious metals dealer files the dealer report | identlayer",
+          "description": "A cash sale of AED 55,000 or more to an individual, or a cash or wire transfer deal of AED 55,000 or more with a company, is registered on goAML, whatever the risk."
+        },
+        "title": "When does a dealer in precious metals and stones file the dealer report?",
+        "source": "Circular 08/AML/2021, items 1 to 4; the executive regulations, Articles 3 and 18; dealer guidance, sections 1.4.1, 2.2 and 8",
+        "answer": "When it carries out a cash transaction of AED 55,000 or more with an individual, or a transaction of AED 55,000 or more with a company, in cash or by wire transfer.<n>1</n> The report is registered on goAML whether or not anything looks wrong.<n>2</n> A suspicion is reported on its own terms, at any value.<n>3</n>",
+        "rule": "“The obligation to file a DPMSR is not risk-dependent and must be fulfilled even when CDD measures have been satisfactorily completed and no red flags have been identified”<n>2</n>",
+        "sections": {
+          "s1": {
+            "title": "One amount, two readings.",
+            "p1": "The executive regulations bring a dealer in precious metals and stones under the anti-money laundering rules when it carries out a single cash transaction, or several that appear to be linked, worth AED 55,000 or more.<n>4</n> The dealer guidance words the same duty without the word cash.<n>5</n>",
+            "p2": "Linked transactions may be several with the same customer or business relationship, for one item or a set of items, or ones the dealer judges to be split to stay under the amount.<n>6</n> Cash equivalents, such as cashier’s cheques, money orders and bearer instruments, count toward the AED 55,000.<n>7</n> The amount is tested against the price actually paid, not the market or book value of what was sold.<n>8</n>",
+            "p3": "The guidance asks dealers to treat the amount as a minimum legal trigger and to use risk-based judgement at all values.<n>9</n> A smaller sale is not spared the customer checks where the risk is there."
+          },
+          "s2": {
+            "title": "Who you deal with sets the test.",
+            "p1": "The 2021 circular sets out three cases.<n>1</n> With an individual who lives in the UAE, a cash transaction of AED 55,000 or more: obtain the Emirates ID or passport and register the information on goAML using the dealer report.<n>1</n> With an individual who does not, the same amount in cash, with an identity document or passport.<n>1</n>",
+            "p2": "With a company or other entity the test is wider: AED 55,000 or more, in cash or by wire transfer. Obtain a copy of the trade licence and the Emirates ID or passport of the person representing it, then register the information.<n>1</n> The dealer guidance and the STR and SAR guidance set out the same three cases, and count the equivalent in foreign currency.<n>10</n>",
+            "p3": "The dealer guidance defines a wire transfer as a transaction carried out by a financial institution, or through an intermediary one, for a sender whose funds reach a beneficiary at another financial institution, whether or not they are the same person.<n>11</n>"
+          },
+          "s3": {
+            "title": "Not a judgement about risk.",
+            "p1": "The dealer report is a threshold report. It is due when the amount and the kind of customer meet the test, even when the customer checks are complete and no red flag was found.<n>2</n> It says nothing about whether the sale was suspicious.",
+            "p2": "The compliance officer is responsible for filing the reports that apply, and the guidelines name the dealer report among them, beside the suspicious transaction and activity reports and the two sanctions reports.<n>12</n>",
+            "p3": "The circular’s procedures have applied since 12 June 2021.<n>13</n> They say what to obtain and where to register it; the sources read do not give the fields of the form."
+          },
+          "s4": {
+            "title": "When a suspicion is there too.",
+            "p1": "A sale over the amount can also give reasonable grounds for suspicion. Then both duties apply: the threshold report and the suspicion report, each met by its own requirements.<n>14</n> Filing one does not stand in for the other.",
+            "p2": "The law asks for a suspicion to be reported to the {fiu} without delay and directly, whatever the value.<n>3</n> The executive regulations ask for a suspicious transaction report at once, with all the data available on the transaction, the funds and the parties, through the unit’s electronic system.<n>15</n>",
+            "p3": "The dealer guidance asks dealers to find and promptly report any suspicion about a transaction or a business relationship, and says that timely, good quality reports are a focus of supervision in the sector.<n>16</n>"
+          },
+          "s5": {
+            "title": "What the sources leave open.",
+            "p1": "The sources read give no deadline for the dealer report: not the circular, and not the guidance, which speaks of timelines without stating them. The deadline is an open question.",
+            "p2": "The circular does not say whether instalments or other linked payments are added up for this report, whether cash equivalents count toward it, or which rate turns a foreign currency into dirhams. Nor does it say how residence is tested, or whether a trust counts as an entity.",
+            "p3": "Keep the documents and information on these transactions for at least five years.<n>17</n> The executive regulations count the five years from the latest of several events, among them the end of the business relationship, the completion of a one-off transaction and the completion of an inspection.<n>18</n>"
+          }
+        },
+        "handles": "identlayer adds up the cash, and for a company the wire transfers, recorded on one sale, and when the total reaches AED 55,000 it shows the dealer report as due to the compliance officer, whatever the risk rating. It does not add up payments across sales or recognise a cashier’s cheque by itself: a person records it, and the officer checks the report before filing it.",
+        "notes": {
+          "n1": "{circ08}, items 1, 2 and 3, pages 1 and 2.",
+          "n2": "Dealer guidance, section 1.4.1, page 6.",
+          "n3": "{fdl10}, Article 18(1).",
+          "n4": "{cr134}, Article 3(3).",
+          "n5": "Dealer guidance, section 2.2, page 8.",
+          "n6": "Dealer guidance, section 2.2, page 8.",
+          "n7": "Dealer guidance, section 8, page 35.",
+          "n8": "Dealer guidance, section 2.2, page 8.",
+          "n9": "Dealer guidance, section 1, page 3.",
+          "n10": "Dealer guidance, section 1.4.1, page 6; STR and SAR guidance, section 10, page 23.",
+          "n11": "Dealer guidance, section 8, page 40.",
+          "n12": "DNFBP guidelines, section 7.1.2, page 21.",
+          "n13": "{circ08}, page 1.",
+          "n14": "Dealer guidance, section 1.4.1, page 6.",
+          "n15": "{cr134}, Article 18(1)(a).",
+          "n16": "Dealer guidance, section 1.4, page 6.",
+          "n17": "{circ08}, item 4, page 2.",
+          "n18": "{cr134}, Article 25(2)."
+        },
+        "drawing": {
+          "label": "Which sales the dealer report covers",
+          "alt": "A table of three kinds of customer. With an individual living in the UAE, cash of AED 55,000 or more counts, and the dealer obtains the Emirates ID or passport. With an individual living abroad, cash of AED 55,000 or more counts, and the dealer obtains an identity document or passport. With a company or other entity, cash or wire transfer of AED 55,000 or more counts, and the dealer obtains the trade licence and the representative’s Emirates ID or passport.",
+          "head": "Who",
+          "cols": {
+            "c1": "Counts toward AED 55,000",
+            "c2": "What to obtain"
+          },
+          "rows": {
+            "r1": {
+              "name": "Individual, resident",
+              "kind": "Lives in the UAE",
+              "c1": "Cash",
+              "c2": "Emirates ID or passport"
+            },
+            "r2": {
+              "name": "Individual, not resident",
+              "kind": "Lives outside the UAE",
+              "c1": "Cash",
+              "c2": "Identity document or passport"
+            },
+            "r3": {
+              "name": "Company or other entity",
+              "kind": "Through the person who represents it",
+              "c1": "Cash or wire transfer",
+              "c2": "Trade licence, and the representative’s Emirates ID or passport"
+            }
+          }
+        }
+      },
+      "provider": {
+        "meta": {
+          "title": "When UAE company and trust service providers are covered | identlayer",
+          "description": "When they carry out a transaction for a customer in one of five services: forming companies, directors and partners, addresses, trustees and nominees."
+        },
+        "title": "When are company and trust service providers covered by the rules?",
+        "source": "The executive regulations, Articles 3, 18, 22 and 25; provider guidance, sections 1.2, 2.2, 4.1 and 4.7",
+        "answer": "When they carry out a transaction for a customer, or on a customer’s behalf, in one of five services: forming companies, acting as or arranging a director, secretary or partner, providing an address, acting as or arranging a trustee, and acting as or arranging a nominee shareholder.<n>1</n> The executive regulations set no amount for these services.<n>1</n>",
+        "rule": "“when carrying out or executing any transaction for the benefit of, or on behalf of, their customers”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "Five services.",
+            "p1": "The provider guidance lists the same five activities and says the obligations start when a provider performs or carries out a transaction for a customer in respect of one of them.<n>2</n> The first is acting as an agent in creating or establishing legal persons. The second is working as, or equipping another person to serve as, a director or secretary of a company, a partner, or in a similar position.<n>3</n>",
+            "p2": "The third is providing a registered office, work address, residence, correspondence address or administrative address for a legal person or legal arrangement. The fourth is acting as, or equipping another person to act as, a trustee of a direct trust, or in a similar role for another form of legal arrangement. The fifth is acting as, or equipping another person to act as, a nominee shareholder for someone else.<n>3</n>",
+            "p3": "The guidance applies on the mainland and in commercial free zones, to the extent a provider carries out those activities for its customers.<n>4</n> Other work a provider does is not named in the rule."
+          },
+          "s2": {
+            "title": "Checks come before the work.",
+            "p1": "The provider guidance asks for risk-based customer checks before a business relationship starts or a transaction is carried out. They include identifying and verifying the customer and its beneficial owners, understanding who owns and controls it, and the purpose of the relationship.<n>5</n>",
+            "p2": "In higher risk cases, such as foreign clients, politically exposed persons, or complex and layered ownership, the guidance says enhanced checks and deeper scrutiny are required.<n>6</n>",
+            "p3": "Providers screen customers, beneficial owners and other related parties against the sanctions lists, freeze assets when required, and report matches and the action taken under the procedures that apply.<n>7</n>"
+          },
+          "s3": {
+            "title": "Reporting covers what you turned down.",
+            "p1": "Where there are reasonable grounds to suspect that funds, transactions or related activities are linked to money laundering, terrorist or proliferation financing, or to the proceeds of crime, a provider submits a suspicious transaction or activity report to the {fiu}.<n>8</n>",
+            "p2": "The duty applies whatever the value, and to attempted activity, including where a provider declines to start or continue a business relationship because of concerns from its checks or monitoring. It applies whether the transaction or activity was completed, attempted or dropped.<n>9</n>",
+            "p3": "For a provider, suspicion can come from forming, running or restructuring a company or a legal arrangement, from how a customer behaves, from information that does not fit, or from the absence of a clear economic reason, not only from payments.<n>10</n>"
+          },
+          "s4": {
+            "title": "Without delay.",
+            "p1": "The law asks for a suspicion to be reported to the {fiu} without delay and directly, whatever the value.<n>11</n> The executive regulations ask for a suspicious transaction report at once, through the unit’s electronic system.<n>12</n>",
+            "p2": "The provider guidance asks for ways to find suspicious transactions or activities and report them to the {fiu} without delay.<n>13</n> The suspicious activity report comes from the guidelines: it covers an activity, or a transaction attempted but not carried out, during a business relationship.<n>14</n>",
+            "p3": "None of the sources read gives a number of days for either report, so there is no countdown to show."
+          },
+          "s5": {
+            "title": "Who decides, and how long you keep it.",
+            "p1": "The executive regulations ask for a compliance officer at management level, independent in decision-making and with suitable competence and experience, approved by the supervisor before the appointment.<n>15</n> The guidelines ask for that approval in writing.<n>16</n> The provider guidance asks for a qualified and independent compliance officer.<n>17</n>",
+            "p2": "Records of checks, transactions, risk assessments and internal decisions are kept for the period the law sets, and given to the authorities when they ask.<n>18</n>",
+            "p3": "The executive regulations set that period at five years, counted from the latest of several events, among them the end of the business relationship, the completion of a one-off transaction and a final court judgment.<n>19</n>"
+          }
+        },
+        "handles": "identlayer opens an engagement for each piece of work and keeps the client’s checks, owners and screening on it, so the compliance officer decides before the work goes ahead. It does not yet record which of the five services an engagement is for, and a suspicion is raised only by the officer, out of sight of staff who are not officers.",
+        "notes": {
+          "n1": "{cr134}, Article 3(5).",
+          "n2": "Provider guidance, section 1.2, page 3.",
+          "n3": "Provider guidance, section 1.2, page 4.",
+          "n4": "Provider guidance, section 1.2, page 4.",
+          "n5": "Provider guidance, section 2.2, page 5.",
+          "n6": "Provider guidance, section 4.1, page 13.",
+          "n7": "Provider guidance, section 2.2, page 5.",
+          "n8": "Provider guidance, section 4.7, page 16.",
+          "n9": "Provider guidance, section 4.7, page 16.",
+          "n10": "Provider guidance, section 4.7, page 16.",
+          "n11": "{fdl10}, Article 18(1).",
+          "n12": "{cr134}, Article 18(1)(a).",
+          "n13": "Provider guidance, section 2.2, page 5.",
+          "n14": "DNFBP guidelines, section 10.9, page 63.",
+          "n15": "{cr134}, Articles 22 and 49(18).",
+          "n16": "DNFBP guidelines, section 7.1.1, page 20.",
+          "n17": "Provider guidance, section 2.2, page 5.",
+          "n18": "Provider guidance, section 2.2, page 5.",
+          "n19": "{cr134}, Article 25(2)."
+        },
+        "drawing": {
+          "label": "Which services bring a provider under the rules",
+          "alt": "A table of six kinds of work. Forming legal persons, acting as or arranging a director, secretary or partner, providing an address, acting as or arranging a trustee, and acting as or arranging a nominee shareholder are each covered when done for a customer. Other work a provider does is not named in the rule.",
+          "head": "Work",
+          "cols": {
+            "c1": "Covered when done for a customer"
+          },
+          "rows": {
+            "r1": {
+              "name": "Forming legal persons",
+              "kind": "Acting as the agent that creates or establishes them",
+              "c1": "Covered"
+            },
+            "r2": {
+              "name": "Director, secretary or partner",
+              "kind": "Serving, or arranging for someone else to serve",
+              "c1": "Covered"
+            },
+            "r3": {
+              "name": "An address",
+              "kind": "Registered office, work, correspondence or administrative address",
+              "c1": "Covered"
+            },
+            "r4": {
+              "name": "Trustee",
+              "kind": "Of a direct trust, or a similar role in another arrangement",
+              "c1": "Covered"
+            },
+            "r5": {
+              "name": "Nominee shareholder",
+              "kind": "Acting, or arranging for someone else to act, for another person",
+              "c1": "Covered"
+            },
+            "r6": {
+              "name": "Other work",
+              "kind": "Anything outside the five",
+              "c1": "Not named in the rule"
+            }
+          }
+        }
+      },
+      "accountant": {
+        "meta": {
+          "title": "When UAE independent accountants are covered by the rules | identlayer",
+          "description": "When they prepare, conduct or execute financial transactions for a customer in one of five activities. Audit and bookkeeping alone are not named."
+        },
+        "title": "When are independent accountants covered by the rules?",
+        "source": "The federal law, Article 18; the executive regulations, Articles 3, 18, 22 and 25; accountants’ guidance, sections 1 to 4; DNFBP guidelines, section 10.6",
+        "answer": "When they prepare, conduct or execute financial transactions for a customer in one of five activities, from buying and selling real estate to setting up and managing companies.<n>1</n> The guidance lists audit, bookkeeping and tax work only to show where risk can arise, and says a service on that list is not in the sector for that reason alone.<n>2</n>",
+        "rule": "“when they prepare, conduct, or execute financial transactions on behalf of their customers in relation to the following activities”<n>1</n>",
+        "sections": {
+          "s1": {
+            "title": "Five activities.",
+            "p1": "The executive regulations name lawyers, notaries, other independent legal professionals and independent accountants in one rule. The activities are buying and selling real estate; managing customer funds; managing bank, savings or securities accounts; organising contributions for companies; and setting up, running or managing legal persons or arrangements, or buying and selling businesses.<n>1</n>",
+            "p2": "The accountants’ guidance says independent accountants fall in this category under the 2025 law and its executive regulations.<n>3</n> It covers professionals acting independently, whether alone or as members or employees of firms mainly providing audit and accounting services.<n>4</n>",
+            "p3": "It applies to the firm, its board, management and staff, in the UAE and its commercial free zones, whether they keep a business relationship with a customer or carry out one of the activities the regulations list.<n>5</n>"
+          },
+          "s2": {
+            "title": "A list of services is not the scope.",
+            "p1": "The guidance lists the services accountants offer, among them audit, bookkeeping, tax, company services, insolvency, structuring advice, due diligence on mergers and the custody of customer money, to show where exposure can arise.<n>2</n>",
+            "p2": "It also says that a service on that list does not, for that reason, fall within the sector.<n>2</n> The regulations set no amount for the five activities.<n>1</n>",
+            "p3": "So the question for a firm is what it does for a customer, not what kind of firm it is. An audit engagement alone is not one of the five; managing a client’s money is."
+          },
+          "s3": {
+            "title": "Suspicion, at any value.",
+            "p1": "The law asks for a suspicion to be reported to the {fiu} without delay and directly, whatever the value.<n>6</n> The executive regulations add that the duty cannot be avoided by invoking banking secrecy, professional secrecy or contractual liability.<n>7</n>",
+            "p2": "The accountants’ guidance asks firms to submit a suspicious transaction or activity report where there are reasonable grounds to suspect that funds, transactions or related activities are linked to money laundering, terrorist or proliferation financing, or the proceeds of crime. It applies to attempted activity, including where a firm declines to start or continue a relationship because of concerns found in its checks.<n>8</n>",
+            "p3": "It applies whether a transaction or activity was completed, attempted or dropped, and the report goes in promptly once a suspicion is identified.<n>9</n>"
+          },
+          "s4": {
+            "title": "One exemption, with conditions.",
+            "p1": "The law exempts lawyers, notaries, other legal professionals and independent legal auditors from the duty to report where the information was obtained in circumstances subject to professional secrecy.<n>10</n>",
+            "p2": "The executive regulations word the exemption for independent statutory auditors, and tie it to information obtained while assessing a customer’s legal position, defending or representing the customer, or giving a legal opinion on judicial proceedings, or in other circumstances of professional secrecy.<n>11</n> The two texts do not name the auditor in the same words.",
+            "p3": "The guidelines say this is the only exemption from the reporting duty, under one condition, and that no other kind of business has one.<n>12</n> Whether it applies is for the compliance officer to weigh before a suspicion is recorded."
+          },
+          "s5": {
+            "title": "Who decides, and the record.",
+            "p1": "The executive regulations ask for a compliance officer at management level, independent in decision-making and with suitable competence and experience, approved by the supervisor before the appointment.<n>13</n> The guidelines ask for that approval in writing.<n>14</n>",
+            "p2": "The accountants’ guidance asks for a qualified compliance officer or money laundering reporting officer, with knowledge of the sector and a sound understanding of the obligations.<n>15</n>",
+            "p3": "Keep records of transactions, customer checks, business correspondence and the results of any analysis, for at least five years from the latest of several events, among them the end of the relationship, a one-off transaction and a final judgment.<n>16</n>"
+          }
+        },
+        "handles": "identlayer opens an engagement for each piece of work, with the client’s checks, owners and screening on it, for the compliance officer to decide. A suspicion is raised only by the officer, who weighs the secrecy exemption before recording it, and reports are kept out of sight of staff who are not officers.",
+        "notes": {
+          "n1": "{cr134}, Article 3(4).",
+          "n2": "Accountants’ guidance, section 2.1, page 6, footnote 3.",
+          "n3": "Accountants’ guidance, section 1, page 3.",
+          "n4": "Accountants’ guidance, section 1.1, page 4.",
+          "n5": "Accountants’ guidance, section 1.2, page 4.",
+          "n6": "{fdl10}, Article 18(1).",
+          "n7": "{cr134}, Article 18(1).",
+          "n8": "Accountants’ guidance, section 3.3, page 12.",
+          "n9": "Accountants’ guidance, section 3.3, page 12.",
+          "n10": "{fdl10}, Article 18(2).",
+          "n11": "{cr134}, Article 18(2).",
+          "n12": "DNFBP guidelines, section 10.6, page 62.",
+          "n13": "{cr134}, Articles 22 and 49(18).",
+          "n14": "DNFBP guidelines, section 7.1.1, page 20.",
+          "n15": "Accountants’ guidance, section 1.4, page 5, and section 4.2, page 13.",
+          "n16": "Accountants’ guidance, section 1.4, page 5."
+        },
+        "drawing": {
+          "label": "Which work brings an accountant under the rules",
+          "alt": "A table of five kinds of work. Buying and selling real estate, managing customer funds or accounts, organising contributions for companies, and setting up or managing companies and arrangements or buying and selling businesses are each covered when done for a customer. Audit, bookkeeping or tax work on its own is not named in the rule; the guidance lists it only to show where risk can arise.",
+          "head": "Work",
+          "cols": {
+            "c1": "Covered when done for a customer"
+          },
+          "rows": {
+            "r1": {
+              "name": "Real estate",
+              "kind": "Buying and selling it for a customer",
+              "c1": "Covered"
+            },
+            "r2": {
+              "name": "Customer money and accounts",
+              "kind": "Managing funds, or bank, savings or securities accounts",
+              "c1": "Covered"
+            },
+            "r3": {
+              "name": "Contributions for companies",
+              "kind": "Organising them",
+              "c1": "Covered"
+            },
+            "r4": {
+              "name": "Companies and arrangements",
+              "kind": "Setting up, running or managing them, or buying and selling businesses",
+              "c1": "Covered"
+            },
+            "r5": {
+              "name": "Audit, bookkeeping or tax work",
+              "kind": "On its own",
+              "c1": "Not named in the rule"
+            }
+          }
+        }
       }
     }
   },
@@ -2007,7 +2303,8 @@
       "closing": {
         "title": "See the demo workspace on a call.",
         "notify": "Tell me when it opens",
-        "walkthrough": "Book a walkthrough"
+        "walkthrough": "Book a walkthrough",
+        "guide": "Read the guide:"
       },
       "staffSees": "{name}, {role}, sees",
       "officerSees": "{name}, compliance officer, sees",

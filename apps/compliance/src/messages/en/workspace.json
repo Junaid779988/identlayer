@@ -268,6 +268,7 @@
     "copyFailed": "Copy did not work. Select the link and copy it yourself.",
     "ready": "Their link",
     "readyHint": "Shown once. Paste it into WhatsApp or a message. Sending a new link replaces nothing: each one works until it expires.",
+    "readyUntil": "This link works until {date}.",
     "noOfficer": {
       "titleOwner": "Name a compliance officer before sending links",
       "titleOther": "No compliance officer is named yet",
@@ -445,6 +446,14 @@
         "other_waiting": "Not your approved compliance officer. An upload naming another officer waits for the platform check, and until it passes, nobody records a decision for you.",
         "none": "Not your approved compliance officer. No approval of an officer is accepted yet, so nobody records a decision for you.",
         "returned": "The platform team returned the last upload. Until a new one is checked, nobody records a decision for you. Upload the approval again."
+      },
+      "pill": {
+        "approved": "Approved",
+        "waiting": "Waiting for the check",
+        "not_recorded": "Not approved yet",
+        "other_waiting": "Not approved yet",
+        "none": "Not approved yet",
+        "returned": "Upload returned"
       },
       "record": "Upload the supervisor's approval of {name}",
       "recordCloses": "Once you upload it, nobody records a decision for you until the platform team checks it, the officer approved now included.",

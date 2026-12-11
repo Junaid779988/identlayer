@@ -1,7 +1,12 @@
 /**
  * The guides (docs/site/v2/DIRECTION.md, section 10.8; brief 7.5, "plain-language
  * explainers of each rule"): ten questions a UAE
- * real estate brokerage has to answer, each read from the published sources.
+ * real estate brokerage has to answer, each read from the published sources,
+ * and (checks pass, 11 December 2026) one each for the dealer, corporate
+ * services and auditors sector pages, built only from rows their sector packs
+ * already cite (SECTOR_PACK_RULES; cite.test.ts holds each note's rows to the
+ * pack's own sources). No lawyer has read any of the thirteen yet: that is the
+ * owner's item in docs/STATUS.md ("Not legal advice" is printed on each).
  * Copy lives in marketing.json under `guides`; this file holds the order, the
  * slugs, the documents each guide cites, and the words that cannot sit in the
  * message file (instrument names and three-word demo names read as Title Case
@@ -14,7 +19,7 @@ import { WORDS } from '../site/rich'
 export const CHECKED_ON = '2026-12-09'
 
 /** Document keys, as under `marketing.guides.docs`. */
-export type DocKey = 'dg' | 're' | 'ga' | 'fl' | 'er' | 'tf' | 'c3' | 'cr' | 'sr' | 'hc'
+export type DocKey = 'dg' | 're' | 'ga' | 'fl' | 'er' | 'tf' | 'c3' | 'cr' | 'sr' | 'hc' | 'dp' | 'c8' | 'tc' | 'aa'
 
 export const GUIDES = [
   { slug: 'who-supervises-real-estate-brokers', key: 'supervisor', docs: ['dg', 're', 'ga', 'fl', 'er'] },
@@ -27,6 +32,10 @@ export const GUIDES = [
   { slug: 'enhanced-checks-high-risk-countries', key: 'edd', docs: ['dg', 'hc', 're', 'er', 'fl', 'sr'] },
   { slug: 'tipping-off', key: 'tipping', docs: ['er', 'fl', 'dg', 'sr', 're'] },
   { slug: 'str-and-sar', key: 'suspicion', docs: ['fl', 'dg', 'er', 'sr', 're'] },
+  /* Checks pass: one guide per sector page beside real estate, linked from that page. */
+  { slug: 'dealer-report-55000-dirhams', key: 'dealer', docs: ['c8', 'dp', 'er', 'fl', 'dg', 'sr'] },
+  { slug: 'company-service-providers-in-scope', key: 'provider', docs: ['er', 'tc', 'fl', 'dg'] },
+  { slug: 'accountants-in-scope', key: 'accountant', docs: ['er', 'aa', 'fl', 'dg'] },
 ] as const satisfies readonly { slug: string; key: string; docs: readonly DocKey[] }[]
 
 export type Guide = (typeof GUIDES)[number]
@@ -47,6 +56,30 @@ export const PACK_RULES = {
 } as const satisfies Partial<Record<string, readonly string[]>>
 
 /**
+ * The three sector guides (checks pass, 11 December 2026): the sector page
+ * each one is linked from, its pack, and the rules of that pack it explains,
+ * by pack id (a scope rule, a report type, a trigger, a proceed or sanctions
+ * rule, the retention rule or the compliance officer rule as
+ * `compliance_officer`). cite.test.ts fails if an id leaves the pack, and if
+ * any row a note of the guide cites is not one the pack itself cites (as a
+ * rule's source or supporting source): the guides add no fact the packs do
+ * not hold. Never printed.
+ */
+export const SECTOR_PACK_RULES = {
+  dealer: { sector: 'dpms', pack: 'ae.dpms', rules: ['scope.dealers_precious_metals_stones', 'DPMSR', 'dpmsr.individual_cash', 'dpmsr.entity_cash_or_wire', 'STR', 'suspicion.str', 'retention'] },
+  provider: { sector: 'csp', pack: 'ae.csp', rules: ['scope.company_and_trust_services', 'proceed.cdd_incomplete', 'proceed.high_rating_needs_enhanced_checks', 'tfs.freeze_without_delay', 'STR', 'SAR', 'suspicion.str', 'suspicion.sar', 'compliance_officer', 'retention'] },
+  accountant: { sector: 'auditors', pack: 'ae.auditors', rules: ['scope.independent_accountants', 'STR', 'SAR', 'suspicion.str', 'suspicion.sar', 'compliance_officer', 'retention'] },
+} as const satisfies Record<string, { sector: 'dpms' | 'csp' | 'auditors'; pack: 'ae.dpms' | 'ae.csp' | 'ae.auditors'; rules: readonly string[] }>
+
+export type SectorGuideKey = keyof typeof SECTOR_PACK_RULES
+
+/** The guide linked from a sector page, if it has one. */
+export function guideForSector(sector: string): Guide | undefined {
+  const key = (Object.keys(SECTOR_PACK_RULES) as SectorGuideKey[]).find((name) => SECTOR_PACK_RULES[name].sector === sector)
+  return key === undefined ? undefined : GUIDES.find((guide) => guide.key === key)
+}
+
+/**
  * Other guides worth reading next to each one, linked under the guide. Every
  * guide links to at least one other, and each of the four added in the buyer
  * pass is linked from at least one of the first six.
@@ -62,6 +95,9 @@ export const RELATED: Record<GuideKey, readonly GuideKey[]> = {
   edd: ['pep', 'funds', 'suspicion'],
   tipping: ['suspicion', 'report'],
   suspicion: ['tipping', 'report', 'edd'],
+  dealer: ['suspicion', 'records', 'screening'],
+  provider: ['owners', 'suspicion', 'tipping'],
+  accountant: ['suspicion', 'tipping', 'provider'],
 }
 
 
@@ -103,6 +139,8 @@ export const GUIDE_WORDS = {
   cr74: 'Cabinet Resolution No. 74 of 2020',
   circ3: 'Ministry Circular No. 3 of 2025',
   circAml2: 'Ministry Circular MoET/AML/002/2026',
+  /* As the dealer guidance and the circular's own reference print it (DP-191). */
+  circ08: 'Ministry of Economy Circular 08/AML/2021',
   dprk: "Democratic People's Republic of Korea",
   iran: 'Islamic Republic of Iran',
   myanmar: 'Republic of the Union of Myanmar',
@@ -150,6 +188,26 @@ export const TABLES = {
     { key: 'r2', marks: [null, null] },
     { key: 'r3', marks: [null, null] },
     { key: 'r4', marks: [null, null] },
+  ] },
+  dealer: { cols: ['c1', 'c2'], rows: [
+    { key: 'r1', marks: [null, null] },
+    { key: 'r2', marks: [null, null] },
+    { key: 'r3', marks: [null, null] },
+  ] },
+  provider: { cols: ['c1'], rows: [
+    { key: 'r1', marks: ['yes'] },
+    { key: 'r2', marks: ['yes'] },
+    { key: 'r3', marks: ['yes'] },
+    { key: 'r4', marks: ['yes'] },
+    { key: 'r5', marks: ['yes'] },
+    { key: 'r6', marks: ['open'] },
+  ] },
+  accountant: { cols: ['c1'], rows: [
+    { key: 'r1', marks: ['yes'] },
+    { key: 'r2', marks: ['yes'] },
+    { key: 'r3', marks: ['yes'] },
+    { key: 'r4', marks: ['yes'] },
+    { key: 'r5', marks: ['open'] },
   ] },
 } as const satisfies Record<string, { cols: readonly string[]; rows: readonly { key: string; marks: readonly (MarkKind | null)[] }[] }>
 

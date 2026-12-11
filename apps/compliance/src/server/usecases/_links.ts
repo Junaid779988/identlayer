@@ -4,7 +4,8 @@ import { formatDateTime } from '../../i18n/format'
 import system from '../../messages/en/system.json'
 import { emailBranding } from '../email/branding'
 import { partyLinkEmail, sendTemplated, type TemplatedEmail } from '../email/templates'
-import { emit, rootsOf, UseCaseError, type Ctx } from './_ctx'
+import { dealerScopeAmount, LINK_SECTOR_KEY } from '../../components/link/sector-copy'
+import { emit, packFor, rootsOf, UseCaseError, type Ctx } from './_ctx'
 
 /** The one purpose a party link has today: completing that party's own checks. */
 export const PARTY_LINK_PURPOSE = 'party_checks'
@@ -37,6 +38,18 @@ export interface NewPartyLink {
  * email. The caller has already decided that the actor may do this for this
  * party: this function checks only that the party belongs on the deal named.
  */
+/**
+ * The party link email's words in the organisation's sector (sector pass):
+ * real estate's for a brokerage, the sector's own for a dealer, a corporate
+ * service provider or an accountant, each resting on what its pack cites (as
+ * the link flow's words do, components/link/sector-copy.ts).
+ */
+async function partyLinkText(ctx: Ctx): Promise<string> {
+  const key = LINK_SECTOR_KEY[(await packFor(ctx)).id]
+  if (key === null) return system.email.partyLink.text
+  return system.email.partyLinkSectors[key].text.split('{scopeAmount}').join(dealerScopeAmount())
+}
+
 export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
   if (data.dealId !== null) {
     const roots = await rootsOf(ctx, data.partyId)
@@ -63,7 +76,7 @@ export async function createPartyLink(ctx: Ctx, data: NewPartyLink) {
     const branding = await emailBranding({ system: ctx.system, storage: ctx.gateways.storage }, ctx.orgId)
     const values = { organisation: org?.name ?? 'identlayer', url, date: formatDateTime(issued.record.expiresAt) }
     /* The same words with the brokerage's accent and logo (../email/templates.ts, ../email/branding.ts). */
-    email = partyLinkEmail({ organisation: values.organisation, branding, subject: fill(system.email.partyLink.subject, values), text: fill(system.email.partyLink.text, values), url })
+    email = partyLinkEmail({ organisation: values.organisation, branding, subject: fill(system.email.partyLink.subject, values), text: fill(await partyLinkText(ctx), values), url })
   }
   /* The link and its event are one write; the email goes after, outside it. */
   const link = await ctx.system.atomically(async () => {

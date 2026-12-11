@@ -15,7 +15,7 @@ import {
 import type { ActionResult } from '@/server/action-result'
 import type { LinkFlowView, LinkStatusView, SimulatedIdentityOutcome } from '@/server/usecases'
 import { ConsentScreen } from './ConsentScreen'
-import { fill, type LinkCopy } from './copy'
+import { fill, type LinkCopy, type LinkSector } from './copy'
 import { DoneScreen } from './DoneScreen'
 import { FundsForm } from './FundsForm'
 import { FundsScreen } from './FundsScreen'
@@ -48,7 +48,7 @@ function stepOf(screen: Screen): StepId | null {
  * looked at and the owner links created on this visit, which the server
  * cannot read back.
  */
-export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; copy: LinkCopy; expires: string }) {
+export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlowView; copy: LinkCopy; sector: LinkSector; expires: string }) {
   const params = useParams<{ token: string }>()
   const token = params.token
   const [view, setView] = useState(initial)
@@ -184,12 +184,12 @@ export function LinkFlow({ initial, copy, expires }: { initial: LinkFlowView; co
       ) : null}
       {problem}
       {/* A key per screen, so each one mounts fresh: its heading takes focus and its fields start empty. */}
-      {screen === 'welcome' ? <WelcomeScreen key="welcome" view={view} copy={copy} expires={expires} onContinue={() => go(view.next)} /> : null}
+      {screen === 'welcome' ? <WelcomeScreen key="welcome" view={view} copy={copy} sector={sector} expires={expires} onContinue={() => go(view.next)} /> : null}
       {screen === 'consent' ? (
         view.consent.given ? (
-          <WelcomeScreen key="consent-given" view={view} copy={copy} expires={expires} onContinue={() => go(view.next)} />
+          <WelcomeScreen key="consent-given" view={view} copy={copy} sector={sector} expires={expires} onContinue={() => go(view.next)} />
         ) : (
-          <ConsentScreen key="consent" view={view} copy={copy} busy={busy === 'consent'} error={text} onAgree={(input) => void agree(input)} />
+          <ConsentScreen key="consent" view={view} copy={copy} sector={sector} busy={busy === 'consent'} error={text} onAgree={(input) => void agree(input)} />
         )
       ) : null}
       {screen === 'identity' ? (

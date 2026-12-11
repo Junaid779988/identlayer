@@ -15,7 +15,8 @@ import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { plain, say } from '../site/rich'
 import { ROUTES } from '../site/links'
-import { Body, Button, Head, Lede, Notes, Section } from '../site/type'
+import { Body, Button, Head, Lede, Notes, Section, TextLink } from '../site/type'
+import { guideForSector } from '../guides/guides'
 import { SectorDrawing } from './Drawings'
 import { SECTOR_PAGES, type LedgerStatus, type SectorKey } from './words'
 
@@ -69,6 +70,9 @@ export async function SectorPage({ sector }: { sector: SectorKey }) {
   const shared = (name: string) => `shared.${name}` as never
   const scope = `sx-${sector}`
   const pack = getSectorPack(spec.pack)
+  /* Checks pass (brief 7.5): the plain-language guide built from this sector's own pack. */
+  const guide = guideForSector(sector)
+  const guideTitle = guide === undefined ? null : ((await getTranslations('marketing.guides.items')) as unknown as Loose)(`${guide.key}.title` as never)
   const counts = { redFlags: String(pack.redFlags.length), riskFactors: String(pack.riskFactors.length), reports: String(pack.reportTypes.length) }
 
   return (
@@ -150,6 +154,11 @@ export async function SectorPage({ sector }: { sector: SectorKey }) {
         </Head>
         <Body>
           <p>{all(key('closing.body'))}</p>
+          {guide !== undefined && guideTitle !== null ? (
+            <p className="ed-sx-guide" data-testid="sector-guide">
+              {all(shared('closing.guide'))} <TextLink href={`${ROUTES.guides}/${guide.slug}`}>{guideTitle}</TextLink>
+            </p>
+          ) : null}
           <div className="ed-sx-actions">
             <Button href={ROUTES.walkthrough}>{all(shared('closing.walkthrough'))}</Button>
             <Button href={`${ROUTES.comingNext}#${spec.anchor}`} variant="line">

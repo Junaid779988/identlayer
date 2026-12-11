@@ -1,3 +1,4 @@
+import type { SectorPackId } from '@identlayer/core'
 import { BrandScope } from '@identlayer/ui'
 import type { Metadata } from 'next'
 import { getMessages, getTranslations } from 'next-intl/server'
@@ -5,18 +6,21 @@ import type { ReactNode } from 'react'
 import { BrandMark } from '@/components/BrandMark'
 import { LinkFlow } from '@/components/link/LinkFlow'
 import { StatusPanel } from '@/components/link/StatusPanel'
-import { fill } from '@/components/link/copy'
+import { fill, type LinkSector } from '@/components/link/copy'
+import { developerShareFor, linkCopyFor, type LinkMessages } from '@/components/link/sector-copy'
+import { sectorColourOf } from '@/config/console-sector'
 import { ReuseStep } from '@/components/reuse/ReuseStep'
 import { formatDate, formatDateTime } from '@/i18n/format'
 import { openLinkPage } from '@/server/context'
-import { brandingLogo, linkFlowView, reuseOfferForLink } from '@/server/usecases'
+import { brandingLogo, linkFlowView, linkSectorOf, reuseOfferForLink } from '@/server/usecases'
 
 export const dynamic = 'force-dynamic'
 
 /* A private link: keep it out of search engines and out of the Referer header of anything the page loads. */
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('link')
-  return { title: t('meta.title'), robots: { index: false, follow: false }, referrer: 'no-referrer' }
+  /* Its own description: left out, the root layout's ("Compliance for UAE real estate brokers") is inherited, and a dealer's customer would read it in the page and in a messaging app's link preview (sector pass review). */
+  return { title: t('meta.title'), description: t('meta.description'), robots: { index: false, follow: false }, referrer: 'no-referrer' }
 }
 
 /** The one column every link screen sits in: canvas, 560 wide at most, the product's name quiet at the foot. */
@@ -30,6 +34,16 @@ function Sheet({ testId, header, footer, children }: { testId: string; header: R
       </main>
     </div>
   )
+}
+
+/**
+ * The words and colour of the link holder's sector (sector pass): the sector
+ * pack's own keys laid over link.json, with no other sector's words, and its
+ * colour token. Real estate's words are the base.
+ */
+function sectorCopy(packId: SectorPackId, messages: LinkMessages) {
+  const sector: LinkSector = { colour: sectorColourOf(packId), developerShare: developerShareFor(packId) }
+  return { copy: linkCopyFor(packId, messages), sector }
 }
 
 export default async function PartyLinkPage({ params }: { params: Promise<{ token: string }> }) {
@@ -52,7 +66,8 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
 
   if (page.kind === 'status') {
     /* A used link: the person's own progress and nothing else, no action, no step to go back to. */
-    const { link: copy } = await getMessages()
+    const { link: messages } = await getMessages()
+    const { copy } = sectorCopy(page.packId, messages as LinkMessages)
     const status = page.status
     return (
       <Sheet testId="link-status-page" header={<BrandMark />} footer={null}>
@@ -69,7 +84,8 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
 
   const opened = page
   const view = await linkFlowView(opened.ctx)
-  const { link: copy, reuse: reuseMessages } = await getMessages()
+  const { link: messages, reuse: reuseMessages } = await getMessages()
+  const { copy, sector } = sectorCopy(await linkSectorOf(opened.ctx), messages as LinkMessages)
   /* M10, behind the reusableIdentity flag: the reuse step in front of the flow. `none` leaves the page as it was. */
   const reuse = await reuseOfferForLink(opened.ctx)
   const organisation = view.organisation.name
@@ -102,14 +118,14 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
         }
       >
         {reuse.state === 'none' ? (
-          <LinkFlow initial={view} copy={copy} expires={formatDateTime(opened.expiresAt)} />
+          <LinkFlow initial={view} copy={copy} sector={sector} expires={formatDateTime(opened.expiresAt)} />
         ) : (
           <ReuseStep
             view={reuse}
             copy={{ offer: reuseMessages.offer, consent: reuseMessages.consent, done: reuseMessages.done, shared: reuseMessages.shared, errors: reuseMessages.errors }}
             dates={{ verified: formatDate(reuse.verifiedAt), shared: reuse.state === 'shared' ? formatDate(reuse.sharedAt) : null, withdrawn: reuse.state === 'shared' && reuse.withdrawnAt !== null ? formatDate(reuse.withdrawnAt) : null }}
           >
-            <LinkFlow initial={view} copy={copy} expires={formatDateTime(opened.expiresAt)} />
+            <LinkFlow initial={view} copy={copy} sector={sector} expires={formatDateTime(opened.expiresAt)} />
           </ReuseStep>
         )}
       </Sheet>

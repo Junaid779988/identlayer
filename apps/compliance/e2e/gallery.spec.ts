@@ -226,8 +226,8 @@ function retakeShots(): Shot[] {
     },
     ...extra,
   })
-  const guides = ['beneficial-owners-25-percent', 'enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'real-estate-activity-report', 'record-keeping-five-years', 'sanctions-screening', 'source-of-funds', 'str-and-sar', 'tipping-off', 'who-supervises-real-estate-brokers']
-  const drawings = ['enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'str-and-sar', 'tipping-off']
+  const guides = ['beneficial-owners-25-percent', 'enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'real-estate-activity-report', 'record-keeping-five-years', 'sanctions-screening', 'source-of-funds', 'str-and-sar', 'tipping-off', 'who-supervises-real-estate-brokers', 'dealer-report-55000-dirhams', 'company-service-providers-in-scope', 'accountants-in-scope']
+  const drawings = ['enhanced-checks-high-risk-countries', 'politically-exposed-persons', 'str-and-sar', 'tipping-off', 'dealer-report-55000-dirhams', 'company-service-providers-in-scope', 'accountants-in-scope']
   const firstScreen = (dir: string, name: string, route: string): Shot => ({ dir, name, persona: null, go: route, act: async () => undefined })
   return [
     /* Account (M6, M9): pages a persona reaches on the seed. */

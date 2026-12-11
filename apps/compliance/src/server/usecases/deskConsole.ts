@@ -637,6 +637,8 @@ export interface DeskClientService {
   orgId: string
   name: string
   namedAsOfficer: boolean
+  /** The client's first sector pack, for its colour on the desk (sector pass). Null when it has none. */
+  packId: string | null
   /** The queue counts open to the named officer. Null for an officer who only assists: the queue stays closed to them. */
   open: number | null
   overdue: number | null
@@ -647,16 +649,19 @@ export interface DeskClientService {
 }
 
 /** One client's service, as this officer may see it. */
-async function serviceFor(ctx: Ctx, user: UserActor, clientOrgId: string, name: string, namedAsOfficer: boolean): Promise<DeskClientService> {
+async function serviceFor(ctx: Ctx, user: UserActor, org: { id: string; name: string; sectorPackIds: readonly string[] }, namedAsOfficer: boolean): Promise<DeskClientService> {
+  const clientOrgId = org.id
+  const name = org.name
+  const packId = org.sectorPackIds[0] ?? null
   const clientCtx: Ctx = { ...ctx, orgId: clientOrgId }
   const activity = await lastActivityAt(clientCtx, namedAsOfficer)
   if (namedAsOfficer) {
     const summary = summarise(ctx, clientOrgId, await queueForOfficer(clientCtx), activity)
-    return { orgId: clientOrgId, name, namedAsOfficer, open: summary.open, overdue: summary.overdue, urgent: summary.urgent, notConfirmed: summary.notConfirmed, lastActivityAt: summary.lastActivityAt, target: summary.target }
+    return { orgId: clientOrgId, name, namedAsOfficer, packId, open: summary.open, overdue: summary.overdue, urgent: summary.urgent, notConfirmed: summary.notConfirmed, lastActivityAt: summary.lastActivityAt, target: summary.target }
   }
   const empty = deskServiceSummary({ items: [], activity, target: deskServiceTargetFor(clientOrgId), today: today(ctx) })
   const target: DeskTargetView = empty.target.state === 'set' ? { state: 'set', openItemBusinessDays: empty.target.openItemBusinessDays, outside: null, met: null } : empty.target
-  return { orgId: clientOrgId, name, namedAsOfficer, open: null, overdue: null, urgent: null, notConfirmed: null, lastActivityAt: empty.lastActivityAt, target }
+  return { orgId: clientOrgId, name, namedAsOfficer, packId, open: null, overdue: null, urgent: null, notConfirmed: null, lastActivityAt: empty.lastActivityAt, target }
 }
 
 /** Every client this officer is assigned to, with its service at a glance. Clients they only assist at show no queue counts. */
@@ -668,7 +673,7 @@ export async function deskServiceView(ctx: Ctx): Promise<DeskClientService[]> {
   for (const assignment of assignments) {
     const org = await ctx.store.organisations.get(assignment.clientOrgId)
     if (org === null) continue
-    rows.push(await serviceFor(ctx, user, org.id, org.name, assignment.namedAsOfficer))
+    rows.push(await serviceFor(ctx, user, org, assignment.namedAsOfficer))
   }
   /* Named clients first, the most urgent of them first; then the rest by name. */
   return rows.sort((a, b) => Number(b.namedAsOfficer) - Number(a.namedAsOfficer) || (b.urgent ?? 0) - (a.urgent ?? 0) || (b.overdue ?? 0) - (a.overdue ?? 0) || a.name.localeCompare(b.name))
@@ -685,7 +690,7 @@ export async function deskClientService(ctx: Ctx, input: z.input<typeof deskClie
   if (assignment === null) throw notFound()
   const org = await ctx.store.organisations.get(data.orgId)
   if (org === null) throw notFound()
-  return { service: await serviceFor(ctx, user, org.id, org.name, assignment.namedAsOfficer), activity: await activityFor(ctx, user, org.id, assignment.namedAsOfficer) }
+  return { service: await serviceFor(ctx, user, org, assignment.namedAsOfficer), activity: await activityFor(ctx, user, org.id, assignment.namedAsOfficer) }
 }
 
 /** Ordering shared with the cross-client queue: by deadline, with items whose deadline is not confirmed after every dated one. */

@@ -32,6 +32,10 @@ const GUIDES = [
   'enhanced-checks-high-risk-countries',
   'tipping-off',
   'str-and-sar',
+  /* Checks pass: one guide per sector page beside real estate. */
+  'dealer-report-55000-dirhams',
+  'company-service-providers-in-scope',
+  'accountants-in-scope',
 ]
 const ROUTES = [
   '/',

@@ -47,6 +47,35 @@ describe('the startup check', () => {
     expect(() => checkStartupEnv(env({ NODE_ENV: 'production', IDENTLAYER_BASE_URL: 'https://app.identlayer.test' }))).not.toThrow()
   })
 
+  it('stops a server in every mode on an unusable client address setting, once at start (doors pass)', async () => {
+    for (const mode of ['production', 'development', 'test']) {
+      const base = { NODE_ENV: mode, IDENTLAYER_BASE_URL: 'https://app.identlayer.test' }
+      expect(() => checkStartupEnv(env({ ...base, IDENTLAYER_CLIENT_IP_HEADER: 'x real ip' })), mode).toThrow(/^The server cannot start\. IDENTLAYER_CLIENT_IP_HEADER is not a header name/)
+      expect(() => checkStartupEnv(env({ ...base, IDENTLAYER_CLIENT_IP_HOP: 'last' })), mode).toThrow(/IDENTLAYER_CLIENT_IP_HOP is set without IDENTLAYER_CLIENT_IP_HEADER/)
+      expect(() => checkStartupEnv(env({ ...base, IDENTLAYER_CLIENT_IP_HEADER: 'x-real-ip', IDENTLAYER_CLIENT_IP_HOP: 'first' })), mode).toThrow(/IDENTLAYER_CLIENT_IP_HOP must be only or last/)
+      expect(() => checkStartupEnv(env({ ...base, IDENTLAYER_CLIENT_IP_HEADER: 'x-real-ip', IDENTLAYER_CLIENT_IP_HOP: 'last' })), mode).not.toThrow()
+    }
+    /* Outside production a bad base address is still left to first use, as before. */
+    expect(() => checkStartupEnv(env({ NODE_ENV: 'development', IDENTLAYER_BASE_URL: 'https://app.identlayer.test/app' }))).not.toThrow()
+    /* The development server exits at start through register, instead of failing each request to a door. */
+    const saved = { ...process.env }
+    const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${String(code)}`)
+    }) as typeof process.exit)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      Object.assign(process.env, { NODE_ENV: 'development', NEXT_RUNTIME: 'nodejs', IDENTLAYER_CLIENT_IP_HEADER: 'x real ip' })
+      delete process.env['NEXT_PHASE']
+      await expect(register()).rejects.toThrow('exit 1')
+      expect(logged).toHaveBeenCalledWith(expect.stringMatching(/^\[startup\] The server cannot start\. IDENTLAYER_CLIENT_IP_HEADER is not a header name/))
+    } finally {
+      exit.mockRestore()
+      logged.mockRestore()
+      for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
+      Object.assign(process.env, saved)
+    }
+  })
+
   it('runs from instrumentation register on the Node.js server, which exits with the message, and not in a build or on the edge', async () => {
     const saved = { ...process.env }
     const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {

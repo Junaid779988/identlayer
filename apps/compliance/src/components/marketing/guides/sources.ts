@@ -24,6 +24,10 @@ export const SOURCES: Record<DocKey, { id: string; url: string }> = {
   c3: { id: 'circular-03-2025', url: 'https://www.moet.gov.ae/documents/20121/0/CIRCUL~2.DOC.pdf' },
   cr: { id: 'circular-05-2022', url: 'https://www.moet.gov.ae/documents/20121/387526/Circular+No.+5-2022+MOE_REAR+final+clean.pdf' },
   hc: { id: 'moet-aml-002-2026', url: 'https://www.moet.gov.ae/documents/20121/4623913/MoET+AMLCFT+Department+-+MoET+AML0022026.pdf' },
+  dp: { id: 'dpms-supplemental', url: 'https://www.moet.gov.ae/documents/20121/4623433/Supplemental+Guidance+for+Dealers+in+Precious+Metals+%26+Stones+-+2026-en.pdf' },
+  c8: { id: 'circular-08-2021', url: 'https://www.moet.gov.ae/documents/20121/294745/Circular+No.+8-2021+for+DPMS+goAML+Circular.pdf' },
+  tc: { id: 'tcsp-supplemental', url: 'https://www.moet.gov.ae/documents/20121/4623433/Supplemental+Guidance+for+Trust+and+Company+Service+Providers+2026-en.pdf' },
+  aa: { id: 'iaa-supplemental', url: 'https://www.moet.gov.ae/documents/20121/4623433/Supplemental+Guidance+for+Independent+Accountants+%26+Auditors+-+2026-en.pdf' },
   sr: { id: 'str-sar-guidance', url: 'https://www.moet.gov.ae/documents/20121/4623433/STR-SAR+Guidance++Red+Flag+Indicators+2026-en.pdf' },
 }
 

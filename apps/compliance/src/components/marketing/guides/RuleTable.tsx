@@ -3,7 +3,7 @@
  * persons, enhanced checks, tipping off, STR and SAR): one table in the funds
  * table's design, a row per case and a column per question, each cell an icon
  * and a word. The rows restate the guide's own cited paragraphs; they add no
- * rule of their own.
+ * rule of their own. The three sector guides of the checks pass use it too.
  */
 import { getTranslations } from 'next-intl/server'
 import { formatNumber } from '@/i18n/format'

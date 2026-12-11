@@ -21,9 +21,12 @@
  *                                 proxy that appends the address it was
  *                                 reached from.
  *
- * With no header set (the default), no address is read at all: every door
- * counts only its limit for everyone together, which a caller cannot get
- * around by writing headers, and no per-address limit. A per-address count
+ * With no header set (the default), no address is read at all and there is
+ * no per-address limit: every door counts only its limits that need no
+ * address, which a caller cannot get around by writing headers (for
+ * everyone together; for the party link per link and per organisation, with
+ * only tokens that match no link counted for everyone: doors pass,
+ * openPartyLink). A per-address count
  * keyed on a header the caller writes would be dodged by changing it on each
  * try, and a count with one shared key for everyone would let one caller
  * shut a door for every other one at the lower per-address number.
@@ -36,8 +39,9 @@
  * node_modules/next/dist/server/base-server.js), so a caller's own value wins
  * and that header cannot stand in for the socket address either.
  *
- * Both settings are checked when a production server starts
- * (startupEnvProblems in env.ts), like IDENTLAYER_BASE_URL.
+ * Both settings are checked when a server starts, in every mode since the
+ * doors pass (checkStartupEnv in env.ts; a production server also checks
+ * IDENTLAYER_BASE_URL there).
  */
 
 import { isIPv4, isIPv6 } from 'node:net'
@@ -128,7 +132,7 @@ export function clientAddressSettingProblems(env: NodeJS.ProcessEnv = process.en
   const hop = setting(env, CLIENT_IP_HOP_SETTING)
   const problems: string[] = []
   if (header !== null && !FIELD_NAME.test(header)) {
-    problems.push(`${CLIENT_IP_HEADER_SETTING} is not a header name. Set it to the one header the host's proxy sets on every request, such as x-real-ip, or leave it unset to count only the limits for everyone.`)
+    problems.push(`${CLIENT_IP_HEADER_SETTING} is not a header name. Set it to the one header the host's proxy sets on every request, such as x-real-ip, or leave it unset to count no per-address limit.`)
   }
   if (hop !== null && hop !== 'only' && hop !== 'last') {
     problems.push(`${CLIENT_IP_HOP_SETTING} must be only or last.`)

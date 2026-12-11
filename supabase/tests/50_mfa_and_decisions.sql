@@ -172,8 +172,16 @@ begin
     perform tests.logout();
   end loop;
 
-  -- The people the trigger accepts.
+  -- The people the trigger accepts. The desk names m_officer1 as a's officer,
+  -- but a decides through the approval the platform accepted, which names
+  -- a_officer: until an accepted approval names m_officer1, the trigger
+  -- refuses them (20261211110000_deciders_follow_approval.sql).
   perform tests.become('service_role');
+  perform tests.throws(
+    format('insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (%L, ''deal'', %L, ''proceed'', ''Checks complete'', %L)',
+           org, tests.id('a.deal2'), tests.id('m_officer1')),
+    'a decision naming the desk officer named for a, whom no accepted approval names, is refused', 'IL002');
+  perform tests.approve_officer('a', 'm_officer1');
   perform tests.lives(
     format('insert into public.decisions (org_id, subject_type, subject_id, decision, reason, officer_user_id) values (%L, ''deal'', %L, ''proceed'', ''Checks complete'', %L)',
            org, tests.id('a.deal2'), tests.id('m_officer1')),
@@ -189,6 +197,7 @@ begin
     'the rating everyone may see is written to the party');
   perform tests.throws(format('update public.parties set risk_rating = ''medium'' where id = %L', tests.id('a.buyer2')),
     'and never one higher than the assessment', 'IL003');
+  perform tests.approve_officer('a', 'a_officer');
   perform tests.logout();
 end
 $$;

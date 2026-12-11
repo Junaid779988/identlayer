@@ -74,7 +74,7 @@ export function IdentityScreen({
         </Notice>
       ) : null}
 
-      {state === 'open' ? <Reason>{company ? t.whyCompany : t.why}</Reason> : null}
+      {state === 'open' ? <Reason>{fill(company ? t.whyCompany : t.why, { organisation: view.organisation.name })}</Reason> : null}
       {error !== null ? <Problem>{error}</Problem> : null}
 
       {settled ? (

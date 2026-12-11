@@ -150,7 +150,15 @@ export default defineConfig({
     /* Not part of `e2e`: brief 6.8 motion (the decision's pill and spine entry, the buyer's completion check) with and without reduced motion, and a keyboard-only path through the console with brief 6.11 focus rings at 1440 and 390 (motion pass), on its own server with scripts/motion-fixtures.ts. See the top of e2e/motion.spec.ts. */
     { name: 'motion', testMatch: /\/motion\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: the /design catalogue (logo and the states brief 6 and 7 name), on its own server. See the top of e2e/catalogue.spec.ts. */
+    /* Not part of `e2e`: the link flow in the sector of the organisation that sent it (a dealer's customer at 390 and 1440, a corporate services and an accounting client), the desk's client cards in each client's sector colour, (sector pass), on its own server with scripts/sector-link-fixtures.ts. See the top of e2e/sector-words.spec.ts. */
+    { name: 'sector-words', testMatch: /\/sector-words\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: brief 6.6, no card nested more than one level deep, on the DOM of key screens of every surface (sector pass), on the same server as sector-words. See the top of e2e/card-nesting.spec.ts. */
+    { name: 'card-nesting', testMatch: /\/card-nesting\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     { name: 'catalogue', testMatch: /\/catalogue\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: a match call sent from a review drawn before its list entry changed is refused and nothing is written (checks pass), with scripts/restartable-server.mjs and scripts/stale-call-fixtures.ts. See the top of e2e/stale-call.spec.ts. */
+    { name: 'stale-call', testMatch: /\/stale-call\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    /* Not part of `e2e`: the keyboard walk with the whole focus ring checked, on the dealer officer files, the provider officer file and the managed desk, at 390 and 1440 (checks pass), with scripts/dealer-match-fixtures.ts and scripts/sector-console-fixtures.ts on the desk demo seed. See the top of e2e/keyboard-sectors.spec.ts. */
+    { name: 'keyboard-sectors', testMatch: /\/keyboard-sectors\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: run with `screens`. Takes the milestone screenshots. */
     { name: 'screens', testMatch: /\/screens\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     /* Not part of `e2e`: screenshots of the M7 to M14 surfaces at 390 and 1440, scale 2. See the top of e2e/gallery.spec.ts. */

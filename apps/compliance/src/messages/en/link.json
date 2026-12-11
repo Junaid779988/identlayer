@@ -1,10 +1,11 @@
 {
   "meta": {
-    "title": "Complete your checks"
+    "title": "Complete your checks",
+    "description": "Your private link to complete your checks."
   },
   "unavailable": {
     "title": "This link is not available",
-    "body": "It may have expired or already been used. If you have already sent your details, there is nothing more to do. Otherwise ask your broker to send a new link."
+    "body": "It may have expired or already been used. If you have already sent your details, there is nothing more to do. Otherwise ask whoever sent it to send a new link."
   },
   "rateLimited": {
     "title": "Too many tries",
@@ -271,5 +272,109 @@
       "sent": "Sent"
     },
     "noOutcome": "This page shows only what you sent. {organisation} will tell you what happens with the sale."
+  },
+  "sectors": {
+    "dpms": {
+      "welcome": {
+        "askedBy": "{organisation} asks you to complete a few steps before they do business with you.",
+        "askedByOwner": "{organisation} asks you to confirm who you are. You were named as an owner of a company that does business with {organisation}.",
+        "why": "UAE law requires a dealer in precious metals and stones to confirm who it deals with in a cash deal, or linked deals, of {scopeAmount} or more. {organisation} asks everyone, whatever the amount."
+      },
+      "consent": {
+        "version": "en-dpms-2026-12-11",
+        "what": "{organisation} will check who you are and where your money comes from. For a company, they will also check who owns it.",
+        "why": "UAE law requires a dealer in precious metals and stones to confirm who it deals with in a cash deal, or linked deals, of {scopeAmount} or more. {organisation} asks everyone, whatever the amount."
+      },
+      "identity": {
+        "why": "Why we ask: UAE law requires a dealer in precious metals and stones to confirm who it deals with in a cash deal, or linked deals, of {scopeAmount} or more. {organisation} asks everyone, whatever the amount.",
+        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too."
+      },
+      "owners": {
+        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company."
+      },
+      "funds": {
+        "intro": "Tell us each source of the money you will use, and how much comes from each.",
+        "introSeller": "Tell us each source of the money you will use, and how much comes from each.",
+        "why": "Why we ask: dealers in precious metals and stones are told to check where money comes from, in line with the risk. {organisation} asks everyone.",
+        "form": {
+          "detailsHint": "For example the employer, the bank, or what was sold.",
+          "evidenceHint": "For example a bank statement or a contract. No document to hand? {organisation} may ask for it later."
+        }
+      },
+      "done": {
+        "nextOutcome": "{organisation} will tell you what happens next. This page cannot show you an outcome."
+      },
+      "status": {
+        "noOutcome": "This page shows only what you sent. {organisation} will tell you what happens next."
+      }
+    },
+    "csp": {
+      "welcome": {
+        "askedBy": "{organisation} asks you to complete a few steps before they work for you.",
+        "askedByOwner": "{organisation} asks you to confirm who you are. You were named as an owner of a company that {organisation} works for.",
+        "why": "UAE law requires a company or trust service provider to confirm who its customers are for the services the law names, such as forming a company or giving a company its registered address."
+      },
+      "consent": {
+        "version": "en-csp-2026-12-11",
+        "what": "{organisation} will check who you are and where your money comes from. For a company, they will also check who owns it.",
+        "why": "UAE law requires a company or trust service provider to confirm who its customers are for the services the law names, such as forming a company or giving a company its registered address."
+      },
+      "identity": {
+        "why": "Why we ask: UAE law requires a company or trust service provider to confirm who its customers are for the services the law names, such as forming a company or giving a company its registered address.",
+        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too."
+      },
+      "owners": {
+        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company."
+      },
+      "funds": {
+        "intro": "Tell us each source of the money you will use, and how much comes from each.",
+        "introSeller": "Tell us each source of the money you will use, and how much comes from each.",
+        "why": "Why we ask: the guidance for company and trust service providers asks them to verify where a customer's money comes from.",
+        "form": {
+          "detailsHint": "For example the employer, the bank, or what was sold.",
+          "evidenceHint": "For example a bank statement or a contract. No document to hand? {organisation} may ask for it later."
+        }
+      },
+      "done": {
+        "nextOutcome": "{organisation} will tell you what happens next. This page cannot show you an outcome."
+      },
+      "status": {
+        "noOutcome": "This page shows only what you sent. {organisation} will tell you what happens next."
+      }
+    },
+    "auditors": {
+      "welcome": {
+        "askedBy": "{organisation} asks you to complete a few steps before they work for you.",
+        "askedByOwner": "{organisation} asks you to confirm who you are. You were named as an owner of a company that {organisation} works for.",
+        "why": "UAE law requires an accountant who handles money or transactions for a customer, such as managing their funds or bank accounts, to confirm who that customer is."
+      },
+      "consent": {
+        "version": "en-auditors-2026-12-11",
+        "what": "{organisation} will check who you are and where your money comes from. For a company, they will also check who owns it.",
+        "why": "UAE law requires an accountant who handles money or transactions for a customer, such as managing their funds or bank accounts, to confirm who that customer is."
+      },
+      "identity": {
+        "why": "Why we ask: UAE law requires an accountant who handles money or transactions for a customer, such as managing their funds or bank accounts, to confirm who that customer is.",
+        "whyCompany": "Why we ask: the same rules cover companies, so {organisation} confirms the company too."
+      },
+      "owners": {
+        "why": "Why we ask: UAE law requires {organisation} to know the people behind a company."
+      },
+      "funds": {
+        "intro": "Tell us each source of the money you will use, and how much comes from each.",
+        "introSeller": "Tell us each source of the money you will use, and how much comes from each.",
+        "why": "Why we ask: the guidance for accountants says not to take on or keep a customer when they cannot reasonably check where the money comes from.",
+        "form": {
+          "detailsHint": "For example the employer, the bank, or what was sold.",
+          "evidenceHint": "For example a bank statement or a contract. No document to hand? {organisation} may ask for it later."
+        }
+      },
+      "done": {
+        "nextOutcome": "{organisation} will tell you what happens next. This page cannot show you an outcome."
+      },
+      "status": {
+        "noOutcome": "This page shows only what you sent. {organisation} will tell you what happens next."
+      }
+    }
   }
 }

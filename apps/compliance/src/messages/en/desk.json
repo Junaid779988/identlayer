@@ -26,6 +26,12 @@
     "named": "You are the named officer",
     "notNamed": "You assist the named officer",
     "tab": "Client",
+    "sectorTab": {
+      "lagoon": "Real estate",
+      "saffron": "Precious metals and stones",
+      "iris": "Corporate services",
+      "rose": "Auditors and accountants"
+    },
     "queueClosed": "The queue opens to this client's named officer",
     "open": "Open {name}",
     "summaryOpen": "Open at clients you are named for",

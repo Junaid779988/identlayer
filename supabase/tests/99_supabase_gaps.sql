@@ -68,12 +68,23 @@ begin
   end loop;
 
   -- The business risk sign-off carries a rating: only someone who may decide.
-  foreach who in array array['a_officer', 'a_deputy', 'm_officer1'] loop
+  foreach who in array array['a_officer', 'a_deputy'] loop
     perform tests.login(who, 'aal2');
     perform tests.lives(
       format('insert into public.risk_assessments (org_id, subject_type, subject_ref, score, rating, engine_version, pack_version) values (%L, ''programme'', ''business'', 0, ''high'', ''programme/1'', ''demo'')', a),
       who || ' signs off the business risk assessment');
   end loop;
+  -- The desk officer named for a signs off only once an accepted approval
+  -- names them (20261211110000_deciders_follow_approval.sql).
+  perform tests.login('m_officer1', 'aal2');
+  perform tests.throws(
+    format('insert into public.risk_assessments (org_id, subject_type, subject_ref, score, rating, engine_version, pack_version) values (%L, ''programme'', ''business'', 0, ''high'', ''programme/1'', ''demo'')', a),
+    'the desk officer named for a, whom no accepted approval names, cannot sign off', '42501');
+  perform tests.approve_officer('a', 'm_officer1');
+  perform tests.lives(
+    format('insert into public.risk_assessments (org_id, subject_type, subject_ref, score, rating, engine_version, pack_version) values (%L, ''programme'', ''business'', 0, ''high'', ''programme/1'', ''demo'')', a),
+    'm_officer1, whom the accepted approval names, signs off the business risk assessment');
+  perform tests.approve_officer('a', 'a_officer');
   perform tests.login('m_officer3', 'aal2');
   perform tests.throws(
     format('insert into public.risk_assessments (org_id, subject_type, subject_ref, score, rating, engine_version, pack_version) values (%L, ''programme'', ''business'', 0, ''high'', ''programme/1'', ''demo'')', a),

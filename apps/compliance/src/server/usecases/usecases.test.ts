@@ -533,7 +533,7 @@ describe('isolation between organisations', () => {
 
   it('lets the managed officer work the client they are named for, and no other', async () => {
     const clients = await clientsForDesk(h.as('managed-officer'))
-    expect(clients).toEqual([{ orgId: DEMO_ORGS.estates.id, name: 'Demo Estates', namedAsOfficer: true, waiting: 1, urgent: 0 }])
+    expect(clients).toEqual([{ orgId: DEMO_ORGS.estates.id, name: 'Demo Estates', namedAsOfficer: true, packId: 'ae.real_estate', waiting: 1, urgent: 0 }])
     const queue = await queueForOfficer(h.as('managed-officer', DEMO_ORGS.estates.id))
     expect(queue).toMatchObject([{ kind: 'report', reportType: 'REAR', community: 'Demo Bay' }])
     expect(await code(queueForOfficer(h.as('managed-officer', REALTY)))).toBe('not_found')

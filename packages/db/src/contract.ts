@@ -109,6 +109,11 @@ function organisation(orgId: string, type: 'brokerage' | 'developer' | 'managed_
   }
 }
 
+/** An officer approval the platform has accepted, naming `userId`: the latest row, so it decides who may decide. */
+export function acceptedApproval(userId: string) {
+  return { userId, kind: 'officer' as const, outsourced: false, moetApprovalReference: 'DEMO-MOET-CONTRACT', documentPath: null, approvedAt: new Date().toISOString() }
+}
+
 /** Every person in the suite, plus some who only appear as strangers. */
 const PEOPLE = [officer, deputy, owner, admin, agent, viewer, developerOwner, developerOfficer, platformAdmin, managedOfficer].map((caller) => caller.userId)
 
@@ -125,6 +130,12 @@ export async function seedContractFixture(opened: OpenedStore): Promise<Store> {
   }
   await store.memberships.insert(MANAGED_ORG, { userId: managedOfficer.userId, role: 'officer', mfaRequired: true })
   await store.memberships.insert(DEV_ORG, { userId: developerOfficer.userId, role: 'officer', mfaRequired: true })
+  /*
+   * The platform's accepted approval of the officer: nobody decides without
+   * one (core decidersOf; the database since
+   * 20261211110000_deciders_follow_approval.sql). The local store does not read it.
+   */
+  await store.officerApprovals.append(ORG, acceptedApproval(officer.userId))
   /* Decisions need a real subject in the organisation. */
   await store.deals.insert(ORG, {
     id: DEAL,
@@ -540,6 +551,8 @@ export function describeStoreContract(name: string, harness: ContractHarness): v
         const assignment = await store.managedAssignments.insert(MANAGED_ORG, { clientOrgId: ORG, userId: managedOfficer.userId, namedAsOfficer: false })
         await expect(store.decisions.append(managedOfficer, ORG, proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
         await store.managedAssignments.update(MANAGED_ORG, assignment.id, { namedAsOfficer: true })
+        /* Named by the desk, and named by the accepted approval (core decidersOf). */
+        await store.officerApprovals.append(ORG, acceptedApproval(managedOfficer.userId))
         expect((await store.decisions.append(managedOfficer, ORG, proceed)).officerUserId).toBe(managedOfficer.userId)
         await expect(store.decisions.append(managedOfficer, OTHER_ORG, proceed)).rejects.toBeInstanceOf(DecisionRefusedError)
       }),

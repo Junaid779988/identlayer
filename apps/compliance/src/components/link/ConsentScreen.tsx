@@ -3,7 +3,7 @@
 import { Button, Checkbox } from '@identlayer/ui'
 import { useState } from 'react'
 import type { LinkFlowView } from '@/server/usecases'
-import { fill, type LinkCopy } from './copy'
+import { fill, type LinkCopy, type LinkSector } from './copy'
 import { Problem, ScreenTitle } from './parts'
 
 /**
@@ -13,12 +13,15 @@ import { Problem, ScreenTitle } from './parts'
 export function ConsentScreen({
   view,
   copy,
+  sector,
   busy,
   error,
   onAgree,
 }: {
   view: LinkFlowView
   copy: LinkCopy
+  /** The developer share choice is offered only where the sector has developers (real estate). */
+  sector: LinkSector
   busy: boolean
   error: string | null
   onAgree: (input: { textVersion: string; shareWithDeveloper: boolean }) => void
@@ -68,7 +71,7 @@ export function ConsentScreen({
         />
         {missing && !agreed ? <Problem>{t.needAgree}</Problem> : null}
       </div>
-      {view.role === 'buyer' ? (
+      {view.role === 'buyer' && sector.developerShare ? (
         <div className="flex flex-col gap-3 border-t border-line pt-6">
           <p className="text-label text-ink-2">{t.shareTitle}</p>
           <Checkbox label={t.share} hint={t.shareHint} checked={share} onCheckedChange={(value) => setShare(value === true)} />

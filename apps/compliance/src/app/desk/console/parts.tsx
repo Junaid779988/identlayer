@@ -134,6 +134,7 @@ export async function openDeskConsole(ctx: Ctx, route: DeskConsoleRoute): Promis
           copyFailed: w('link.copyFailed'),
           ready: w('link.ready'),
           readyHint: w('link.readyHint'),
+          readyUntil: w.raw('link.readyUntil') as string,
           errors: formErrors(w),
         },
         title: t('console.linksTitle'),

@@ -52,6 +52,7 @@ function linkWords(t: WorkspaceT): SendLinkWords {
     copyFailed: t('link.copyFailed'),
     ready: t('link.ready'),
     readyHint: t('link.readyHint'),
+    readyUntil: t.raw('link.readyUntil') as string,
     errors: formErrors(t),
   }
 }

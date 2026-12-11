@@ -16,7 +16,7 @@ const read = (file: string) => fs.readFileSync(path.join(ui, file), 'utf8')
 describe('focus kept clear of sticky and floating layers', () => {
   it('keeps the top bar height clear above a focused control below md, where the bar is sticky', () => {
     expect(read('src/AppShell.tsx')).toMatch(/<header data-app-bar className="sticky top-0[^"]*\bh-16\b[^"]*\bmd:hidden\b/)
-    expect(read('theme.css')).toMatch(/@media \(width < 48rem\) \{\s*html:has\(\[data-app-bar\]\) \{\s*scroll-padding-top: calc\(var\(--spacing\) \* 18\);/)
+    expect(read('theme.css')).toMatch(/@media \(width < 48rem\) \{\s*html:has\(\[data-app-bar\]\) \{\s*scroll-padding-top: calc\(var\(--spacing\) \* 22\);/)
   })
 
   it('keeps a toast clear of a focused control while one shows, and leaves room for the last controls', () => {
@@ -25,7 +25,8 @@ describe('focus kept clear of sticky and floating layers', () => {
     expect(toast).toContain("root.style.removeProperty('--toast-clearance')")
     expect(toast).toMatch(/<ToastPrimitive\.Viewport className="[^"]*" ref=\{viewport\} \/>/)
     const theme = read('theme.css')
-    expect(theme).toMatch(/html \{\s*scroll-padding-bottom: var\(--toast-clearance, 0px\);\s*\}/)
+    /* Checks pass: 8px more at both edges, so the whole ring of a control scrolled into view stays in the window. */
+    expect(theme).toMatch(/html \{\s*scroll-padding-top: calc\(var\(--spacing\) \* 6\);\s*scroll-padding-bottom: calc\(var\(--toast-clearance, 0px\) \+ var\(--spacing\) \* 6\);\s*\}/)
     expect(theme).toMatch(/body \{\s*padding-block-end: var\(--toast-clearance, 0px\);\s*\}/)
   })
 

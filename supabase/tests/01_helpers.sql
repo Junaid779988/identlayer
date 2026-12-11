@@ -134,4 +134,28 @@ begin
 end
 $$;
 
+-- The platform accepts an officer approval naming p_user for p_org, as the
+-- service role would (src/server/system-account.ts): one accepted row of kind
+-- officer, written after every row before it (created_at is the clock, not
+-- the transaction's start), so it is the latest. Who may decide follows it
+-- (app.decides_for, 20261211110000_deciders_follow_approval.sql). Rows are
+-- append-only: to give the approval back, accept one naming the officer
+-- before. Runs as the test run's superuser whatever role the session holds.
+create function tests.approve_officer(p_org text, p_user text) returns void
+language sql security definer
+as $$
+  insert into public.officer_approvals (org_id, user_id, kind, moet_approval_reference, approved_at, created_at)
+  values (tests.id(p_org), tests.id(p_user), 'officer', 'DEMO-APPROVAL-' || p_user, clock_timestamp(), clock_timestamp())
+$$;
+
+-- An upload naming p_user that waits for the platform's check, written after
+-- every row before it. While it waits, nobody decides (question 283).
+create function tests.upload_officer(p_org text, p_user text) returns uuid
+language sql security definer
+as $$
+  insert into public.officer_approvals (org_id, user_id, kind, moet_approval_reference, created_at)
+  values (tests.id(p_org), tests.id(p_user), 'officer', 'DEMO-UPLOAD-' || p_user, clock_timestamp())
+  returning id
+$$;
+
 grant execute on all functions in schema tests to public;

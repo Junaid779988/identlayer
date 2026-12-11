@@ -1,4 +1,8 @@
 /**
+ * The doors pass (same day) adds the second test: the box shown right after
+ * a link is created repeats that link's own expiry ("This link works until
+ * {date}"), the Dubai date of the instant the action returned.
+ *
  * The address pass, through the running app (11 December 2026): the
  * workspace deal page's link panel names when a link sent now stops working,
  * under the lifetime the organisation chose, as a Dubai date ("It works
@@ -12,8 +16,14 @@
  *   E2E_PORT=3382 E2E_DATA_NAME=address-e2e NEXT_DIST_DIR=.next-address E2E_SERVER_COMMAND="$CMD" \
  *     node_modules/.bin/playwright test --project=address
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { seedInfo, signInAs, streamed } from './helpers'
+
+/* With ADDRESS_SHOTS=1 the box shown right after a link is created is saved to docs/screens/doors at 390 and 1440, scale 2 (doors pass). */
+const SHOTS = process.env['ADDRESS_SHOTS'] === '1'
+const SHOTS_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'screens', 'doors')
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
@@ -70,5 +80,46 @@ test('the deal page names the real expiry of a link sent now, under a one week l
     expect(fits, String(width)).toEqual({ page: true, inside: true })
     await atWidth.scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath(`send-link-${String(width)}.png`) })
+  }
+})
+
+test('the box shown after a link is created names that link\'s own expiry, under the one week lifetime', async ({ browser }) => {
+  for (const width of [390, 1440] as const) {
+    const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: 2, locale: 'en-AE', timezoneId: 'Asia/Dubai' })
+    const page = await context.newPage()
+    await signInAs(page, 'agent')
+    await open(page, `/app/deals/${seedInfo().deals['marinaGate'] ?? ''}`)
+    const name = `Demo Seller Created ${String(width)}`
+    await page.locator('summary').filter({ hasText: 'Add a party' }).click()
+    await page.getByLabel('Full name or company name').fill(name)
+    await page.getByRole('button', { name: 'Add party' }).click()
+    await expect(page.getByText('Party added').first()).toBeVisible()
+    await open(page, page.url())
+    const panel = shown(page, 'deal-party').filter({ hasText: name }).getByTestId('send-link')
+    const before = Date.now()
+    await panel.getByRole('button', { name: 'Create link to copy' }).click()
+    const ready = panel.getByTestId('link-ready')
+    await expect(ready.getByRole('textbox')).toHaveValue(/\/l\/[A-Za-z0-9_-]+$/)
+    const after = Date.now()
+    const week = 168 * 3_600_000
+    const possible = [...new Set([dubaiDate(new Date(before + week)), dubaiDate(new Date(after + week))])].map((date) => `This link works until ${date}.`)
+    const line = (await ready.getByTestId('link-ready-until').innerText()).trim()
+    expect(possible, line).toContain(line)
+    /* The panel above still names when a link sent now would expire; the box names this one's. */
+    expect(await panel.innerText()).toContain('It works until')
+    const fits = await ready.evaluate((box) => {
+      const outer = box.getBoundingClientRect()
+      const until = box.querySelector('[data-testid="link-ready-until"]')?.getBoundingClientRect()
+      return { page: document.documentElement.scrollWidth <= window.innerWidth, inside: until !== undefined && until.left >= outer.left - 0.5 && until.right <= outer.right + 0.5 }
+    })
+    expect(fits, String(width)).toEqual({ page: true, inside: true })
+    if (SHOTS) {
+      await ready.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      fs.mkdirSync(SHOTS_ROOT, { recursive: true })
+      const file = path.join(SHOTS_ROOT, `link-created-expiry-${String(width)}.png`)
+      await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' })
+      expect(fs.statSync(file).size, file).toBeLessThan(1_500_000)
+    }
+    await context.close()
   }
 })

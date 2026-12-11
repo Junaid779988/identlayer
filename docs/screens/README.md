@@ -22,7 +22,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 | `account` | M6. Launch (accounts) | Sign-in, sign-up, the second factor screens, onboarding with the officer approval, plan and team, a paused organisation, billing; the platform admin (approvals, lists, packs, plans, usage, organisation) and emergency access (brief 5, outside the milestones); the desk's home, client and queue as first built (M9). |
 | `billing-hardening` | M6. Launch (billing) | Billing with the portal closed, sign-up with a developer chosen, the pricing plans. |
 | `team` | M6. Launch (team) | The join page, a withdrawn invitation, the team's invitations and resend, an open checkout, unmatched billing events. |
-| `site-v2` | M6. Launch (marketing site) | Every marketing address at 390 and 1440, the ten guides and their drawings; `og/` holds the social share images; `seo/` holds four pages (contact, a guide, privacy, real estate) at both widths, which no spec in `e2e` writes and no changelog entry names. |
+| `site-v2` | M6. Launch (marketing site) | Every marketing address at 390 and 1440, the thirteen guides (ten for brokers, one each for dealers, company service providers and accountants since the checks pass) and their drawings; `og/` holds the social share images; `seo/` holds four pages (contact, a guide, privacy, real estate) at both widths, which no spec in `e2e` writes and no changelog entry names. |
 | `site-sectors` | M6. Launch (marketing site), sector pages for M12 and M13 | The three sector pages beside real estate, coming next, the sectors list and phone menu, security, inspection, the home's sectors and the global error page. |
 | `inspection` | M7. Inspection pack | The pack page empty and filled, what a pack holds, exported packs and their history, the pack preview with integrity and access, the owner's view and export, and the history as a dense table (lists pass). |
 | `programme` | M8. Compliance programme | Business risk assessment (builder, versions), policies (register, versions), training (courses, team), each empty and filled; the register, the team and the versions as dense tables, and the course and policy version empty states with their jump buttons (lists pass, `LISTS_SHOTS=1` in `dense-lists.spec.ts`). |
@@ -35,7 +35,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 | `not-found` | No single milestone: every surface (record-level gaps pass) | The framed 404 inside each surface (console, desk, workspace, admin record), the site's 404 signed out and in, and an address that cannot be read. |
 | `spacing` | No single milestone: the console, desk, workspace, dealer, provider and developer surfaces (spacing pass) | Brief 6.5 spacing on the console home, `/status` as a reading column, and the four search fields (red flag picker, developer file search, deal search, parties search) with text in them and no browser clear button. Taken by `SPACING_SHOTS=1` in `e2e/spacing.spec.ts`. |
 | `surfaces` | No single milestone: admin, sign-in, the queues and the error pages (surfaces pass) | Brief 6.5 spacing on the admin home and sign-in; brief 6.6's selected card (2px cobalt-500 outline) on the console queue, the match list and the desk queue after coming back from a record; `app/error.tsx` and `app/global-error.tsx` reached by a real failed request. Taken by `SURFACES_SHOTS=1` in `e2e/surfaces.spec.ts`. |
-| `doors` | No single milestone: the public doors, the workspace (doors pass) | Brief 16's rate limits reached: "Request a walkthrough" on /contact and "Tell me when it is ready" on /coming-next showing only the wait line (`contact-limited`, `coming-next-limited`, viewport only), the invitation page's "Too many tries" (`invite-limited`) and its join and accept actions refused with the wait reason only (`invite-join-limited`, `invite-accept-limited`); and the deal page's note while no compliance officer is named (question 265), for the owner with the way to name one and for the agent (`deal-no-officer-owner`, `deal-no-officer-agent`). Taken by `DOORS_SHOTS=1` in `e2e/doors.spec.ts`. The same note while an officer is named and their approval waits for the platform check, for the owner, with no way to name another (`deal-officer-check-owner`, officers pass, question 293), taken by `M6_SHOTS=1` in `e2e/m6.spec.ts`. |
+| `doors` | No single milestone: the public doors, the workspace (doors pass) | Brief 16's rate limits reached: "Request a walkthrough" on /contact and "Tell me when it is ready" on /coming-next showing only the wait line (`contact-limited`, `coming-next-limited`, viewport only), the invitation page's "Too many tries" (`invite-limited`) and its join and accept actions refused with the wait reason only (`invite-join-limited`, `invite-accept-limited`); and the deal page's note while no compliance officer is named (question 265), for the owner with the way to name one and for the agent (`deal-no-officer-owner`, `deal-no-officer-agent`). Taken by `DOORS_SHOTS=1` in `e2e/doors.spec.ts`. The box shown right after a link is created, naming that link's expiry (`link-created-expiry`), taken by `ADDRESS_SHOTS=1` in `e2e/address.spec.ts`. The same note while an officer is named and their approval waits for the platform check, for the owner, with no way to name another (`deal-officer-check-owner`, officers pass, question 293), taken by `M6_SHOTS=1` in `e2e/m6.spec.ts`. |
 
 ## How they are taken
 
@@ -47,6 +47,7 @@ Milestones are those of brief section 18, as `docs/STATUS.md` ("Milestones") sta
 - `e2e/gallery.spec.ts` with `GALLERY=retake` (screens pass) retakes the console, account, files, api, marketing site (`site-v2`, its `og/` cards and `seo/` first screens, `site-sectors`) and `m1` screens that no other switch writes: the full page, or the window when the full page would pass 1.5 MB, under the names they had. `GALLERY_NAMES` takes only some of them.
 - `e2e/account.spec.ts` (`ACCOUNT_SHOTS=1`, screens pass) writes the onboarding steps, `billing-new`, `console-not-approved`, `organisation-paused` and the platform admin's pages to `account`; `e2e/second-factor.spec.ts` (`SECOND_FACTOR_SHOTS`, Postgres) the supabase-mode sign-up and second factor screens, the gate asking to set an app up (`second-factor-gate-set-up`) and `team-reset`; `e2e/reuse.spec.ts` (`REUSE_SCREENS`) the reuse step; `e2e/name-refusals.spec.ts` (`HARDENING_SHOTS=1`) `workspace/new-deal-name-refused` and `account/sign-up-name-refused`.
 - `e2e/screens.spec.ts` (`MILESTONE=m2`) takes its pages at device scale factor 2 since the screens pass (they were at 1).
+- Checks pass (11 December 2026): `e2e/gallery.spec.ts` (`GALLERY=retake`, `GALLERY_NAMES` for the three new guides, their drawings, the guides list and the three sector pages, into a scratch `GALLERY_DIR`) wrote the `site-v2` guide files for the dealer, company service provider and accountant guides and retook `site-v2/guides` and the three `site-sectors` sector pages; `e2e/desk-decides.spec.ts` (`DESK_DECIDES_SHOTS=1`) retook `team/desk-officer-not-recorded` and `team/desk-officer-waiting` with their details, now showing the standing as an icon and label; the other files that run writes were put back as they were. `src/test/screens-written.test.ts` fails when a file listed below is written by no spec; its list of hand-taken shots is empty.
 - `e2e/catalogue.spec.ts` (`CATALOGUE_SHOTS=1`, catalogue pass) writes the new `/design` sections to `m1` (`design-logo`, `design-index-tabs`, `design-developer-portal`, `design-shell-summary`, `design-wizard-stepper`, `design-upload-image`, `design-record-kinds`, and since the cleanup pass `design-card-states`, the index card at rest, held in its hover state and selected) and the root error page to `site-sectors/global-error`.
 - `e2e/polish.spec.ts` (`POLISH_SHOTS=1`) writes the inspection history as a dense table on the console and the desk (`console/inspection-history-table` and `desk/desk-inspection-history-table`, each a key screen with its `-detail`).
 
@@ -234,6 +235,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `desk-console-reused-390.png`, `desk-console-reused-1440.png`
 - `desk-console-risk-empty-390.png`, `desk-console-risk-empty-1440.png`
 - `desk-console-risk-filled-390.png`, `desk-console-risk-filled-1440.png`
+- `desk-home-sectors-390.png`, `desk-home-sectors-1440.png` (sector pass, `sector-words`, `SECTOR_SHOTS`: each client card in its sector's colour and name)
 - `desk-inspection-history-table-390.png`, `desk-inspection-history-table-1440.png`
 - `desk-inspection-history-table-detail-390.png`, `desk-inspection-history-table-detail-1440.png`
 - `desk-queue-390.png`, `desk-queue-1440.png`
@@ -260,6 +262,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `invite-accept-limited-390.png`, `invite-accept-limited-1440.png`
 - `invite-join-limited-390.png`, `invite-join-limited-1440.png`
 - `invite-limited-390.png`, `invite-limited-1440.png`
+- `link-created-expiry-390.png`, `link-created-expiry-1440.png` (doors pass, second round: the box shown right after a link is created names that link's own expiry; `ADDRESS_SHOTS=1` in `e2e/address.spec.ts`)
 
 ### `dpms`
 
@@ -335,6 +338,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 
 ### `link`
 
+- `dealer-consent-390.png`, `dealer-consent-1440.png`, `dealer-funds-390.png`, `dealer-funds-1440.png`, `dealer-identity-390.png`, `dealer-identity-1440.png`, `dealer-welcome-390.png`, `dealer-welcome-1440.png` (sector pass, `sector-words`, `SECTOR_SHOTS`: a dealer's customer on the shared link, in the dealer's words and saffron)
 - `footer-verified-with-390.png`, `footer-verified-with-1440.png`
 - `link-consent-390.png`, `link-consent-1440.png`
 - `link-consent-missing-390.png`, `link-consent-missing-1440.png`
@@ -459,7 +463,13 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `coming-next-390.png`, `coming-next-1440.png`
 - `contact-390.png`, `contact-1440.png`
 - `guides-390.png`, `guides-1440.png`
+- `guides-accountants-in-scope-390.png`, `guides-accountants-in-scope-1440.png`
+- `guides-accountants-in-scope-drawing-390.png`, `guides-accountants-in-scope-drawing-1440.png`
 - `guides-beneficial-owners-25-percent-390.png`, `guides-beneficial-owners-25-percent-1440.png`
+- `guides-company-service-providers-in-scope-390.png`, `guides-company-service-providers-in-scope-1440.png`
+- `guides-company-service-providers-in-scope-drawing-390.png`, `guides-company-service-providers-in-scope-drawing-1440.png`
+- `guides-dealer-report-55000-dirhams-390.png`, `guides-dealer-report-55000-dirhams-1440.png`
+- `guides-dealer-report-55000-dirhams-drawing-390.png`, `guides-dealer-report-55000-dirhams-drawing-1440.png`
 - `guides-enhanced-checks-high-risk-countries-390.png`, `guides-enhanced-checks-high-risk-countries-1440.png`
 - `guides-enhanced-checks-high-risk-countries-drawing-390.png`, `guides-enhanced-checks-high-risk-countries-drawing-1440.png`
 - `guides-politically-exposed-persons-390.png`, `guides-politically-exposed-persons-1440.png`
