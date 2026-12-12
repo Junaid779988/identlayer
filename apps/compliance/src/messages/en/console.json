@@ -116,7 +116,8 @@
     "reassessment_needed": "{party}: rating {rating} needs a new assessment",
     "reassessment_reason": {
       "assessed_without_country_list": "Stored before the country list was read",
-      "country_list_changed": "The country list changed since it was assessed"
+      "country_list_changed": "The country list changed since it was assessed",
+      "party_country_changed": "A country was set or corrected since it was assessed"
     }
   },
   "rating": {
@@ -332,12 +333,22 @@
     "subtitleOwner": "{kind}. An owner of {customer}",
     "residence": "Country of residence",
     "nationality": "Nationality",
-    "added": "Added"
+    "added": "Added",
+    "countries": {
+      "open": "Set or correct countries",
+      "body": "Leave a field on its placeholder to keep what is recorded. The change and the earlier value go on the record, and a rating already made is marked as needing a new assessment.",
+      "submit": "Save countries",
+      "submitting": "Saving countries",
+      "done": "Countries saved",
+      "moved": "Someone else changed the countries just now. Reload the page to see them, then try again."
+    }
   },
   "ownership": {
     "title": "Ownership",
     "body": "Everyone who holds {percent} percent or more, or controls the company, must be identified.",
+    "bodyTrust": "Everyone who holds {percent} percent or more, or controls the trust by other means, must be identified, with its trustee, settlor, any protector and its beneficiaries or their group.",
     "customer": "{kind}, the customer",
+    "treeGroup": "Beneficiaries, recorded as a group",
     "holder": "{role}, {percent} percent",
     "holderNoPercent": "{role}",
     "beneficialOwner": "Beneficial owner",
@@ -484,7 +495,8 @@
     "reassess": {
       "title": "Needs a new assessment",
       "assessed_without_country_list": "This rating was stored before the high-risk country list was read, so it may miss a country reason. Assess again. The rating stays on record until you do.",
-      "country_list_changed": "This rating was assessed against an earlier high-risk country list. Assess again. The rating stays on record until you do."
+      "country_list_changed": "This rating was assessed against an earlier high-risk country list. Assess again. The rating stays on record until you do.",
+      "party_country_changed": "A country of residence or nationality was set or corrected after this rating was assessed. Assess again. The rating stays on record until you do."
     }
   },
   "enhanced": {

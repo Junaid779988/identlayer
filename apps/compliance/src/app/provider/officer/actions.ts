@@ -2,7 +2,8 @@
 
 import type { FormValues } from '@/components/console/OfficerForm'
 import { runAction } from '@/server/action'
-import { assessEngagementRisk, confirmEngagementControl, flagSuspicion, recordDecision, recordEngagementRedFlag } from '@/server/usecases'
+import { countryChoice } from '@/components/workspace/countryFields'
+import { assessEngagementRisk, confirmEngagementControl, flagSuspicion, recordDecision, recordEngagementRedFlag, recordPartyCountry } from '@/server/usecases'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
@@ -45,5 +46,13 @@ export async function flagEngagementSuspicionAction(engagementId: string, partyI
   return runAction({ surface: 'console', revalidate: PATHS }, async (ctx) => {
     const created = await flagSuspicion(ctx, { reportType: text(values['reportType']) as never, dealId: engagementId, partyId, reason: text(values['reason']) })
     return { reportId: created.report.id }
+  })
+}
+
+/** "Save countries" for the client or an owner (countries pass): an officer or deputy; placeholder keeps, "Not known" clears. */
+export async function recordPartyCountryAction(partyId: string, values: FormValues) {
+  return runAction({ surface: 'console', revalidate: PATHS }, async (ctx) => {
+    const done = await recordPartyCountry(ctx, { partyId, residenceCountry: countryChoice(values['residenceCountry']), nationalityCountry: countryChoice(values['nationalityCountry']) })
+    return { changed: done.changed }
   })
 }

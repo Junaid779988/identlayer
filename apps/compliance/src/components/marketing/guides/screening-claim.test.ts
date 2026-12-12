@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { DEMO } from '@/components/marketing/graphics/demo'
 import marketing from '@/messages/en/marketing.json'
 import { createConfirmedListsGateway } from '@/server/gateways/lists'
-import { claimsToday, leaves, literalsOf, sources, SRC, type Literal } from '@/test/claims-gate'
+import { claimsToday, knownMessageKeys, leaves, literalsOf, reachableSources, sources, SRC, type Literal } from '@/test/claims-gate'
 
 const handles = (marketing.guides.items as unknown as Record<string, { handles: string }>).screening!.handles
 /* Integration of the country, writes, payloads and site passes: the real estate page's screening row and the "after the decision" close said the same without limits. */
@@ -258,7 +258,12 @@ describe('the demo record and the drawings that print it', () => {
 
 const MARKETING_ROOTS = ['components/marketing', 'app/(marketing)'] as const
 
-const LITERALS: Literal[] = MARKETING_ROOTS.flatMap((root) => sources(path.join(SRC, root))).flatMap(literalsOf)
+/*
+ * Leftovers pass (11 December 2026): and every file the site imports from other folders, as far as the imports go
+ * (`reachableSources`). The public pages' folders and /design are left out: their own gates read them
+ * (`src/test/public-claims.test.ts`, `src/design-demo/design-claims.test.ts`).
+ */
+const LITERALS: Literal[] = reachableSources(MARKETING_ROOTS, ['app/l', 'components/link', 'components/reuse', 'app/f', 'components/files', 'app/(auth)', 'components/account', 'app/onboarding', 'design-demo', 'app/design']).flatMap(literalsOf)
 
 const SPINE_ROW = 'A row of the demo record (DEMO.spine), printed only inside the drawings listed in SPINE_DRAWINGS, each held to a label that says demo by the tests above.'
 
@@ -422,5 +427,42 @@ describe('words written straight into the marketing components', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  /*
+   * Leftovers pass (11 December 2026): three more holes. An array of strings joined into one text was read element by
+   * element; a single word passed to any call was taken as a message key, a drawn result handed to a helper included;
+   * and the gates read their own folders only, not the files those import.
+   */
+  it('would catch a claim in a joined array, and a single word passed to a call that is no message key', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claims-probe-'))
+    const file = path.join(dir, 'Joined.tsx')
+    try {
+      fs.writeFileSync(
+        file,
+        [
+          'export function Joined({ who, t, badge }: { who: string; t: (key: string) => string; badge: (state: string) => string }) {',
+          "  const one = ['Every name is', 'screened', 'on the day.'].join(' ')",
+          "  const two = ['identlayer', who, 'every buyer'].join(' ')",
+          "  const three = ['Checked against ', 'the sanctions lists'].join('')",
+          "  const rows = ['Plain words', 'More plain words']",
+          "  return <p>{one}{two}{three}{rows}{t('verified')}{badge('verifies')}</p>",
+          '}',
+        ].join('\n'),
+      )
+      const caught = literalsOf(file).filter((literal) => claimsToday(literal.text)).map((literal) => literal.text)
+      /* The joined texts, the element read alone, and the word handed to a helper; `t('verified')` is a key of the message files and stays out. */
+      expect(caught).toEqual(['Every name is screened on the day.', 'screened', 'Checked against the sanctions lists', 'verifies'])
+      expect(knownMessageKeys().has('verified')).toBe(true)
+      expect(knownMessageKeys().has('verifies')).toBe(false)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reads the files the site imports from other folders', () => {
+    const files = new Set(LITERALS.map((literal) => literal.file))
+    expect([...files].some((file) => !MARKETING_ROOTS.some((root) => file.startsWith(`${root}/`)))).toBe(true)
+    for (const file of files) expect(file.startsWith('server/') || file.startsWith('design-demo/'), file).toBe(false)
   })
 })

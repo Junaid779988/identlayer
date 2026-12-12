@@ -4,6 +4,8 @@ import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { notFound } from 'next/navigation'
 import { OfficerForm } from '@/components/console/OfficerForm'
+import { PartyCountriesForm } from '@/components/console/PartyCountriesForm'
+import { countryLabel } from '@/components/workspace/countryFields'
 import { factorAnchor, meterReasons } from '@/components/console/riskEvidence'
 import { CountryListLimits, ReassessmentNotice } from '@/components/console/countryList'
 import { actorName, formErrors, RatingTag, RecordSpine, SourceCite, SubjectStatus } from '@/components/console/parts'
@@ -26,7 +28,7 @@ import { homePathFor } from '@/server/access'
 import { getPageContext } from '@/server/context'
 import { engagementForOfficer, type OfficerEngagementView } from '@/server/usecases'
 import { engagementOutcomeForStaff } from '@identlayer/core'
-import { assessRiskAction, confirmControlAction, decideEngagementAction, flagEngagementSuspicionAction, recordRedFlagAction } from '../actions'
+import { assessRiskAction, confirmControlAction, decideEngagementAction, flagEngagementSuspicionAction, recordPartyCountryAction, recordRedFlagAction } from '../actions'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
 
 export const dynamic = 'force-dynamic'
@@ -104,6 +106,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
       {async () => {
         const t = await sectorWords(workspace.packId)
         const c = await getTranslations('console')
+        const common = await getTranslations('common')
         const errors = formErrors(c)
         const engagementId = view.engagement.engagementId
         const client = view.parties[0] ?? null
@@ -157,6 +160,11 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                               {t('officer.beneficiaryClass', { group: party.beneficiaryClass })}
                             </p>
                           )}
+                          {/* Countries pass: as recorded, and correctable below. */}
+                          <p className="text-caption font-normal text-ink-2" data-testid="party-countries-recorded">
+                            {common('country.residence')}: {countryLabel(party.residenceCountry, common('country.none'))}
+                            {party.kind === 'individual' ? ` · ${common('country.nationality')}: ${countryLabel(party.nationalityCountry, common('country.none'))}` : null}
+                          </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <IdentityTag t={t} identity={party.identity} />
@@ -168,6 +176,7 @@ export default async function OfficerEngagementPage({ params }: { params: Promis
                         <Link asChild inline className="self-start text-label">
                           <NextLink href={`/console/parties/${encodeURIComponent(party.partyId)}`}>{t('officer.openParty')}</NextLink>
                         </Link>
+                        {view.canPrepare ? <PartyCountriesForm kind={party.kind} action={recordPartyCountryAction.bind(null, party.partyId)} /> : null}
                       </li>
                     ))}
                   </ul>

@@ -1,3 +1,4 @@
+import { countryChoices } from '@/components/workspace/countryFields'
 import { dubaiDate } from '@identlayer/core'
 import { PageHeader } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
@@ -33,6 +34,10 @@ export default async function RecordSalePage() {
     country: n('sales.new.country'),
     countryHint: n('sales.new.countryHint'),
     countryInvalid: n('sales.new.countryInvalid'),
+    countryPlaceholder: n('sales.new.countryPlaceholder'),
+    nationality: n('sales.new.nationality'),
+    nationalityHint: n('sales.new.nationalityHint'),
+    countries: countryChoices(),
     saleTitle: n('sales.new.saleTitle'),
     goods: n('sales.new.goods'),
     goodsHint: n('sales.new.goodsHint'),

@@ -33,7 +33,7 @@ import {
   type RiskRating,
   type RouteDeadline,
   type SectorPack,
-  type CountryListReassessment,
+  type RatingReassessment,
   type RiskAssessmentRow,
   type StoredRiskFactor,
   latestOf,
@@ -44,7 +44,7 @@ import { actorView, mayDecide, mayPrepare, requireOfficerHere, requireOfficerVie
 import { clientOf, engagementFacts, engagementFor, engagementsVisible, ownersOf, partyCheckFacts, requireEngagementOrg, type IdentityFact } from './_engagement'
 import { matchesFor, partyGraph, proceedFacts, sanctionsDecision, waitingMatches } from './_facts'
 import { riskEvidenceFinder } from './_riskEvidence'
-import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleBeforeReassessing, riskCountries } from './_countries'
+import { countryListStampFor, countryChangesOnRecord, ratingCountryNotes, ratingReassessment, recordStaleBeforeReassessing, riskCountries } from './_countries'
 
 const PEP_CATEGORIES = ['foreign', 'domestic', 'former', 'international_organisation', 'family_or_close_associate', 'unspecified'] as const
 
@@ -52,11 +52,11 @@ async function engagementRecords(ctx: Ctx, engagementId: string) {
   return readEngagementRecords(await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: ENGAGEMENT_SUBJECT, subjectId: engagementSubjectId(engagementId) }), engagementId)
 }
 
-async function latestRating(ctx: Ctx, partyId: string): Promise<{ id: string; rating: RiskRating; score: number; at: string; factors: StoredRiskFactor[]; countryList: RiskAssessmentRow['countryList'] } | null> {
+async function latestRating(ctx: Ctx, partyId: string): Promise<{ id: string; rating: RiskRating; score: number; at: string; factors: StoredRiskFactor[]; countryList: RiskAssessmentRow['countryList']; createdAt: string } | null> {
   /* Core latestOf: the same latest rating as the queue and the party page, also on a same-millisecond tie (ratings pass). */
   const latest = latestOf(await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party', subjectId: partyId }))
   if (latest === undefined) return null
-  return { id: latest.id, rating: latest.rating as RiskRating, score: latest.score, at: latest.createdAt, factors: latest.factors, countryList: latest.countryList ?? null }
+  return { id: latest.id, rating: latest.rating as RiskRating, score: latest.score, at: latest.createdAt, factors: latest.factors, countryList: latest.countryList ?? null, createdAt: latest.createdAt }
 }
 
 async function openMatchCount(ctx: Ctx, partyIds: readonly string[]): Promise<{ possible: number; undecided: number }> {
@@ -76,7 +76,7 @@ export interface OfficerEngagementRow {
   client: { partyId: string; name: string; kind: PartyKind } | null
   rating: RiskRating | null
   /** Set when the client's newest rating needs a new assessment because of the high-risk country list (core countryListReassessment); nothing is re-rated meanwhile (country limits review). */
-  reassessment: CountryListReassessment | null
+  reassessment: RatingReassessment | null
   redFlags: number
   undecidedMatches: number
   reportsOpen: number
@@ -87,13 +87,14 @@ export async function engagementsForOfficer(ctx: Ctx) {
   await requireOfficerView(ctx)
   const { pack } = await requireEngagementOrg(ctx)
   const rows: OfficerEngagementRow[] = []
+  const countriesAt = await countryChangesOnRecord(ctx)
   for (const deal of await engagementsVisible(ctx, pack)) {
     const facts = engagementFacts(deal)
     const client = await clientOf(ctx, deal)
     const partyIds = client === null ? [] : [client.id, ...(await ownersOf(ctx, client.id)).map((owner) => owner.party.id)]
     const reports = await ctx.store.reports.list(storeCaller(ctx), ctx.orgId, { dealId: deal.id })
     const rated = client === null ? null : await latestRating(ctx, client.id)
-    const reassessment = rated === null ? null : ratingReassessment(pack, rated)
+    const reassessment = rated === null ? null : ratingReassessment(pack, rated, countriesAt)
     rows.push({
       engagementId: facts.engagementId,
       title: facts.title,
@@ -139,6 +140,9 @@ export interface OfficerPartyCheck {
   undecidedMatches: number
   /** A trust's beneficiaries recorded as a group (ER-058; trusts on every surface pass); null for anyone else or when none is recorded. */
   beneficiaryClass: string | null
+  /** Countries pass: the party's country of residence and nationality as recorded (two-letter codes), for the officer to read and correct. */
+  residenceCountry: string | null
+  nationalityCountry: string | null
 }
 
 export interface RouteView {
@@ -186,7 +190,7 @@ export async function engagementForOfficer(ctx: Ctx, input: EngagementForOfficer
     const checks = await partyCheckFacts(ctx, party.id)
     const matches = await openMatchCount(ctx, [party.id])
     const beneficiaryClass = party.kind === 'legal_arrangement' ? (party.beneficiaryClass ?? null) : null
-    parties.push({ partyId: party.id, name: party.displayName, kind: party.kind, ...extra, ...checks, possibleMatches: matches.possible, undecidedMatches: matches.undecided, beneficiaryClass })
+    parties.push({ partyId: party.id, name: party.displayName, kind: party.kind, ...extra, ...checks, possibleMatches: matches.possible, undecidedMatches: matches.undecided, beneficiaryClass, residenceCountry: party.residenceCountry ?? null, nationalityCountry: party.nationalityCountry ?? null })
   }
   if (client !== null) await describe(client, { role: null, ownershipPercent: null, isNominee: false })
   for (const owner of owners) await describe(owner.party, { role: owner.role, ownershipPercent: owner.ownershipPercent, isNominee: owner.isNominee })
@@ -249,7 +253,7 @@ export async function engagementForOfficer(ctx: Ctx, input: EngagementForOfficer
                 source: storedSourceView(factor['source']),
               })),
               /* The country list beside a country reason, and a rating the list has moved past (country limits pass). */
-              ...ratingCountryNotes(pack, assessment, assessment.factors),
+              ...ratingCountryNotes(pack, assessment, assessment.factors, await countryChangesOnRecord(ctx)),
             },
       factors: pack.riskFactors.map((factor) => ({
         id: factor.id,

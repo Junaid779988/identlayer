@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sumsubCompanyInfo } from './sumsub-mapping'
+import { identityStartPrecheck, sumsubCompanyInfo } from './sumsub-mapping'
 
 /* https://docs.sumsub.com/reference/create-applicant: `companyName` and `country` (ISO 3166-1 alpha-3) are required in `fixedInfo.companyInfo`. */
 describe('sumsubCompanyInfo', () => {
@@ -25,5 +25,24 @@ describe('sumsubCompanyInfo', () => {
 
   it('checks the name before the country', () => {
     expect(sumsubCompanyInfo({ companyName: '', countryAlpha2: 'XK' })).toEqual({ ok: false, refusal: 'no_name' })
+  })
+})
+
+/* The one rule both identity gateways apply before anything is sent (identity-sumsub.ts and identity-simulator.ts). */
+describe('identityStartPrecheck', () => {
+  it('builds company data for a new company applicant', () => {
+    expect(identityStartPrecheck({ partyKind: 'company', existingReference: null, displayName: 'Demo Holdings LLC', residenceCountry: 'AE' })).toEqual({ ok: true, companyInfo: { companyName: 'Demo Holdings LLC', country: 'ARE' } })
+  })
+
+  it('refuses a new company applicant for the reasons sumsubCompanyInfo gives', () => {
+    expect(identityStartPrecheck({ partyKind: 'company', existingReference: null, displayName: 'Demo Holdings LLC', residenceCountry: null })).toEqual({ ok: false, refusal: 'no_country' })
+    expect(identityStartPrecheck({ partyKind: 'company', existingReference: undefined, displayName: 'Demo Holdings LLC', residenceCountry: 'XK' })).toEqual({ ok: false, refusal: 'unknown_country' })
+    expect(identityStartPrecheck({ partyKind: 'company', existingReference: null, displayName: ' ', residenceCountry: 'AE' })).toEqual({ ok: false, refusal: 'no_name' })
+  })
+
+  it('checks nothing for an individual, a trust, or a company that already has an applicant', () => {
+    expect(identityStartPrecheck({ partyKind: 'individual', existingReference: null, displayName: 'Demo Person', residenceCountry: null })).toEqual({ ok: true, companyInfo: null })
+    expect(identityStartPrecheck({ partyKind: 'legal_arrangement', existingReference: null, displayName: 'Demo Trust', residenceCountry: null })).toEqual({ ok: true, companyInfo: null })
+    expect(identityStartPrecheck({ partyKind: 'company', existingReference: 'DEMO-APPLICANT-1', displayName: 'Demo Holdings LLC', residenceCountry: null })).toEqual({ ok: true, companyInfo: null })
   })
 })

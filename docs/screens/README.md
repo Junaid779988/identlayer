@@ -86,7 +86,8 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `admin-organisation-390.png`, `admin-organisation-1440.png`
 - `admin-packs-390.png`, `admin-packs-1440.png`
 - `admin-plans-390.png`, `admin-plans-1440.png`
-- `admin-unclaimed-documents-390.png`, `admin-unclaimed-documents-1440.png` (shares leftovers pass, `operator`, `UNCLAIMED_SHOTS`: officer approval letters no approval names, read only)
+- `admin-unclaimed-documents-390.png`, `admin-unclaimed-documents-1440.png` (shares leftovers pass, retaken in the leftovers pass, `operator`, `UNCLAIMED_SHOTS`: officer approval letters no approval names, each with Open, read only)
+- `admin-unclaimed-documents-opened-390.png`, `admin-unclaimed-documents-opened-1440.png` (leftovers pass, `operator`, `UNCLAIMED_SHOTS`: the platform admin has opened one, a link of five minutes, logged in the organisation's access log)
 - `admin-usage-390.png`, `admin-usage-1440.png`
 - `billing-390.png`, `billing-1440.png`
 - `billing-new-390.png`, `billing-new-1440.png`
@@ -189,6 +190,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `party-trust-group-form-detail-390.png`, `party-trust-group-form-detail-1440.png`
 - `party-trust-group-390.png`, `party-trust-group-1440.png` (the same trust once the group is saved: the form is gone)
 - `party-trust-group-detail-390.png`, `party-trust-group-detail-1440.png`
+- `party-company-trust-group-390.png`, `party-company-trust-group-1440.png`, `party-company-trust-group-detail-390.png`, `party-company-trust-group-detail-1440.png` (trusts leftovers pass, `trust-surfaces.spec.ts`, `TRUST_SHOTS`: a company's ownership tree with the trust it holds, its trustee and its beneficiaries recorded as a group beneath it; the trust screens above now read "controls the trust by other means" and cite ER-058)
 - `party-risk-meter-390.png`, `party-risk-meter-1440.png`
 - `party-risk-meter-detail-390.png`, `party-risk-meter-detail-1440.png`
 - `queue-390.png`, `queue-1440.png`
@@ -306,6 +308,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 
 ### `dpms`
 
+- `record-sale-countries-390.png`, `record-sale-countries-1440.png`, `record-sale-countries-detail-390.png`, `record-sale-countries-detail-1440.png` (countries pass, `countries`, `COUNTRY_SHOTS`: the sale asks the customer's country of residence and nationality)
 - `sale-officer-check-390.png`, `sale-officer-check-1440.png`, `sale-officer-check-detail-390.png`, `sale-officer-check-detail-1440.png` (leftovers pass, `desk-decides`, `DESK_DECIDES_SHOTS`: the sales desk's sale page while nobody may decide)
 - `call-standing-customer-390.png`, `call-standing-customer-1440.png` (calls pass: "Needs a new call" with the earlier call on the customer file)
 - `call-standing-customer-detail-390.png`, `call-standing-customer-detail-1440.png`
@@ -387,6 +390,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 
 ### `link`
 
+- `link-identity-countries-390.png`, `link-identity-countries-1440.png`, `link-owner-form-countries-390.png`, `link-owner-form-countries-1440.png` (countries pass, `countries`, `COUNTRY_SHOTS`: a company's link asks where it is based on the identity step, and where an owner lives and a person owner's nationality)
 - `dealer-consent-390.png`, `dealer-consent-1440.png`, `dealer-funds-390.png`, `dealer-funds-1440.png`, `dealer-identity-390.png`, `dealer-identity-1440.png`, `dealer-welcome-390.png`, `dealer-welcome-1440.png` (sector pass, `sector-words`, `SECTOR_SHOTS`: a dealer's customer on the shared link, in the dealer's words and saffron)
 - `footer-runs-on-390.png`, `footer-runs-on-1440.png`
 - `link-consent-390.png`, `link-consent-1440.png`
@@ -406,6 +410,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 - `link-welcome-390.png`, `link-welcome-1440.png`
 - `link-welcome-owner-390.png`, `link-welcome-owner-1440.png` (sector link timing pass, `buyer-time`, `LINK_TIME_SCREENS`: an owner a company named, on their own link, told "about 6 minutes")
 - `link-trust-welcome-390.png`, `link-trust-welcome-1440.png`, `link-trust-owners-390.png`, `link-trust-owners-1440.png` (trusts pass, `buyer-time`, `LINK_TIME_SCREENS`: a trust's own link, its welcome told "about 15 minutes" with "Confirm the trust" and "Tell us who is behind the trust", and its owners step with a trustee and a settlor by role, each with their own link, and the beneficiaries recorded as a group)
+- `link-identity-country-missing-390.png`, `link-identity-country-missing-1440.png` (parity pass, `parity`, `PARITY_SHOTS`: a company with no country on record refused at its identity step in local mode, as in production, and pointed to "Where the company is based" on the same screen)
 - `status-page-390.png`, `status-page-1440.png`
 
 ### `m1`
@@ -638,6 +643,7 @@ Each PNG in `docs/screens`, under its folder, so a reader can find a screen with
 
 ### `workspace`
 
+- `add-party-countries-390.png`, `add-party-countries-1440.png`, `add-party-countries-detail-390.png`, `add-party-countries-detail-1440.png`, `new-deal-parties-countries-390.png`, `new-deal-parties-countries-1440.png`, `new-deal-parties-countries-detail-390.png`, `new-deal-parties-countries-detail-1440.png` (countries pass, `countries`, `COUNTRY_SHOTS`: Add a party and the new-deal wizard ask the country of residence and a person's nationality)
 - `deal-390.png`, `deal-1440.png`
 - `deal-expected-methods-390.png`, `deal-expected-methods-1440.png`
 - `deal-viewer-390.png`, `deal-viewer-1440.png`

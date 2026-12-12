@@ -156,6 +156,7 @@
     "funds_verified": "Verified a source of funds",
     "enhanced_check_recorded": "Recorded an enhanced check",
     "beneficiary_class_recorded": "Recorded a trust's beneficiaries as a group",
+    "party_country_recorded": "Set or corrected a party's country",
     "wealth_recorded": "Recorded a source of wealth",
     "parties_rescreened": "Screened parties again",
     "buyer_file_issued": "Issued a buyer file",

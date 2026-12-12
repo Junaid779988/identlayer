@@ -24,7 +24,7 @@ import {
   supplierRequirements,
   supplierRow,
   supplierSubjectId,
-  type CountryListReassessment,
+  type RatingReassessment,
   type CustodyDocumentKind,
   type GoldForm,
   type SupplierCheckOutcome,
@@ -37,7 +37,7 @@ import { emit, notFound, parse, UseCaseError, type Ctx } from './_ctx'
 import { actorView, mayDecide, mayPrepare, newestFirst, requireOfficerHere, requireOfficerView, sourceView, type ActorView, type SourceView } from './_console'
 import { dealerMatchRows, dealerSpine, requireDealerOrg, type DealerMatchRow, type SpineEntry } from './_dealer'
 import { dealerRiskOptions, dealerRiskView, withCountryNotes, type DecisionView, type RiskView } from './dealerOfficer'
-import { ratingCountryNotes, ratingReassessment } from './_countries'
+import { countryChangesOnRecord, ratingCountryNotes, ratingReassessment } from './_countries'
 import { riskEvidenceFinder } from './_riskEvidence'
 import { matchesFor, partyGraph } from './_facts'
 
@@ -183,7 +183,7 @@ export interface SupplierListItem {
   couldNotComplete: number
   decision: string | null
   /** The supplier's newest rating needs a new assessment because of the high-risk country list (ratings pass; core countryListReassessment). Null when it does not, or there is no rating. */
-  reassessment: CountryListReassessment | null
+  reassessment: RatingReassessment | null
   openedAt: string
 }
 
@@ -203,7 +203,7 @@ export async function suppliersForOfficer(ctx: Ctx): Promise<{ suppliers: Suppli
     const decision = newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: partyId }))[0]
     /* Ratings pass: a supplier is rated with the same list as a customer (assessDealerRisk, riskCountries), so its newest rating is checked the same way. */
     const rated = await latestSupplierRating(ctx, partyId)
-    const reassessment = rated === undefined ? null : ratingReassessment(pack, rated)
+    const reassessment = rated === undefined ? null : ratingReassessment(pack, rated, await countryChangesOnRecord(ctx))
     suppliers.push({
       supplierId: party.id,
       name: party.displayName,
@@ -299,7 +299,7 @@ export async function supplierFileForOfficer(ctx: Ctx, input: SupplierFileForOff
     progress: { settled: state.settled, open: state.open, total: state.checks.length, couldNotComplete: state.couldNotComplete },
     matches: await dealerMatchRows(ctx, matches),
     /* Ratings pass: the country list's notes and "Needs a new assessment" on a supplier's rating, as on a customer's (they were null here before). */
-    risk: latestRisk === undefined ? null : withCountryNotes(dealerRiskView(latestRisk, await Promise.all(latestRisk.factors.map(riskEvidenceFinder(ctx)))), ratingCountryNotes(pack, latestRisk, latestRisk.factors)),
+    risk: latestRisk === undefined ? null : withCountryNotes(dealerRiskView(latestRisk, await Promise.all(latestRisk.factors.map(riskEvidenceFinder(ctx)))), ratingCountryNotes(pack, latestRisk, latestRisk.factors, await countryChangesOnRecord(ctx))),
     riskOptions: dealerRiskOptions('supplier'),
     decisions: newestFirst(await ctx.store.decisions.list(ctx.orgId, { subjectType: 'party', subjectId: party.id })).map((row) => ({ decision: row.decision, reason: row.reason, officer: actorView(row.officerUserId), at: row.createdAt })),
     spine: await dealerSpine(ctx, new Set([party.id])),

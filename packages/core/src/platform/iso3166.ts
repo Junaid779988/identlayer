@@ -288,3 +288,44 @@ export function alphaThreeFor(alpha2: string | null | undefined): string | null 
   if (!/^[A-Z]{2}$/.test(code)) return null
   return ALPHA_THREE.get(code) ?? null
 }
+
+const SHORT_NAME = new Map<string, string>(ISO_3166_1.map(([alpha2, , name]) => [alpha2, name]))
+
+/** The two-letter code as stored (upper case, no spaces) when it is an officially assigned ISO 3166-1 code, else null. */
+export function assignedCountryCode(alpha2: string | null | undefined): string | null {
+  if (typeof alpha2 !== 'string') return null
+  const code = alpha2.trim().toUpperCase()
+  return SHORT_NAME.has(code) ? code : null
+}
+
+/**
+ * The English short name of an assigned code, exactly as iso-codes 4.16.0
+ * gives it (for example "Iran, Islamic Republic of"), or null for a code the
+ * standard does not assign. Never translated (English only, owner decision
+ * of 9 December 2026).
+ */
+export function countryShortName(alpha2: string | null | undefined): string | null {
+  const code = assignedCountryCode(alpha2)
+  return code === null ? null : (SHORT_NAME.get(code) ?? null)
+}
+
+/** One choice of the country picker: the stored two-letter code and the English short name shown. */
+export interface CountryOption {
+  value: string
+  label: string
+}
+
+let sortedOptions: readonly CountryOption[] | null = null
+
+/**
+ * Every assigned country as the picker offers it (countries pass, 11
+ * December 2026): the English short name, ordered by that name as an English
+ * reader looks for it, with the two-letter code as the value that is stored.
+ * Built from the table above, so no country is added or renamed by hand.
+ */
+export function countryOptions(): readonly CountryOption[] {
+  sortedOptions ??= Object.freeze(
+    ISO_3166_1.map(([alpha2, , name]) => Object.freeze({ value: alpha2, label: name })).sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' })),
+  )
+  return sortedOptions
+}

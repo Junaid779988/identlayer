@@ -1,7 +1,7 @@
 import { ICON_SIZE, Link } from '@identlayer/ui'
 import { CircleHelp, Lock, RefreshCw } from 'lucide-react'
 import { formatDate } from '@/i18n/format'
-import type { CountryListReassessment } from '@identlayer/core'
+import type { RatingReassessment } from '@identlayer/core'
 import type { CountryListView } from '@/server/usecases'
 import { SourceCite, Tag, type ConsoleT } from '@/components/console/parts'
 
@@ -45,7 +45,7 @@ export function CountryListLimits({ t, view }: { t: ConsoleT; view: CountryListV
 }
 
 /** A stored rating that needs a new assessment because of the country list. Icon plus words; the rating itself stays shown. */
-export function ReassessmentNotice({ t, reason }: { t: ConsoleT; reason: CountryListReassessment }) {
+export function ReassessmentNotice({ t, reason }: { t: ConsoleT; reason: RatingReassessment }) {
   return (
     <div className="flex flex-col gap-1 rounded-row border border-line bg-mist p-4" data-testid="risk-reassess" data-reason={reason} role="status">
       <p className="flex items-start gap-1 text-label text-ink">

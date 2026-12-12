@@ -108,8 +108,6 @@
     "clientName": "Client name",
     "clientNameHint": "As it appears on their documents",
     "clientNameRequired": "Enter the client's name",
-    "country": "Country of residence or registration",
-    "countryHint": "Two letter code, for example AE. Optional",
     "submit": "Open engagement",
     "submitting": "Opening engagement",
     "done": "Engagement opened"
@@ -132,7 +130,7 @@
     "runChecks": "Run checks",
     "runningChecks": "Running checks",
     "checksDone": "Checks run",
-    "identityNotStarted": "Screening ran, but the identity check could not start. The identity provider needs the company's country, and the one on record is missing or one it does not recognise. Your compliance officer can see why on the client's file.",
+    "identityNotStarted": "Screening ran, but the identity check could not start. The identity provider needs the company's country, and the one on record is missing or one it does not recognise. Your compliance officer can see why and correct the country on the client's file.",
     "addOwner": "Add owner",
     "addOwnerDescription": "Someone who owns or controls the client, or a company beneath it.",
     "ownerParent": "Owns or controls",

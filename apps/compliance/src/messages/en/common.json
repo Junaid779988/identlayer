@@ -67,5 +67,17 @@
     "title": "This page did not load",
     "body": "The steps you finished before this are kept on this link. If you were sending something when it happened, it may not have arrived, so check that step after you try again.",
     "retry": "Try again"
+  },
+  "country": {
+    "residence": "Country of residence",
+    "residenceHint": "Where the person lives, or where the company or trust is based.",
+    "residencePerson": "Where the person lives.",
+    "residenceOrganisation": "Where the company or trust is based. It stands in for the country of registration for now.",
+    "nationality": "Nationality",
+    "nationalityHint": "The country the person is a citizen of.",
+    "placeholder": "Choose a country",
+    "notKnown": "Not known",
+    "optional": "Optional",
+    "none": "Not recorded"
   }
 }

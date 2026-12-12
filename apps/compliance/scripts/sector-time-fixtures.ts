@@ -31,7 +31,7 @@ import { localStorePath } from '../src/server/local-data'
 import { createLocalHost } from '../src/server/local-host'
 import { DEMO_ORGS, PERSONAS, type PersonaId } from '../src/server/personas'
 import { createSystemPort } from '../src/server/system'
-import { issuePartyLink, openEngagement, recordDealerSale, type Ctx } from '../src/server/usecases'
+import { addOwner, issuePartyLink, openEngagement, recordDealerSale, type Ctx } from '../src/server/usecases'
 
 type Party = { partyId: string; name: string; token: string; organisation: string }
 export interface SectorTimeFixtures {
@@ -42,6 +42,13 @@ export interface SectorTimeFixtures {
   companies: Record<'dealer' | 'csp' | 'auditors', Party>
   /** One overseas trust per sector, a legal arrangement (sector link timing, 11 December 2026). */
   trusts: Record<'dealer' | 'csp' | 'auditors', Party>
+  /**
+   * Leftovers pass (11 December 2026): per sector, a company recorded as an owner (60 per cent) and a trust recorded
+   * as an owner (40 per cent) of a company customer of its own, each given a link of its own by the staff member
+   * (issuePartyLink takes any party), as buyer-time-fixtures.ts does in real estate.
+   */
+  ownerCompanies: Record<'dealer' | 'csp' | 'auditors', Party>
+  ownerTrusts: Record<'dealer' | 'csp' | 'auditors', Party>
 }
 
 const OVERSEAS = { residenceCountry: 'GB', nationalityCountry: 'IN' } as const
@@ -95,6 +102,31 @@ async function main(): Promise<void> {
     return { partyId: opened.clientPartyId, name: client, token: link.token, organisation }
   }
 
+  /* Leftovers pass: a company customer of its own per sector, whose owners are a company and a trust, each with its own link. */
+  const ownerEntities = async (staff: PersonaId, parentPartyId: string, dealId: string, organisation: string, names: { company: string; trust: string }): Promise<{ company: Party; trust: Party }> => {
+    const { owner: company } = await addOwner(as(staff), { parentPartyId, kind: 'company', displayName: names.company, ownershipPercent: 60, controlBasis: 'shares', residenceCountry: 'GB' })
+    const companyLink = await issuePartyLink(as(staff), { partyId: company.id, dealId })
+    const { owner: trust } = await addOwner(as(staff), { parentPartyId, kind: 'legal_arrangement', displayName: names.trust, ownershipPercent: 40, controlBasis: 'shares' })
+    const trustLink = await issuePartyLink(as(staff), { partyId: trust.id, dealId })
+    return { company: { partyId: company.id, name: names.company, token: companyLink.token, organisation }, trust: { partyId: trust.id, name: names.trust, token: trustLink.token, organisation } }
+  }
+  const parentSale = await recordDealerSale(as('dealer-sales'), {
+    newCustomer: { kind: 'company', displayName: 'Demo Gold Parent Holdings Limited', ...OVERSEAS_COMPANY },
+    goods: 'Demo silver bars, 5 kilograms',
+    amountAed: 60_000,
+    method: 'bank_transfer',
+  })
+  const dealerOwners = await ownerEntities('dealer-sales', parentSale.customerId, parentSale.saleId, DEMO_ORGS.dealer.name, { company: 'Demo Wear Investments Limited', trust: 'Demo Usk Family Trust' })
+  const parentEngagement = async (staff: 'csp-staff' | 'auditors-staff', pack: 'ae.csp' | 'ae.auditors', title: string, client: string) => {
+    const serviceId = getSectorPack(pack).scope[0]?.activities[0]?.id
+    if (serviceId === undefined) throw new Error(`No covered service in ${pack}`)
+    return openEngagement(as(staff), { serviceId, title, client: { kind: 'company', displayName: client, ...OVERSEAS_COMPANY } })
+  }
+  const cspParent = await parentEngagement('csp-staff', 'ae.csp', 'Demo nominee services', 'Demo Exe Parent Holdings Limited')
+  const cspOwners = await ownerEntities('csp-staff', cspParent.clientPartyId, cspParent.engagementId, DEMO_ORGS.csp.name, { company: 'Demo Dart Investments Limited', trust: 'Demo Taw Family Trust' })
+  const auditorsParent = await parentEngagement('auditors-staff', 'ae.auditors', 'Demo group accounts', 'Demo Ouse Parent Holdings Limited')
+  const auditorsOwners = await ownerEntities('auditors-staff', auditorsParent.clientPartyId, auditorsParent.engagementId, DEMO_ORGS.auditors.name, { company: 'Demo Tees Investments Limited', trust: 'Demo Wharfe Family Trust' })
+
   const fixtures: SectorTimeFixtures = {
     dealer: { partyId: recorded.customerId, name, token: dealerLink.token, organisation: DEMO_ORGS.dealer.name },
     csp: await engagement('csp-staff', 'ae.csp', 'Demo company formation', 'Demo Client Rao', DEMO_ORGS.csp.name),
@@ -109,6 +141,8 @@ async function main(): Promise<void> {
       csp: await engagement('csp-staff', 'ae.csp', 'Demo trust administration', 'Demo Tamar Family Trust', DEMO_ORGS.csp.name, 'legal_arrangement'),
       auditors: await engagement('auditors-staff', 'ae.auditors', 'Demo trust accounts', 'Demo Trent Family Trust', DEMO_ORGS.auditors.name, 'legal_arrangement'),
     },
+    ownerCompanies: { dealer: dealerOwners.company, csp: cspOwners.company, auditors: auditorsOwners.company },
+    ownerTrusts: { dealer: dealerOwners.trust, csp: cspOwners.trust, auditors: auditorsOwners.trust },
   }
   fs.writeFileSync(path.join(dir, 'sector-time-fixtures.json'), JSON.stringify(fixtures, null, 2), 'utf8')
   console.log('Sector time fixtures written')

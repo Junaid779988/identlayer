@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server'
 import { formatNumber } from '@/i18n/format'
 import type { NewDealWords } from './NewDealForm'
+import { countryChoices } from './countryFields'
 import { formErrors } from './parts'
 
 const METHODS = ['bank_transfer', 'mortgage', 'cheque', 'cash', 'virtual_asset', 'other'] as const
@@ -78,6 +79,8 @@ export async function newDealWords(): Promise<NewDealWords> {
     done: t('dealNew.done'),
     required: { emirate: t('dealNew.required.emirate'), community: t('dealNew.required.community'), unit: t('dealNew.required.unit') },
     invalidPrice: t('dealNew.invalidPrice'),
+    country: { residence: c('country.residence'), residenceHint: c('country.residenceHint'), nationality: c('country.nationality'), nationalityHint: c('country.nationalityHint'), placeholder: c('country.placeholder') },
+    countries: countryChoices(),
     errors: formErrors(t),
   }
 }

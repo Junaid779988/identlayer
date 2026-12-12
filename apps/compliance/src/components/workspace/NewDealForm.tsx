@@ -26,7 +26,7 @@ export type NewDealInput = {
   tenure: Tenure
   priceAed: number | null
   expectedPaymentMethods: Method[]
-  parties: { side: Side; kind: Kind; displayName: string }[]
+  parties: { side: Side; kind: Kind; displayName: string; residenceCountry: string | null; nationalityCountry: string | null }[]
 }
 
 export type NewDealWords = {
@@ -83,10 +83,13 @@ export type NewDealWords = {
   done: string
   required: { emirate: string; community: string; unit: string }
   invalidPrice: string
+  /** Countries pass: the country fields of each party, and the picker's choices (core countryOptions). */
+  country: { residence: string; residenceHint: string; nationality: string; nationalityHint: string; placeholder: string }
+  countries: { value: string; label: string }[]
   errors: Record<string, string>
 }
 
-type PartyDraft = { key: number; side: Side; kind: Kind; displayName: string }
+type PartyDraft = { key: number; side: Side; kind: Kind; displayName: string; residenceCountry: string; nationalityCountry: string }
 
 const MAX_PARTIES = 8
 
@@ -114,7 +117,7 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
   const [tenure, setTenure] = useState<Tenure>('unknown')
   const [price, setPrice] = useState('')
   const [methods, setMethods] = useState<Method[]>([])
-  const [parties, setParties] = useState<PartyDraft[]>([{ key: 0, side: 'buyer', kind: 'individual', displayName: '' }])
+  const [parties, setParties] = useState<PartyDraft[]>([{ key: 0, side: 'buyer', kind: 'individual', displayName: '', residenceCountry: '', nationalityCountry: '' }])
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -146,7 +149,13 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
       tenure,
       priceAed: amount,
       expectedPaymentMethods: methods,
-      parties: namedParties.map(({ side, kind, displayName }) => ({ side, kind, displayName: displayName.trim() })),
+      parties: namedParties.map(({ side, kind, displayName, residenceCountry, nationalityCountry }) => ({
+        side,
+        kind,
+        displayName: displayName.trim(),
+        residenceCountry: residenceCountry === '' ? null : residenceCountry,
+        nationalityCountry: kind === 'individual' && nationalityCountry !== '' ? nationalityCountry : null,
+      })),
     }
   }
 
@@ -268,7 +277,7 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
       rows:
         namedParties.length === 0
           ? [{ label: words.partiesTitle, value: words.reviewNoParties }]
-          : namedParties.map((party, index) => ({ label: words.partyLegend[index] ?? '', value: `${party.displayName.trim()}, ${labelOf(words.sides, party.side)}, ${labelOf(words.kinds, party.kind)}` })),
+          : namedParties.map((party, index) => ({ label: words.partyLegend[index] ?? '', value: [party.displayName.trim(), labelOf(words.sides, party.side), labelOf(words.kinds, party.kind), ...(party.residenceCountry !== '' ? [`${words.country.residence}: ${labelOf(words.countries, party.residenceCountry)}`] : []), ...(party.kind === 'individual' && party.nationalityCountry !== '' ? [`${words.country.nationality}: ${labelOf(words.countries, party.nationalityCountry)}`] : [])].join(', ') })),
     },
   ]
 
@@ -385,6 +394,17 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
                     <Input name={`name-${party.key}`} value={party.displayName} maxLength={200} autoComplete="off" onChange={(change) => (updateParty(party.key, { displayName: change.target.value }), clear(`party-${party.key}`))} />
                   </Field>
                 </div>
+                {/* Countries pass: residence for every kind, nationality for a person (brief 13). */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label={words.country.residence} hint={words.country.residenceHint} optionalLabel={words.optional}>
+                    <Select name={`residence-${party.key}`} value={party.residenceCountry} options={words.countries} placeholder={words.country.placeholder} onValueChange={(value) => updateParty(party.key, { residenceCountry: value })} />
+                  </Field>
+                  {party.kind === 'individual' ? (
+                    <Field label={words.country.nationality} hint={words.country.nationalityHint} optionalLabel={words.optional}>
+                      <Select name={`nationality-${party.key}`} value={party.nationalityCountry} options={words.countries} placeholder={words.country.placeholder} onValueChange={(value) => updateParty(party.key, { nationalityCountry: value })} />
+                    </Field>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ol>
@@ -397,7 +417,7 @@ export function NewDealForm({ words, action, checkStep, dealHrefBase }: { words:
                 onClick={() => {
                   const key = nextKey.current
                   nextKey.current += 1
-                  setParties((current) => [...current, { key, side: current.some((item) => item.side === 'seller') ? 'buyer' : 'seller', kind: 'individual', displayName: '' }])
+                  setParties((current) => [...current, { key, side: current.some((item) => item.side === 'seller') ? 'buyer' : 'seller', kind: 'individual', displayName: '', residenceCountry: '', nationalityCountry: '' }])
                 }}
               >
                 {words.addParty}

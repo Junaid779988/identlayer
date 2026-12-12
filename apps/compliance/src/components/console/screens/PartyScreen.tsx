@@ -4,6 +4,7 @@ import { CircleCheck, CircleDashed, FlaskConical, Lock, UserRoundCheck } from 'l
 import { getTranslations } from 'next-intl/server'
 import NextLink from 'next/link'
 import { OfficerForm } from '@/components/console/OfficerForm'
+import { PartyCountriesForm } from '@/components/console/PartyCountriesForm'
 import { BuyerFilePanel } from '@/components/files/BuyerFilePanel'
 import { sectorNouns } from '@/components/console/sectorNouns'
 import { withMatchReturn } from '@/config/return-paths'
@@ -62,11 +63,18 @@ function OwnerTree({ t, base, node, top = false }: { t: ConsoleT; base: string; 
           <StatusPill size="sm" status={node.identityVerified ? 'cleared' : 'progress'} label={t(node.identityVerified ? 'ownership.verified' : 'ownership.notVerified')} />
         </div>
       </div>
-      {node.children.length > 0 ? (
+      {/* Trusts leftovers pass: a trust beneath the customer shows its group of beneficiaries beneath it (ER-058); the customer's own group is shown under the tree. */}
+      {node.children.length > 0 || (!top && node.beneficiaryClass !== null) ? (
         <ul className="ms-4 flex flex-col gap-6 border-s border-line ps-4">
           {node.children.map((child) => (
             <OwnerTree key={child.partyId} t={t} base={base} node={child} />
           ))}
+          {!top && node.beneficiaryClass !== null ? (
+            <li className="flex flex-col gap-1 rounded-row border border-line bg-canvas p-4" data-testid="tree-beneficiary-class" data-trust={node.name}>
+              <p className="text-label break-words text-ink">{node.beneficiaryClass}</p>
+              <p className="text-label font-normal text-ink-2">{t('ownership.treeGroup')}</p>
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </li>
@@ -148,6 +156,10 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
                       [t('party.added'), formatDate(party.createdAt)],
                     ]}
                   />
+                  {/* Countries pass: an officer or deputy sets or corrects a country (brief 13); the event keeps the earlier value. */}
+                  {view.canPrepare && scope.actions.recordPartyCountry ? (
+                    <PartyCountriesForm kind={party.kind} action={scope.actions.recordPartyCountry.bind(null, party.partyId)} />
+                  ) : null}
                 </div>
               </IndexCard>
             </Section>
@@ -156,9 +168,15 @@ export async function PartyScreen({ scope, params }: { scope: ConsoleScope; para
               <Section
                 id="ownership"
                 title={t('ownership.title')}
-                description={view.ownership.thresholdPercent === null ? undefined : t('ownership.body', { percent: formatNumber(view.ownership.thresholdPercent) })}
+                description={
+                  view.ownership.thresholdPercent === null
+                    ? undefined
+                    : /* Trusts leftovers pass: worded for the party's kind; a trust is not a company (ER-055, ER-056; ER-058 for a trust's roles). */
+                      t(party.kind === 'legal_arrangement' ? 'ownership.bodyTrust' : 'ownership.body', { percent: formatNumber(view.ownership.thresholdPercent) })
+                }
               >
                 {view.ownership.thresholdPercent === null ? null : <SourceCite t={t} source={view.ownership.thresholdSource} />}
+                {view.ownership.thresholdPercent === null ? null : <SourceCite t={t} source={view.ownership.arrangementSource} />}
                 <ul className="flex flex-col gap-6" data-testid="ownership-tree">
                   <OwnerTree t={t} base={scope.base} node={view.ownership.tree} top />
                 </ul>

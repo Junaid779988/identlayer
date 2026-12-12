@@ -25,10 +25,13 @@ import {
   hashCanonical,
   isCountryRiskFactor,
   latestOf,
+  partyRatingReassessment,
   type CountryList,
-  type CountryListReassessment,
   type CountryListStamp,
+  type CountryListReassessment,
+  type EventRecord,
   type PartyKind,
+  type RatingReassessment,
   type ReportContext,
   type RiskAssessmentRow,
   type SectorPack,
@@ -36,8 +39,8 @@ import {
   type StoredRiskFactor,
 } from '@identlayer/core'
 import { HIGH_RISK_COUNTRY_REPORTS_ON } from '../high-risk-country-reports'
-import type { StaleRatingEvent } from '../system'
-import type { Ctx } from './_ctx'
+import { STALE_RATING_EVENT, type StaleRatingEvent } from '../system'
+import { storeCaller, type Ctx } from './_ctx'
 import { sourceView, type SourceView } from './_console'
 
 /** The list every risk assessment reads, or undefined for a pack outside the UAE. */
@@ -65,14 +68,37 @@ export function countryListStampFor(pack: Pick<SectorPack, 'jurisdiction'>): Cou
  * it was assessed without one (core countryListReassessment). On read: the
  * stored rating is never rewritten and nothing is re-rated (ground rule 1).
  */
-export function ratingReassessment(pack: Pick<SectorPack, 'jurisdiction'>, row: Pick<RiskAssessmentRow, 'countryList'>): CountryListReassessment | null {
+export function ratingReassessment(pack: Pick<SectorPack, 'jurisdiction'>, row: Pick<RiskAssessmentRow, 'countryList'> & Partial<Pick<RiskAssessmentRow, 'id'>>, countryChanges?: CountryChangesOnRecord): RatingReassessment | null {
+  const listReason = countryListReassessment(row.countryList ?? null, countryListStampFor(pack))
+  /* Countries pass: a party rated before one of its countries was set or corrected (core partyRatingReassessment). */
+  const caught = row.id !== undefined && countryChanges !== undefined && countryChanges.has(staleRatingKey({ row: { id: row.id }, reason: 'party_country_changed' }, countryListVersionFor(pack)))
+  return partyRatingReassessment(listReason, caught)
+}
+
+/** The keys of the stale rating events on record (risk.reassessment_needed), read once per view. */
+export type CountryChangesOnRecord = ReadonlySet<string>
+
+/**
+ * The stale rating events on record, by key (countries pass, 11 December
+ * 2026): a country set or corrected after a rating writes one, keyed by that
+ * rating's id (recordPartyCountry), so a view tells from the record, not from
+ * clocks, which newest ratings a country change caught. Officer-only events:
+ * read on officer views only; anyone else reads none, and sees no reason.
+ */
+export async function countryChangesOnRecord(ctx: Ctx): Promise<CountryChangesOnRecord> {
+  const events = (await ctx.store.events.list(storeCaller(ctx), ctx.orgId, { kind: STALE_RATING_EVENT })) as EventRecord[]
+  return new Set(events.filter((event) => event.kind === STALE_RATING_EVENT && typeof event.payloadHash === 'string').map((event) => event.payloadHash))
+}
+
+/** The list reason alone, for a business risk sign-off, which has no countries of its own. */
+export function listReassessment(pack: Pick<SectorPack, 'jurisdiction'>, row: Pick<RiskAssessmentRow, 'countryList'>): CountryListReassessment | null {
   return countryListReassessment(row.countryList ?? null, countryListStampFor(pack))
 }
 
 /** A stored rating found to need a new assessment, and what it is the rating of. */
 export interface StaleRating {
   row: Pick<RiskAssessmentRow, 'id'>
-  reason: CountryListReassessment
+  reason: RatingReassessment
   subjectType: StaleRatingEvent['subjectType']
   subjectId: string
 }
@@ -80,9 +106,10 @@ export interface StaleRating {
 /** The system actor the stale rating event names: nobody decided anything, the list moved past the rating. */
 export const STALE_RATING_ACTOR = 'system:country-list'
 
-const STALE_SUMMARY: Record<CountryListReassessment, string> = {
+const STALE_SUMMARY: Record<RatingReassessment, string> = {
   assessed_without_country_list: 'Rating needs a new assessment: stored before the country list was read',
   country_list_changed: 'Rating needs a new assessment: the country list changed',
+  party_country_changed: 'Rating needs a new assessment: a country of residence or nationality was set or corrected',
 }
 
 /**
@@ -273,11 +300,12 @@ export function countryListViewFor(pack: Pick<SectorPack, 'jurisdiction'>): Coun
  */
 export function ratingCountryNotes(
   pack: Pick<SectorPack, 'jurisdiction' | 'riskFactors'>,
-  row: Pick<RiskAssessmentRow, 'countryList'>,
+  row: Pick<RiskAssessmentRow, 'countryList'> & Partial<Pick<RiskAssessmentRow, 'id'>>,
   shown: readonly StoredRiskFactor[],
-): { countryList: CountryListView | null; reassessment: CountryListReassessment | null } {
+  countryChanges?: CountryChangesOnRecord,
+): { countryList: CountryListView | null; reassessment: RatingReassessment | null } {
   const country = shown.some((factor) => { const id = factor['factorId']; return typeof id === 'string' && isCountryRiskFactor(pack, id) })
-  return { countryList: country ? countryListViewFor(pack) : null, reassessment: ratingReassessment(pack, row) }
+  return { countryList: country ? countryListViewFor(pack) : null, reassessment: ratingReassessment(pack, row, countryChanges) }
 }
 
 /** A party as the report engine's country check reads it. */

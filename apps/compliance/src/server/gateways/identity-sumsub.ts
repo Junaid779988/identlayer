@@ -39,14 +39,14 @@ import {
   selectDocumentImages,
   SUMSUB_DOCUMENTS_FOR_PACK_DOCUMENT,
   sumsubBeneficiaryRole,
-  sumsubCompanyInfo,
+  identityStartPrecheck,
   SumsubApiError,
   type SumsubCompanyInfo,
   type SumsubClient,
   type SumsubFetch,
   type SumsubLevelConfig,
 } from '@identlayer/core'
-import { NotConfiguredError, ProviderInputRefusedError, type IdentityGateway, type PartyKind, type ProviderDocument, type RiskTier } from './types'
+import { companyDetailsRefused, NotConfiguredError, type IdentityGateway, type PartyKind, type ProviderDocument, type RiskTier } from './types'
 
 export const SUMSUB_PROVIDER = 'sumsub'
 
@@ -138,14 +138,11 @@ export function createSumsubIdentityGateway(options: SumsubGatewayOptions = {}):
          * has no country of registration: the residence country stands in
          * until the owner answers open question 377. A company whose name or
          * country cannot be sent is refused here, before any applicant is
-         * created (core sumsubCompanyInfo).
+         * created (core identityStartPrecheck, which the simulator applies too).
          */
-        let fixedInfo: { fixedInfo: { companyInfo: SumsubCompanyInfo } } | Record<string, never> = {}
-        if (input.partyKind === 'company') {
-          const built = sumsubCompanyInfo({ companyName: input.displayName, countryAlpha2: input.residenceCountry })
-          if (!built.ok) throw new ProviderInputRefusedError(built.refusal, `Sumsub needs the company's name and an ISO 3166-1 country to create a company applicant (${built.refusal})`)
-          fixedInfo = { fixedInfo: { companyInfo: built.companyInfo } }
-        }
+        const checked = identityStartPrecheck({ partyKind: input.partyKind, existingReference: reference, displayName: input.displayName, residenceCountry: input.residenceCountry })
+        if (!checked.ok) throw companyDetailsRefused(checked.refusal)
+        const fixedInfo: { fixedInfo: { companyInfo: SumsubCompanyInfo } } | Record<string, never> = checked.companyInfo !== null ? { fixedInfo: { companyInfo: checked.companyInfo } } : {}
         const applicant = await sumsub().createApplicant({
           levelName,
           externalUserId: input.partyId,

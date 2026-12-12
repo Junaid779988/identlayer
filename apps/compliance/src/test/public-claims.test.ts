@@ -32,7 +32,7 @@ import link from '@/messages/en/link.json'
 import onboarding from '@/messages/en/onboarding.json'
 import reuse from '@/messages/en/reuse.json'
 import system from '@/messages/en/system.json'
-import { claimsToday, leaves, literalsOf, sources, SRC, type Literal } from '@/test/claims-gate'
+import { claimsToday, leaves, literalsOf, reachableSources, SRC, type Literal } from '@/test/claims-gate'
 
 /**
  * The message trees the public surfaces read, by the file they come from.
@@ -81,7 +81,19 @@ const ALLOWED: Record<string, string> = {
 /** The source folders of the public surfaces: their pages and the components only they render. */
 const ROOTS = ['app/l', 'components/link', 'components/reuse', 'app/f', 'components/files', 'app/(auth)', 'components/account', 'app/onboarding'] as const
 
-const LITERALS: Literal[] = ROOTS.flatMap((root) => sources(path.join(SRC, root))).flatMap(literalsOf)
+/*
+ * Leftovers pass (11 December 2026): every other page a person without a staff account can open, and every file the
+ * public pages import from elsewhere. The status page (`/status`), the page for an address that cannot be read, the
+ * shared social image (`/og`), the root not-found and error pages and the root layout were not read, nor any
+ * component a public page renders from outside these folders (`components/shell`, `components/console` parts,
+ * `src/lib`). The marketing site and /design are left out here: each has its own gate and allowlist
+ * (`screening-claim.test.ts`, `design-claims.test.ts`).
+ */
+const PUBLIC_PAGES = ['app/auth', 'app/status', 'components/status', 'app/address-not-readable', 'app/og', 'app/not-found.tsx', 'app/error.tsx', 'app/global-error.tsx', 'app/layout.tsx'] as const
+
+const READ = reachableSources([...ROOTS, ...PUBLIC_PAGES], ['components/marketing', 'app/(marketing)', 'design-demo', 'app/design'])
+
+const LITERALS: Literal[] = READ.flatMap(literalsOf)
 
 /** Words in a component that would be a claim alone, keyed `file: text`, each with its reason. */
 const ALLOWED_LITERALS: Record<string, string> = {
@@ -109,7 +121,7 @@ describe('screening and verification claims on the public surfaces', () => {
    * uses, or left out here with its reason.
    */
   it('reads every message namespace the public surfaces\' code asks for, and the emails that lead to them', () => {
-    const asked = new Set(ROOTS.flatMap((root) => sources(path.join(SRC, root))).flatMap((file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?:useTranslations|getTranslations)\(\s*'([a-zA-Z]+)/g)].map((match) => match[1] ?? '')))
+    const asked = new Set(READ.flatMap((file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?:useTranslations|getTranslations)\(\s*'([a-zA-Z]+)/g)].map((match) => match[1] ?? '')))
     for (const namespace of asked) expect(Object.keys(MESSAGES).some((file) => file === namespace || file.startsWith(`${namespace}.`)), namespace).toBe(true)
     for (const part of ['email.common', 'email.partyLink', 'email.memberInvite']) expect(Object.keys(MESSAGES), part).toContain(part)
   })
@@ -138,6 +150,15 @@ describe('screening and verification claims on the public surfaces', () => {
     const read = new Set(LITERALS.map((literal) => literal.file))
     for (const root of ROOTS) expect([...read].some((file) => file.startsWith(`${root}/`)), root).toBe(true)
     expect(LITERALS.length).toBeGreaterThan(200)
+  })
+
+  it('reads every public page and the files the public pages import from other folders', () => {
+    const read = new Set(LITERALS.map((literal) => literal.file))
+    for (const page of ['app/status/page.tsx', 'app/address-not-readable/page.tsx', 'app/not-found.tsx', 'app/error.tsx']) expect(READ.map((file) => path.relative(SRC, file).split(path.sep).join('/')), page).toContain(page)
+    const outside = [...read].filter((file) => !ROOTS.some((root) => file.startsWith(`${root}/`)) && !PUBLIC_PAGES.some((page) => file === page || file.startsWith(`${page}/`)))
+    expect(outside.length).toBeGreaterThan(5)
+    expect(outside.some((file) => file.startsWith('components/shell/'))).toBe(true)
+    for (const file of read) expect(file.startsWith('server/') || file.startsWith('components/marketing/') || file.startsWith('design-demo/'), file).toBe(false)
   })
 
   it('no component on a public surface writes a screening or verification claim, unless it is allowed with a reason', () => {

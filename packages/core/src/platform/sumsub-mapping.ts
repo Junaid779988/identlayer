@@ -323,3 +323,30 @@ export function sumsubCompanyInfo(input: { companyName: string | null | undefine
   if (country === null) return { ok: false, refusal: 'unknown_country' }
   return { ok: true, companyInfo: { companyName, country } }
 }
+
+export type IdentityStartPrecheck = { ok: true; companyInfo: SumsubCompanyInfo | null } | { ok: false; refusal: SumsubCompanyInfoRefusal }
+
+/**
+ * Whether an identity check may be started for a party, before anything is
+ * sent: the one rule both identity gateways apply (the Sumsub gateway and the
+ * local simulator), so local mode refuses exactly what production would.
+ *
+ * Only a new company applicant is checked. Create applicant asks a company
+ * for `fixedInfo.companyInfo` (https://docs.sumsub.com/reference/create-applicant,
+ * "Specifics of creating company applicants", read 11 December 2026); an
+ * individual sends none, and a party that already has an applicant
+ * (`existingReference`) is not created again, so nothing is built for it.
+ * A trust (`legal_arrangement`) is created with no company data, as before
+ * (open question 363).
+ */
+export function identityStartPrecheck(input: {
+  partyKind: string
+  existingReference: string | null | undefined
+  displayName: string | null | undefined
+  residenceCountry: string | null | undefined
+}): IdentityStartPrecheck {
+  if (input.partyKind !== 'company') return { ok: true, companyInfo: null }
+  if (input.existingReference !== null && input.existingReference !== undefined) return { ok: true, companyInfo: null }
+  const built = sumsubCompanyInfo({ companyName: input.displayName, countryAlpha2: input.residenceCountry })
+  return built.ok ? { ok: true, companyInfo: built.companyInfo } : built
+}

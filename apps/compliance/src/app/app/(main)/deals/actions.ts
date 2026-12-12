@@ -2,6 +2,7 @@
 
 import type { FormValues } from '@/components/console/OfficerForm'
 import { parseAmount } from '@/components/workspace/amount'
+import { countryValue } from '@/components/workspace/countryFields'
 import { runAction } from '@/server/action'
 import { addParty, checkNewDealStep, issuePartyLink, recordPayment, requireUser, startDeal, UseCaseError, type CheckNewDealStepInput, type StartDealInput } from '@/server/usecases'
 import { DEAL_VIEWS, VIEW_PREFERENCE_COOKIE, withDealView, type DealView } from '@identlayer/core'
@@ -34,6 +35,8 @@ export async function addPartyAction(dealId: string, values: FormValues) {
       side: text(values['side']) as 'buyer',
       kind: text(values['kind']) as 'individual',
       displayName: text(values['displayName']),
+      residenceCountry: countryValue(values['residenceCountry']),
+      nationalityCountry: text(values['kind']) === 'individual' ? countryValue(values['nationalityCountry']) : null,
     })
     return { partyId: party.id }
   })

@@ -44,6 +44,7 @@ import { partyDocumentForOfficer, type PartyDocumentForOfficerInput } from './pa
 import { copyProviderDocuments, type CopyProviderDocumentsInput } from './providerScreening'
 import { providerDocumentForOfficer, retryOwnerLinks, type ProviderDocumentForOfficerInput, type RetryOwnerLinksInput } from './providerView'
 import { placeLegalHold, releaseLegalHold, type PlaceLegalHoldInput, type ReleaseLegalHoldInput } from './legalHolds'
+import { recordPartyCountry, type RecordPartyCountryInput } from './recordPartyCountry'
 import { checkNewDealStep, startDeal, type CheckNewDealStepInput, type StartDealInput } from './agentWork'
 import { consoleHomeForOfficer, type WaitingOnClientItem } from './consoleHome'
 import { issuePartyLinkWithin, type IssuePartyLinkInput } from './issuePartyLink'
@@ -94,6 +95,7 @@ export const DESK_ACTIONS = {
   funds_verified: 'Source of funds verified through the desk',
   enhanced_check_recorded: 'Enhanced check recorded through the desk',
   beneficiary_class_recorded: 'Group of beneficiaries recorded through the desk',
+  party_country_recorded: 'Country of a party set or corrected through the desk',
   wealth_recorded: 'Source of wealth recorded through the desk',
   parties_rescreened: 'Parties screened again through the desk',
   buyer_file_issued: 'Buyer file issued through the desk',
@@ -451,6 +453,11 @@ export async function deskRecordEnhancedCheck(ctx: Ctx, input: RecordEnhancedChe
  */
 export async function deskRecordBeneficiaryClass(ctx: Ctx, input: RecordBeneficiaryClassInput) {
   return throughDesk(ctx, 'beneficiary_class_recorded', () => recordBeneficiaryClassAsOfficer(ctx, input), (done) => ({ type: 'party', id: done.partyId }))
+}
+
+/** "Save countries" on a party in the client console (countries pass): the console's own use case, for the client's desk officer or deputy. */
+export async function deskRecordPartyCountry(ctx: Ctx, input: RecordPartyCountryInput) {
+  return throughDesk(ctx, 'party_country_recorded', () => recordPartyCountry(ctx, input), (done) => ({ type: 'party', id: done.partyId }))
 }
 
 /** "Record source of wealth" on a party in the client console. Only a declaration of wealth: funds come from the party's own link. */

@@ -71,7 +71,8 @@ export interface LinkFlowSource {
 
 export interface LinkFlowView {
   organisation: { name: string; accentColour: string | null }
-  party: { id: string; kind: PartyRow['kind']; displayName: string }
+  /** The countries are the holder's own, as recorded: the identity step lets them set or correct them (countries pass). */
+  party: { id: string; kind: PartyRow['kind']; displayName: string; residenceCountry: string | null; nationalityCountry: string | null }
   role: LinkFlowRole
   /** For someone named beneath a trust or similar arrangement (role `owner`): true, so the link says "trust", not "company" (trusts pass). */
   namedInTrust: boolean
@@ -281,7 +282,7 @@ export async function linkFlowView(ctx: Ctx): Promise<LinkFlowView> {
   }
   return {
     organisation: { name: org?.name ?? '', accentColour: org?.accentColour ?? null },
-    party: { id: party.id, kind: party.kind, displayName: party.displayName },
+    party: { id: party.id, kind: party.kind, displayName: party.displayName, residenceCountry: party.residenceCountry ?? null, nationalityCountry: party.nationalityCountry ?? null },
     role,
     namedInTrust,
     steps,

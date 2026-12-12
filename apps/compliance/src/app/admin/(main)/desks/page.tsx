@@ -30,7 +30,6 @@ export default async function AdminDesks() {
    * here. A client on a self-serve plan can still be given a desk officer; the platform team is warned, not blocked.
    */
   const selfServe = clients.filter((client) => client.plan === 'self_serve')
-  const planOf = new Map(clients.map((client) => [client.orgId, client.plan]))
   const selfServeWarning =
     selfServe.length === 0 ? undefined : (
       <Note icon={<TriangleAlert size={20} strokeWidth={1.75} />} tone="hold" testId="desk-self-serve-warning">
@@ -82,10 +81,15 @@ export default async function AdminDesks() {
                             <span className="text-caption text-ink-2 tabular-nums">
                               {personName(row.person)}. {t('desks.since', { date: formatDate(row.since) })}
                             </span>
-                            {planOf.get(row.clientOrgId) === 'self_serve' ? (
+                            {/* Trusts leftovers pass: the plan recorded when the assignment was made, never today's plan in its place. */}
+                            {row.clientPlan === 'self_serve' ? (
                               <span className="flex items-center gap-2 text-caption text-ink-2" data-testid="desk-assignment-self-serve">
                                 <TriangleAlert aria-hidden size={20} strokeWidth={1.75} />
                                 {t('desks.selfServeAssigned')}
+                              </span>
+                            ) : row.clientPlan === null ? (
+                              <span className="text-caption text-ink-2" data-testid="desk-assignment-plan-unrecorded">
+                                {t('desks.planNotRecorded')}
                               </span>
                             ) : null}
                           </li>

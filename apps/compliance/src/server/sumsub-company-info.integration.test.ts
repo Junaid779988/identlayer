@@ -18,7 +18,7 @@ import { FAKE_SUMSUB_APP_TOKEN, FAKE_SUMSUB_SECRET_KEY, startFakeSumsub, type Fa
 import type { IdentityGateway } from './gateways/types'
 import { DEMO_ORGS } from './personas'
 import { addParty, createDeal, giveLinkConsent, issuePartyLink, LINK_CONSENT_VERSION, openPartyLink, providerViewForOfficer, runIdentityCheck, startVerification, UseCaseError, type Ctx } from './usecases'
-import { WORDS } from './usecases/_words'
+import { companyDetailsMissingForLink, companyDetailsMissingForStaff } from './company-details-place'
 
 const REALTY = DEMO_ORGS.realty.id
 const consent = { textVersion: LINK_CONSENT_VERSION, agreed: true } as const
@@ -84,7 +84,7 @@ describe('company applicant info', () => {
       const refused = await runIdentityCheck(await open(token)).catch((error: unknown) => error)
       expect(refused).toBeInstanceOf(UseCaseError)
       expect((refused as UseCaseError).code).toBe('blocked')
-      expect((refused as UseCaseError).message).toBe(WORDS.identity.companyDetailsMissing)
+      expect((refused as UseCaseError).message).toBe(companyDetailsMissingForLink())
       expect(fake.requests).toHaveLength(0)
       expect(await h.as('officer').store.verifications.list(REALTY, { partyId: party.id })).toHaveLength(0)
 
@@ -98,7 +98,7 @@ describe('company applicant info', () => {
 
       /* Started by staff, the answer points to the record. */
       const staff = await startVerification(h.as('officer'), { partyId: party.id }).catch((error: unknown) => error)
-      expect((staff as UseCaseError).message).toBe(WORDS.identity.companyDetailsMissingStaff)
+      expect((staff as UseCaseError).message).toBe(companyDetailsMissingForStaff('workspace'))
       expect(fake.requests).toHaveLength(0)
     })
   }

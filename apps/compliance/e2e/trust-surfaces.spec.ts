@@ -8,6 +8,9 @@
  *    never the stored "trustee") and shows the group of beneficiaries.
  * 3. The provider officer's file shows the trust's group of beneficiaries,
  *    and the staff engagement page's role choice offers the trust roles.
+ * 4. Trusts leftovers pass: a trust's ownership section is worded for a
+ *    trust, and a company's ownership tree shows the group of beneficiaries
+ *    beneath the trust it holds.
  *
  * It runs on its own server, with scripts/trust-surfaces-fixtures.ts on top
  * of the seed:
@@ -19,7 +22,7 @@
  *
  * With TRUST_SHOTS=1 it saves console/party-trust-group-form,
  * console/party-trust-group, dpms/customer-trust, csp-auditors/provider-officer-id-trust
- * and csp-auditors/provider-engagement-trust-roles, each with its detail
+ * csp-auditors/provider-engagement-trust-roles and console/party-company-trust-group, each with its detail
  * (e2e/key-screen.ts), at 390 and 1440, device scale factor 2, under 1.5 MB.
  */
 import fs from 'node:fs'
@@ -36,6 +39,7 @@ interface Fixtures {
   realEstate: { partyId: string; name: string }
   dealer: { customerId: string; name: string }
   csp: { engagementId: string; clientPartyId: string; name: string }
+  companyWithTrust: { partyId: string; name: string; trustName: string }
 }
 const dataDir = path.resolve(import.meta.dirname, '..', '.data', process.env['E2E_DATA_NAME'] ?? 'e2e')
 const fixtures = (): Fixtures => JSON.parse(fs.readFileSync(path.join(dataDir, 'trust-surfaces-fixtures.json'), 'utf8')) as Fixtures
@@ -134,6 +138,31 @@ test('the provider officer\'s file shows the group, and the engagement page offe
     for (const role of ['Owner', 'Trustee', 'Settlor', 'Beneficiary', 'Protector']) await expect(form.getByRole('radio', { name: new RegExp(`^${role}( |$)`) })).toBeVisible()
     await expect(form).toContainText('Only beneath a trust, for someone its documents name. No share is recorded.')
     if (SHOTS) await keyScreenWithDetail(form, 'csp-auditors', 'provider-engagement-trust-roles', width)
+    await context.close()
+  }
+})
+
+test('a trust\'s ownership section is worded for a trust, and a company\'s tree shows the group beneath the trust it holds', async ({ browser }) => {
+  const { realEstate, companyWithTrust } = fixtures()
+  for (const width of WIDTHS) {
+    const { context, page } = await signedIn(browser, 'officer', width)
+    await page.goto(`/console/parties/${encodeURIComponent(realEstate.partyId)}`)
+    await streamed(page)
+    const trustSection = page.locator('#ownership')
+    await expect(trustSection).toContainText('or controls the trust by other means, must be identified')
+    await expect(trustSection).not.toContainText('controls the company')
+    await expect(trustSection.locator('[data-source="ER-058"]')).toBeVisible()
+
+    await page.goto(`/console/parties/${encodeURIComponent(companyWithTrust.partyId)}`)
+    await streamed(page)
+    const ownership = page.locator('#ownership')
+    await expect(ownership).toContainText('controls the company')
+    const group = ownership.getByTestId('tree-beneficiary-class')
+    await expect(group).toHaveAttribute('data-trust', companyWithTrust.trustName)
+    await expect(group).toContainText('Demo grandchildren of the settlor')
+    await expect(group).toContainText('Beneficiaries, recorded as a group')
+    await expect(ownership.locator('[data-owner="Demo Trustee Achebe"]')).toBeVisible()
+    if (SHOTS) await keyScreenWithDetail(ownership, 'console', 'party-company-trust-group', width)
     await context.close()
   }
 })

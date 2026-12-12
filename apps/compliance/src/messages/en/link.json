@@ -113,7 +113,21 @@
     "demoBody": "This demo uses a simulated identity check. No real documents are read. Choose how the check should end.",
     "demoPass": "Pass",
     "demoRetry": "Ask me to try again",
-    "demoFail": "Do not pass"
+    "demoFail": "Do not pass",
+    "countries": {
+      "title": "Where you live",
+      "titleCompany": "Where the company is based",
+      "titleTrust": "Where the trust is based",
+      "residence": "Country where you live",
+      "residenceCompany": "Country where the company is based",
+      "residenceTrust": "Country where the trust is based",
+      "nationality": "Your nationality",
+      "placeholder": "Choose a country",
+      "save": "Save",
+      "saving": "Saving",
+      "saved": "Saved",
+      "choose": "Choose a country first."
+    }
   },
   "owners": {
     "title": "Who owns {company}?",
@@ -198,6 +212,10 @@
       "nameCompanyHint": "As written on its licence or registration.",
       "percent": "Share they own, in percent",
       "percentHint": "For example 50.",
+      "residence": "Country where they live",
+      "residenceCompany": "Country where the company is based",
+      "nationality": "Their nationality",
+      "countryPlaceholder": "Choose a country",
       "email": "Their email address",
       "emailHint": "We send them their own link, so they can confirm who they are. Leave it empty to pass the link on yourself.",
       "optional": "optional",

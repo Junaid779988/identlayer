@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import type { FormValues } from '@/components/console/OfficerForm'
+import { countryValue } from '@/components/workspace/countryFields'
 import { runAction } from '@/server/action'
 import { addEngagementOwner, checkEngagementParty, openEngagement, UseCaseError } from '@/server/usecases'
 
@@ -16,7 +17,7 @@ export async function openEngagementAction(values: FormValues) {
       serviceId: text(values['serviceId']),
       title: text(values['title']),
       reference: optional(values['reference']),
-      client: { kind: text(values['clientKind']) as 'individual', displayName: text(values['clientName']), residenceCountry: optional(values['country']), nationalityCountry: null },
+      client: { kind: text(values['clientKind']) as 'individual', displayName: text(values['clientName']), residenceCountry: countryValue(values['residenceCountry']), nationalityCountry: text(values['clientKind']) === 'individual' ? countryValue(values['nationalityCountry']) : null },
     }),
   )
   if (result.ok) redirect(`/provider/engagements/${encodeURIComponent(result.data.engagementId)}`)
@@ -36,6 +37,8 @@ export async function addEngagementOwnerAction(engagementId: string, values: For
       displayName: text(values['displayName']),
       role: (optional(values['role']) ?? 'owner') as 'owner',
       ownershipPercent: percent,
+      residenceCountry: countryValue(values['residenceCountry']),
+      nationalityCountry: text(values['kind']) === 'individual' ? countryValue(values['nationalityCountry']) : null,
     })
   })
 }

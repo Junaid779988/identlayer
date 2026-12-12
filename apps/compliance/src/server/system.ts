@@ -15,6 +15,8 @@ import {
   fileNumberFor,
   hashCanonical,
   latestVerification,
+  PARTY_COUNTRY_RECORDED_EVENT,
+  type PartyCountries,
   providerScreeningIsStale,
   type CandidateMatch,
   type Caller,
@@ -23,6 +25,7 @@ import {
   type OrganisationRow,
   type ReportRow,
   type ReportRowType,
+  type RiskAssessmentRow,
   type ScreeningRow,
   type ShareRow,
   type Store,
@@ -31,6 +34,7 @@ import {
 import { createAccountSystem, developerStanding, refuseUnlessActive, type AccountSystemPort } from './system-account'
 import { decidersFor } from './deciders'
 import { BeneficiaryClassRecordedError, isClassRecordedRefusal } from './beneficiary-class'
+import { PartyCountryMovedError } from './party-country'
 
 /** What recordOwnerLink writes: who caused it, the summary and the hash of ownerLinkedPayload. */
 export interface OwnerLinkEvent {
@@ -69,6 +73,14 @@ export interface BeneficiaryClassEvent {
 }
 
 export const BENEFICIARY_CLASS_EVENT = 'arrangement.beneficiary_class_recorded'
+
+/** What recordPartyCountries writes with the countries: who set them, the summary that keeps the earlier values, and the hash of the change. */
+export interface PartyCountryEvent {
+  actor: string
+  summary: string
+  payloadHash: string
+  at: string
+}
 
 export interface ReportDraftSpec {
   type: ReportRowType
@@ -200,6 +212,27 @@ export interface SystemPort extends AccountSystemPort {
    * while the platform holds the organisation.
    */
   recordBeneficiaryClass(orgId: string, partyId: string, beneficiaryClass: string, event: BeneficiaryClassEvent): Promise<void>
+  /**
+   * The one write of a party's countries after it was recorded (countries
+   * pass, 11 December 2026): the two columns and their
+   * `party.country_recorded` event (core PARTY_COUNTRY_RECORDED_EVENT) in one
+   * transaction, as the server. Signed-in people may not update the columns
+   * themselves (20261211262000_party_country_writes.sql revokes their grant),
+   * so a country never changes without its event, whose summary keeps the
+   * earlier value. The use case (recordPartyCountry) decides who may write and
+   * what changes first; `expected` is the row as it read it, and a row that
+   * changed in between is refused with PartyCountryMovedError rather than
+   * overwritten. Refused, like every write, while the platform holds the
+   * organisation.
+   */
+  recordPartyCountries(orgId: string, partyId: string, expected: PartyCountries, next: PartyCountries, event: PartyCountryEvent): Promise<void>
+  /**
+   * A party's stored ratings, read by the server for recordPartyCountry only
+   * (countries pass): a link holder's own store never reads ratings, yet a
+   * country the holder corrects must still mark the newest rating as needing
+   * a new assessment. Never returned to the caller of the use case.
+   */
+  ratingsOfParty(orgId: string, partyId: string): Promise<RiskAssessmentRow[]>
   consentRecorded(orgId: string, partyId: string, kind: 'checks' | 'share_with_developer'): Promise<boolean>
   /**
    * Whether the organisation has someone the system reads consents and
@@ -623,6 +656,32 @@ export function createSystemPort(store: Store, options: SystemPortOptions = {}):
           officerOnly: false,
         })
       })
+    },
+
+    async recordPartyCountries(orgId, partyId, expected, next, event) {
+      await refuseUnlessActive(await account.emergencyState(orgId))
+      await account.atomically(async () => {
+        /* Under the organisation's lock, so two corrections at once are read and written one after the other. */
+        await account.lockOrganisation(orgId)
+        const current = await store.parties.get(orgId, partyId)
+        if (current === null) throw new Error('No such party in this organisation')
+        if ((current.residenceCountry ?? null) !== expected.residenceCountry || (current.nationalityCountry ?? null) !== expected.nationalityCountry) throw new PartyCountryMovedError()
+        await store.parties.update(orgId, partyId, { residenceCountry: next.residenceCountry, nationalityCountry: next.nationalityCountry })
+        await store.events.append(orgId, {
+          subjectType: 'party',
+          subjectId: partyId,
+          kind: PARTY_COUNTRY_RECORDED_EVENT,
+          actor: event.actor,
+          summary: event.summary,
+          payloadHash: event.payloadHash,
+          at: event.at,
+          officerOnly: false,
+        })
+      })
+    },
+
+    async ratingsOfParty(orgId, partyId) {
+      return (await store.riskAssessments.list(orgId, { subjectType: 'party', subjectId: partyId })).filter((row) => row.subjectType === 'party' && row.subjectId === partyId)
     },
 
     async organisationType(orgId) {

@@ -1,5 +1,5 @@
-import { latestOf, cddCompleteness, isCountryRiskFactor, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type CountryListReassessment, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
-import { countryListViewFor, ratingReassessment, type CountryListView } from './_countries'
+import { latestOf, cddCompleteness, isCountryRiskFactor, RISK_RATING_THRESHOLDS, RISK_SCORE_CAP, type RatingReassessment, type EventRecord, type PartyGraph, type RiskRating } from '@identlayer/core'
+import { countryListViewFor, countryChangesOnRecord, ratingReassessment, type CountryListView } from './_countries'
 import { z } from 'zod'
 import { notFound, packFor, parse, storeCaller, type Ctx } from './_ctx'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
@@ -91,6 +91,13 @@ export interface OwnerNode {
   beneficialOwner: boolean
   /** Their effective stake in the customer, when traced. */
   effectivePercent: number | null
+  /**
+   * For a trust in the tree, its beneficiaries recorded as a group (ER-058,
+   * "Beneficiaries, or classes of Beneficiaries"); null for anyone else or a
+   * trust with none recorded. Trusts leftovers pass (11 December 2026): a
+   * trust held beneath a company showed its trustee and settlor but not its group.
+   */
+  beneficiaryClass: string | null
   children: OwnerNode[]
 }
 
@@ -116,7 +123,8 @@ export interface OfficerPartyView {
   identity: { state: IdentityState; checks: { id: string; provider: string; simulated: boolean; level: string | null; status: string; reviewAnswer: string | null; at: string }[] }
   /** Null for an individual. */
   /** `beneficiaryClass`: for a trust, the class of beneficiaries its link holder or staff recorded (trusts pass); null otherwise. */
-  ownership: { tree: OwnerNode; layers: number; problems: number; thresholdPercent: number | null; thresholdSource: SourceView | null; beneficiaryClass: string | null } | null
+  /** `arrangementSource`: for a trust, the source of the pack's arrangement_parties check (ER-058), cited beside the wording that names the trust's roles; null otherwise. */
+  ownership: { tree: OwnerNode; layers: number; problems: number; thresholdPercent: number | null; thresholdSource: SourceView | null; arrangementSource: SourceView | null; beneficiaryClass: string | null } | null
   /** What the pack's required checks still ask for, each with its source. */
   missing: { checkId: string; text: string; source: SourceView }[]
   toAssess: { checkId: string; text: string; source: SourceView }[]
@@ -137,7 +145,7 @@ export interface OfficerPartyView {
     /** The list a country reason rests on, its date and limits; null outside the UAE (country limits pass). */
     countryList: CountryListView | null
     /** Set when this rating was assessed against another country list, or none: the officer assesses again. The rating stays until then. */
-    reassessment: CountryListReassessment | null
+    reassessment: RatingReassessment | null
   } | null
   enhanced: {
     /** True when the latest rating is high: enhanced checks are then needed before a decision to proceed. */
@@ -154,7 +162,7 @@ export interface OfficerPartyView {
   canPrepare: boolean
 }
 
-function tree(graph: PartyGraph, beneficial: Map<string, number>): OwnerNode {
+function tree(graph: PartyGraph, beneficial: Map<string, number>, classes: ReadonlyMap<string, string>): OwnerNode {
   const node = (partyId: string, via: PartyGraph['links'][number] | null, seen: ReadonlySet<string>): OwnerNode => {
     const party = graph.parties.find((item) => item.id === partyId)
     const next = new Set([...seen, partyId])
@@ -169,6 +177,7 @@ function tree(graph: PartyGraph, beneficial: Map<string, number>): OwnerNode {
       identityVerified: party?.identityVerified ?? false,
       beneficialOwner: beneficial.has(partyId),
       effectivePercent: beneficial.get(partyId) ?? null,
+      beneficiaryClass: party?.kind === 'legal_arrangement' ? (classes.get(partyId) ?? null) : null,
       /* A loop in the records stops here: the engine reports it as a problem. */
       children: graph.links.filter((link) => link.entityId === partyId && !next.has(link.holderId)).map((link) => node(link.holderId, link, next)),
     }
@@ -199,6 +208,14 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
   const beneficial = new Map((cdd.ownership?.beneficialOwners ?? []).map((owner) => [owner.partyId, owner.effectivePercent]))
   const ownershipCheck = pack.requiredChecks[party.kind].find((check) => check.spec.kind === 'beneficial_ownership')
   const thresholdPercent = ownershipCheck?.spec.kind === 'beneficial_ownership' ? ownershipCheck.spec.thresholdPercent : null
+  const arrangementCheck = party.kind === 'legal_arrangement' ? pack.requiredChecks.legal_arrangement.find((check) => check.spec.kind === 'arrangement_parties') : undefined
+  /* The words each trust in the tree recorded for its group of beneficiaries (the graph carries only whether one is recorded). */
+  const classes = new Map<string, string>()
+  for (const node of graph.parties) {
+    if (node.kind !== 'legal_arrangement') continue
+    const row = node.id === party.id ? party : await ctx.store.parties.get(ctx.orgId, node.id)
+    if (row?.beneficiaryClass) classes.set(node.id, row.beneficiaryClass)
+  }
 
   const ownLists = new Set((await ctx.gateways.lists.snapshots()).map((snapshot) => snapshot.listId))
   const assessments = newestFirst(await ctx.store.riskAssessments.list(ctx.orgId, { subjectId: party.id }))
@@ -219,7 +236,7 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
       state: identityPassed(verifications) ? 'passed' : identityFailed(verifications) ? 'failed' : verifications.length > 0 ? 'pending' : 'not_started',
       checks: verifications.map((row) => ({ id: row.id, provider: row.provider, simulated: row.provider === 'simulator', level: row.level, status: row.status, reviewAnswer: row.reviewAnswer, at: row.createdAt })),
     },
-    ownership: party.kind === 'individual' ? null : { tree: tree(graph, beneficial), layers: cdd.ownership?.layers ?? 0, problems: cdd.ownership?.problems.length ?? 0, thresholdPercent, thresholdSource: ownershipCheck ? sourceView(ownershipCheck.source) : null, beneficiaryClass: party.kind === 'legal_arrangement' ? (party.beneficiaryClass ?? null) : null },
+    ownership: party.kind === 'individual' ? null : { tree: tree(graph, beneficial, classes), layers: cdd.ownership?.layers ?? 0, problems: cdd.ownership?.problems.length ?? 0, thresholdPercent, thresholdSource: ownershipCheck ? sourceView(ownershipCheck.source) : null, arrangementSource: arrangementCheck ? sourceView(arrangementCheck.source) : null, beneficiaryClass: party.kind === 'legal_arrangement' ? (party.beneficiaryClass ?? null) : null },
     missing: cdd.missing.map((item) => ({ checkId: item.checkId, text: item.text, source: sourceView(item.source) })),
     toAssess: cdd.toAssess.map((item) => ({ checkId: item.checkId, text: item.text, source: sourceView(item.source) })),
     funds: newestFirst(await ctx.store.sourceOfFunds.list(ctx.orgId, { partyId: party.id })).map((row) => ({
@@ -274,7 +291,7 @@ export async function partyForOfficer(ctx: Ctx, input: PartyForOfficerInput): Pr
             })),
             earlier: assessments.slice(1).map((row) => ({ rating: ratingOf(row.rating), score: row.score, at: row.createdAt })),
             countryList: countryListViewFor(pack),
-            reassessment: ratingReassessment(pack, latest),
+            reassessment: ratingReassessment(pack, latest, await countryChangesOnRecord(ctx)),
           },
     enhanced: {
       required: rating === 'high',

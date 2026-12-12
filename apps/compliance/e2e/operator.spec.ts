@@ -18,7 +18,8 @@
  * The same seed stores one officer approval letter no approval names, for
  * /admin/unclaimed-documents (shares leftovers pass); `UNCLAIMED_SHOTS=<dir>`
  * writes that page at 390 and 1440, scale 2, kept in `docs/screens/account`
- * (`screens/account`).
+ * (`screens/account`), and, since the leftovers pass, the page with the letter
+ * opened (`admin-unclaimed-documents-opened-*`).
  */
 import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
@@ -120,7 +121,7 @@ function ageTheSeededLetter(): void {
   }
 }
 
-test('the platform admin sees the stored officer approval letter no approval names, with its age, and nothing to act on', async ({ page }) => {
+test('the platform admin sees the stored officer approval letter no approval names, with its age, and only a way to read it', async ({ page }) => {
   ageTheSeededLetter()
   await signInAs(page, 'platform-admin')
   await page.getByRole('link', { name: 'Unclaimed documents' }).first().click()
@@ -133,9 +134,46 @@ test('the platform admin sees the stored officer approval letter no approval nam
   await expect(items.getByTestId('unclaimed-organisation')).toHaveText('Demo Estates')
   await expect(items.getByTestId('unclaimed-file')).toHaveText(/^[0-9a-f]{64}\.pdf$/)
   await expect(items.getByTestId('unclaimed-age')).toHaveText('Stored 4 days ago')
-  /* Read-only: no button, no link to the document. */
-  await expect(page.locator('#main-content').getByRole('button')).toHaveCount(0)
+  /* Leftovers pass: one action, "Open, read only"; nothing keeps or removes a document (369). */
+  await expect(page.locator('#main-content').getByRole('button')).toHaveCount(1)
   await expect(items.getByRole('link')).toHaveCount(0)
+})
+
+/*
+ * Leftovers pass (11 December 2026): the platform admin opens the letter read only. The opening is written in the
+ * organisation's access log first; the link (the app's own route in local mode) works for five minutes and for that
+ * person only, and serves the stored bytes, never cached.
+ */
+test('the platform admin opens the letter read only, through a link of five minutes that is theirs alone', async ({ page, browser }) => {
+  const logged = () => {
+    const store = JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'local.json'), 'utf8')) as { collections: { accessLog?: Array<{ storedPath?: string | null; viewerUserId?: string }> } }
+    return (store.collections.accessLog ?? []).filter((row) => typeof row.storedPath === 'string')
+  }
+  const before = logged().length
+  await signInAs(page, 'platform-admin')
+  await page.goto('/admin/unclaimed-documents')
+  await streamed(page)
+  const item = page.getByTestId('unclaimed-documents').locator(':scope > li').first()
+  await item.getByRole('button', { name: 'Open, read only' }).click()
+  const link = item.getByTestId('unclaimed-open-link')
+  await expect(link).toHaveText('Read the document')
+  await expect(item.getByTestId('unclaimed-open-until')).toContainText('This link works until')
+  const href = (await link.getAttribute('href')) ?? ''
+  expect(href).toMatch(/^\/admin\/unclaimed-documents\/[^/]+\/[^/]+$/)
+  const response = await page.request.get(href)
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toBe('application/pdf')
+  expect(response.headers()['cache-control']).toContain('no-store')
+  const rows = logged()
+  expect(rows.length).toBe(before + 1)
+  expect(rows.at(-1)?.viewerUserId).toBe('user-demo-platform-admin')
+  /* Someone else signed in, the organisation's own officer, gets nothing from the link. */
+  const other = await browser.newContext()
+  const otherPage = await other.newPage()
+  await signInAs(otherPage, 'officer')
+  const refused = await otherPage.request.get(href)
+  expect([403, 404]).toContain(refused.status())
+  await other.close()
 })
 
 test('nobody outside the platform team reaches the unclaimed documents', async ({ page }) => {
@@ -166,6 +204,13 @@ for (const width of [390, 1440] as const) {
       if (width === 1440) await holdsDesktopLayout(page)
       if (process.env['UNCLAIMED_SHOTS'] !== undefined) {
         await page.screenshot({ path: path.join(process.env['UNCLAIMED_SHOTS'], `admin-unclaimed-documents-${width}.png`), fullPage: true })
+      }
+      await page.getByRole('button', { name: 'Open, read only' }).click()
+      await expect(page.getByTestId('unclaimed-open-link')).toBeVisible()
+      const opened = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(opened).toBeLessThanOrEqual(0)
+      if (process.env['UNCLAIMED_SHOTS'] !== undefined) {
+        await page.screenshot({ path: path.join(process.env['UNCLAIMED_SHOTS'], `admin-unclaimed-documents-opened-${width}.png`), fullPage: true })
       }
     })
   })

@@ -2,6 +2,7 @@ import { cx, FileSpine, IndexCard, PageHeader } from '@identlayer/ui'
 import { isArrangementRole, PARTY_LINK_ROLES } from '@identlayer/core'
 import { getTranslations } from 'next-intl/server'
 import { notFound } from 'next/navigation'
+import { countryFormFields } from '@/components/workspace/countryFields'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import {
   EngagementSource,
@@ -93,6 +94,7 @@ export default async function EngagementPage({ params }: { params: Promise<{ id:
       {async () => {
         const t = await sectorWords(workspace.packId)
         const w = await getTranslations('workspace')
+        const common = await getTranslations('common')
         const words: Words = { t, errors: formErrors(w) }
         const client = view.clientParty
         const canWrite = view.canWrite && view.outcome === 'with_compliance'
@@ -195,6 +197,8 @@ export default async function EngagementPage({ params }: { params: Promise<{ id:
                                 options: PARTY_LINK_ROLES.map((role) => ({ value: role, label: t(`role.${role}`), ...(isArrangementRole(role) ? { hint: t('detail.ownerRoleTrustHint') } : {}) })),
                               },
                               { kind: 'text', name: 'ownershipPercent', label: t('detail.ownerPercent'), hint: t('detail.ownerPercentHint'), maxLength: 6 },
+                              /* Countries pass: the owner's residence, and a person's nationality (brief 13). */
+                              ...countryFormFields((key) => common(`country.${key}`), { kindField: 'kind' }),
                             ]}
                           />
                         </FormDisclosure>

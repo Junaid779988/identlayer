@@ -157,7 +157,22 @@
     "consentNotOnRecordDetail": "Reload the page and share again."
   },
   "identity": {
-    "companyDetailsMissing": "The identity check cannot start yet. The business that sent this link needs to complete the company's details first",
-    "companyDetailsMissingStaff": "The identity check cannot start: the identity provider needs the company's name and a country it recognises. The reason is on the party's record"
+    "companyDetailsMissing": "The identity check cannot start yet. The identity provider needs the company's country, and the one on record is missing or one it does not recognise. Choose it under \"{section}\" on this screen, save it, then start the check again",
+    "companyDetailsMissingStaff": "The identity check cannot start: the identity provider needs the company's name and a country it recognises. A compliance officer can correct the country on {screen}, where the reason is listed",
+    "companyDetailsScreen": {
+      "workspace": "the party's page in the compliance console",
+      "desk": "the party's page in the client's console",
+      "dealer": "the customer's file",
+      "provider": "the client's file"
+    }
+  },
+  "countries": {
+    "notAssigned": "Choose a country from the list",
+    "notForKind": "A nationality is recorded for a person only",
+    "nothingChanged": "Choose a country to record",
+    "moved": "The countries were changed by someone else just now. Reload the page to see them, then try again"
+  },
+  "unclaimedDocuments": {
+    "hashMismatch": "The stored document no longer matches its hash"
   }
 }

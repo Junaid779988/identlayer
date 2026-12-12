@@ -78,7 +78,8 @@ describe('who may record a trust\'s class of beneficiaries', () => {
 
   it('refuses an agent writing on a trust on another agent\'s deal, and staff of another organisation', async () => {
     const { trust } = await trustDeal('agent', '33', 'Demo Avon Family Trust')
-    expect(await code(recordBeneficiaryClass(h.as('agent-2'), { partyId: trust.id, beneficiaryClass: 'Demo heirs' }))).toBe('not_found')
+    /* Trusts leftovers pass: an agent records no class at all, so is refused before the trust is read. */
+    expect(await code(recordBeneficiaryClass(h.as('agent-2'), { partyId: trust.id, beneficiaryClass: 'Demo heirs' }))).toBe('not_permitted')
     expect(await code(addOwner(h.as('agent-2'), { parentPartyId: trust.id, kind: 'individual', displayName: 'Demo Trustee Planted', role: 'trustee' }))).toBe('not_found')
     expect(await code(recordBeneficiaryClass(h.as('dealer-officer'), { partyId: trust.id, beneficiaryClass: 'Demo heirs' }))).toBe('not_found')
     expect(await classEvents(trust.id)).toHaveLength(0)

@@ -12,7 +12,7 @@ type Kind = 'individual' | 'company' | 'legal_arrangement'
 
 export interface RecordSaleInput {
   customerId: string | null
-  newCustomer: { kind: Kind; displayName: string; residenceCountry: string | null } | null
+  newCustomer: { kind: Kind; displayName: string; residenceCountry: string | null; nationalityCountry: string | null } | null
   goods: string
   reference: string | null
   amountAed: number
@@ -37,6 +37,11 @@ export interface RecordSaleWords {
   country: string
   countryHint: string
   countryInvalid: string
+  countryPlaceholder: string
+  nationality: string
+  nationalityHint: string
+  /** The picker's choices (core countryOptions; countries pass). */
+  countries: { value: string; label: string }[]
   saleTitle: string
   goods: string
   goodsHint: string
@@ -70,6 +75,7 @@ export function RecordSaleForm({ words, customers, action, today }: { words: Rec
   const [kind, setKind] = useState<Kind>('individual')
   const [name, setName] = useState('')
   const [country, setCountry] = useState('')
+  const [nationality, setNationality] = useState('')
   const [goods, setGoods] = useState('')
   const [reference, setReference] = useState('')
   const [amount, setAmount] = useState('')
@@ -86,7 +92,7 @@ export function RecordSaleForm({ words, customers, action, today }: { words: Rec
     const found: Record<string, string> = {}
     if (who === 'returning' && customerId === '') found['customer'] = words.customerRequired
     if (who === 'new' && name.trim() === '') found['name'] = words.nameRequired
-    if (who === 'new' && country.trim() !== '' && !/^[a-zA-Z]{2}$/.test(country.trim())) found['country'] = words.countryInvalid
+    if (who === 'new' && country !== '' && !words.countries.some((option) => option.value === country)) found['country'] = words.countryInvalid
     if (goods.trim() === '') found['goods'] = words.goodsRequired
     const parsed = parseAmount(amount)
     if (amount.trim() === '') found['amount'] = words.amountRequired
@@ -98,7 +104,7 @@ export function RecordSaleForm({ words, customers, action, today }: { words: Rec
     try {
       const result = await action({
         customerId: who === 'returning' ? customerId : null,
-        newCustomer: who === 'new' ? { kind, displayName: name.trim(), residenceCountry: country.trim() === '' ? null : country.trim().toUpperCase() } : null,
+        newCustomer: who === 'new' ? { kind, displayName: name.trim(), residenceCountry: country === '' ? null : country, nationalityCountry: kind === 'individual' && nationality !== '' ? nationality : null } : null,
         goods: goods.trim(),
         reference: reference.trim() === '' ? null : reference.trim(),
         amountAed: parsed,
@@ -148,8 +154,13 @@ export function RecordSaleForm({ words, customers, action, today }: { words: Rec
               <Input name="displayName" value={name} maxLength={200} autoComplete="off" onChange={(change) => setName(change.target.value)} />
             </Field>
             <Field label={words.country} hint={words.countryHint} optionalLabel={words.optional} error={problems['country']}>
-              <Input name="residenceCountry" value={country} maxLength={2} mono autoComplete="off" className="w-24" onChange={(change) => setCountry(change.target.value)} />
+              <Select name="residenceCountry" value={country} options={words.countries} placeholder={words.countryPlaceholder} onValueChange={setCountry} />
             </Field>
+            {kind === 'individual' ? (
+              <Field label={words.nationality} hint={words.nationalityHint} optionalLabel={words.optional}>
+                <Select name="nationalityCountry" value={nationality} options={words.countries} placeholder={words.countryPlaceholder} onValueChange={setNationality} />
+              </Field>
+            ) : null}
           </>
         )}
       </fieldset>

@@ -212,7 +212,7 @@ test.describe('managed desks', () => {
     await expect(page.getByText('Assignment recorded').first()).toBeVisible()
     await expect(desk.locator('li[data-client="Demo Realty"][data-assignment="assisting"]')).toBeVisible()
     /* Recorded all the same, and marked on the desk's list. */
-    await expect(desk.locator('li[data-client="Demo Realty"][data-assignment="assisting"]').getByTestId('desk-assignment-self-serve')).toHaveText('On a self-serve plan')
+    await expect(desk.locator('li[data-client="Demo Realty"][data-assignment="assisting"]').getByTestId('desk-assignment-self-serve')).toHaveText('On a self-serve plan when assigned')
     await expect(desk.locator('li[data-client="Demo Estates"]').getByTestId('desk-assignment-self-serve')).toHaveCount(0)
 
     /* The desk's named officer for Demo Estates sees only her own clients. */

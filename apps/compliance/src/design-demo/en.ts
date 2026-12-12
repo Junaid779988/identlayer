@@ -145,7 +145,7 @@ export const en = {
     intro:
       'One family, Readex Pro. IBM Plex Mono is for identifiers only: references, hashes and amounts in tables.',
     role: {
-      display: { name: 'Display, marketing hero only', sample: 'Every buyer checked.' },
+      display: { name: 'Display, marketing hero only', sample: 'Who paid for unit 1804?' },
       page: { name: 'Page title', sample: 'Marina Gate 2, unit 1804' },
       section: { name: 'Section title', sample: 'What needs you today' },
       card: { name: 'Card title', sample: 'Demo Holdings Ltd' },
@@ -205,7 +205,7 @@ export const en = {
       funds: 'Source of funds: received',
       ringSummary: '3 of 4 checks complete',
     },
-    seller: { name: 'Demo Seller', note: 'Individual, identity checked' },
+    seller: { name: 'Demo Seller', note: 'Individual, link sent' },
     selectedNote: 'Selected adds a 2px cobalt outline. Hover deepens the border, with no lift and no shadow.',
     states: {
       heading: 'Card states',
@@ -313,7 +313,7 @@ export const en = {
       hint: 'You can correct them later, and the change is recorded.',
       share: 'Share the outcome with the developer',
       all: 'Select all owners',
-      locked: 'Identity checked by Sumsub',
+      locked: 'Confirmed on the first visit',
       legend: 'Before you send',
       error: 'Tick the box to confirm, then send again.',
     },
@@ -352,7 +352,7 @@ export const en = {
     chipsNote: 'Counts business days. Turns to the hold tint at 2 days and to declined at 0.',
     deadline: { five: '5 business days', two: '2 business days', one: '1 business day', today: 'Due today', overdue: '2 days overdue' },
     meter: 'Risk meter',
-    meterNote: 'A recommendation only. The top three reasons each link to their evidence.',
+    meterNote: 'A recommendation only, drawn for a demo buyer. The top three reasons each link to their evidence.',
     risk: { low: 'Low', medium: 'Medium', high: 'High' },
     riskSummary: { low: 'Risk: low', medium: 'Risk: medium', high: 'Risk: high' },
     why: 'Why',
@@ -387,7 +387,7 @@ export const en = {
   record: {
     title: 'The record',
     intro:
-      'The file spine is the page an inspector reads. Record the decision to see the one motion moment in the console: the pill changes colour and the new entry slides in at the top.',
+      'The file spine is the page an inspector reads, drawn here for a demo deal. Record the decision to see the one motion moment in the console: the pill changes colour and the new entry slides in at the top.',
     spine: 'File spine',
     expandHash: 'Show full hash',
     collapseHash: 'Show short hash',
@@ -408,7 +408,7 @@ export const en = {
     emptyHeading: 'Empty spine',
     kinds: {
       heading: 'Every kind of entry',
-      note: 'A check, a match decision, an upload, a decision, a report and a share, all on one deal: Marina Gate 2, unit 1804. The buyer is cleared and the deal waits for the officer’s call. Each entry has its time, actor, a one-line summary and its hash.',
+      note: 'A check, a match decision, an upload, a decision, a report and a share, all on one demo deal: Marina Gate 2, unit 1804. The buyer is cleared and the deal waits for the officer’s call. Each entry has its time, actor, a one-line summary and its hash.',
       check: 'Identity checked',
       matchDecision: 'Match decision: not the same person. The date of birth differs',
       upload: 'Source of funds uploaded, bank statement',

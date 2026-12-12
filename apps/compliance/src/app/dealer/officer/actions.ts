@@ -1,6 +1,7 @@
 'use server'
 
 import type { FormValues } from '@/components/console/OfficerForm'
+import { countryChoice } from '@/components/workspace/countryFields'
 import { runAction } from '@/server/action'
 import {
   addCustodyDocument,
@@ -12,6 +13,7 @@ import {
   recordDecision,
   recordSupplierCheck,
   recordSupplierOrigin,
+  recordPartyCountry,
   type AssessDealerRiskInput,
   type RecordDecisionInput,
 } from '@/server/usecases'
@@ -89,4 +91,12 @@ export async function checkAction(supplierId: string, requirementId: string, pat
   return runAction({ surface: 'console', revalidate: [...PATHS, path] }, async (ctx) =>
     recordSupplierCheck(ctx, { supplierId, requirementId, outcome: text(values['outcome']) as 'done', note: text(values['note']) }),
   )
+}
+
+/** "Save countries" for a customer (countries pass): an officer or deputy; placeholder keeps, "Not known" clears. */
+export async function recordPartyCountryAction(customerId: string, values: FormValues) {
+  return runAction({ surface: 'console', revalidate: [...PATHS, `/dealer/officer/customers/${customerId}`] }, async (ctx) => {
+    const done = await recordPartyCountry(ctx, { partyId: customerId, residenceCountry: countryChoice(values['residenceCountry']), nationalityCountry: countryChoice(values['nationalityCountry']) })
+    return { changed: done.changed }
+  })
 }

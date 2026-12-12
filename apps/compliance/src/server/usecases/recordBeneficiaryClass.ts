@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { hashCanonical } from '@identlayer/core'
 import { BeneficiaryClassRecordedError } from '../beneficiary-class'
-import { actorId, notPermitted, parse, partyFor, requireOfficer, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { actorId, notPermitted, parse, partyFor, requireOfficer, UseCaseError, type Ctx } from './_ctx'
 import { linkFlowView, requireLinkConsent } from './linkFlowView'
 import { WORDS } from './_words'
 
@@ -23,13 +23,19 @@ export type RecordBeneficiaryClassInput = z.input<typeof recordBeneficiaryClassI
  * a link holder has listed; the event keeps the words on the append-only
  * record. It decides nothing: the officer still reads the trust's documents.
  *
- * The holder of the trust's link records it after agreeing to the checks;
- * staff who may write (not a viewer) record it for a trust they can reach.
+ * Two kinds of caller may record it, and nobody else: the holder of a
+ * link, for the trust on their own link or one beneath it (partyFor reads
+ * the link's own tree), after agreeing to the checks; and an officer or
+ * deputy (requireOfficer, the same gate as the console's other officer
+ * forms). Trusts leftovers pass (11 December 2026): any staff writer, an
+ * agent, an admin or the owner included, could record it through this use
+ * case before; now they are refused before the trust is read, so the
+ * refusal says nothing about whether it exists.
  * The event kind is BENEFICIARY_CLASS_EVENT in ../system.ts (`arrangement.beneficiary_class_recorded`).
  */
 export async function recordBeneficiaryClass(ctx: Ctx, input: RecordBeneficiaryClassInput) {
-  if (ctx.caller.kind === 'system') throw notPermitted()
-  if (ctx.caller.kind === 'user') requireWriter(ctx)
+  if (ctx.caller.kind !== 'link' && ctx.caller.kind !== 'user') throw notPermitted()
+  if (ctx.caller.kind === 'user') requireOfficer(ctx)
   const data = parse(recordBeneficiaryClassInput, input)
   if (ctx.caller.kind === 'link') {
     const view = await linkFlowView(ctx)
@@ -66,7 +72,8 @@ export async function recordBeneficiaryClass(ctx: Ctx, input: RecordBeneficiaryC
  * The console's and the desk's "Save the group" (trusts on every surface
  * pass, 11 December 2026): officer-only, an officer or deputy (requireOfficer,
  * the same gate as the party page's other officer forms), then the same use
- * case as the link, with its event.
+ * case as the link, with its event. The base use case holds staff to the same
+ * gate since the trusts leftovers pass; this name is kept for the forms.
  */
 export async function recordBeneficiaryClassAsOfficer(ctx: Ctx, input: RecordBeneficiaryClassInput) {
   requireOfficer(ctx)

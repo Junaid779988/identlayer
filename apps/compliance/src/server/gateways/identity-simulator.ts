@@ -8,10 +8,10 @@
  * otherwise through the `outcomes` source: `fail` makes the identity check
  * come back RED, `partial_match` makes the screening return one possible match.
  */
-import { AE_MANDATORY_SCREENING_LISTS, hashCanonical, sha256Hex, type CandidateMatch } from '@identlayer/core'
+import { AE_MANDATORY_SCREENING_LISTS, hashCanonical, identityStartPrecheck, sha256Hex, type CandidateMatch } from '@identlayer/core'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { IdentityGateway, ProviderScreening, SimulatedIdentityOutcome, StartedCheck, VerificationResult } from './types'
+import { companyDetailsRefused, type IdentityGateway, type ProviderScreening, type SimulatedIdentityOutcome, type StartedCheck, type VerificationResult } from './types'
 
 export const SIMULATED_LABEL = 'Simulated check'
 export const SIMULATOR_PROVIDER = 'simulator'
@@ -84,6 +84,15 @@ export function createSimulatorIdentityGateway(options: SimulatorOptions = {}): 
     simulated: true,
     outcomes,
     async startCheck(input): Promise<StartedCheck> {
+      /*
+       * The same check the Sumsub gateway makes before creating an applicant
+       * (core identityStartPrecheck; https://docs.sumsub.com/reference/create-applicant
+       * asks a company for `fixedInfo.companyInfo` with `companyName` and an
+       * alpha-3 `country`), so a company production would refuse is refused
+       * here too, with the same reason, and nothing is recorded.
+       */
+      const checked = identityStartPrecheck({ partyKind: input.partyKind, existingReference: input.existingReference, displayName: input.displayName, residenceCountry: input.residenceCountry })
+      if (!checked.ok) throw companyDetailsRefused(checked.refusal)
       return {
         provider: SIMULATOR_PROVIDER,
         providerReference: simulatedReference(input.partyId),

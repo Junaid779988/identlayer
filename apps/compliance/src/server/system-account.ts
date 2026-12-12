@@ -43,6 +43,7 @@ import {
   type InvitationRefusal,
   type InvitationsPort,
   type InvitationStatus,
+  type ManagedServicePlan,
 } from '@identlayer/core'
 import { READ_ONLY_REFUSAL } from './account-store'
 import { roleRequiresMfa } from './access'
@@ -109,6 +110,16 @@ export interface AccountSystemPort {
    * pass, 11 December 2026; question 369). Paths only.
    */
   officerDocumentPaths(orgId: string): Promise<string[]>
+  /**
+   * Log a platform owner's or admin's opening of an unclaimed officer approval document in the
+   * organisation's access log (leftovers pass, 11 December 2026; question 369). The row names the
+   * stored path, as the document has no file row; the store and the database refuse any other
+   * reader, path or folder (access_log_stored_path_alone, access_log_stored_path_guard). Returns
+   * the row's id and the time the store gave it.
+   */
+  logUnclaimedDocumentRead(input: { orgId: string; path: string; viewerUserId: string; viewerOrgId: string; at: Date }): Promise<{ readId: string; at: string }>
+  /** One such logged read, or null: what the platform's short link to it opens. */
+  unclaimedDocumentRead(orgId: string, readId: string): Promise<{ path: string; viewerUserId: string; at: string } | null>
   /**
    * Record the platform's check of an uploaded approval. Only the latest
    * upload, and only while it waits, can be checked: anything else is a
@@ -216,7 +227,7 @@ export interface AccountSystemPort {
    * one write. A client has one named desk officer at a time: naming a
    * second is a `conflict` until the first is changed or ended.
    */
-  setManagedAssignment(input: { managedOrgId: string; clientOrgId: string; userId: string; assignment: 'named' | 'assisting' | 'none'; actor: string; reasonHash: string; at: Date }): Promise<'recorded' | 'unchanged' | 'not_found' | 'conflict' | 'refused'>
+  setManagedAssignment(input: { managedOrgId: string; clientOrgId: string; userId: string; assignment: 'named' | 'assisting' | 'none'; actor: string; reasonHash: string; at: Date; clientPlan: ManagedServicePlan }): Promise<'recorded' | 'unchanged' | 'not_found' | 'conflict' | 'refused'>
   /**
    * The desk officer named for a client brokerage, for the client's owner
    * (deskOfficerApproval.ts, desk pass): the person's id and the desk's
@@ -309,7 +320,8 @@ export interface ManagedDeskOverview {
   orgId: string
   name: string
   officers: Array<{ userId: string; role: 'owner' | 'admin' | 'officer' | 'deputy_officer' | 'agent' | 'viewer' }>
-  assignments: Array<{ id: string; clientOrgId: string; clientName: string; userId: string; namedAsOfficer: boolean; since: string }>
+  /** `clientPlan`: the client's plan recorded when the assignment was made, null for a row made before it was recorded (trusts leftovers pass). */
+  assignments: Array<{ id: string; clientOrgId: string; clientName: string; userId: string; namedAsOfficer: boolean; since: string; clientPlan: ManagedServicePlan | null }>
 }
 
 /** The events of a desk assignment change, on the client's chain and on the desk's. Officer-only: an agent of the client is not told who staffs its compliance. */
@@ -635,7 +647,7 @@ export function createAccountSystem(
           name: desk.name,
           officers: members.map((row) => ({ userId: row.userId, role: row.role })),
           assignments: rows
-            .map((row) => ({ id: row.id, clientOrgId: row.clientOrgId, clientName: names.get(row.clientOrgId) ?? '', userId: row.userId, namedAsOfficer: row.namedAsOfficer, since: row.createdAt }))
+            .map((row) => ({ id: row.id, clientOrgId: row.clientOrgId, clientName: names.get(row.clientOrgId) ?? '', userId: row.userId, namedAsOfficer: row.namedAsOfficer, since: row.createdAt, clientPlan: row.clientPlan ?? null }))
             .sort((a, b) => a.clientName.localeCompare(b.clientName) || (a.since < b.since ? -1 : 1)),
         })
       }
@@ -655,7 +667,7 @@ export function createAccountSystem(
       return 'added'
     },
 
-    async setManagedAssignment({ managedOrgId, clientOrgId, userId, assignment, actor, reasonHash, at }) {
+    async setManagedAssignment({ managedOrgId, clientOrgId, userId, assignment, actor, reasonHash, at, clientPlan }) {
       const desk = await store.organisations.get(managedOrgId)
       const client = await store.organisations.get(clientOrgId)
       if (desk === null || client === null) return 'not_found'
@@ -685,7 +697,8 @@ export function createAccountSystem(
           kind = DESK_ASSIGNMENT_EVENT.ended
           summary = 'Desk officer assignment ended'
         } else if (current === undefined) {
-          rowId = (await store.managedAssignments.insert(managedOrgId, { clientOrgId, userId, namedAsOfficer: wantNamed })).id
+          /* The client's plan as it stood when the assignment was made, written once with the row (trusts leftovers pass). */
+          rowId = (await store.managedAssignments.insert(managedOrgId, { clientOrgId, userId, namedAsOfficer: wantNamed, clientPlan })).id
           kind = DESK_ASSIGNMENT_EVENT.made
           summary = wantNamed ? 'Desk officer assigned as the named officer' : 'Desk officer assigned to assist'
         } else {
@@ -694,7 +707,7 @@ export function createAccountSystem(
           kind = DESK_ASSIGNMENT_EVENT.changed
           summary = wantNamed ? 'Desk officer is now the named officer' : 'Desk officer now assists'
         }
-        const payload = { managedOrgId, clientOrgId, userId, assignment, reasonHash }
+        const payload = { managedOrgId, clientOrgId, userId, assignment, reasonHash, clientPlan }
         await officerEvent(clientOrgId, { subjectType: 'managed_assignment', subjectId: rowId, kind, actor, summary, payload, at })
         await officerEvent(managedOrgId, { subjectType: 'managed_assignment', subjectId: rowId, kind, actor, summary, payload, at })
         return 'recorded' as const
@@ -837,6 +850,17 @@ export function createAccountSystem(
     async officerDocumentPaths(orgId) {
       const rows = await store.officerApprovals.list(orgId)
       return [...new Set(rows.flatMap((row) => (typeof row.documentPath === 'string' && row.documentPath.length > 0 ? [row.documentPath] : [])))]
+    },
+
+    async logUnclaimedDocumentRead({ orgId, path, viewerUserId, viewerOrgId, at }) {
+      const row = await store.accessLog.append(orgId, { fileId: null, storedPath: path, viewerUserId, viewerOrgId, at: at.toISOString() })
+      return { readId: row.id, at: row.at }
+    },
+
+    async unclaimedDocumentRead(orgId, readId) {
+      const row = await store.accessLog.get(orgId, readId)
+      if (row === null || typeof row.storedPath !== 'string' || row.storedPath.length === 0) return null
+      return { path: row.storedPath, viewerUserId: row.viewerUserId, at: row.at }
     },
 
     async recordOfficerApprovalCheck({ orgId, submissionId, outcome, reason, actorUserId, at }) {

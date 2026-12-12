@@ -456,7 +456,8 @@ describe('a link holder and everyone else', () => {
     expect(text).not.toContain(company.party.id)
     expect(text).not.toMatch(/match|screen|risk|rating|decision|status|cleared|declined|submitted|sumsub|applicant/i)
     expect(Object.keys(view).sort()).toEqual(['canSubmit', 'consent', 'funds', 'identity', 'namedInTrust', 'next', 'organisation', 'owners', 'party', 'role', 'steps', 'stepsDone'])
-    expect(Object.keys(view.party).sort()).toEqual(['displayName', 'id', 'kind'])
+    /* Countries pass: the holder's own countries, which the identity step lets them set or correct. */
+    expect(Object.keys(view.party).sort()).toEqual(['displayName', 'id', 'kind', 'nationalityCountry', 'residenceCountry'])
   })
 
   it('shows the same owner progress whatever an officer has decided about that owner', async () => {

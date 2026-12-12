@@ -5,6 +5,7 @@ import { getMessages, getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { BrandMark } from '@/components/BrandMark'
 import { LinkFlow } from '@/components/link/LinkFlow'
+import { countryChoices } from '@/components/workspace/countryFields'
 import { StatusPanel } from '@/components/link/StatusPanel'
 import { fill, type LinkSector } from '@/components/link/copy'
 import { developerShareFor, linkCopyFor, type LinkMessages } from '@/components/link/sector-copy'
@@ -121,14 +122,14 @@ export default async function PartyLinkPage({ params }: { params: Promise<{ toke
         }
       >
         {reuse.state === 'none' ? (
-          <LinkFlow initial={view} copy={copy} sector={sector} expires={formatDateTime(opened.expiresAt)} />
+          <LinkFlow initial={view} copy={copy} sector={sector} expires={formatDateTime(opened.expiresAt)} countries={countryChoices()} />
         ) : (
           <ReuseStep
             view={reuse}
             copy={{ offer: reuseMessages.offer, consent: reuseMessages.consent, done: reuseMessages.done, shared: reuseMessages.shared, errors: reuseMessages.errors }}
             dates={{ verified: formatDate(reuse.verifiedAt), shared: reuse.state === 'shared' ? formatDate(reuse.sharedAt) : null, withdrawn: reuse.state === 'shared' && reuse.withdrawnAt !== null ? formatDate(reuse.withdrawnAt) : null }}
           >
-            <LinkFlow initial={view} copy={copy} sector={sector} expires={formatDateTime(opened.expiresAt)} />
+            <LinkFlow initial={view} copy={copy} sector={sector} expires={formatDateTime(opened.expiresAt)} countries={countryChoices()} />
           </ReuseStep>
         )}
       </Sheet>

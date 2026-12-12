@@ -52,7 +52,7 @@ const ORG = { 'ae.real_estate': 'Demo Realty', 'ae.dpms': 'Demo Gold and Gems', 
 function view(pack: SectorPackId, over: Partial<LinkFlowView> = {}): LinkFlowView {
   return {
     organisation: { name: ORG[pack], accentColour: null },
-    party: { id: 'DEMO-PARTY-1', kind: 'company', displayName: 'Demo Cedar Trading' },
+    party: { id: 'DEMO-PARTY-1', kind: 'company', displayName: 'Demo Cedar Trading', residenceCountry: null, nationalityCountry: null },
     role: 'customer',
     namedInTrust: false,
     steps: ['consent', 'identity', 'owners', 'funds', 'review'],
@@ -96,7 +96,7 @@ const noop = () => undefined
 /** Every link screen, in every state it draws differently, for one sector. */
 function screens(pack: SectorPackId, copy: LinkCopy): Array<[string, ReactElement]> {
   const sector = sectorOf(pack)
-  const person = { party: { id: 'DEMO-PARTY-9', kind: 'individual' as const, displayName: 'Demo Customer Farah' }, steps: ['consent', 'identity', 'funds', 'review'] as LinkFlowView['steps'], owners: null }
+  const person = { party: { id: 'DEMO-PARTY-9', kind: 'individual' as const, displayName: 'Demo Customer Farah', residenceCountry: null, nationalityCountry: null }, steps: ['consent', 'identity', 'funds', 'review'] as LinkFlowView['steps'], owners: null }
   const status = linkStatusView({
     organisation: ORG[pack],
     name: 'Demo Cedar Trading',
@@ -114,7 +114,7 @@ function screens(pack: SectorPackId, copy: LinkCopy): Array<[string, ReactElemen
       list.push([`funds empty ${role} ${kind}`, <FundsScreen key="fe" view={{ ...v, funds: { sources: [] } }} copy={copy} onAdd={noop} onContinue={noop} />])
       list.push([`funds form ${role} ${kind}`, <FundsForm key="ff" view={v} copy={copy} uploadUrl="/l/DEMO-TOKEN/upload" busy={false} error={null} onSubmit={noop} />])
       for (const state of ['open', 'pending', 'retry', 'failed', 'passed'] as const) {
-        list.push([`identity ${state} ${role} ${kind}`, <IdentityScreen key="i" view={{ ...v, identity: { state, simulated: true } }} copy={copy} hostedUrl={null} busy={null} error={null} onStart={noop} onCheck={noop} onContinue={noop} />])
+        list.push([`identity ${state} ${role} ${kind}`, <IdentityScreen key="i" view={{ ...v, identity: { state, simulated: true } }} copy={copy} hostedUrl={null} busy={null} error={null} onStart={noop} onCheck={noop} onContinue={noop} countries={[]} countriesSaved={false} onSaveCountries={noop} />])
       }
       list.push([`review ${role} ${kind}`, <ReviewScreen key="r" view={{ ...v, canSubmit: true, consent: { given: true }, identity: { state: 'passed', simulated: true } }} copy={copy} busy={false} error={null} onEdit={noop} onSend={noop} />])
       list.push([`done ${role} ${kind}`, <DoneScreen key="d" view={v} status={status} copy={copy} />])
@@ -123,11 +123,11 @@ function screens(pack: SectorPackId, copy: LinkCopy): Array<[string, ReactElemen
   const company = view(pack)
   list.push(['owners', <OwnersScreen key="o" view={company} copy={copy} issued={{ 'DEMO-PARTY-2': { url: 'https://demo.identlayer.test/l/DEMO', emailed: true } }} onAdd={noop} onGroup={noop} onContinue={noop} />])
   list.push(['owners empty', <OwnersScreen key="oe" view={{ ...company, owners: { ...company.owners!, entities: [{ ...company.owners!.entities[0]!, owners: [], listedPercent: 0 }], needs: [{ kind: 'owners_missing', role: null, entityId: 'DEMO-PARTY-1', entityName: 'Demo Cedar Trading', unlistedPercent: null }] } }} copy={copy} issued={{}} onAdd={noop} onGroup={noop} onContinue={noop} />])
-  list.push(['owner form', <OwnerForm key="of" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: false, trust: false }} busy={false} error={null} onSubmit={noop} />])
-  list.push(['owner form official', <OwnerForm key="ofo" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: true, trust: false }} busy={false} error={null} onSubmit={noop} />])
+  list.push(['owner form', <OwnerForm key="of" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: false, trust: false }} countries={[]} busy={false} error={null} onSubmit={noop} />])
+  list.push(['owner form official', <OwnerForm key="ofo" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-1', parentName: 'Demo Cedar Trading', official: true, trust: false }} countries={[]} busy={false} error={null} onSubmit={noop} />])
   list.push(['status page', <StatusPanel key="s" status={status} copy={copy} />])
   /* A trust (trusts pass): its own words on every screen it draws differently, and someone named behind it. */
-  const trustParty = { id: 'DEMO-PARTY-T', kind: 'legal_arrangement' as const, displayName: 'Demo Avon Family Trust' }
+  const trustParty = { id: 'DEMO-PARTY-T', kind: 'legal_arrangement' as const, displayName: 'Demo Avon Family Trust', residenceCountry: null, nationalityCountry: null }
   const trustOwners: NonNullable<LinkFlowView['owners']> = {
     thresholdPercent: 25,
     managingOfficialAccepted: false,
@@ -150,10 +150,10 @@ function screens(pack: SectorPackId, copy: LinkCopy): Array<[string, ReactElemen
   const trust = view(pack, { party: trustParty, owners: trustOwners })
   list.push(['welcome trust', <WelcomeScreen key="wt" view={trust} copy={copy} sector={sector} expires="12 December 2026, 10:00" onContinue={noop} />])
   list.push(['welcome trust party', <WelcomeScreen key="wtp" view={view(pack, { ...person, role: 'owner', namedInTrust: true, steps: ['consent', 'identity', 'review'] })} copy={copy} sector={sector} expires="12 December 2026, 10:00" onContinue={noop} />])
-  list.push(['identity trust', <IdentityScreen key="it" view={trust} copy={copy} hostedUrl={null} busy={null} error={null} onStart={noop} onCheck={noop} onContinue={noop} />])
+  list.push(['identity trust', <IdentityScreen key="it" view={trust} copy={copy} hostedUrl={null} busy={null} error={null} onStart={noop} onCheck={noop} onContinue={noop} countries={[]} countriesSaved={false} onSaveCountries={noop} />])
   list.push(['owners trust', <OwnersScreen key="ot" view={trust} copy={copy} issued={{}} onAdd={noop} onGroup={noop} onContinue={noop} />])
   list.push(['owners trust empty', <OwnersScreen key="ote" view={{ ...trust, owners: { ...trustOwners, entities: [{ ...trustOwners.entities[0]!, owners: [], beneficiaryClass: null }] } }} copy={copy} issued={{}} onAdd={noop} onGroup={noop} onContinue={noop} />])
-  list.push(['owner form trust', <OwnerForm key="oft" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-T', parentName: 'Demo Avon Family Trust', official: false, trust: true }} roles={['trustee', 'settlor', 'beneficiary', 'protector']} busy={false} error={null} onSubmit={noop} />])
+  list.push(['owner form trust', <OwnerForm key="oft" copy={copy} target={{ parentPartyId: 'DEMO-PARTY-T', parentName: 'Demo Avon Family Trust', official: false, trust: true }} roles={['trustee', 'settlor', 'beneficiary', 'protector']} countries={[]} busy={false} error={null} onSubmit={noop} />])
   list.push(['group form', <GroupForm key="gf" copy={copy} target={{ partyId: 'DEMO-PARTY-T', name: 'Demo Avon Family Trust' }} busy={false} error={null} onSubmit={noop} />])
   list.push(['review trust', <ReviewScreen key="rt" view={{ ...trust, canSubmit: true, consent: { given: true }, identity: { state: 'passed', simulated: true } }} copy={copy} busy={false} error={null} onEdit={noop} onSend={noop} />])
   list.push(['done trust', <DoneScreen key="dt" view={trust} status={status} copy={copy} />])

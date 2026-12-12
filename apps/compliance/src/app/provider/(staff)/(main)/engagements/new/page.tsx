@@ -1,5 +1,6 @@
 import { PageHeader } from '@identlayer/ui'
 import { getTranslations } from 'next-intl/server'
+import { countryFormFields } from '@/components/workspace/countryFields'
 import { OfficerForm } from '@/components/console/OfficerForm'
 import { loadEngagementWorkspace, sectorWords, serviceLabel, WorkspaceClosed } from '@/components/sectors/engagement'
 import { BackLink, formErrors, ReadOnlyNote } from '@/components/workspace/parts'
@@ -17,6 +18,7 @@ export default async function NewEngagementPage() {
   if (workspace === null) return <WorkspaceClosed home={homePathFor(page.user)} />
   const t = await sectorWords(workspace.packId)
   const w = await getTranslations('workspace')
+  const c = await getTranslations('common')
 
   return (
     <div className="flex flex-col gap-16" data-pack={workspace.packId}>
@@ -51,7 +53,8 @@ export default async function NewEngagementPage() {
               options: (['individual', 'company', 'legal_arrangement'] as const).map((kind) => ({ value: kind, label: t(`kind.${kind}`) })),
             },
             { kind: 'text', name: 'clientName', label: t('new.clientName'), hint: t('new.clientNameHint'), required: t('new.clientNameRequired'), maxLength: 200 },
-            { kind: 'text', name: 'country', label: t('new.country'), hint: t('new.countryHint'), mono: true, maxLength: 2 },
+            /* Countries pass: residence for every client, nationality for a person (brief 13), from the ISO picker. */
+            ...countryFormFields((key) => c(`country.${key}`), { kindField: 'clientKind' }),
           ]}
         />
       ) : (

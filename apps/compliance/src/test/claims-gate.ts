@@ -54,6 +54,8 @@ export const CLAIMS: readonly RegExp[] = [
   /\bidentlayer checks\b/i,
   /\bgets the same checks\b/i,
   /^checked$/i,
+  /* Review of the leftovers pass: a person said to be checked without the word identity ("Every buyer checked." on /design). */
+  /\b(buyers?|sellers?|owners?|parties|party|clients?|customers?|people|persons?) (is |are |was |were |has been |have been )?checked\b/i,
   /\bchecked against (the |both |two |each )?(sanctions |official )?lists?\b/i,
   ...NOUNS,
 ]
@@ -83,6 +85,47 @@ export function sources(dir: string, found: string[] = []): string[] {
 }
 
 export type Literal = { file: string; line: number; text: string }
+
+/*
+ * Leftovers pass (11 December 2026): the gates read their own folders only, so words a public page or a site page
+ * rendered from a component kept elsewhere (`components/shell`, `components/console`, `src/lib`) were never read.
+ * `reachableSources` follows every import from a set of folders and files to the app's own source files, as far as
+ * they go, and gives them all. Server code (`src/server`: use cases, gateways, words a page receives as data, which
+ * reach a visitor only through the message files the gates already read) and tests are left out, and so are the
+ * folders listed in `except`, which another gate reads with its own allowlist.
+ */
+const IMPORT = /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g
+
+function resolveImport(from: string, spec: string): string | null {
+  const base = spec.startsWith('@/') ? path.join(SRC, spec.slice(2)) : spec.startsWith('.') ? path.resolve(path.dirname(from), spec) : null
+  if (base === null) return null
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')]) {
+    if (/\.tsx?$/.test(candidate) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate
+  }
+  return null
+}
+
+export function reachableSources(roots: readonly string[], except: readonly string[] = []): string[] {
+  const left = (file: string): boolean => {
+    const relative = path.relative(SRC, file).split(path.sep).join('/')
+    return relative.startsWith('..') || relative.startsWith('server/') || relative.startsWith('test/') || /\.test\.tsx?$/.test(relative) || except.some((folder) => relative === folder || relative.startsWith(`${folder}/`))
+  }
+  const seen = new Set<string>()
+  const queue = roots.flatMap((root) => {
+    const full = path.join(SRC, root)
+    return fs.statSync(full).isDirectory() ? sources(full) : [full]
+  })
+  while (queue.length > 0) {
+    const file = queue.pop() as string
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const match of fs.readFileSync(file, 'utf8').matchAll(IMPORT)) {
+      const next = resolveImport(file, match[1] ?? '')
+      if (next !== null && !seen.has(next) && !left(next)) queue.push(next)
+    }
+  }
+  return [...seen].sort()
+}
 
 /*
  * Copy pass (11 December 2026): two holes in the component scan.
@@ -121,12 +164,51 @@ function joined(node: ts.Node): string | null {
   return null
 }
 
+/*
+ * Leftovers pass (11 December 2026): a single word passed to any call was taken as a message key, so a drawn
+ * result handed to a helper (`badge('verified')`) passed. A word passed to a call is now a key only when it is one:
+ * a key, or the end of a dotted key path, in a message file under `src/messages/en` (or in the /design catalogue,
+ * `src/design-demo/en.ts`, which the /design gate reads). Anything else passed to a call is read like any word.
+ */
+let messageKeys: Set<string> | null = null
+
+/** Every key of every message file, as each segment, each dotted path and each dotted tail of a path. */
+export function knownMessageKeys(): Set<string> {
+  if (messageKeys !== null) return messageKeys
+  const found = new Set<string>()
+  const add = (tree: unknown, trail: string[]): void => {
+    if (tree === null || typeof tree !== 'object') return
+    for (const [key, value] of Object.entries(tree)) {
+      const next = [...trail, key]
+      for (let i = 0; i < next.length; i += 1) found.add(next.slice(i).join('.'))
+      add(value, next)
+    }
+  }
+  const dir = path.join(SRC, 'messages', 'en')
+  for (const name of fs.readdirSync(dir).filter((entry) => entry.endsWith('.json'))) {
+    const tree: unknown = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
+    add(tree, [name.replace(/\.json$/, '')])
+  }
+  /* The /design catalogue is a TypeScript object, not JSON: its keys are read with the parser. */
+  const design = path.join(SRC, 'design-demo', 'en.ts')
+  if (fs.existsSync(design)) {
+    const source = ts.createSourceFile(design, fs.readFileSync(design, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const visit = (node: ts.Node): void => {
+      if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))) found.add(node.name.text)
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+  messageKeys = found
+  return found
+}
+
 /** True where a single word is plainly code: a message key, an index, a value compared or switched on, a name, a type. */
-function codeWord(node: ts.Node): boolean {
+function codeWord(node: ts.Node, text: string): boolean {
   let at: ts.Node = node
   while (ts.isParenthesizedExpression(at.parent) || isPlus(at.parent)) at = at.parent
   const parent = at.parent
-  if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) return parent.arguments?.some((argument) => argument === at) ?? false
+  if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) return (parent.arguments?.some((argument) => argument === at) ?? false) && knownMessageKeys().has(text)
   if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === at
   if (ts.isBinaryExpression(parent)) return [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(parent.operatorToken.kind)
   if (ts.isCaseClause(parent)) return true
@@ -142,7 +224,7 @@ export function literalsOf(file: string): Literal[] {
     const text = value.replace(/\s+/g, ' ').trim()
     if (text === '' || text === PLACEHOLDER) return
     /* A single lower-case word is a key or a code unless it would be a claim alone and is not plainly code. */
-    if (!/\s/.test(text) && !/^[A-Z]/.test(text) && (!claimsToday(text) || codeWord(node))) return
+    if (!/\s/.test(text) && !/^[A-Z]/.test(text) && (!claimsToday(text) || codeWord(node, text))) return
     found.push({ file: path.relative(SRC, file).split(path.sep).join('/'), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, text })
   }
   const visit = (node: ts.Node): void => {
@@ -170,6 +252,22 @@ export function literalsOf(file: string): Literal[] {
         const text = parts.map((part) => part.text).join('').replace(/\s+/g, ' ').trim()
         const whole = text.replace(/^(\{\} ?)+|( ?\{\})+$/g, '').trim()
         if (/\s/.test(whole)) found.push({ file: path.relative(SRC, file).split(path.sep).join('/'), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, text: whole })
+      }
+    }
+    /*
+     * Leftovers pass (11 December 2026): an array of strings joined into one text (`['Every name is', 'screened'].join(' ')`)
+     * was read one element at a time, and no element claimed alone. The joined text is now read as a whole, with the
+     * separator the call gives (a comma, as JavaScript's own, when it gives none), any element that is not words
+     * standing as PLACEHOLDER; each element is still read alone too.
+     */
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'join') {
+      const target = unwrap(node.expression.expression)
+      if (ts.isArrayLiteralExpression(target)) {
+        const parts = target.elements.map((element) => joined(element))
+        if (parts.some((part) => part !== null)) {
+          const separator = node.arguments.length === 0 ? ',' : (joined(node.arguments[0] as ts.Node) ?? ' ')
+          add(node, parts.map((part) => part ?? PLACEHOLDER).join(separator))
+        }
       }
     }
     /* The top of a `+` chain holding words: read once as a whole, then visit only the parts that are not words. */

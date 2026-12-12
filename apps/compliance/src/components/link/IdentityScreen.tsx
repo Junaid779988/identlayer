@@ -4,6 +4,7 @@ import { Button } from '@identlayer/ui'
 import { ExternalLink } from 'lucide-react'
 import type { LinkFlowView, SimulatedIdentityOutcome } from '@/server/usecases'
 import { fill, type LinkCopy } from './copy'
+import { CountriesForm, type CountryChoice } from './CountriesForm'
 import { Notice, Problem, Reason, ScreenTitle } from './parts'
 
 /**
@@ -21,6 +22,9 @@ export function IdentityScreen({
   onStart,
   onCheck,
   onContinue,
+  countries,
+  countriesSaved,
+  onSaveCountries,
 }: {
   view: LinkFlowView
   copy: LinkCopy
@@ -31,6 +35,10 @@ export function IdentityScreen({
   onStart: (outcome?: SimulatedIdentityOutcome) => void
   onCheck: () => void
   onContinue: () => void
+  /** Countries pass: the picker's choices, whether the holder's countries were saved on this visit, and the save. */
+  countries: readonly CountryChoice[]
+  countriesSaved: boolean
+  onSaveCountries: (input: { residenceCountry: string | null; nationalityCountry?: string | null }) => void
 }) {
   const t = copy.identity
   const state = view.identity.state
@@ -77,6 +85,8 @@ export function IdentityScreen({
       ) : null}
 
       {state === 'open' ? <Reason>{fill(trust ? t.whyTrust : company ? t.whyCompany : t.why, { organisation: view.organisation.name })}</Reason> : null}
+      {/* Countries pass: where the holder lives or is based, before the check starts (a company is sent to the provider with its country, question 377), and correctable after. */}
+      <CountriesForm view={view} copy={copy} countries={countries} busy={busy === 'countries'} saved={countriesSaved} onSave={onSaveCountries} />
       {error !== null ? <Problem>{error}</Problem> : null}
 
       {settled ? (

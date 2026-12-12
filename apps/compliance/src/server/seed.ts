@@ -331,6 +331,8 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
     clientOrgId: DEMO_ORGS.estates.id,
     userId: 'user-demo-managed-officer',
     namedAsOfficer: true,
+    /* Demo Estates chose the managed service plan at setup (above): the plan recorded with the assignment (trusts leftovers pass). */
+    clientPlan: 'managed',
   })
   await systemEvent(DEMO_ORGS.estates.id, 'managed_assignment', assignment.id, 'managed_assignment.added', 'Managed officer named for this organisation', { namedAsOfficer: true })
   const outsourced = await store.officerApprovals.append(DEMO_ORGS.estates.id, {
@@ -626,7 +628,7 @@ export async function seedDemo(host: LocalHost, options: SeedOptions): Promise<S
   /* The desk demo (off by default): the managed officer assists at Demo Realty without being its named officer. */
   if (options.deskDemo ?? process.env['IDENTLAYER_SEED_DESK_DEMO'] === '1') {
     tick()
-    const assisting = await store.managedAssignments.insert(DEMO_ORGS.desk.id, { clientOrgId: DEMO_ORGS.realty.id, userId: 'user-demo-managed-officer', namedAsOfficer: false })
+    const assisting = await store.managedAssignments.insert(DEMO_ORGS.desk.id, { clientOrgId: DEMO_ORGS.realty.id, userId: 'user-demo-managed-officer', namedAsOfficer: false, clientPlan: 'self_serve' })
     await systemEvent(DEMO_ORGS.realty.id, 'managed_assignment', assisting.id, 'managed_assignment.added', 'Managed officer assigned to assist', { namedAsOfficer: false })
     /* The Demo Estates buyer takes their own steps through a link and uploads a statement, so the desk's read of an uploaded document runs end to end (e2e/desk.spec.ts). */
     tick()

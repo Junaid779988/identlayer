@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import type { FormValues } from '@/components/console/OfficerForm'
+import { countryChoice } from '@/components/workspace/countryFields'
 import { runAction, type ActionResult } from '@/server/action'
 import { clearDeskClientInSession, deskClientInSession } from '@/server/desk-session'
 import {
@@ -16,6 +17,7 @@ import {
   deskPlaceLegalHold,
   deskRecordDecision,
   deskRecordBeneficiaryClass,
+  deskRecordPartyCountry,
   deskRecordEnhancedCheck,
   deskRecordMatchDecision,
   deskRecordSourceOfWealth,
@@ -183,6 +185,14 @@ export async function deskRecordBeneficiaryClassAction(partyId: string, values: 
   return inClient(PARTY_PATHS, async (ctx) => {
     await deskRecordBeneficiaryClass(ctx, { partyId, beneficiaryClass: text(values['beneficiaryClass']) })
     return { recorded: true as const }
+  })
+}
+
+/** "Save countries" in the client console (countries pass). Placeholder keeps, "Not known" clears. */
+export async function deskRecordPartyCountryAction(partyId: string, values: FormValues) {
+  return inClient(PARTY_PATHS, async (ctx) => {
+    const done = await deskRecordPartyCountry(ctx, { partyId, residenceCountry: countryChoice(values['residenceCountry']), nationalityCountry: countryChoice(values['nationalityCountry']) })
+    return { changed: done.changed }
   })
 }
 

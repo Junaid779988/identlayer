@@ -1,9 +1,10 @@
 'use client'
 
-import { Button, Field, Input, RadioGroup } from '@identlayer/ui'
+import { Button, Field, Input, RadioGroup, Select } from '@identlayer/ui'
 import { useState } from 'react'
 import type { DeclareOwnerInput } from '@/server/usecases'
 import { fill, type LinkCopy } from './copy'
+import type { CountryChoice } from './CountriesForm'
 import type { OwnerTarget } from './OwnersScreen'
 import { Problem, ScreenTitle } from './parts'
 
@@ -19,6 +20,7 @@ export function OwnerForm({
   copy,
   target,
   roles = [],
+  countries,
   busy,
   error,
   onSubmit,
@@ -27,6 +29,8 @@ export function OwnerForm({
   target: OwnerTarget
   /** Beneath a trust: the roles to offer, the pack's required ones first. */
   roles?: readonly TrustRole[]
+  /** Countries pass: the picker's choices (core countryOptions). */
+  countries: readonly CountryChoice[]
   busy: boolean
   error: string | null
   onSubmit: (input: DeclareOwnerInput) => void
@@ -37,6 +41,8 @@ export function OwnerForm({
   const [percent, setPercent] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<TrustRole | ''>('')
+  const [residence, setResidence] = useState('')
+  const [nationality, setNationality] = useState('')
   const [errors, setErrors] = useState<{ name?: string; percent?: string; email?: string; role?: string }>({})
   const trust = target.trust && !target.official
   const person = target.official || type === 'person'
@@ -57,6 +63,8 @@ export function OwnerForm({
       ...(target.official || trust ? {} : { ownershipPercent: share }),
       ...(trust && role !== '' ? { role } : {}),
       ...(person && email.trim() !== '' ? { email: email.trim() } : {}),
+      ...(residence !== '' ? { residenceCountry: residence } : {}),
+      ...(person && nationality !== '' ? { nationalityCountry: nationality } : {}),
     })
   }
 
@@ -99,6 +107,15 @@ export function OwnerForm({
             <Input mono inputMode="decimal" value={percent} onChange={(event) => setPercent(event.target.value)} autoComplete="off" maxLength={8} />
           </Field>
         )}
+        {/* Countries pass: optional, where the owner lives or is based, and a person's nationality (brief 13). */}
+        <Field label={person ? t.residence : t.residenceCompany} optionalLabel={t.optional}>
+          <Select name="residenceCountry" value={residence} options={[...countries]} placeholder={t.countryPlaceholder} onValueChange={setResidence} />
+        </Field>
+        {person ? (
+          <Field label={t.nationality} optionalLabel={t.optional}>
+            <Select name="nationalityCountry" value={nationality} options={[...countries]} placeholder={t.countryPlaceholder} onValueChange={setNationality} />
+          </Field>
+        ) : null}
         {person ? (
           <Field label={t.email} hint={t.emailHint} error={errors.email} optionalLabel={t.optional}>
             <Input type="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" maxLength={254} />

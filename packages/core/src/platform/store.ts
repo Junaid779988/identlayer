@@ -84,6 +84,14 @@ export interface ManagedAssignmentRow extends StoreRow {
   clientOrgId: string
   userId: string
   namedAsOfficer: boolean
+  /**
+   * Whether the client's plan included the managed service when this
+   * assignment was made (core `managedServicePlan`), written once with the
+   * row and never changed (20261211274500_desk_assignment_plan.sql; trusts
+   * leftovers pass, 11 December 2026). Null or absent on a row made before it
+   * was recorded.
+   */
+  clientPlan?: 'managed' | 'self_serve' | 'unknown' | null
 }
 
 export interface OfficerApprovalRow extends StoreRow {
@@ -353,6 +361,12 @@ export interface AccessLogRow extends StoreRow {
   subjectType?: string | null
   /** The row read under emergency access, when it was one row. */
   subjectId?: string | null
+  /**
+   * The stored path read, for a platform owner or admin opening an unclaimed officer approval
+   * document (leftovers pass, 11 December 2026; question 369), which has no file row. Set alone:
+   * no file, emergency access or subject (access_log_stored_path_alone).
+   */
+  storedPath?: string | null
   viewerUserId: string
   viewerOrgId: string
   at: string

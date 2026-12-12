@@ -402,7 +402,16 @@ export const startDealInput = z.object({
   priceAed: z.number().positive().max(1e12).nullable().default(null),
   expectedPaymentMethods: expectedPaymentMethodsSchema(),
   parties: z
-    .array(z.object({ side: z.enum(['buyer', 'seller']), kind: z.enum(['individual', 'company', 'legal_arrangement']), displayName: z.string().trim().min(1).max(200) }))
+    .array(
+      z.object({
+        side: z.enum(['buyer', 'seller']),
+        kind: z.enum(['individual', 'company', 'legal_arrangement']),
+        displayName: z.string().trim().min(1).max(200),
+        /* Countries pass: as addParty takes them, so country risk reads a party made in the wizard (brief 13). */
+        residenceCountry: z.string().trim().length(2).toUpperCase().nullable().default(null),
+        nationalityCountry: z.string().trim().length(2).toUpperCase().nullable().default(null),
+      }),
+    )
     .max(8)
     .default([]),
 })

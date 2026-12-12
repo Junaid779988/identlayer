@@ -22,7 +22,7 @@ No personal data of a real person is stored anywhere by this build today, and no
 | Team invitation: role, a hash of the invited address, a hash of the single-use token, its state and dates; never the address or the token | People invited to a customer's team | To add the person with the invited role once they accept, and to count the seat while it waits (54, 153) | `app.invitations`, the service role only (local: the store's `invitations` collection) |
 | Officer approval: the person named as officer or deputy, the kind, whether the officer is outsourced, the supervisor's approval reference, the stored document's path, when the platform team accepted it, who recorded it | The customer's compliance officer and deputy | The platform checks the officer is approved before work starts. Decisions follow the latest approval once accepted (58), and so do the deadline reminders, the system's report drafts, consent reads and owner link records: core `decidersOf` counts the officer that approval names and the deputies, nobody while it waits (283, 293) | `officer_approvals`, one row per upload, never edited: a new upload is appended and the earlier one stays on record; the document in the officer bucket at `uploads/<org>/officer/`. `app.officer_approval_waiting` holds one waiting upload per organisation (organisation and upload id only) |
 | The owner's upload naming an outsourced desk officer: the supervisor's written approval of the managed desk officer the platform team named for the client, with `outsourced` true and the desk organisation in its event | The client's owner and the desk officer | Only then may the desk officer decide for the client, and only while they stay named on the desk (282, 283) | An `officer_approvals` row like any other upload, appended after the earlier approval; the document in the officer bucket at `uploads/<org>/officer/`; an `officer_approval.submitted` event |
-| Managed desk assignments: which desk officer is assigned to which client and whether they are named as its officer, the reason as a hash in the event | Desk staff and clients | One named officer per client (145) | `managed_assignments` |
+| Managed desk assignments: which desk officer is assigned to which client and whether they are named as its officer, the client's plan when it was made (written once), the reason as a hash in the event | Desk staff and clients | One named officer per client (145) | `managed_assignments` |
 
 ### Deals, parties and checks
 
@@ -46,7 +46,7 @@ No personal data of a real person is stored anywhere by this build today, and no
 | Consent: which text version was accepted, when, through which link | Buyers, sellers, owners | Evidence of what the person was told and agreed to (52) | `events` |
 | Links: the hash of a link token, its purpose and expiry | Buyers, sellers, owners | Private access for a party without an account | `links` |
 | Issued files and shares: manifest, root hash, retention date, who it was shared with | Buyers | Sharing a buyer file with a developer, with consent | `files`, `shares`, and the records bucket |
-| Access log: every read of a shared file, and every read under emergency access | Developers, platform staff | Evidence of who saw what | `access_log` |
+| Access log: every read of a shared file, every read under emergency access, and every opening of an unclaimed officer approval document by the platform (its stored path) | Developers, platform staff | Evidence of who saw what | `access_log` |
 | Events: a hash-chained log of everything that happened | Everyone above | Evidence that is append-only and can be verified | `events` |
 
 ### The compliance programme
@@ -109,6 +109,19 @@ What we do not store:
 - Personal data in event summaries or logs. Core refuses an event summary that holds an email address, a long number or a `DEMO-` reference; job logs hold counts only; server logs carry error names only.
 - Card details (above).
 - Identity documents from Sumsub, unless the officer copies them for a report as described above. In local mode the simulator reads no documents.
+
+### What we send to Sumsub
+
+In supabase mode with Sumsub configured (`apps/compliance/src/server/gateways/identity-sumsub.ts`, built by `packages/core/src/platform/sumsub.ts` and `sumsub-mapping.ts`). Nothing has been sent to a real Sumsub account yet. Local mode sends nothing: the simulator applies the same check before a start (core `identityStartPrecheck`) and touches no network.
+
+| What leaves | Whose | Where it is sent | Source read |
+|---|---|---|---|
+| A company's name as recorded and its country as an ISO 3166-1 alpha-3 code, in `fixedInfo.companyInfo` (`companyName`, `country`). Our record has no country of registration, so the residence country stands in (377). Sent once, when the company's applicant is created; a company with no name, no country or a code ISO 3166-1 does not assign is refused before anything is sent, and the reason stays on its record (`verification.not_started`) | Company buyers, sellers, customers and clients, and companies named as owners | Create applicant, `POST /resources/applicants` | https://docs.sumsub.com/reference/create-applicant, "Specifics of creating company applicants" (read 11 December 2026): "When creating a company applicant, make sure to provide a `fixedInfo.companyInfo` object within the request"; `companyName` "The name of the company"; `country` "ISO 3166-1 alpha-3 code of the country where the company is legally registered" |
+| With every applicant: our party id as `externalUserId` (a random id, no name in it), the level name, `type` (`individual` or `company`; none for a trust, 363) and `lang` | Every party checked | Create applicant | Same page: `externalUserId` "Unique applicant identifier as registered on your side" |
+| An owner's roles on the company link: `types` (for example `ubo`, `shareholder`, `director`, or the trust types `trustee`, `trustSettlor`, `trustBeneficiary`, `trustProtector`), `subtypes` for a beneficial owner, `natureOfControl` (the fixed words "Voting rights" or "Control by other means", never free text from a person) and `shareSize`, the ownership percentage we hold, when we hold one. The owner is named by their own Sumsub applicant id; no `beneficiaryInfo` is sent (core `sumsubBeneficiaryRole`, 136) | Company owners and the parties of a trust | Link beneficiary to company, `POST /resources/applicants/{applicantId}/fixedInfo/companyInfo/beneficiaries` | https://docs.sumsub.com/reference/link-beneficiary-to-company-kyb-20 (read 11 December 2026): `types` "Each string represents a beneficiary role"; `shareSize` "Percentage of ownership if the beneficiary is a shareholder of the company", "Also used to report the ownership percentage when `subtypes` includes `ownershipUbo`" |
+| The hosted check link request: our party id as `userId`, the level, `lang`, and the party's own link address as `redirect.successUrl` when it is at most 1,024 characters | Every party checked through a link | Generate external WebSDK link, `POST /resources/sdkIntegrations/levels/-/websdkLink` | https://docs.sumsub.com/reference/generate-websdk-external-link (read 10 December 2026) |
+
+The person's own identity documents, selfie and personal details are given to Sumsub by the person, in Sumsub's hosted check, not by us.
 
 ## Who can see what
 
@@ -202,7 +215,7 @@ Every table the migrations in `supabase/migrations` create, with every field, re
 | `app.retention_settings` | id, purge_enabled, approved_by, approved_on |
 | `app.webhook_deliveries_seen` | provider, dedupe_key, seen_at |
 | `private_files.objects` | id, bucket, path, sha256, size, content_type, created_at |
-| `public.access_log` | id, org_id, file_id, emergency_access_id, subject_type, subject_id, viewer_user_id, viewer_org_id, at, created_at |
+| `public.access_log` | id, org_id, file_id, emergency_access_id, subject_type, subject_id, viewer_user_id, viewer_org_id, at, created_at, stored_path |
 | `public.deal_parties` | id, org_id, deal_id, party_id, side, created_at |
 | `public.deals` | id, org_id, sector, type, emirate, community, unit, permit_or_title_reference, tenure, price_aed, status, agent_user_id, created_at, api_client, expected_payment_methods |
 | `public.decisions` | id, org_id, subject_type, subject_id, decision, reason, officer_user_id, decided_at, created_at |
@@ -212,7 +225,7 @@ Every table the migrations in `supabase/migrations` create, with every field, re
 | `public.files` | id, org_id, kind, subject_type, subject_id, manifest, root_hash, storage_path, retain_until, created_by, created_at |
 | `public.legal_holds` | id, org_id, subject_type, subject_id, reason, placed_by, released_at, created_at, released_by, release_reason |
 | `public.links` | id, org_id, party_id, deal_id, purpose, token_hash, expires_at, used_at, created_by, created_at |
-| `public.managed_assignments` | id, managed_org_id, client_org_id, user_id, named_as_officer, created_at |
+| `public.managed_assignments` | id, managed_org_id, client_org_id, user_id, named_as_officer, created_at, client_plan |
 | `public.match_decisions` | id, org_id, party_id, list_entry_reference, screening_id, decision, reason, decided_by, decided_at, created_at, list_entry_hash |
 | `public.memberships` | id, org_id, user_id, role, mfa_required, created_at |
 | `public.officer_approvals` | id, org_id, user_id, kind, outsourced, moet_approval_reference, document_path, approved_at, created_by, created_at |

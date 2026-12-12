@@ -88,6 +88,26 @@ export function countryListReassessment(recorded: unknown, current: CountryListS
   return same ? null : 'country_list_changed'
 }
 
+/**
+ * Why a stored party rating needs a new assessment: the list reasons above,
+ * or `party_country_changed`, a country of the party (residence or
+ * nationality, brief 13) set or corrected after the rating was assessed
+ * (countries pass, 11 December 2026). The list reason is given first when
+ * both hold. Like the list reasons it only says a new assessment is needed:
+ * the old rating stays on record until an officer assesses again.
+ */
+export type RatingReassessment = CountryListReassessment | 'party_country_changed'
+
+/**
+ * `countryChangeOnRecord`: the record holds the stale rating event that a
+ * country change after this very rating wrote (the app keys it by the
+ * rating's id, so a newer rating is never caught by an older change).
+ */
+export function partyRatingReassessment(listReason: CountryListReassessment | null, countryChangeOnRecord: boolean): RatingReassessment | null {
+  if (listReason !== null) return listReason
+  return countryChangeOnRecord ? 'party_country_changed' : null
+}
+
 /** A stamp as stored in an event payload, or null when the value is not one. */
 export function readCountryListStamp(value: unknown): CountryListStamp | null {
   if (typeof value !== 'object' || value === null) return null

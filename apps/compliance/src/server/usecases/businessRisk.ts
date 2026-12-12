@@ -47,7 +47,7 @@ import {
 import { z } from 'zod'
 import { actorView, type ActorView, type SourceView } from './_console'
 import { notFound, packFor, parse, today, UseCaseError, type Ctx } from './_ctx'
-import { countryListStampFor, countryListViewFor, highRiskCountriesFor, ratingReassessment, recordStaleRatings, type CountryListView } from './_countries'
+import { countryListStampFor, countryListViewFor, highRiskCountriesFor, listReassessment, recordStaleRatings, type CountryListView } from './_countries'
 import { appendProgramme, isoDay, programmeAbilities, readProgramme, requireProgrammeReader, requireProgrammeSigner, requireProgrammeWriter, seniorManagementInput, sourceViews } from './_programme'
 import { fill, WORDS } from './_words'
 
@@ -261,7 +261,7 @@ export async function businessRiskSignOffInForce(store: Store, orgId: string, as
  */
 async function signedVersionReassessment(ctx: Ctx, state: BraState): Promise<CountryListReassessment | null> {
   const row = await signOffRowInForce(ctx, state)
-  return row === null ? null : ratingReassessment(await packFor(ctx), row)
+  return row === null ? null : listReassessment(await packFor(ctx), row)
 }
 
 /** The builder: where the assessment stands, the draft to work on, and the suggestions. */
@@ -366,7 +366,7 @@ export async function signOffBusinessRisk(ctx: Ctx, input: SignOffBusinessRiskIn
    * Shares leftovers pass: in the same write as the new sign-off, strict, so the two commit together or not at all.
    */
   const replaced = await signOffRowInForce(ctx, state)
-  const staleReason = replaced === null ? null : ratingReassessment(pack, replaced)
+  const staleReason = replaced === null ? null : listReassessment(pack, replaced)
   await ctx.system.atomically(async () => {
     if (replaced !== null && staleReason !== null) await recordStaleRatings(ctx, pack, [{ row: replaced, reason: staleReason, subjectType: 'programme', subjectId: replaced.id }], { strict: true })
     await appendProgramme(

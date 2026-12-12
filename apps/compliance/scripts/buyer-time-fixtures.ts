@@ -103,7 +103,8 @@ async function main(): Promise<void> {
   const { deal: ownersDeal } = await createDeal(ctx, { type: 'sale', emirate: 'Dubai', community: 'Demo Harbour Point', unit: '1702', permitOrTitleReference: 'DEMO-TITLE-1702', tenure: 'freehold', priceAed: 4_200_000 })
   const { party: parent } = await addParty(ctx, { dealId: ownersDeal.id, side: 'buyer', kind: 'company', displayName: 'Demo Medway Holdings', residenceCountry: 'GB', nationalityCountry: 'GB' })
   const ownerCompanyName = 'Demo Kennet Investments'
-  const { owner: ownerCompany } = await addOwner(ctx, { parentPartyId: parent.id, kind: 'company', displayName: ownerCompanyName, ownershipPercent: 60, controlBasis: 'shares' })
+  /* A country on record: the simulator now refuses a company applicant with none, as Sumsub would (core identityStartPrecheck, parity pass). */
+  const { owner: ownerCompany } = await addOwner(ctx, { parentPartyId: parent.id, kind: 'company', displayName: ownerCompanyName, ownershipPercent: 60, controlBasis: 'shares', residenceCountry: 'GB' })
   const ownerCompanyLink = await issuePartyLink(ctx, { partyId: ownerCompany.id, dealId: null })
   const ownerTrustName = 'Demo Lune Family Trust'
   const { owner: ownerTrust } = await addOwner(ctx, { parentPartyId: parent.id, kind: 'legal_arrangement', displayName: ownerTrustName, ownershipPercent: 40, controlBasis: 'shares' })

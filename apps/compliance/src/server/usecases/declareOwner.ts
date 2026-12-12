@@ -21,9 +21,17 @@ export const declareOwnerInput = z
      * no share.
      */
     role: z.enum(['trustee', 'settlor', 'beneficiary', 'protector']).optional(),
+    /** Countries pass: where the owner lives or is based, and a person's nationality, when the holder knows them (brief 13). Two-letter codes from the picker. */
+    residenceCountry: z.string().trim().length(2).toUpperCase().nullable().optional(),
+    nationalityCountry: z.string().trim().length(2).toUpperCase().nullable().optional(),
   })
   .refine((data) => data.type === 'managing_official' || data.role !== undefined || data.ownershipPercent !== undefined, { path: ['ownershipPercent'], message: WORDS.owners.percentage })
 export type DeclareOwnerInput = z.input<typeof declareOwnerInput>
+
+/** The countries the holder gave, for addOwner: a nationality for a person only (a company has none). */
+function countriesOf(data: z.infer<typeof declareOwnerInput>): { residenceCountry: string | null; nationalityCountry: string | null } {
+  return { residenceCountry: data.residenceCountry ?? null, nationalityCountry: data.type === 'company' ? null : (data.nationalityCountry ?? null) }
+}
 
 /**
  * The holder of a company's link names one owner of it, or of a company
@@ -55,6 +63,7 @@ export async function declareOwner(ctx: Ctx, input: DeclareOwnerInput) {
       role: data.role,
       ownershipPercent: null,
       controlBasis: null,
+      ...countriesOf(data),
       ...(data.type === 'person' && data.email !== undefined ? { email: data.email } : {}),
     })
     return {
@@ -87,6 +96,7 @@ export async function declareOwner(ctx: Ctx, input: DeclareOwnerInput) {
     role: official ? 'director' : 'owner',
     ownershipPercent: official ? null : (data.ownershipPercent ?? null),
     controlBasis: official ? 'senior_managing_official' : 'shares',
+    ...countriesOf(data),
     ...(data.type !== 'company' && data.email !== undefined ? { email: data.email } : {}),
   })
   return {

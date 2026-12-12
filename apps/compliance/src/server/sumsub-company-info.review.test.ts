@@ -18,7 +18,7 @@ import { createSlidingWindowRateLimiter } from '@identlayer/core'
 import { linkRefusalText } from '../components/link/link-refusal'
 import { toActionResult } from './action-result'
 import { addParty, checkEngagementParty, createDeal, engagementForOfficer, giveLinkConsent, issuePartyLink, LINK_CONSENT_VERSION, openEngagement, openPartyLink, runIdentityCheck, UseCaseError, type Ctx } from './usecases'
-import { WORDS } from './usecases/_words'
+import { companyDetailsMissingForLink, companyDetailsMissingForStaff } from './company-details-place'
 import link from '../messages/en/link.json'
 
 const CSP = DEMO_ORGS.csp.id
@@ -55,7 +55,7 @@ describe('a company Sumsub cannot be sent, on the provider staff page', () => {
       const refused = await checkEngagementParty(h.as('csp-staff'), { engagementId: opened.engagementId, partyId: opened.clientPartyId }).catch((error: unknown) => error)
       expect(refused).toBeInstanceOf(UseCaseError)
       expect((refused as UseCaseError).code).toBe('blocked')
-      expect((refused as UseCaseError).message).toBe(WORDS.identity.companyDetailsMissingStaff)
+      expect((refused as UseCaseError).message).toBe(companyDetailsMissingForStaff('provider'))
       expect(fake.requests).toHaveLength(0)
       const screenings = await h.as('csp-officer').store.screenings.list(CSP, { partyId: opened.clientPartyId })
       expect(screenings.length).toBeGreaterThan(0)
@@ -93,7 +93,7 @@ describe('the refusal reaches each reader in words that fit it', () => {
     expect(result.reason).toBe('identity_not_started')
     expect(result.details).toEqual([])
     const shown = linkRefusalText(result, link.errors)
-    expect(shown.text).toBe(WORDS.identity.companyDetailsMissing)
+    expect(shown.text).toBe(companyDetailsMissingForLink())
     expect(shown.text).not.toBe(link.errors.rateLimited)
   })
 

@@ -10,6 +10,7 @@ import {
   declareSourceOfFundsAction,
   giveConsentAction,
   recordBeneficiaryClassAction,
+  recordPartyCountryAction,
   runIdentityCheckAction,
   submitLinkFlowAction,
 } from '@/app/l/[token]/actions'
@@ -17,6 +18,7 @@ import type { ActionResult } from '@/server/action-result'
 import type { LinkFlowView, LinkStatusView, SimulatedIdentityOutcome } from '@/server/usecases'
 import { ConsentScreen } from './ConsentScreen'
 import { fill, type LinkCopy, type LinkSector } from './copy'
+import type { CountryChoice } from './CountriesForm'
 import { DoneScreen } from './DoneScreen'
 import { FundsForm } from './FundsForm'
 import { FundsScreen } from './FundsScreen'
@@ -50,7 +52,7 @@ function stepOf(screen: Screen): StepId | null {
  * looked at and the owner links created on this visit, which the server
  * cannot read back.
  */
-export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlowView; copy: LinkCopy; sector: LinkSector; expires: string }) {
+export function LinkFlow({ initial, copy, sector, expires, countries }: { initial: LinkFlowView; copy: LinkCopy; sector: LinkSector; expires: string; countries: readonly CountryChoice[] }) {
   const params = useParams<{ token: string }>()
   const token = params.token
   const [view, setView] = useState(initial)
@@ -62,6 +64,7 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
   const [groupTarget, setGroupTarget] = useState<{ partyId: string; name: string } | null>(null)
   const [issued, setIssued] = useState<Record<string, IssuedOwnerLink>>({})
   const [status, setStatus] = useState<LinkStatusView | null>(null)
+  const [countriesSaved, setCountriesSaved] = useState(false)
   /* True once the buttons answer. Before that a tap on a slow phone would do nothing, so tests and assistive tools can wait for it. */
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
@@ -109,6 +112,14 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
     if (data === null) return
     setView(data.view)
     setHostedUrl(data.result.hostedUrl)
+  }
+
+  const saveCountries = async (input: { residenceCountry: string | null; nationalityCountry?: string | null }) => {
+    setCountriesSaved(false)
+    const data = await run('countries', () => recordPartyCountryAction(token, { partyId: view.party.id, ...input }))
+    if (data === null) return
+    setView(data.view)
+    setCountriesSaved(true)
   }
 
   const checkIdentity = async () => {
@@ -207,6 +218,9 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
           onStart={(outcome) => void startIdentity(outcome)}
           onCheck={() => void checkIdentity()}
           onContinue={() => go(view.next)}
+          countries={countries}
+          countriesSaved={countriesSaved}
+          onSaveCountries={(input) => void saveCountries(input)}
         />
       ) : null}
       {screen === 'owners' ? (
@@ -232,6 +246,7 @@ export function LinkFlow({ initial, copy, sector, expires }: { initial: LinkFlow
           copy={copy}
           target={ownerTarget}
           roles={view.owners?.arrangement === null || view.owners === null ? [] : [...view.owners.arrangement.requiredRoles, ...view.owners.arrangement.optionalRoles]}
+          countries={countries}
           busy={busy === 'owner'}
           error={text}
           onSubmit={(input) => void addOwner(input)}

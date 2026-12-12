@@ -54,6 +54,15 @@ export class ProviderInputRefusedError extends Error {
   }
 }
 
+/**
+ * The refusal both identity gateways throw when core identityStartPrecheck
+ * refuses a new company applicant, so local mode and production refuse the
+ * same parties with the same reason (`no_name`, `no_country`, `unknown_country`).
+ */
+export function companyDetailsRefused(refusal: string): ProviderInputRefusedError {
+  return new ProviderInputRefusedError(refusal, `The identity provider needs the company's name and an ISO 3166-1 country to create a company applicant (${refusal})`)
+}
+
 export interface StartedCheck {
   provider: string
   /** The provider's applicant id. */
@@ -247,8 +256,13 @@ export interface StorageGateway {
   /** Store bytes at a path inside the private store. Returns the content hash. */
   put(input: { path: string; bytes: Uint8Array; contentType?: string }): Promise<StoredObject>
   get(path: string): Promise<Uint8Array | null>
-  /** A link that works for a few minutes, or null where the store has no public address. */
-  signedUrl(path: string, ttlSeconds: number): Promise<string | null>
+  /**
+   * A link that works for a few minutes, or null where the store has no public address.
+   * `sha256`, when given, is the hash the bytes must have: in supabase mode a file with no
+   * ledger row is then signed on that check alone (the platform opening an unclaimed officer
+   * approval document, whose name is the hash of its bytes; leftovers pass, 11 December 2026).
+   */
+  signedUrl(path: string, ttlSeconds: number, options?: { sha256?: string }): Promise<string | null>
   /**
    * What is stored under a prefix, with when it was stored: the platform's
    * list of officer approval documents no approval names (shares leftovers
@@ -262,6 +276,12 @@ export interface StoredListing {
   path: string
   size: number
   storedAt: string | null
+  /**
+   * False for a file the store holds with no checksum recorded in the ledger (supabase mode:
+   * an object in the bucket with no private_files.objects row, from an upload whose ledger
+   * write failed; leftovers pass). Absent where the store keeps no ledger.
+   */
+  recorded?: boolean
 }
 
 /* Billing ----------------------------------------------------------------- */

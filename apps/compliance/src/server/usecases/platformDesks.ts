@@ -83,7 +83,8 @@ export interface DeskView {
   orgId: string
   name: string
   officers: DeskPerson[]
-  assignments: Array<{ id: string; clientOrgId: string; clientName: string; person: DeskPerson; namedAsOfficer: boolean; since: string }>
+  /** `clientPlan`: the client's plan recorded when the assignment was made; null for one made before it was recorded (trusts leftovers pass). */
+  assignments: Array<{ id: string; clientOrgId: string; clientName: string; person: DeskPerson; namedAsOfficer: boolean; since: string; clientPlan: ManagedServicePlan | null }>
 }
 
 export interface DesksForPlatform {
@@ -207,8 +208,11 @@ export async function assignDeskOfficer(ctx: Ctx, input: AssignDeskOfficerInput)
   const reasonHash = sha256Hex(data.reason)
   /* A desk officer named for a client with no officer of its own is that client's first officer (gaps pass). */
   const hadOfficer = data.assignment !== 'named' || (await organisationHasOfficer(ctx, data.clientOrgId))
+  /* Trusts leftovers pass: the plan as it stands now is recorded with a new assignment, so /admin/desks shows the plan at the naming, not today's. */
+  const client = (await ctx.system.platformOrganisations()).find((org) => org.id === data.clientOrgId)
+  const planNow: ManagedServicePlan = client === undefined ? 'unknown' : await clientPlan(ctx, client)
   const outcome = await ctx.system.atomically(async () => {
-    const result = await ctx.system.setManagedAssignment({ managedOrgId: data.managedOrgId, clientOrgId: data.clientOrgId, userId: data.userId, assignment: data.assignment, actor: staff.userId, reasonHash, at: ctx.now })
+    const result = await ctx.system.setManagedAssignment({ managedOrgId: data.managedOrgId, clientOrgId: data.clientOrgId, userId: data.userId, assignment: data.assignment, actor: staff.userId, reasonHash, at: ctx.now, clientPlan: planNow })
     if (result === 'recorded') {
       await emit(ctx, {
         subjectType: 'organisation',
@@ -226,6 +230,5 @@ export async function assignDeskOfficer(ctx: Ctx, input: AssignDeskOfficerInput)
   /* Committed: links a companyStructureChanged webhook deferred for the client are recorded now, officer-only (jobs/run.ts). */
   if (outcome === 'recorded') await reconcileOwnerLinksIfFirstOfficer(ctx, data.clientOrgId, hadOfficer)
   /* Copy pass: the client's plan is returned, never checked: a client on a self-serve plan can still be given a desk officer (a warning on /admin/desks). */
-  const client = (await ctx.system.platformOrganisations()).find((org) => org.id === data.clientOrgId)
-  return { outcome, clientPlan: client === undefined ? 'unknown' : await clientPlan(ctx, client) }
+  return { outcome, clientPlan: planNow }
 }

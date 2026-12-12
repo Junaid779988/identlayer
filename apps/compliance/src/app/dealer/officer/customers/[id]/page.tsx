@@ -9,7 +9,8 @@ import { BackLink, countryName, Facts, RecordSpine, Section, SourceCite } from '
 import { AssessForm, DealerMatchList, dealerEvidenceTargets, DecisionForm, DecisionList, flagTextFor, RiskPanel } from '@/components/dealer/officer'
 import { FormDisclosure } from '@/components/workspace/parts'
 import { dealerFormErrors, IdentityPill, load, NotAvailable, officerCustomerHref, officerSaleHref, SaleStatusPill } from '@/components/dealer/parts'
-import { assessAction, decideAction } from '@/app/dealer/officer/actions'
+import { assessAction, decideAction, recordPartyCountryAction } from '@/app/dealer/officer/actions'
+import { PartyCountriesForm } from '@/components/console/PartyCountriesForm'
 import { RecordSuspense } from '@/components/shell/RecordSuspense'
 import { recordId } from '@/components/shell/record'
 
@@ -44,9 +45,12 @@ export default async function DealerOfficerCustomerPage({ params }: { params: Pr
                   <Facts
                     items={[
                       [t('sales.new.country'), view.customer.residenceCountry === null ? t('officer.supplier.notGiven') : countryName(view.customer.residenceCountry)],
+                      ...(view.customer.kind === 'individual' ? [[t('sales.new.nationality'), view.customer.nationalityCountry === null ? t('officer.supplier.notGiven') : countryName(view.customer.nationalityCountry)] as [string, string]] : []),
                       [t('officer.customer.identityTitle'), <IdentityPill key="identity" t={t} identity={view.identity} />],
                     ]}
                   />
+                  {/* Countries pass: an officer or deputy sets or corrects the customer's countries (brief 13). */}
+                  {view.mayPrepare ? <PartyCountriesForm kind={view.customer.kind} action={recordPartyCountryAction.bind(null, customerId)} /> : null}
                 </IndexCard>
 
                 <Section id="owners" title={t('officer.customer.ownersTitle')}>

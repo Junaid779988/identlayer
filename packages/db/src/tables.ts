@@ -63,7 +63,7 @@ export const TABLES = {
   memberships: org('memberships', { userId: uuid('user_id'), role: enumOf('role', 'membership_role'), mfaRequired: bool('mfa_required') }),
   managedAssignments: org(
     'managed_assignments',
-    { clientOrgId: uuid('client_org_id'), userId: uuid('user_id'), namedAsOfficer: bool('named_as_officer') },
+    { clientOrgId: uuid('client_org_id'), userId: uuid('user_id'), namedAsOfficer: bool('named_as_officer'), clientPlan: text('client_plan') },
     'managed_org_id',
   ),
   officerApprovals: org('officer_approvals', {
@@ -237,6 +237,7 @@ export const TABLES = {
     emergencyAccessId: uuid('emergency_access_id'),
     subjectType: text('subject_type'),
     subjectId: uuid('subject_id'),
+    storedPath: text('stored_path'),
     viewerUserId: uuid('viewer_user_id'),
     viewerOrgId: uuid('viewer_org_id'),
     at: ts('at'),

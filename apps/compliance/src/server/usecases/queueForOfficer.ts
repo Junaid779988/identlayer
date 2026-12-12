@@ -1,5 +1,5 @@
-import { latestOf, type CountryListReassessment, type DealRow, type ReportRowType, type RiskAssessmentRow } from '@identlayer/core'
-import { ratingReassessment } from './_countries'
+import { latestOf, type RatingReassessment, type DealRow, type ReportRowType, type RiskAssessmentRow } from '@identlayer/core'
+import { countryChangesOnRecord, ratingReassessment } from './_countries'
 import { MATCH_CALL_QUESTION, listLabel, reportDeadline, requireOfficerView, type DeadlineView, type ListLabel } from './_console'
 import { packFor, storeCaller, today, type Ctx } from './_ctx'
 import { identityFailed, matchesFor, needsCall, proceedFacts } from './_facts'
@@ -23,7 +23,7 @@ export type QueueItem = {
   | { kind: 'decision_needed'; rating: 'low' | 'medium' | 'high'; blockers: number; onHold: boolean }
   | { kind: 'identity_failed' }
   /** A stored rating assessed against another high-risk country list, or none: the officer assesses again (country limits pass). Nothing is re-rated meanwhile. */
-  | { kind: 'reassessment_needed'; rating: 'low' | 'medium' | 'high'; reason: CountryListReassessment; riskAssessmentId: string }
+  | { kind: 'reassessment_needed'; rating: 'low' | 'medium' | 'high'; reason: RatingReassessment; riskAssessmentId: string }
 )
 
 const ORDER: Record<QueueDeadline['kind'], number> = { without_delay: 0, due: 1, not_confirmed: 2, none: 3 }
@@ -174,12 +174,13 @@ export async function queueForOfficer(ctx: Ctx): Promise<QueueItem[]> {
    */
   /* The newest rating per party by core latestOf, the one rule every reader of the latest rating uses (ratings pass). */
   const byParty = new Map<string, RiskAssessmentRow[]>()
+  const countriesAt = await countryChangesOnRecord(ctx)
   for (const row of await ctx.store.riskAssessments.list(ctx.orgId, { subjectType: 'party' })) byParty.set(row.subjectId, [...(byParty.get(row.subjectId) ?? []), row])
   for (const [partyId, rows] of byParty) {
     const row = latestOf(rows)
     if (row === undefined) continue
     if (!parties.some((party) => party.id === partyId)) continue
-    const reason = ratingReassessment(pack, row)
+    const reason = ratingReassessment(pack, row, countriesAt)
     const rating = row.rating
     if (reason === null || (rating !== 'low' && rating !== 'medium' && rating !== 'high')) continue
     const deal = dealOfParty(partyId)

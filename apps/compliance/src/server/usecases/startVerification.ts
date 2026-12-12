@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { ProviderInputRefusedError } from '../gateways/types'
-import { emit, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
+import { companyDetailsMissingForLink, companyDetailsMissingForStaff, companyDetailsSurface } from '../company-details-place'
+import { emit, packFor, parse, partyFor, requireWriter, UseCaseError, type Ctx } from './_ctx'
 import { linkProviderOwners } from './_providerOwners'
-import { WORDS } from './_words'
 
 /**
  * What the party's record says when the provider could not be asked to start
@@ -80,7 +80,9 @@ export async function startVerification(ctx: Ctx, input: StartVerificationInput)
       summary: NOT_STARTED_SUMMARY[error.reason] ?? 'Identity check not started: the identity provider cannot be sent what the record holds',
       payload: { reason: error.reason, partyKind: party.kind, residenceCountry: party.residenceCountry },
     })
-    throw new IdentityNotStartedError(ctx.caller.kind === 'link' ? WORDS.identity.companyDetailsMissing : WORDS.identity.companyDetailsMissingStaff)
+    /* The words name the screen where the country is corrected on the reader's surface (company-details-place.ts). */
+    const surface = companyDetailsSurface({ callerOrgType: ctx.caller.kind === 'user' ? ctx.caller.orgType : null, packId: (await packFor(ctx)).id })
+    throw new IdentityNotStartedError(ctx.caller.kind === 'link' ? companyDetailsMissingForLink() : companyDetailsMissingForStaff(surface))
   }
   /*
    * The check row and the provider's reference are the server's to write (SystemPort.recordVerificationStart).

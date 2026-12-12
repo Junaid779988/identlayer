@@ -13,6 +13,10 @@
  *  - signed link: POST <url>/storage/v1/object/sign/<bucket>/<path> with
  *    `{ expiresIn }`, answered `{ signedURL }`, which the client prefixes with
  *    the storage address (createSignedUrl);
+ *  - list: POST <url>/storage/v1/object/list/<bucket> with `{ prefix, limit,
+ *    offset, sortBy }`, answered with an array of FileObject (`name` relative
+ *    to the folder, `id` null for a folder, `created_at`, `metadata.size`)
+ *    (list; leftovers pass, 11 December 2026);
  *  - an error: a non-2xx answer whose JSON `statusCode`, `code` and `message`
  *    become StorageApiError's fields (handleError).
  * The answers' own shapes beyond those fields are not confirmed against a
@@ -55,6 +59,7 @@ interface Seen {
 /** Supabase Storage as far as storage-js 2.120.0 talks to it. `errors` picks the status the project answers errors with. */
 function fakeProject(options: { errors?: 'http' | 'status-400' } = {}) {
   const objects = new Map<string, Uint8Array>()
+  const created = new Map<string, string>()
   const seen: Seen[] = []
   const error = (status: number, statusCode: string, code: string, message: string) =>
     new Response(JSON.stringify({ statusCode, code, error: code, message }), {
@@ -69,6 +74,20 @@ function fakeProject(options: { errors?: 'http' | 'status-400' } = {}) {
     if (url.origin !== PROJECT) return error(404, '404', 'NotFound', 'Unknown host')
     if (request.headers.get('authorization') !== `Bearer ${SERVICE_KEY}`) return error(403, '403', 'Unauthorized', 'Invalid key')
     const route = decodeURI(url.pathname).replace(/^\/storage\/v1\//, '')
+    if (request.method === 'POST' && route.startsWith('object/list/')) {
+      const bucket = route.slice('object/list/'.length)
+      const { prefix, limit, offset } = JSON.parse(new TextDecoder().decode(body ?? new Uint8Array())) as { prefix: string; limit: number; offset: number }
+      const folder = `${bucket}/${prefix === '' ? '' : `${prefix}/`}`
+      const names = new Map<string, Record<string, unknown>>()
+      for (const [key, value] of objects) {
+        if (!key.startsWith(folder)) continue
+        const rest = key.slice(folder.length)
+        const name = rest.split('/')[0] ?? rest
+        if (rest.includes('/')) names.set(name, { name, id: null, created_at: null, updated_at: null, last_accessed_at: null, metadata: null })
+        else names.set(name, { name, id: `demo-id-${name}`, created_at: created.get(key) ?? null, updated_at: null, last_accessed_at: null, metadata: { size: value.byteLength, mimetype: 'application/pdf' } })
+      }
+      return Response.json([...names.values()].sort((a, b) => (String(a['name']) < String(b['name']) ? -1 : 1)).slice(offset, offset + limit))
+    }
     if (request.method === 'POST' && route.startsWith('object/sign/')) {
       const key = route.slice('object/sign/'.length)
       if (!objects.has(key)) return error(404, '404', 'NoSuchKey', 'Object not found')
@@ -79,6 +98,7 @@ function fakeProject(options: { errors?: 'http' | 'status-400' } = {}) {
       const key = route.slice('object/'.length)
       if (objects.has(key) && request.headers.get('x-upsert') !== 'true') return error(409, '409', 'Duplicate', 'The resource already exists')
       objects.set(key, body ?? new Uint8Array())
+      if (!created.has(key)) created.set(key, new Date().toISOString())
       return Response.json({ Id: `demo-${objects.size}`, Key: key })
     }
     if (request.method === 'GET' && route.startsWith('object/')) {
@@ -88,7 +108,7 @@ function fakeProject(options: { errors?: 'http' | 'status-400' } = {}) {
     }
     return error(400, '400', 'InvalidRequest', 'Not served by the fake')
   }
-  return { objects, seen, fetch }
+  return { objects, created, seen, fetch }
 }
 
 async function world(options: { errors?: 'http' | 'status-400'; checksums?: StorageChecksums } = {}) {
@@ -243,6 +263,47 @@ describe('Supabase storage: signed links keep the checksum guarantee', () => {
     project.objects.delete(`${OFFICER_BUCKET}/${upload}`)
     await expect(storage.signedUrl(upload, 60)).rejects.toThrow(/missing/)
     expect(project.seen.some((request) => request.path.includes('/object/sign/'))).toBe(false)
+  })
+})
+
+describe('Supabase storage: listing reads the bucket against the ledger (leftovers pass)', () => {
+  const officer = (text: string) => `uploads/${ORG}/officer/${sha256Hex(bytes(text))}.pdf`
+
+  it('lists a file stored with no ledger row as not recorded, beside the recorded ones', async () => {
+    const { project, storage } = await world()
+    await storage.put({ path: officer('Demo recorded letter'), bytes: bytes('Demo recorded letter') })
+    /* An upload whose ledger write never happened: in the bucket, not in the ledger. */
+    project.objects.set(`${OFFICER_BUCKET}/${officer('Demo lost letter')}`, bytes('Demo lost letter'))
+    project.created.set(`${OFFICER_BUCKET}/${officer('Demo lost letter')}`, '2026-12-01T08:00:00.000Z')
+    project.objects.set(`${OFFICER_BUCKET}/uploads/${ORG}/other/demo.pdf`, bytes('Demo other'))
+    const listed = await storage.list?.(`uploads/${ORG}/officer/`)
+    expect(listed?.map(({ path, size, recorded }) => ({ path, size, recorded }))).toEqual(
+      [
+        { path: officer('Demo lost letter'), size: 16, recorded: false },
+        { path: officer('Demo recorded letter'), size: 20, recorded: true },
+      ].sort((a, b) => (a.path < b.path ? -1 : 1)),
+    )
+    expect(listed?.find((item) => item.recorded === false)?.storedAt).toBe('2026-12-01T08:00:00.000Z')
+    const asked = project.seen.filter((request) => request.path === `/storage/v1/object/list/${OFFICER_BUCKET}`)
+    expect(asked).toHaveLength(1)
+    expect(JSON.parse(new TextDecoder().decode(asked[0]?.body ?? new Uint8Array()))).toMatchObject({ prefix: `uploads/${ORG}/officer`, limit: 100, offset: 0 })
+  })
+
+  it('reads every page of a long folder', async () => {
+    const { project, storage } = await world()
+    for (let i = 0; i < 205; i += 1) project.objects.set(`${OFFICER_BUCKET}/${officer(`Demo letter ${i}`)}`, bytes(`Demo letter ${i}`))
+    expect(await storage.list?.(`uploads/${ORG}/officer/`)).toHaveLength(205)
+    expect(project.seen.filter((request) => request.path === `/storage/v1/object/list/${OFFICER_BUCKET}`)).toHaveLength(3)
+  })
+
+  it('signs a file with no ledger row only for a caller that names its hash, and only when the bytes have it', async () => {
+    const { project, storage } = await world()
+    const path = officer('Demo lost letter')
+    project.objects.set(`${OFFICER_BUCKET}/${path}`, bytes('Demo lost letter'))
+    expect(await storage.signedUrl(path, 60)).toBeNull()
+    expect(await storage.signedUrl(path, 900, { sha256: sha256Hex(bytes('Demo lost letter')) })).toContain(`token=demo-token-${SIGNED_URL_MAX_TTL_SECONDS}`)
+    await expect(storage.signedUrl(path, 60, { sha256: sha256Hex(bytes('Demo other letter')) })).rejects.toBeInstanceOf(StorageIntegrityError)
+    expect(await storage.signedUrl(officer('Demo never stored'), 60, { sha256: sha256Hex(bytes('Demo never stored')) })).toBeNull()
   })
 })
 

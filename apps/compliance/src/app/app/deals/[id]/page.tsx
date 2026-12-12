@@ -31,6 +31,7 @@ import {
   type WorkspaceT,
   dealTitle,
 } from '@/components/workspace/parts'
+import { countryFormFields } from '@/components/workspace/countryFields'
 import { addPartyAction, recordPaymentAction, sendLinkAction } from '@/app/app/(main)/deals/actions'
 
 const PAYMENT_METHODS = ['cash', 'bank_transfer', 'cheque', 'virtual_asset'] as const
@@ -157,6 +158,8 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                           { kind: 'radio', name: 'side', label: t('addParty.side'), defaultValue: deal.parties.some((party) => party.side === 'buyer') ? 'seller' : 'buyer', options: [{ value: 'buyer', label: c('side.buyer') }, { value: 'seller', label: c('side.seller') }] },
                           { kind: 'radio', name: 'kind', label: t('addParty.kind'), defaultValue: 'individual', options: [{ value: 'individual', label: t('kind.individual') }, { value: 'company', label: t('kind.company') }, { value: 'legal_arrangement', label: t('kind.legal_arrangement') }] },
                           { kind: 'text', name: 'displayName', label: t('addParty.name'), hint: t('addParty.nameHint'), required: t('addParty.nameRequired'), maxLength: 200 },
+                          /* Countries pass: residence for every kind, nationality for a person (brief 13; question 377 for a company's registration). */
+                          ...countryFormFields((key) => c(`country.${key}`), { kindField: 'kind' }),
                         ]}
                         submit={t('deal.addParty')}
                         submitting={t('deal.addingParty')}

@@ -467,6 +467,20 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
         remove: mutableRemove(name),
       }
     }
+    if (name === 'managedAssignments') {
+      return {
+        ...readable<T>(name),
+        insert: (orgId, row) => addRow<T>(name, orgId, row),
+        update: async (orgId, id, patch) => {
+          /* The plan recorded with an assignment is never changed (app.managed_assignments_plan_once in the database). */
+          const wanted = (patch as AnyRow)['clientPlan']
+          const current = find(name, orgId, id)
+          if (wanted !== undefined && current !== undefined && wanted !== (current['clientPlan'] ?? null)) throw new Error('The plan recorded with an assignment is never changed')
+          return patchRow<T>(name, orgId, id, patch)
+        },
+        remove: mutableRemove(name),
+      }
+    }
     return {
       ...readable<T>(name),
       insert: (orgId, row) => addRow<T>(name, orgId, row),
@@ -1052,6 +1066,13 @@ export async function createLocalStore(options: LocalStoreOptions = {}): Promise
           const grant = find('emergencyAccess', orgId, row.emergencyAccessId) as unknown as EmergencyAccessRow | undefined
           if (grant === undefined || grant.platformUserId !== row.viewerUserId || liveEmergencyGrant([grant], row.viewerUserId, orgId, now()) === null) {
             throw new EmergencyAccessRefusedError('A read is logged under emergency access only by its holder while it lasts')
+          }
+        } else if (typeof row.storedPath === 'string' && row.storedPath.length > 0) {
+          /* As the database (access_log_stored_path_alone, access_log_stored_path_guard): a path of the organisation's own officer document folder, named alone, read by a platform owner or admin from the platform organisation. */
+          const reader = (rows('organisations') as unknown as OrganisationRow[]).find((org) => org.id === row.viewerOrgId)
+          const member = (rows('memberships') as unknown as MembershipRow[]).some((m) => m.orgId === row.viewerOrgId && m.userId === row.viewerUserId && (m.role === 'owner' || m.role === 'admin'))
+          if (row.fileId != null || row.subjectType != null || row.subjectId != null || !new RegExp(`^uploads/${orgId}/officer/[0-9a-f]{64}\\.(pdf|jpg|png)$`).test(row.storedPath) || reader?.type !== 'platform' || !member) {
+            throw new EmergencyAccessRefusedError('Only the platform team is logged reading an unclaimed document')
           }
         } else if (row.fileId === null || row.fileId === undefined || row.subjectType != null || row.subjectId != null) {
           throw new EmergencyAccessRefusedError('An access log row is about a file, or a read under emergency access')

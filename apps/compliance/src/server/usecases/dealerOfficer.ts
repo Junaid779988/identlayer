@@ -14,7 +14,7 @@ import {
   dealerObservations,
   dealerRedFlags,
   isDealerRedFlag,
-  type CountryListReassessment,
+  type RatingReassessment,
   type DealerFileContext,
   type EventRecord,
   type PartyLinkRoleStored,
@@ -29,7 +29,7 @@ import { actorView, mayDecide, mayPrepare, newestFirst, reportDeadline, requireO
 import { dealerMatchRows, dealerSpine, isSale, requireDealerOrg, saleFacts, saleStatus, type DealerMatchRow, type SaleFacts, type SpineEntry } from './_dealer'
 import { identityFailed, identityPassed, matchesFor, partyGraph, paymentInput, proceedFacts, sanctionsDecision, waitingMatches as waitingMatchesOf } from './_facts'
 import { riskEvidenceFinder, type RiskEvidenceView } from './_riskEvidence'
-import { countryListStampFor, ratingCountryNotes, ratingReassessment, recordStaleBeforeReassessing, riskCountries, type CountryListView } from './_countries'
+import { countryListStampFor, countryChangesOnRecord, ratingCountryNotes, ratingReassessment, recordStaleBeforeReassessing, riskCountries, type CountryListView } from './_countries'
 
 export type DealerIdentityState = 'passed' | 'failed' | 'pending' | 'not_started'
 type PartyKind = 'individual' | 'company' | 'legal_arrangement'
@@ -105,7 +105,7 @@ export interface DealerQueue {
    * officer assesses again, nothing is re-rated meanwhile (country limits
    * review, 11 December 2026).
    */
-  customersWaiting: { customerId: string; name: string; kind: PartyKind; identity: DealerIdentityState; rating: RiskRating | null; matchesWaiting: number; reassessment: CountryListReassessment | null }[]
+  customersWaiting: { customerId: string; name: string; kind: PartyKind; identity: DealerIdentityState; rating: RiskRating | null; matchesWaiting: number; reassessment: RatingReassessment | null }[]
   counts: { reportsOpen: number; salesWaiting: number; customersWaiting: number; decidedThisWeek: number }
 }
 
@@ -153,10 +153,11 @@ export async function dealerQueue(ctx: Ctx): Promise<DealerQueue> {
   const customerIds = new Set(dealParties.filter((row) => byId.has(row.dealId)).map((row) => row.partyId))
   const waitingMatches = await waitingMatchesOf(ctx, await matchesFor(ctx, [...customerIds]))
   const customersWaiting: DealerQueue['customersWaiting'] = []
+  const countriesAt = await countryChangesOnRecord(ctx)
   for (const party of newestFirst(parties.filter((row) => customerIds.has(row.id)))) {
     const latest = await latestDecision(ctx, 'party', party.id)
     const assessment = await latestAssessment(ctx, party.id)
-    const reassessment = assessment === null ? null : ratingReassessment(pack, assessment)
+    const reassessment = assessment === null ? null : ratingReassessment(pack, assessment, countriesAt)
     if (latest !== null && latest.decision !== 'hold' && reassessment === null) continue
     customersWaiting.push({
       customerId: party.id,
@@ -303,7 +304,7 @@ export interface RiskView {
   recordedObservations: string[]
   /** The country list beside a country reason, and a rating the list has moved past (country limits pass; on a supplier file too since the ratings pass). */
   countryList: CountryListView | null
-  reassessment: CountryListReassessment | null
+  reassessment: RatingReassessment | null
 }
 
 export function withCountryNotes(view: RiskView | null, notes: Pick<RiskView, 'countryList' | 'reassessment'>): RiskView | null {
@@ -393,7 +394,7 @@ export async function dealerCustomerForOfficer(ctx: Ctx, input: DealerCustomerFo
     missing: cdd.missing.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     toAssess: cdd.toAssess.map((item) => ({ text: item.text, source: sourceView(item.source) })),
     matches: await dealerMatchRows(ctx, matches),
-    risk: latest === null ? null : withCountryNotes(dealerRiskView(latest, await Promise.all(latest.factors.map(riskEvidenceFinder(ctx)))), ratingCountryNotes(pack, latest, latest.factors)),
+    risk: latest === null ? null : withCountryNotes(dealerRiskView(latest, await Promise.all(latest.factors.map(riskEvidenceFinder(ctx)))), ratingCountryNotes(pack, latest, latest.factors, await countryChangesOnRecord(ctx))),
     riskOptions: dealerRiskOptions('customer'),
     sales: newestFirst(sales),
     decisions: await decisionsOf(ctx, 'party', party.id),

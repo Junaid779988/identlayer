@@ -17,7 +17,7 @@ import { sectorColourOf } from '@/config/console-sector'
 import link from '@/messages/en/link.json'
 import { addOwner, addParty, createDeal, issuePartyLink, linkFlowView, openPartyLink, type LinkFlowView } from '@/server/usecases'
 import { seededHarness } from '@/test/harness'
-import { MODELLED_LINK_MINUTES, MODELLED_REAL_ESTATE_ONLY, WAIT_TOLERANCE_MINUTES, type ModelledLink, type TimedLinkParty } from './link-minutes'
+import { MODELLED_LINK_MINUTES, MODELLED_OWNER_ENTITY_LINKS, MODELLED_REAL_ESTATE_ONLY, WAIT_TOLERANCE_MINUTES, type ModelledLink, type TimedLinkParty } from './link-minutes'
 import { developerShareFor, linkCopyFor } from './sector-copy'
 import { WelcomeScreen } from './WelcomeScreen'
 
@@ -38,7 +38,7 @@ function welcomeText(pack: SectorPackId, party: TimedLinkParty | 'seller'): stri
   const holder = HOLDER[party]
   return drawn(pack, {
     organisation: { name: 'Demo Organisation', accentColour: null },
-    party: { id: 'DEMO-PARTY-1', kind: holder.kind, displayName: 'Demo Holder' },
+    party: { id: 'DEMO-PARTY-1', kind: holder.kind, displayName: 'Demo Holder', residenceCountry: null, nationalityCountry: null },
     role: holder.role,
     namedInTrust: holder.namedInTrust ?? false,
     steps: holder.steps,
@@ -114,6 +114,8 @@ describe('welcome screen minutes', () => {
   const ALL_RECORDS: Array<[string, ModelledLink<number | null>]> = [
     ...PACKS.flatMap((pack) => PARTIES.map((party) => [`${pack} ${party}`, MODELLED_LINK_MINUTES[pack][party]] as [string, ModelledLink<number | null>])),
     ...Object.entries(MODELLED_REAL_ESTATE_ONLY).map(([key, value]) => [`ae.real_estate ${key}`, value] as [string, ModelledLink<number | null>]),
+    /* Leftovers pass: a company or trust named as an owner, walked in the other three sectors too. */
+    ...Object.entries(MODELLED_OWNER_ENTITY_LINKS).flatMap(([pack, links]) => Object.entries(links).map(([key, value]) => [`${pack} ${key}`, value] as [string, ModelledLink<number | null>])),
   ]
   for (const [who, recorded] of ALL_RECORDS) {
     it(`${who}: the person's part is recorded to the tenth, inside the total`, () => {
@@ -144,6 +146,9 @@ describe('welcome screen minutes', () => {
   it('a company or trust named as an owner is recorded with no promise, as its welcome line gives none', () => {
     expect(MODELLED_REAL_ESTATE_ONLY.ownerCompany.promise).toBeNull()
     expect(MODELLED_REAL_ESTATE_ONLY.ownerTrust.promise).toBeNull()
+    /* Leftovers pass: walked in every sector now, each recorded, none promised while the line gives no number (387). */
+    expect(Object.keys(MODELLED_OWNER_ENTITY_LINKS).sort()).toEqual(['ae.auditors', 'ae.csp', 'ae.dpms'])
+    for (const links of Object.values(MODELLED_OWNER_ENTITY_LINKS)) for (const recorded of Object.values(links)) expect(recorded.promise).toBeNull()
     for (const key of ['timeOwnerCompany', 'timeOwnerTrust'] as const) expect(link.welcome[key]).not.toMatch(/\d/)
   })
 

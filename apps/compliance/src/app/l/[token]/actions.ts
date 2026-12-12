@@ -20,6 +20,7 @@ import {
   linkFlowView,
   linkReturnUrl,
   recordBeneficiaryClass,
+  recordPartyCountry,
   runIdentityCheck,
   submitLinkFlowWithStatus,
   type Ctx,
@@ -27,6 +28,7 @@ import {
   type DeclareSourceOfFundsInput,
   type GiveLinkConsentInput,
   type RecordBeneficiaryClassInput,
+  type RecordPartyCountryInput,
   type RunIdentityCheckInput,
 } from '@/server/usecases'
 
@@ -68,6 +70,14 @@ export async function declareOwnerAction(token: string, input: DeclareOwnerInput
 /** A trust's beneficiaries described as a group (trusts pass). */
 export async function recordBeneficiaryClassAction(token: string, input: RecordBeneficiaryClassInput) {
   return runLinkAction(token, {}, withView((ctx) => recordBeneficiaryClass(ctx, input)))
+}
+
+/** The holder sets or corrects where they live, or their nationality (countries pass). The answer says only that it is saved. */
+export async function recordPartyCountryAction(token: string, input: RecordPartyCountryInput) {
+  return runLinkAction(token, {}, withView(async (ctx) => {
+    const done = await recordPartyCountry(ctx, input)
+    return { changed: done.changed }
+  }))
 }
 
 export async function declareSourceOfFundsAction(token: string, input: DeclareSourceOfFundsInput) {

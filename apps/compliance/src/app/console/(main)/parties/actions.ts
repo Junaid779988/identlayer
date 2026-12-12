@@ -2,7 +2,8 @@
 
 import type { FormValues } from '@/components/console/OfficerForm'
 import { runAction } from '@/server/action'
-import { assessPartyRisk, recordBeneficiaryClassAsOfficer, recordEnhancedCheck, submitSourceOfFunds, verifySourceOfFunds } from '@/server/usecases'
+import { countryChoice } from '@/components/workspace/countryFields'
+import { assessPartyRisk, recordBeneficiaryClassAsOfficer, recordPartyCountry, recordEnhancedCheck, submitSourceOfFunds, verifySourceOfFunds } from '@/server/usecases'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
@@ -59,5 +60,19 @@ export async function recordBeneficiaryClassAction(partyId: string, values: Form
   return runAction({ surface: 'console', revalidate: PATHS }, async (ctx) => {
     await recordBeneficiaryClassAsOfficer(ctx, { partyId, beneficiaryClass: text(values['beneficiaryClass']) })
     return { recorded: true as const }
+  })
+}
+
+/**
+ * "Save countries": an officer or deputy sets or corrects a party's country
+ * of residence or nationality (countries pass, 11 December 2026). A field
+ * left on its placeholder is kept; "Not known" clears it. The use case writes
+ * the row and its event together, and marks a rating already made as needing
+ * a new assessment.
+ */
+export async function recordPartyCountryAction(partyId: string, values: FormValues) {
+  return runAction({ surface: 'console', revalidate: PATHS }, async (ctx) => {
+    const done = await recordPartyCountry(ctx, { partyId, residenceCountry: countryChoice(values['residenceCountry']), nationalityCountry: countryChoice(values['nationalityCountry']) })
+    return { changed: done.changed }
   })
 }

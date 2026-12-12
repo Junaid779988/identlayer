@@ -42,7 +42,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { E2E_DATA_DIR } from '../playwright.config'
 import type { SectorTimeFixtures } from '../scripts/sector-time-fixtures'
-import { LIMIT_SECONDS, printWalk, promiseIsTheModel, throttle, walkLink, type LinkTime } from './link-time'
+import { MODELLED_OWNER_ENTITY_LINKS } from '../src/components/link/link-minutes'
+import { heldToRecord, LIMIT_SECONDS, printWalk, promiseIsTheModel, throttle, walkLink, type LinkTime } from './link-time'
 
 const fixtures = (): SectorTimeFixtures => JSON.parse(fs.readFileSync(path.join(E2E_DATA_DIR, 'sector-time-fixtures.json'), 'utf8')) as SectorTimeFixtures
 const PACK = { dealer: 'ae.dpms', csp: 'ae.csp', auditors: 'ae.auditors' } as const
@@ -160,4 +161,40 @@ for (const [sector, label, address] of [
     baseExpect(time.clock.total('file'), 'a person a trust named has no money step').toBe(0)
     promiseIsTheModel(time, PACK[sector], 'trustParty')
   })
+
+  /*
+   * Leftovers pass (11 December 2026): a company and a trust recorded as owners of a company customer, each given a
+   * link of its own, walked here as e2e/buyer-time.spec.ts walks them in real estate: confirm the company or trust,
+   * name its own two owners or two people (each passed their own link) and send, with no money step. Their welcome
+   * line gives no number in any sector (question 387); the walk is held to the minutes recorded for its sector.
+   */
+  for (const [key, entity, offset] of [
+    ['ownerCompany', 'a company', 50],
+    ['ownerTrust', 'a trust', 60],
+  ] as const) {
+    test(`${entity} named as an owner of ${label} company customer finishes its own link on a phone over slow 4G, and the welcome screen gives no number`, async ({ page, context, browserName }) => {
+      test.skip(browserName !== 'chromium', 'Throttling uses the Chrome DevTools Protocol.')
+      const party = key === 'ownerCompany' ? fixtures().ownerCompanies[sector] : fixtures().ownerTrusts[sector]
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+      await context.setExtraHTTPHeaders({ 'x-real-ip': `198.51.100.${String(address + offset)}` })
+      await throttle(context, page)
+      const time = await walkLink(
+        page,
+        key === 'ownerCompany'
+          ? { ...party, owners: [{ name: 'Demo Owner Lindgren', share: '70' }, { name: 'Demo Owner Okonkwo', share: '30' }] }
+          : {
+              ...party,
+              trustParties: [
+                { name: 'Demo Trustee Castellano', role: 'Trustee' },
+                { name: 'Demo Settlor Nakamura', role: 'Settlor' },
+              ],
+              beneficiaryGroup: 'Demo nieces and nephews of the settlor',
+            },
+      )
+      printWalk(`${sector} ${key}`, time)
+      baseExpect(time.ownerLinks).toHaveLength(2)
+      baseExpect(time.clock.total('file'), 'an owner has no money step').toBe(0)
+      heldToRecord(time, MODELLED_OWNER_ENTITY_LINKS[PACK[sector]][key], `${PACK[sector]} ${key}`)
+    })
+  }
 }

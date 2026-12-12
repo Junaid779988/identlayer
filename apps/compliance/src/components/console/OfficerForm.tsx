@@ -9,7 +9,14 @@ import type { ActionResult } from '@/server/action-result'
 import { Pick } from './Pick'
 import type { PickOption } from './pick-filter'
 
-type Base = { name: string; label: string; hint?: string; /** Shown when the field is left empty. Set it to make the field required. */ required?: string }
+type Base = {
+  name: string
+  label: string
+  hint?: string
+  /** Shown when the field is left empty. Set it to make the field required. */ required?: string
+  /** Shown only while another field holds one of these values (a nationality for a person only; countries pass). Hidden, it is sent empty and never required. */
+  shownWhen?: { field: string; values: readonly string[] }
+}
 export type FormFieldSpec =
   | (Base & { kind: 'textarea'; rows?: number; maxLength?: number })
   | (Base & { kind: 'text'; mono?: boolean; maxLength?: number })
@@ -87,11 +94,18 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
     })
   }
 
+  const shown = (field: FormFieldSpec): boolean => {
+    if (field.shownWhen === undefined) return true
+    const other = values[field.shownWhen.field]
+    return typeof other === 'string' && field.shownWhen.values.includes(other)
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending) return
     const problems: Record<string, string> = {}
     for (const field of fields) {
+      if (!shown(field)) continue
       const value = values[field.name]
       if (field.required !== undefined && (typeof value !== 'string' || value.trim() === '')) problems[field.name] = field.required
     }
@@ -100,7 +114,7 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
     if (Object.keys(problems).length > 0) return
     setPending(true)
     try {
-      const result = await action(values)
+      const result = await action(Object.fromEntries(Object.entries(values).map(([name, value]) => [name, fields.some((field) => field.name === name && !shown(field)) ? '' : value])))
       if (result.ok) {
         toast({ title: done })
         setValues(initial(fields))
@@ -129,6 +143,7 @@ export function OfficerForm({ action, fields, submit, submitting, done, errors, 
     <form id={formId} onSubmit={onSubmit} noValidate className="flex max-w-reading flex-col gap-6" data-testid={testId}>
       {intro}
       {fields.map((field) => {
+        if (!shown(field)) return null
         const error = missing[field.name]
         const value = values[field.name]
         const text = typeof value === 'string' ? value : ''

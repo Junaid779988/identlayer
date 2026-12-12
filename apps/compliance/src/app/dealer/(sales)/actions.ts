@@ -14,7 +14,8 @@ export async function recordSaleAction(input: RecordSaleInput) {
   return runAction({ surface: 'workspace', revalidate: PATHS }, async (ctx) => {
     const made = await recordDealerSale(ctx, {
       customerId: input.customerId,
-      newCustomer: input.newCustomer === null ? null : { ...input.newCustomer, nationalityCountry: null },
+      /* Countries pass: the nationality the form gives for a person is recorded (it was forced to none); a company has none. */
+      newCustomer: input.newCustomer === null ? null : { ...input.newCustomer, nationalityCountry: input.newCustomer.kind === 'individual' ? input.newCustomer.nationalityCountry : null },
       goods: input.goods,
       reference: input.reference,
       amountAed: input.amountAed,

@@ -2,7 +2,7 @@
 
 import { runAction } from '@/server/action'
 import type { FormValues } from '@/components/console/OfficerForm'
-import { addDeskOfficer, assignDeskOfficer, confirmDeveloper, createOrganisationForPlatform, markOperatorTaskDone, requestEmergencyAccess, reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
+import { addDeskOfficer, assignDeskOfficer, confirmDeveloper, openUnclaimedOfficerDocument, createOrganisationForPlatform, markOperatorTaskDone, requestEmergencyAccess, reviewOfficerApproval, setOrganisationEmergencyState } from '@/server/usecases'
 
 const options = { surface: 'admin' as const, revalidate: ['/admin'] }
 
@@ -70,4 +70,9 @@ export async function assignDeskOfficerAction(managedOrgId: string, values: Form
       reason: text(values['reason']),
     }),
   )
+}
+
+/** "Open, read only": a link of five minutes to one unclaimed officer approval document, the opening logged in the organisation's access log first (leftovers pass). The person is taken from the session. */
+export async function openUnclaimedDocumentAction(orgId: string, fileName: string) {
+  return runAction({ surface: 'admin' }, (ctx) => openUnclaimedOfficerDocument(ctx, { orgId, fileName }))
 }

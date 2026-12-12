@@ -131,8 +131,8 @@ export function holdStorageWrites(real: StorageGateway): { storage: StorageGatew
         return bytes === undefined ? real.get(relative) : new Uint8Array(bytes)
       },
       /* A held file has no address yet. */
-      async signedUrl(relative, ttlSeconds) {
-        return held.has(safeStoragePath(relative)) ? null : real.signedUrl(relative, ttlSeconds)
+      async signedUrl(relative, ttlSeconds, options) {
+        return held.has(safeStoragePath(relative)) ? null : real.signedUrl(relative, ttlSeconds, options)
       },
       /* What is stored: held files are not stored yet. */
       ...(real.list !== undefined ? { list: (prefix: string) => (real.list as (prefix: string) => Promise<StoredListing[]>)(prefix) } : {}),
@@ -217,10 +217,28 @@ export function createMemoryChecksums(): StorageChecksums & { entries(): Array<{
  * `createSignedUrl(path, expiresIn)`. Each answers `{ data, error }`.
  */
 export interface StorageFileApiLike {
+  /**
+   * `list(path, options)` in storage-js 2.120.0 (StorageFileApi.list, dist/index.d.mts; POST
+   * `object/list/<bucket>` with `{ prefix, limit, offset, sortBy }`, dist/index.mjs): the files
+   * and folders directly inside a folder, 100 at a time by default. A folder's entry has
+   * `id: null` and no metadata (FileObject).
+   */
+  list(path?: string, options?: { limit?: number; offset?: number; sortBy?: { column?: string; order?: string } }): Promise<{ data: StorageListEntryLike[] | null; error: StorageErrorLike | null }>
   upload(path: string, body: Uint8Array, options: { contentType?: string; upsert: boolean; cacheControl: string }): Promise<{ data: { path: string } | null; error: StorageErrorLike | null }>
   download(path: string): PromiseLike<{ data: Blob | null; error: StorageErrorLike | null }>
   createSignedUrl(path: string, expiresIn: number): Promise<{ data: { signedUrl: string } | null; error: StorageErrorLike | null }>
 }
+
+/** FileObject in storage-js 2.120.0 (dist/index.d.mts), the fields this gateway reads. `metadata.size` is the file's size in bytes (FileMetadata). */
+export interface StorageListEntryLike {
+  name: string
+  id: string | null
+  created_at: string | null
+  metadata: { size?: number } | null
+}
+
+/** How many entries one list request asks for: storage-js's own default (DEFAULT_SEARCH_OPTIONS.limit, dist/index.mjs). */
+const LIST_PAGE = 100
 
 /** StorageApiError in storage-js 2.120.0: `status` (HTTP), `statusCode` and `code` (from the answer's body). */
 interface StorageErrorLike {
@@ -363,15 +381,21 @@ export function createSupabaseStorage(options: SupabaseStorageOptions = {}): Sto
       if (bytes.byteLength !== known.size || sha256Hex(bytes) !== known.sha256) throw new StorageIntegrityError('mismatch')
       return bytes
     },
-    async signedUrl(relative, ttlSeconds) {
+    async signedUrl(relative, ttlSeconds, signOptions = {}) {
       const path = safeStoragePath(relative)
       const bucket = bucketFor(path)
       const known = await (await ledger()).find(bucket, path)
-      if (known === null) return null
+      const expected = signOptions.sha256
+      /* With no ledger row, only a caller that names the bytes' hash gets a link, and only for bytes that have it. */
+      if (known === null && expected === undefined) return null
       /* Verify before signing: a file that no longer matches its checksum, or is gone, gets no link. */
       const bytes = await download(bucket, path)
-      if (bytes === null) throw new StorageIntegrityError('missing')
-      if (bytes.byteLength !== known.size || sha256Hex(bytes) !== known.sha256) throw new StorageIntegrityError('mismatch')
+      if (bytes === null) {
+        if (known === null) return null
+        throw new StorageIntegrityError('missing')
+      }
+      if (known !== null && (bytes.byteLength !== known.size || sha256Hex(bytes) !== known.sha256)) throw new StorageIntegrityError('mismatch')
+      if (expected !== undefined && sha256Hex(bytes) !== expected) throw new StorageIntegrityError('mismatch')
       const seconds = Math.max(1, Math.min(Math.floor(Number.isFinite(ttlSeconds) ? ttlSeconds : SIGNED_URL_MAX_TTL_SECONDS), SIGNED_URL_MAX_TTL_SECONDS))
       const { data, error } = await (await storage()).from(bucket).createSignedUrl(path, seconds)
       if (error !== null) {
@@ -380,12 +404,37 @@ export function createSupabaseStorage(options: SupabaseStorageOptions = {}): Sto
       }
       return data?.signedUrl ?? null
     },
-    /* The ledger is the list of what the app stored: every put records its row once the upload succeeded. */
+    /*
+     * What is stored under a prefix: the bucket's own objects in the prefix's folder, read against
+     * the ledger (leftovers pass, 11 December 2026). Before, only the ledger was read, so a file
+     * uploaded whose ledger row was never written (the write after the upload failed, or the server
+     * stopped between them) was listed nowhere. Each object is listed with the ledger's size and time
+     * where a row exists, else the bucket's (FileObject `metadata.size`, `created_at`), and
+     * `recorded: false`. A ledger row whose object is gone is still listed, as recorded. Only the
+     * folder the prefix names is read, not folders inside it: the officer document folder
+     * (`uploads/<org>/officer/`) holds files only.
+     */
     async list(prefix) {
       const wanted = safePrefix(prefix)
+      const bucket = bucketFor(wanted.replace(/\/$/, ''))
       const checksums = await ledger()
-      if (checksums.list === undefined) return []
-      return (await checksums.list(bucketFor(wanted.replace(/\/$/, '')), wanted)).sort((a, b) => (a.path < b.path ? -1 : 1))
+      const rows = checksums.list === undefined ? [] : await checksums.list(bucket, wanted)
+      const found = new Map<string, StoredListing>(rows.map((row) => [row.path, { path: row.path, size: row.size, storedAt: row.storedAt, recorded: true }]))
+      const folder = wanted.endsWith('/') ? wanted.slice(0, -1) : wanted.includes('/') ? wanted.slice(0, wanted.lastIndexOf('/')) : ''
+      const files = (await storage()).from(bucket)
+      for (let offset = 0; ; offset += LIST_PAGE) {
+        const { data, error } = await files.list(folder, { limit: LIST_PAGE, offset, sortBy: { column: 'name', order: 'asc' } })
+        if (error !== null) throw new StorageRequestError('listing', error)
+        const page = data ?? []
+        for (const entry of page) {
+          if (entry.id === null) continue
+          const path = folder.length === 0 ? entry.name : `${folder}/${entry.name}`
+          if (!path.startsWith(wanted) || found.has(path)) continue
+          found.set(path, { path, size: entry.metadata?.size ?? 0, storedAt: entry.created_at, recorded: false })
+        }
+        if (page.length < LIST_PAGE) break
+      }
+      return [...found.values()].sort((a, b) => (a.path < b.path ? -1 : 1))
     },
   }
 }

@@ -78,6 +78,12 @@ export class Stopwatch {
     const text = await page.getByTestId('link-flow').evaluate((root, hidden) => {
       let all = (root as HTMLElement).innerText
       for (const id of hidden) root.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`).forEach((node) => (all = all.replace(node.innerText, '')))
+      /*
+       * A select's options are not read until it is opened: its trigger shows the value. The native select a Radix
+       * Select keeps for forms is visually hidden but laid out, so innerText gives every option (countries pass,
+       * 11 December 2026: the country pickers would have counted about 250 country names each).
+       */
+      root.querySelectorAll<HTMLSelectElement>('select').forEach((node) => (all = all.replace(node.innerText, '')))
       return all
     }, skip)
     const fresh = text

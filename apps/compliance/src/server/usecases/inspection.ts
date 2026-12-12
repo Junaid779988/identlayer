@@ -577,8 +577,15 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
     const subjectId = row.subjectId ?? null
     return subjectId === null || subjectId === ctx.orgId || included.has(subjectId)
   })
+  /*
+   * Review of the leftovers pass: the platform team's openings of an unclaimed officer approval document
+   * (`openUnclaimedOfficerDocument`, migration 20261211281500) are rows of the same access log, naming the stored
+   * path and nothing else. They are about the organisation, as its officer approval is
+   * (organisation/officer-approval.json), so every pack of the period lists them, whatever its scope.
+   */
+  const storedReads = byTime(logRows.flatMap((row) => (typeof row.storedPath === 'string' && row.storedPath.length > 0 ? [{ ...row, storedPath: row.storedPath, createdAt: row.at }] : []))).filter((row) => withinPeriod(row.at, period))
   const organisationNames = new Map<string, string | null>()
-  for (const row of [...access, ...emergencyReads]) {
+  for (const row of [...access, ...emergencyReads, ...storedReads]) {
     if (!organisationNames.has(row.viewerOrgId)) organisationNames.set(row.viewerOrgId, (await ctx.system.publicOrganisation(row.viewerOrgId))?.name ?? null)
   }
   const accessLines = [
@@ -598,6 +605,7 @@ async function gather(ctx: Ctx, officer: UserActor, period: InspectionPeriod, sc
         grant: grant === null ? null : { holderUserId: grant.platformUserId, reason: grant.reason, grantedAt: grant.grantedAt, expiresAt: grant.expiresAt },
       }
     }),
+    ...storedReads.map((row) => ({ kind: 'stored_document_read' as const, storedPath: row.storedPath, viewer: name(row.viewerUserId), viewerUserId: row.viewerUserId, organisation: organisationNames.get(row.viewerOrgId) ?? null, viewerOrgId: row.viewerOrgId, at: row.at })),
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
   evidence.push({ path: 'record/access-log.json', bytes: inspectionJson(accessLines) })
 

@@ -38,6 +38,8 @@ export interface ConsoleActions {
   recordEnhancedCheck: (partyId: string, values: FormValues) => Result
   /** "Save the group": a trust's beneficiaries recorded as a group, officer-only (trusts on every surface pass). Optional: a surface without it shows no form. */
   recordBeneficiaryClass?: (partyId: string, values: FormValues) => Result
+  /** Countries pass: set or correct a party's countries, officer or deputy only. */
+  recordPartyCountry?: (partyId: string, values: FormValues) => Result
   recordSourceOfWealth: (partyId: string, dealId: string | null, values: FormValues) => Result
   assessPartyRisk: (partyId: string, dealId: string | null, values: FormValues) => Result
   issueBuyerFile: (dealId: string, partyId: string, values: FormValues) => Result
